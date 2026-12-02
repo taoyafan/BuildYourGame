@@ -9,7 +9,7 @@ export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.89';
+export const VERSION = '0.4.90';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -407,6 +407,8 @@ export const genreTag = (project: any) => MODULES[(project?.axes?.core || [])[0]
 // The field of each tag: genres, mechanics and themes are gameplay, styles are art, and so on.
 export const TAG_FIELD: any = {};
 for (const module of Object.values(MODULES) as any[]) for (const tag of module.tags || []) if (!TAG_FIELD[tag]) TAG_FIELD[tag] = module.field;
+const TAG_LINES: any = {};
+for (const line of Object.keys(MODULES)) for (const tag of MODULES[line].tags || []) (TAG_LINES[tag] ||= []).push(line);
 
 // Six axes, each with its own clock. The focus axis swings twice as far, the others half; once all five
 // axes that carry modules have had their turn as the focus, every axis runs at its full swing.
@@ -615,7 +617,7 @@ export function tagDemand(state: any, tag: string) {
     demand = tag === '3D' ? 1.06 + wave * 0.04 : 1 + wave * 0.03;
   } else {
     const tags = axisTags(axis);
-    const waves = tags.map(option => marketWave(seed, idHash(option), time));
+    const waves = learnedHot(state, cycle, tags, tags.map(option => marketWave(seed, idHash(option), time)));
     const competing = waves.filter(value => value > 0).sort((left, right) => right - left);
     const hotLimit = Math.max(1, Math.floor(tags.length / 2));
     const threshold = competing.length > hotLimit ? (competing[hotLimit - 1] + competing[hotLimit]) / 2 : 0;
@@ -632,6 +634,21 @@ export function tagDemand(state: any, tag: string) {
     }
   }
   return heatRound(demand);
+}
+// Before the late market, the best option the studio has learned on an axis takes the weakest hot slot,
+// and the options between move down one rank; the axis keeps the same set of values and the same hot count.
+function learnedHot(state: any, cycle: any, tags: string[], waves: number[]) {
+  if (cycle.late) return waves;
+  const learned = tags.map(tag => (TAG_LINES[tag] || []).some((line: string) => moduleOpen(state, line)));
+  if (!learned.some(Boolean)) return waves;
+  const order = tags.map((_, index) => index).sort((left, right) => waves[right] - waves[left]);
+  const hot = Math.min(Math.max(1, Math.floor(tags.length / 2)), waves.filter(value => value > 0).length);
+  const best = order.findIndex(index => learned[index]);
+  if (!hot || best < hot) return waves;
+  const out = [...waves];
+  out[order[best]] = waves[order[hot - 1]];
+  for (let rank = hot - 1; rank < best; rank++) out[order[rank]] = waves[order[rank + 1]];
+  return out;
 }
 // Per-axis breakdown of a title's launch heat so the archive can show which axes carried or dragged it.
 export function tagBreakdown(state: any, tags: string[]) {
@@ -3474,6 +3491,15 @@ export function breakoutOdds(creativity: number) {
 // A sequel-sized side title (DLC) sells to a fraction of the market at a fraction of the price.
 const SIDE_MARKET = 0.4;
 const SIDE_PRICE = 0.35;
+// Titles launched from the starter hut sell at a premium so a young studio can save up to move; it fades
+// out over the first months in the formal office.
+export const STARTER_BONUS = 0.2;
+export const STARTER_FADE_DAYS = 90;
+export function starterBonus(state: any) {
+  if (state.office <= 1) return 1 + STARTER_BONUS;
+  const since = state.goals?.moved == null ? Infinity : state.day - state.goals.moved;
+  return state.office === 2 && since < STARTER_FADE_DAYS ? 1 + STARTER_BONUS * (1 - since / STARTER_FADE_DAYS) : 1;
+}
 
 // Where the team would land if it finished as planned: the dashed line of the radar, as one score.
 export function expectedScore(state: any, project: any) {
@@ -3890,7 +3916,8 @@ export function launchProject(state: any, projectId: string) {
   const work = projectNominalWork(project);
   const qe = marketScore(score, next.day);
   const marketSize = marketCapacity(project.scale, qe, work) * lean * share;
-  const price = unitPriceOf(project.scale, work) * (project.parentId ? SIDE_PRICE : 1) / 10000;
+  const premium = starterBonus(next);
+  const price = unitPriceOf(project.scale, work) * (project.parentId ? SIDE_PRICE : 1) * premium / 10000;
   const platformCover = ECONOMY.platform * (1 + exposure);
   const cover = (project.promoCover > 0 ? project.promoCover : ECONOMY.platform) * (1 + exposure);
   const stock = next.catalog.find((item: any) => !item.parentId)?.attention || 0;
@@ -3913,7 +3940,7 @@ export function launchProject(state: any, projectId: string) {
   })() : null;
   const best = Math.max(0, ...next.catalog.map((book: any) => book.openingReceipt));
   // At launch the players see the real game, so the review reads the true stability, not the estimate.
-  const review = reviewOf(next, project, metrics, launchGains(next, project, metrics, { work, stock, demand: lean * share, priceShare: project.parentId ? SIDE_PRICE : 1, exposure }));
+  const review = reviewOf(next, project, metrics, launchGains(next, project, metrics, { work, stock, demand: lean * share, priceShare: (project.parentId ? SIDE_PRICE : 1) * premium, exposure }));
   const book = {
     id: project.id, name: project.name, type: project.type, scale: project.scale, nominalWork: work, axes: project.axes, lineLevels: project.lineLevels,
     released: next.day, metrics, invested: round(project.invested), received: receipt,
