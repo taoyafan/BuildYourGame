@@ -8,6 +8,7 @@
 xiaohongshu/
   build_minitool.py   一键构建（web-mobile -> 适配 -> 审计 -> zip）
   patch-csp.py        引擎动态代码静态化（升级 Cocos 后要重新核对）
+  studio-storage.js  小红书容器存档适配
   serve-csp.js        本地复刻容器 CSP 的验证服务器
   assets/cover-v2.png  小红书送审封面（3:4 竖版）
   build/              产物（git 忽略）
@@ -51,6 +52,10 @@ python xiaohongshu/build_minitool.py
 效果：画布从 52 铺到屏幕底，底部导航仍贴底；游戏自己的安全区（`env(safe-area-inset-top)`，真机约 38）叠加后内容从 y≈90 开始，正好落在圆钮下方。
 
 **禁止改 Cocos 源码**。所有适配只在 `xiaohongshu/build/minitool/` 这份复制出来的 H5 里做，`creator/assets/scripts/` 保持原样。
+
+## 容器存档
+
+游戏启动前读取小红书容器 Storage，再迁移该设备上缺少容器副本的游戏存档。容器副本优先，迁移逐项读回校验，并保留浏览器中已有的存档。读写出现问题时可以在小工具内重试。容器 Storage 需要小红书客户端 9.46.0 或以上。
 
 ## 版本号
 

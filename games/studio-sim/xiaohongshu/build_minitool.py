@@ -43,7 +43,18 @@ BOOT_JS = """// 容器要求：脚本必须外置，行内事件一律改 addEve
 (function () {
   var cvs = document.getElementById('GameCanvas');
   if (cvs) cvs.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  System.import('./index.js').catch(function (err) { console.error(err); });
+  function start() {
+    window.prepareStudioMinitoolStorage().then(function (storage) {
+      window.studioMinitoolStorage = storage;
+      System.import('./index.js').catch(function (err) { console.error(err); });
+    }, function (err) {
+      var message = err && err.message === 'upgrade'
+        ? '请更新小红书后再打开游戏。'
+        : '存档读取失败，请重试。';
+      window.showStudioStorageProblem(message, start);
+    });
+  }
+  start();
 })();
 """
 
@@ -180,7 +191,7 @@ html, n_attr = re.subn(r'\son[a-zA-Z]+\s*=\s*"[^"]*"', '', html)
 html = re.sub(r"\son[a-zA-Z]+\s*=\s*'[^']*'", '', html)
 
 # 外置启动脚本挂在 </body> 前；让位脚本要最先执行，其他脚本之前
-html = html.replace('</body>', '<script src="chrome-inset.js" charset="utf-8"></script>\n<script src="boot.js" charset="utf-8"></script>\n</body>')
+html = html.replace('</body>', '<script src="chrome-inset.js" charset="utf-8"></script>\n<script src="studio-storage.js" charset="utf-8"></script>\n<script src="boot.js" charset="utf-8"></script>\n</body>')
 open(html_path, 'w', encoding='utf-8').write(html)
 print(f'  移除内联脚本 {len(inline)} 段、行内事件 {n_attr} 处，已挂 chrome-inset.js + boot.js')
 
@@ -196,10 +207,31 @@ if re.search(r'\son[a-zA-Z]+\s*=', html):
 kept = len(re.findall(r'<script\b[^>]*\bsrc\s*=', html, re.I))
 print(f'  保留外链脚本 {kept} 段')
 
-# ------------------------------------------- 5. 审计
-# 当前 minitool-zip-builder 规范不要求包内清单文件（mini_tool.json），
-# 只做文件体积等审计；manifest 脚本已随 Skill 版本更新移除。
+# ------------------------------------------- 5. 容器存档与审计
+step('接入容器存档')
+shutil.copyfile(os.path.join(os.path.dirname(__file__), 'studio-storage.js'),
+                os.path.join(DST, 'studio-storage.js'))
+bundle = os.path.join(DST, 'assets', 'main', 'index.js')
+with open(bundle, encoding='utf-8') as f:
+    js = f.read()
+platform_start = js.find('System.register("chunks:///_virtual/Platform.ts"')
+platform_end = js.find('System.register(', platform_start + 1)
+if platform_start < 0 or platform_end < 0:
+    fail('找不到 Creator 的 Platform 模块')
+platform_js = js[platform_start:platform_end]
+for method in ('getItem', 'setItem', 'removeItem'):
+    pattern = r'\b[\w$]+\.localStorage\.' + method + r'\('
+    platform_js, patched = re.subn(pattern, 'window.studioMinitoolStorage.' + method + '(', platform_js)
+    if patched != 1:
+        fail(f'Platform 的存档入口 {method} 匹配了 {patched} 处')
+with open(bundle, 'w', encoding='utf-8') as f:
+    f.write(js[:platform_start] + platform_js + js[platform_end:])
+
 step('审计')
+write_manifest = os.path.join(SKILL_DIR, 'scripts', 'write_manifest.mjs')
+if not os.path.isfile(write_manifest):
+    fail(f'找不到 {write_manifest}，先安装 minitool-zip-builder Skill')
+subprocess.run(['node', write_manifest, DST, 'true'], check=True, cwd=ROOT)
 audit_js = os.path.join(SKILL_DIR, 'scripts', 'audit_artifact.mjs')
 if not os.path.isfile(audit_js):
     fail(f'找不到 {audit_js}，先安装 minitool-zip-builder Skill')
