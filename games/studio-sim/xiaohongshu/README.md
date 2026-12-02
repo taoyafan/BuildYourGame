@@ -150,16 +150,6 @@ redapp upload --file xiaohongshu/build/minitool.zip --type pkg --confirm <planHa
 4. `status --app-id` 在未送审前返回"小工具不存在"是正常的，不代表预览失败。
 5. `mini-app-simulator: blocked` 的 rejection 来自容器自身，预览环境常见，无害。
 
-## 已验证的真机环境
-
-小米 V2307A，Android 16，WebView Chrome 124，Adreno 750：
-
-- 外置脚本可执行，内联脚本被拦
-- `eval` / `new Function` 均被拦
-- WebGL2 可用
-- `fetch` / XHR / `arrayBuffer` 读包内文件正常
-- 动态插入 `<script>` 可行
-
 ## 待办
 
 - [ ] 音效恢复：白名单无音频后缀，需换加载通路（如把音频塞进 json/base64 用 WebAudio 播），工作量不小
