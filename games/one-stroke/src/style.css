@@ -1,0 +1,45 @@
+:root{--ink:#172e29;--green:#234a40;--mint:#e8efe7;--paper:#fbfcf3;--line:#b8c9bc;--red:#ad4233;--muted:#4b6258}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:repeating-linear-gradient(118deg,transparent 0,transparent 53px,rgba(50,90,73,.035) 54px,transparent 55px),var(--mint);font-family:'Microsoft YaHei','PingFang SC',sans-serif}
+main{width:100%;max-width:530px;padding:24px 24px 16px;margin:auto;padding-top:var(--content-top,24px);padding-bottom:calc(16px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+.masthead,.footer,.caption,.heading,.modal-top{display:flex;align-items:center;justify-content:space-between}
+.masthead{padding:0 0 11px;border-bottom:1px solid var(--line);font-size:13px;font-weight:bold}
+.edition,.footer span:last-child{font-family:Georgia,serif;font-size:11px;color:var(--muted)}
+.heading{margin:17px 0 18px}
+.eyebrow{margin:0 0 5px;color:var(--red);font-size:12px;font-weight:bold}
+h1{font-family:'Songti SC',SimSun,'Noto Serif CJK SC',serif;font-size:46px;line-height:1.04;margin:0}
+.stamp{width:50px;height:53px;display:flex;align-items:center;justify-content:center;flex-direction:column;flex:none;border:2px solid currentColor;outline:1px dashed currentColor;outline-offset:3px;color:var(--red);font:20px/1 'Songti SC',SimSun,serif;transform:rotate(8deg);margin-right:8px}
+.stamp span{font-size:17px}
+.board{position:relative;background:var(--paper);border:1px solid #8da597;border-radius:4px;box-shadow:4px 5px 0 #c6d6c9;background-image:radial-gradient(#bacabc 1px,transparent 1px);background-size:17px 17px}
+#board{display:block;width:100%;height:auto;touch-action:none}
+.board-mark,.sheet,.cover{position:absolute;pointer-events:none}
+.board-mark{top:12px;left:15px;color:var(--red);font-size:15px}
+.sheet{right:13px;bottom:12px;color:var(--muted);background:var(--paper);font-size:11px;padding:3px 6px;border:1px solid var(--line)}
+.cover{inset:0;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;color:var(--green)}
+.cover svg{animation:arrive .4s ease-out both}
+@keyframes arrive{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.caption{margin:17px 0 12px;min-height:33px;gap:8px}
+.caption strong{font-size:15px}
+.caption span{font-size:12px;color:var(--muted);text-align:right}
+.actions,.modes{display:flex;margin:0 -4px}
+.actions button,.modes button{margin:0 4px;flex:1 1 auto}
+button{min-height:46px;border:1px solid var(--green);border-radius:4px;background:var(--green);color:white;cursor:pointer;font-family:inherit;font-weight:bold;font-size:14px;padding:8px 12px}
+button:disabled{opacity:.52;cursor:default}
+button:focus{outline:2px solid var(--red);outline-offset:2px}
+button:focus:not(:focus-visible){outline:none}
+button.secondary{background:transparent;color:var(--green)}
+.actions button.secondary:not(#save){flex:0 0 48px;display:flex;align-items:center;justify-content:center}
+.footer{margin:18px 0 0;border-top:1px solid var(--line);padding-top:10px;font-size:11px;color:var(--muted)}
+.geometry{position:absolute;left:0;top:0;pointer-events:none}
+.overlay{position:fixed;z-index:2;top:0;right:0;bottom:0;left:0;background:rgba(23,46,41,.63);overflow:auto;padding:16px;display:flex;align-items:flex-start;justify-content:center;padding-top:var(--content-top,16px)}
+.modal{width:100%;max-width:360px;padding:16px;background:var(--mint);border-radius:6px;margin:auto}
+.modal-top{margin-bottom:10px}
+.modal h2{margin:0;font:700 22px 'Songti SC',SimSun,serif}
+.modal-top button{min-height:36px;font-size:20px}
+.modes button{min-height:38px;background:transparent;color:var(--green)}
+.modes button[aria-pressed=true]{background:var(--green);color:white}
+#postcard{display:block;width:100%;height:auto;max-width:270px;margin:12px auto;border:1px solid var(--line)}
+.feedback{margin:8px 0 0;font-size:12px;color:var(--muted);min-height:16px}
+@media(max-width:359px){main{padding-left:16px;padding-right:16px}h1{font-size:40px}}
+@media(prefers-reduced-motion:reduce){.cover svg{animation:none}}
