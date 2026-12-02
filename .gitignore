@@ -2,25 +2,25 @@
 *.tmp.cjs
 *.tmp.js
 *.tmp.html
-creator/library/
-creator/temp/
-creator/local/
-creator/build/
-creator/profiles/
-creator/node_modules/
-creator/taptap/
-creator/extensions/taptap-minigame-tools/
-creator/assets/resources/icons/
-creator/assets/resources/icons.meta
-creator/assets/resources/sounds/
-creator/assets/resources/sounds.meta
+**/node_modules/
+/games/studio-sim/creator/library/
+/games/studio-sim/creator/temp/
+/games/studio-sim/creator/local/
+/games/studio-sim/creator/build/
+/games/studio-sim/creator/profiles/
+/games/studio-sim/creator/taptap/
+/games/studio-sim/creator/extensions/taptap-minigame-tools/
+/games/studio-sim/creator/assets/resources/icons/
+/games/studio-sim/creator/assets/resources/icons.meta
+/games/studio-sim/creator/assets/resources/sounds/
+/games/studio-sim/creator/assets/resources/sounds.meta
+/games/*/dist/
 
 # 本地旧版 HTML 预览产物，不属于 Creator 工程
-/dist/
-/web/
+/games/studio-sim/web/
 
 # 旧美术素材：只留概念图，分层重出；归档只在本机
-/art/archive/
+/games/studio-sim/art/archive/
 
 # Local promotional video
-/art/production/promo/造游工坊-竖屏宣传片.mp4
+/games/studio-sim/art/production/promo/造游工坊-竖屏宣传片.mp4
