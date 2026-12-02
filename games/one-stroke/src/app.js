@@ -16,7 +16,23 @@
   const playerColor = '#234a40';
   const width = 360;
   const height = 324;
-  let index = 0;
+  const passScore = 50;
+  const progressBoard = 1;
+  const submitted = {};
+  const attemptsKey = 'one-stroke:' + deck.id + ':submitted';
+  const rankToggle = get('rank-toggle');
+  const ranks = get('ranks');
+  const rankStatus = get('rank-status');
+  let attemptsReady = !window.xhs;
+  let attemptWrites = Promise.resolve();
+  let rankEnabled = false;
+  let rankWriting = false;
+  let rankReading = false;
+  let progress = 0;
+  let sentProgress = 0;
+  let rankReadAt = 0;
+  let index = -1;
+  let demoToken = 0;
   let reference = [];
   let drawing = [];
   const session = {};
@@ -32,14 +48,16 @@
     document.dispatchEvent(new CustomEvent('stroke:metric', { detail: { event, question: question().id, deck: deck.id } }));
   }
 
-  function question() { return deck.questions[index]; }
+  function question() { return deck.questions[index] || deck.practice; }
 
   function loadQuestion() {
+    demoToken++;
     geometry.setAttribute('d', question().path);
     const length = geometry.getTotalLength();
     const count = Math.ceil(length / 2);
     reference = Array.from({ length: count + 1 }, (_, step) => geometry.getPointAtLength(length * step / count));
-    get('number').textContent = '第' + (index + 1) + '封 · ' + ('0' + (index + 1)).slice(-2) + ' / ' + ('0' + deck.questions.length).slice(-2);
+    get('number').textContent = index < 0 ? '热身 · 不计分' : '第' + (index + 1) + '封 · ' + ('0' + (index + 1)).slice(-2) + ' / ' + ('0' + deck.questions.length).slice(-2);
+    active = null;
     drawing = [];
     state('ready');
   }
@@ -66,14 +84,15 @@
   function state(next) {
     mode = next;
     get('cover').hidden = next !== 'ready';
-    retry.hidden = next !== 'draw' && next !== 'result';
-    cards.hidden = next !== 'result';
+    retry.hidden = next !== 'result' && (next !== 'draw' || active !== null || !drawing.length);
+    cards.hidden = next !== 'result' || index < 0;
+    get('skip').hidden = index >= 0 || next === 'result' || active !== null;
     const last = index === deck.questions.length - 1;
     const labels = {
       ready: [question().name, '等一笔落在纸上', '看一遍', '封存中'],
       showing: ['看这一笔', '', '演示中', '墨迹渐隐'],
       draw: ['轮到你了', '一笔画完', '交卷揭晓', '记忆稿'],
-    }[next] || [question().name + ' · ' + result.score + '%', coverageLabel(), last ? '从第一封再来' : '下一封', '红：原线　绿：你的线'];
+    }[next] || [index < 0 ? '练习完成' : '复刻 ' + result.score + ' 分', index < 0 ? '' : result.label, index < 0 ? '开始第一封' : last ? '从第一封再来' : '下一封', '红：原线　绿：你的线'];
     get('status').textContent = labels[0];
     get('detail').textContent = labels[1];
     primary.textContent = labels[2];
@@ -83,11 +102,13 @@
   }
 
   function demo() {
+    const token = ++demoToken;
     state('showing');
     const duration = question().duration;
     let previous;
     let elapsed = 0;
     function frame(time) {
+      if (token !== demoToken) return;
       elapsed += previous === undefined ? 0 : Math.min(time - previous, 70);
       previous = time;
       if (elapsed >= duration + 1000) { state('draw'); return; }
@@ -189,15 +210,19 @@
     const forward = align(own, withTangents(target));
     const backward = align(own, withTangents(target.reverse()));
     const best = forward.fit >= backward.fit ? forward : backward;
-    return { score: Math.round(100 * Math.pow(best.fit, 1.65)), coverage: Math.round(100 * best.coverage) };
+    const length = points => points.reduce((total, point, step) => step ? total + distance(points[step - 1], point) : total, 0);
+    const completeness = Math.min(1, best.coverage / .75, length(stroke) / (.75 * length(original)));
+    return Math.round(100 * Math.pow(best.fit, 1.65) * completeness);
   }
 
-  function coverageLabel() { return '按序覆盖 ' + result.coverage + '%'; }
+  function startFirst() { index = 0; loadQuestion(); }
+  get('skip').addEventListener('click', startFirst);
 
   board.addEventListener('pointerdown', event => {
     if (mode !== 'draw' || active !== null || drawing.length || event.button !== 0) return;
     active = event.pointerId;
     board.setPointerCapture(active);
+    get('skip').hidden = true;
     append(event);
     render();
   });
@@ -218,10 +243,19 @@
   primary.addEventListener('click', () => {
     if (mode === 'ready') demo();
     else if (mode === 'draw' && validDrawing()) {
-      result = grade(drawing, reference);
-      if (!session.first_submit) record('first_submit');
+      if (index >= 0) {
+        const id = question().id;
+        const score = grade(drawing, reference);
+        result = { score, label: score < passScore ? '未达标 · 50 分通过' : submitted[id] ? '练习通过' : attemptsReady ? '首笔通过' : '通过' };
+        submitted[id] = true;
+        saveAttempts();
+        progress = Math.max(progress, index + 1);
+        submitProgress();
+        if (!session.first_submit) record('first_submit');
+      }
       state('result');
     } else if (mode === 'result') {
+      if (index < 0) { startFirst(); return; }
       if (index === 0 && !session.next_start) record('next_start');
       index = (index + 1) % deck.questions.length;
       if (index === 0) loadQuestion();
@@ -258,7 +292,7 @@
     line(context, drawing, playerColor, 3.5);
     context.restore();
     text(question().note, 72, 741, 'bold 34px serif', playerColor);
-    text(showAnswer ? '相似度 ' + result.score + '%  /  ' + coverageLabel() : '第 ' + (index + 1) + ' 封  /  这是我记住的样子', 72, 791, '23px sans-serif', playerColor);
+    text(showAnswer ? '复刻 ' + result.score + ' 分' : '第 ' + (index + 1) + ' 封  /  这是我记住的样子', 72, 791, '23px sans-serif', playerColor);
     text('一笔复刻', 72, 830, 'bold 20px sans-serif', originalColor);
     get('invite').setAttribute('aria-pressed', String(!showAnswer));
     get('compare').setAttribute('aria-pressed', String(showAnswer));
@@ -287,6 +321,93 @@
   });
 
   function has(method) { return platform && typeof platform[method] === 'function'; }
+
+  async function restoreAttempts() {
+    if (clientVersion < 9460 || !has('getStorage') || !has('setStorage')) return;
+    try {
+      const { data } = await platform.getStorage({ key: attemptsKey });
+      const previous = data === '' || data === null ? {} : JSON.parse(data);
+      if (!previous || typeof previous !== 'object' || Array.isArray(previous)) return;
+      deck.questions.forEach(({ id }) => { if (previous[id] === true) submitted[id] = true; });
+      attemptsReady = true;
+      if (Object.keys(submitted).length) saveAttempts();
+    } catch (error) { return; }
+  }
+
+  function saveAttempts() {
+    if (!platform || !attemptsReady) return;
+    const data = JSON.stringify(submitted);
+    attemptWrites = attemptWrites.then(() => platform.setStorage({ key: attemptsKey, data })).catch(() => {});
+  }
+
+  function rankError(error) {
+    if (error && (error.errCode === 1005 || error.errCode === 10003)) {
+      rankEnabled = false;
+      rankToggle.hidden = true;
+      rankToggle.setAttribute('aria-expanded', 'false');
+      ranks.hidden = true;
+    }
+  }
+
+  async function submitProgress() {
+    if (!rankEnabled || rankWriting || progress <= sentProgress) return;
+    const score = progress;
+    rankWriting = true;
+    try {
+      const reply = await platform.submitScore({ board: progressBoard, score });
+      sentProgress = Math.max(score, reply.score);
+      if (!Number.isFinite(sentProgress)) sentProgress = score;
+    } catch (error) {
+      rankError(error);
+      if (error && error.errCode === 2004) sentProgress = score;
+    } finally {
+      rankWriting = false;
+      if (progress > score) submitProgress();
+    }
+  }
+
+  function showRanks(entries) {
+    const list = get('rank-list');
+    list.textContent = '';
+    for (const entry of entries) {
+      if (!Number.isInteger(entry.score) || !deck.questions[entry.score - 1]) continue;
+      const row = document.createElement('li');
+      row.value = entry.rank;
+      row.textContent = (entry.nickname || '匿名玩家') + ' · 第 ' + entry.score + ' 封';
+      list.appendChild(row);
+    }
+    rankStatus.textContent = list.children.length ? '最高交卷进度 · 前 100 名' : '还没有玩家上榜';
+  }
+
+  async function loadRanks() {
+    if (!rankEnabled || rankReading || Date.now() - rankReadAt < 30000) return;
+    rankReading = true;
+    rankStatus.textContent = '正在读取榜单…';
+    try {
+      for (const delay of [500, 1000, 0]) {
+        try {
+          const reply = await platform.getRankList({ board: progressBoard, period: 'all' });
+          showRanks(reply.data);
+          rankReadAt = Date.now();
+          return;
+        } catch (error) {
+          if (!delay || ranks.hidden || !error || error.errCode !== 2002) throw error;
+          await new Promise(resolve => setTimeout(resolve, delay));
+          if (ranks.hidden || !rankEnabled) return;
+        }
+      }
+    } catch (error) {
+      rankError(error);
+      rankStatus.textContent = '暂时读不到榜单，请稍后再试';
+    } finally { rankReading = false; }
+  }
+
+  rankToggle.addEventListener('click', () => {
+    ranks.hidden = !ranks.hidden;
+    rankToggle.setAttribute('aria-expanded', String(!ranks.hidden));
+    if (!ranks.hidden) loadRanks();
+  });
+
   function mediaControls() {
     get('post').hidden = !has('postNote');
     get('save').hidden = !(clientVersion >= 9420 && has('saveImageToPhotosAlbum'));
@@ -303,7 +424,7 @@
     try {
       const image = postcard.toDataURL('image/png');
       if (post) {
-        await platform.postNote({ title: '我寄出了一笔日常', content: showAnswer ? question().note : '我只看了一遍，这是我记住的那一笔。换你来？', mediaInfo: { image_resources: [{ url: image }] } });
+        await platform.postNote({ title: '我寄出了一笔日常', content: showAnswer ? question().note : '这是我记住的那一笔。换你来？', mediaInfo: { image_resources: [{ url: image }] } });
         feedback.textContent = '已返回一笔复刻';
       } else {
         await platform.saveImageToPhotosAlbum({ filePath: image });
@@ -339,6 +460,10 @@
       try { launch = await platform.getLaunchOptions(); clientVersion = readVersion(launch); } catch (error) { clientVersion = 0; }
     }
     mediaControls();
+    restoreAttempts();
+    rankEnabled = clientVersion >= 9510 && has('submitScore') && has('getRankList');
+    rankToggle.hidden = !rankEnabled;
+    submitProgress();
     if (clientVersion >= 9490 && has('getWindowInfo')) {
       const measure = async () => { try { setWindow(await platform.getWindowInfo()); } catch (error) { return; } };
       window.addEventListener('resize', measure);

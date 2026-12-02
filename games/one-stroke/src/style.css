@@ -30,6 +30,11 @@ button:focus{outline:2px solid var(--red);outline-offset:2px}
 button:focus:not(:focus-visible){outline:none}
 button.secondary{background:transparent;color:var(--green)}
 .actions button.secondary:not(#save){flex:0 0 48px;display:flex;align-items:center;justify-content:center}
+#skip,#rank-toggle{display:block;margin:6px auto 0;border:0}
+#ranks{border-top:1px solid var(--line);font-size:13px}
+#rank-status{color:var(--muted);margin:10px 0}
+#rank-list{margin:0;padding:0 6px 0 34px;max-height:240px;overflow:auto}
+#rank-list li{padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:break-word}
 .footer{margin:18px 0 0;border-top:1px solid var(--line);padding-top:10px;font-size:11px;color:var(--muted)}
 .geometry{position:absolute;left:0;top:0;pointer-events:none}
 .overlay{position:fixed;z-index:2;top:0;right:0;bottom:0;left:0;background:rgba(23,46,41,.63);overflow:auto;padding:16px;display:flex;align-items:flex-start;justify-content:center;padding-top:var(--content-top,16px)}
