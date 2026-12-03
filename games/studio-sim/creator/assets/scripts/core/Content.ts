@@ -125,7 +125,7 @@ function recruitMenu(state: any, id: string) {
   return { title: '招聘' + core.ROLES[role].name, blocks };
 }
 
-export function menu(state: any, route: any, slots: any[] = [], onlineRankings = false) {
+export function menu(state: any, route: any, slots: any[] = [], onlineRankings = false, canShare = false) {
   if (!route) return null;
   switch (route.menu) {
     case 'setup': return { title: '成立工作室', blocks: [] };
@@ -208,11 +208,14 @@ export function menu(state: any, route: any, slots: any[] = [], onlineRankings =
       if (!released) return { title: event.title, blocks: [{ type: 'text', text: event.text }, choices] };
       const blocks: any[] = [
         { type: 'cover', book: released },
-        { type: 'payout', amount: released.openingReceipt, label: '首日到账', note: '首日售出 ' + number(released.openingUnits) + ' 份 · 玩家评价 ' + released.reviewScore.toFixed(1) },
+        { type: 'payout', amount: released.openingReceipt, units: released.openingUnits, label: '首日到账', note: '首日售出 ' + number(released.openingUnits) + ' 份 · 玩家评价 ' + released.reviewScore.toFixed(1), score: released.reviewScore.toFixed(1) },
         ...(released.review?.quotes?.length ? [{ type: 'quotes', items: released.review.quotes }] : []),
         { type: 'text', text: event.text },
         ...gainedBlocks(state, event),
-        { type: 'buttons', items: [{ text: released.tutorial ? '查看首作复盘' : '查看发售复盘', action: 'review', data: { id: released.id }, anchor: 'review' }] },
+        { type: 'buttons', columns: canShare ? 2 : 1, items: [
+          { text: released.tutorial ? '查看首作复盘' : '查看发售复盘', action: 'review', data: { id: released.id }, anchor: 'review' },
+          ...(canShare ? [{ text: '分享成绩', icon: 'Share2', action: 'share', data: { headline: '《' + released.name + '》首日到账 ' + money(released.openingReceipt), detail: '首日售出 ' + number(released.openingUnits) + ' 份 · 玩家评价 ' + released.reviewScore.toFixed(1) } }] : [])
+        ] },
         choices
       ];
       return { title: event.title, blocks };
@@ -368,7 +371,7 @@ function projectDetails(state: any, project: any) {
       { text: '调整分工', detail: '谁做哪几项工作', icon: 'Users', action: 'menu', data: { menu: 'assign', id: project.id }, anchor: 'assign' },
       { text: '自动分工', detail: idlers ? idlers + ' 人空闲 · 各做最拿手的未完成项' : '现在没有空闲的人', icon: 'UserPlus', action: 'auto-assign', data: { id: project.id }, disabled: !idlers },
       { text: '试玩', detail: demo ? (project.test ? '最近一次新发现 ' + (project.test.found ?? 0) + ' 项缺陷 · 查看反馈或再招一批' : '花一点钱招玩家，找缺陷、看玩家买不买账') : '体验版完成后开放', icon: 'FlaskConical', action: 'menu', data: { menu: 'testing', id: project.id }, disabled: !demo, anchor: 'testing' },
-      { text: '市场与推广', detail: demo ? (project.promoted ? '共投入 ' + money(project.promoted) + ' · 报名展会' : '推广 · 报名展会') : '体验版完成后开放', icon: 'Megaphone', action: 'menu', data: { menu: 'market', id: project.id }, disabled: !demo },
+      { text: '市场与推广', detail: demo ? (project.promoted ? '共投入 ' + money(project.promoted) + (core.expoOpen(state) ? ' · 报名展会' : '') : (core.expoOpen(state) ? '推广 · 报名展会' : '推广')) : '体验版完成后开放', icon: 'Megaphone', action: 'menu', data: { menu: 'market', id: project.id }, disabled: !demo },
       { text: '游戏内容', detail: '每个轴用了哪些模块', icon: 'Wrench', action: 'menu', data: { menu: 'content', id: project.id } }
     ] },
     { type: 'checklist', items: core.launchChecklist(state, project) },
@@ -846,19 +849,20 @@ function marketMenu(state: any, id?: string) {
   const blocks: any[] = [];
   const offers = core.exhibitionOffers(state);
   const currentNotReady = !!project && project.progress < 55;
-  const expo: any[] = [{ type: 'section', title: '展会' }];
+  const expoReady = core.expoOpen(state);
+  const expo: any[] = [{ type: 'section', title: expoReady ? '展会' : '行业' }];
   expo.push({ type: 'lines', items: [...offers.map((offer: any) => {
     const left = offer.deadline - state.day;
     const cutoff = left > 0 ? '报名截止还有 ' + left + ' 天' : left === 0 ? '今天报名截止' : '报名已截止';
     return [offer.name + ' · 报名 ' + money(offer.fee), cutoff];
   }), ['评选', core.dueText(state, Math.ceil(state.day / 180) * 180)]] });
-  expo.push({ type: 'buttons', anchor: 'exhibitions', columns: 3, items: offers.map((offer: any) => ({ text: offer.entry ? core.TIERS[offer.tier].name + '展已报名' : '报名' + core.TIERS[offer.tier].name + '展', action: 'menu', data: { menu: 'exhibition-confirm', id: project?.id, dim: String(offer.tier) }, disabled: !offer.available || currentNotReady })) });
+  if (expoReady) expo.push({ type: 'buttons', anchor: 'exhibitions', columns: 3, items: offers.map((offer: any) => ({ text: offer.entry ? core.TIERS[offer.tier].name + '展已报名' : '报名' + core.TIERS[offer.tier].name + '展', action: 'menu', data: { menu: 'exhibition-confirm', id: project?.id, dim: String(offer.tier) }, disabled: !offer.available || currentNotReady })) });
   expo.push({ type: 'actions', items: [
-    { text: '日历', detail: '展会、评选、媒体评级与对手发售日。', icon: 'CalendarDays', action: 'menu', data: { menu: 'industry' } },
+    { text: '日历', detail: (expoReady ? '展会、' : '') + '评选、媒体评级与对手发售日。', icon: 'CalendarDays', action: 'menu', data: { menu: 'industry' } },
     { text: '行业', detail: '榜单、对手、新闻与评选。', icon: 'Newspaper', action: 'menu', data: { menu: 'industry' } },
-    { text: '展会与媒体', detail: '历届参展名次与报道。', icon: 'Award', action: 'menu', data: { menu: 'exhibitions' } }
+    ...(expoReady ? [{ text: '展会与媒体', detail: '历届参展名次与报道。', icon: 'Award', action: 'menu', data: { menu: 'exhibitions' } }] : [])
   ] });
-  if (currentNotReady) expo.push({ type: 'text', text: '当前项目完成体验版后才能报名展会。', muted: true });
+  if (expoReady && currentNotReady) expo.push({ type: 'text', text: '当前项目完成体验版后才能报名展会。', muted: true });
   if (project && !project.released) {
     blocks.push({ type: 'section', title: '推广《' + project.name + '》' });
     const status = core.promoStatus(state, project);
@@ -1296,7 +1300,7 @@ function financeMenu(state: any, onlineRankings: boolean) {
       // move settles short of the full-month figure — that is the bill, not a calculation error.
       { type: 'section', title: '办公室' },
       { type: 'lines', items: [['现在', core.OFFICES[state.office].name + ' · ' + core.seats(state) + ' 个工位 · 月租 ' + money(core.OFFICES[state.office].rent)], ...(nextOffice ? [['下一档', nextOffice.name + ' · ' + nextOffice.seats + ' 个工位 · 月租 ' + money(nextOffice.rent)]] : [])] },
-      ...(nextOffice && moveCost !== null ? [{ type: 'buttons', anchor: 'move', items: [{ text: (state.office === 1 ? '搬进' : '扩建为') + nextOffice.name + ' · ' + money(moveCost), action: 'move', icon: 'Building2', disabled: state.cash < moveCost }] }, { type: 'text', text: '搬家费 ' + money(moveCost) + '，之后月开支约 ' + money(core.monthlyCost(state) - core.OFFICES[state.office].rent + nextOffice.rent) + '。', muted: true }] : nextOffice ? [{ type: 'text', text: '交付委托后会租下' + nextOffice.name + '。', muted: true }] : [{ type: 'text', text: '已经是最大的办公室了。', muted: true }]),
+      ...(nextOffice && moveCost !== null ? [{ type: 'buttons', anchor: 'move', items: [{ text: (state.office <= 1 ? '搬进' : '扩建为') + nextOffice.name + (moveCost ? ' · ' + money(moveCost) : ''), action: 'move', icon: 'Building2', disabled: state.cash < moveCost }] }, { type: 'text', text: '搬家费 ' + money(moveCost) + '，之后月开支约 ' + money(core.monthlyCost(state) - core.OFFICES[state.office].rent + nextOffice.rent) + '。', muted: true }] : nextOffice ? [{ type: 'text', text: '交付委托后会租下' + nextOffice.name + '。', muted: true }] : [{ type: 'text', text: '已经是最大的办公室了。', muted: true }]),
       { type: 'actions', items: [
         { text: core.STAR_MARKS[rating.tier] + ' ' + core.STAR_NAMES[rating.tier] + '工作室 · 评级 ' + Math.round(rating.published) + ' 分', detail: core.RATING_MEDIA + (rating.watch ? '已列入观察名单' : '每季度评级') + ' · ' + core.dueText(state, rating.next), icon: 'Award', action: 'menu', data: { menu: 'rating' }, tag: rating.watch ? '观察' : '' },
         { text: '模块库', detail: Object.keys(core.MODULES).filter(line => core.lineInfo(state, line).level).length + ' 个已有模块 · 玩法、技术、美术、音乐' + (Object.keys(state.licenses || {}).length ? ' · 授权中 ' + Object.keys(state.licenses).length + ' 个' : ''), icon: 'Wrench', action: 'menu', data: { menu: 'library' }, anchor: 'library' },
@@ -1322,13 +1326,14 @@ function financeMenu(state: any, onlineRankings: boolean) {
   };
 }
 
-const rankNames: Record<core.StudioRecord, string> = { funds: '总资金', profit: '年度盈利', days: '创业天数', achievements: '成就数' };
+const rankNames: Record<core.StudioRecord, string> = { funds: '总资金', bestTitle: '单作最大盈利', days: '创业天数', achievements: '成就数' };
+const periodNames: Record<string, string> = { week: '周榜', month: '月榜', all: '总榜' };
 
 function rankValue(record: core.StudioRecord, score: number) {
   return record === 'days' ? number(score) + ' 天' : record === 'achievements' ? number(score) + ' 个' : money(score);
 }
 
-export function playerRankingMenu(record: core.StudioRecord, scores: Record<core.StudioRecord, number | null>,
+export function playerRankingMenu(record: core.StudioRecord, period: string, scores: Record<core.StudioRecord, number | null>,
     snapshot: { rows: { rank: number; nickname: string | null; score: number }[]; mine: { status: string; rank: number | null; score: number | null } } | null,
     failed: boolean) {
   const score = scores[record];
@@ -1336,12 +1341,15 @@ export function playerRankingMenu(record: core.StudioRecord, scores: Record<core
   const rank = mine?.status === 'EXACT' && mine.score !== null ? '第 ' + mine.rank + ' 名'
     : mine?.status === 'OVER_LIMIT' ? '500+' : snapshot ? '未上榜' : '—';
   return { title: '排行榜', blocks: [
-    { type: 'help', title: '榜单规则', text: '总资金取每天现金的最高值；年度盈利取完整游戏年的净盈利，扣除创始人注资；创业天数只计已走完的游戏日；成就数是本局已解锁的成就。' },
+    { type: 'help', title: '榜单规则', text: '总资金取每天现金的最高值；单作最大盈利取已发售作品里回款减投入最高的一部；创业天数只计已走完的游戏日；成就数是本局已解锁的成就。周榜每周一、月榜每月 1 日重新开始。' },
+    { type: 'segments', items: Object.entries(periodNames).map(([key, text]) => ({
+      text, active: key === period, action: 'rank-period', data: { period: key }
+    })) },
     { type: 'segments', items: Object.entries(rankNames).map(([key, text]) => ({
       text, active: key === record, action: 'rank-tab', data: { record: key }
     })) },
     { type: 'stats', tone: 'plain', items: [['我的名次', rank], ['本局最佳', score === null ? '—' : rankValue(record, score)]] },
-    { type: 'section', title: '总榜' },
+    { type: 'section', title: periodNames[period] || '总榜' },
     ...(failed ? [
       { type: 'text', text: '暂时无法读取排行榜。', muted: true },
       { type: 'buttons', items: [{ text: '重试', icon: 'RotateCcw', action: 'rank-retry' }] }
@@ -1611,6 +1619,12 @@ function unlockStep(state: any, route: any): GuideStep | null {
     if (state.event) return null;
     const steps: Array<() => GuideStep | null> = [
       () => state.staff.some((person: any) => person.stressTags.length) ? once('stressIntro', 'nav-team', '有人挂上了负面标签：「疲惫」拉低产出，「想走」每天可能提离职。先停掉加班，团队页还有别的办法。') : null,
+      // Each part of the office is explained when it first has something to show.
+      () => core.achievementsOf(state).count > 0 ? once('goal', 'shelf', '拿到第一个成就了：办公室里的奖杯架就是成就墙，点开看看公司要走的里程碑。') : null,
+      () => state.reports.length ? once('money', 'finance', '第一次月结：月开支 = 工资 + 房租，按天累计、月底统一扣除。') : null,
+      () => (state.rating?.history || []).length && !seen.scene ? once('sceneTier', 'tier', '媒体第一次给工作室评级了：星级铭牌显示这个评级，点开看分数怎么算。') : null,
+      () => (state.awards.length || core.expoOpen(state)) && !seen.scene ? once('sceneBoard', 'board', '日历：' + (core.expoOpen(state) ? '展会、' : '') + '评选、评级和对手的发售日都在上面。') : null,
+      () => core.expoOpen(state) ? once('expoOpen', 'nav-market', '团队满 ' + core.EXPO_STAFF + ' 人，展会开放了：在「市场」里报名，需要体验版，名次靠前能换来关注。') : null,
       () => state.catalog.length ? once('unlockWeb', 'nav-team', '已解锁：招聘网站、音频与测试岗位，以及中型作品。') : null,
       () => state.office === 1 && (state.catalog.length || state.staff.length >= core.seats(state)) ? once('unlockMove', 'nav-finance', '办公室随时可以搬：点「公司」，在办公室一栏能看到搬家费和搬家后的月租。') : null,
       () => state.office >= 2 ? once('unlockOffice', 'nav-team', '搬进正式办公室了：多了「行业推荐」和「猎头」，立项也能选大型作品，做好的模块还能授权给同行。') : null,
@@ -1635,7 +1649,8 @@ function unlockStep(state: any, route: any): GuideStep | null {
       return once('overtimeIntro', 'overtime', '这里可以只让这个人加班，开关就在下面，随时能关掉。')
         || (state.staff.length > 1 ? once('mentorIntro', 'mentor', '带教：能力强的同事能带他提高某一项，两人在同一项目才生效，产出都会变慢。') : null);
     }
-    case 'market': return demo ? once('expoIntro', 'exhibitions', '展会按日历举办，报名需要体验版：级别越高报名费越贵、对手越强，名次靠前能换来关注。') : null;
+    case 'market': return demo && core.expoOpen(state) ? once('expoIntro', 'exhibitions', '展会按日历举办，报名需要体验版：级别越高报名费越贵、对手越强，名次靠前能换来关注。') : null;
+    case 'recruit': return core.channelOpen(state, 'web') ? once('recruitChannels', 'recruit-channels', '招聘网站开放了：不同渠道对应不同候选人，越往后能力越强、招聘费也越高。') : null;
     case 'book': {
       const book = state.catalog.find((item: any) => item.id === route.id);
       return book ? once('bookOpsAll', 'book-ops', '已发售的作品还能继续经营：开补丁、促销、做资料片；口碑达到 70 分还能开发续作。') : null;
@@ -1656,10 +1671,6 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
   if (!route) {
     if (state.event) return { anchor: 'next', text: '有一个决定在等你，点这里查看。' };
     const steps: Array<() => GuideStep | null> = [
-      // Where you are comes before what you do: the goal card carries both the ambition and the current
-      // state, so the opening sequence starts there, then reads the money, and only then asks for a title.
-      () => introduce('goal', 'shelf', '欢迎！你是工作室的创始人。办公室里的奖杯架是成就墙：点开看看公司要走的里程碑。'),
-      () => explain('money', 'finance', '资金是你的全部家当。月开支 = 工资 + 房租，按天累计、月底统一扣除。'),
       () => project?.job && !seen.jobIntro ? explain('jobIntro', 'track', '你一个人在家里接了第一份委托：' + core.MODULES[project.job.module].name + '。做完有一笔报酬，这块模块也会留在你手里，之后做自己的游戏时直接用上。') : null,
       () => project?.job && !playing && !seen.clock ? { anchor: 'clock', text: '点这里开始时间，把委托做完。右边可以切换速度。', tap: 'clock' } : null,
       // The finished commission becomes a library entry: go and see it before starting a title.
@@ -1682,13 +1693,8 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
       // "知道了" notes are optional everywhere, the main screen included: the highlighted control stays
       // live, so acting on it and dismissing the tip are both valid. Only the steps below are forced taps —
       // there, opening the page is the lesson itself.
-      // The office is several entrances, not one: walking the player through them one at a time beats a
-      // single sentence that names all of them at once. The big screen only exists from the cottage up.
-      () => project?.checkpoints.prototype && !seen.scene && !seen.sceneBoard ? explain('sceneBoard', 'board', '日历：展会、评选、评级和对手的发售日都在上面。') : null,
-      () => project?.checkpoints.prototype && !seen.scene && !seen.sceneTier ? explain('sceneTier', 'tier', '星级铭牌：媒体给你们工作室的评级，点开看分数怎么算。') : null,
-      () => project?.checkpoints.prototype && !seen.scene && state.office > 0 && !seen.sceneWork ? explain('sceneWork', 'work', '大屏幕是正在做的作品，做完的每一部也会换上去，点开是项目页。') : null,
-      () => project?.checkpoints.prototype && !seen.scene && !seen.sceneStaff ? explain('sceneStaff', 'staff-area', '这块是同事的工位：谁在做、谁空闲、谁挂着负面标签，一眼就能看出来，点开进团队。') : null,
-      () => project?.checkpoints.prototype && !seen.scene && !seen.sceneNews ? explain('sceneNews', 'bulletin', '公告栏是行业新闻，本社的消息也会登在这里。') : null,
+      // The office is several entrances, not one: each is explained when it first has something to show.
+      () => project?.checkpoints.demo && !seen.scene && state.office > 0 && !seen.sceneWork ? explain('sceneWork', 'work', '体验版做出来了：大屏幕上已经能看到上色的作品画面，点开是项目页。') : null,
       () => project?.checkpoints.demo && !seen.testing && !seen.navTesting ? { anchor: 'nav-project', text: '体验版完成：点「项目」，在里面打开「试玩」，先招一批玩家来找缺陷。', tap: 'navTesting' } : null,
       // Optional tip: 市场 stays live under the highlight, 知道了 dismisses it. Keep this an ack step —
       // a forced tap removes the 知道了 button and makes promoting feel compulsory.
@@ -1711,7 +1717,6 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
       if (!seen.recruitCode) return explain('recruitCode', 'recruit-role-code', '程序：擅长流畅和深度，负责把游戏做顺手、系统做扎实。');
       if (!seen.recruitDesign) return explain('recruitDesign', 'recruit-role-design', '策划：擅长创意和深度，负责玩法点子与核心设计。');
       if (!seen.recruitArt) return explain('recruitArt', 'recruit-role-art', '美术：擅长画面，负责场景、角色与整体视觉表现。');
-      if (!seen.recruitChannels) return explain('recruitChannels', 'recruit-channels', '不同渠道对应不同候选人：越往后能力越强、招聘费也越高，后续逐步解锁。');
       if (!seen.recruitPost && !hasPosted) return explain('recruitPost', 'recruit', '选好岗位后点「发布招聘」花一点钱看一批候选人，也可以先切换别的岗位看看。');
       if (state.candidates[route.id] && !seen.recruitCandidates) return explain('recruitCandidates', 'candidates', '六项能力决定作品各项能做多好，速度决定开发进度，月薪越高开支越大。');
       return null;

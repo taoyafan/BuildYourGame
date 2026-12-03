@@ -9,7 +9,7 @@
 - 经营规则：[creator/assets/scripts/core/Studio.ts](creator/assets/scripts/core/Studio.ts)（不依赖引擎，可在 Node 中模拟）
 - 内容数据：[creator/assets/scripts/core/Content.ts](creator/assets/scripts/core/Content.ts)
 - 界面：[creator/assets/scripts/StudioApp.ts](creator/assets/scripts/StudioApp.ts)（原生节点 + 场景绘制）
-- 平台差异：[creator/assets/scripts/Platform.ts](creator/assets/scripts/Platform.ts)（微信 `wx` / 抖音 `tt` / H5 的存储、安全区、胶囊）
+- 平台差异：[creator/assets/scripts/Platform.ts](creator/assets/scripts/Platform.ts)（微信 `wx` / 抖音 `tt` / H5 的存储、安全区、胶囊，以及排行榜、分享、成就三项平台服务；小红书实现见 `Xiaohongshu.ts`）
 
 设计与玩法只在 [游戏设计.md](游戏设计.md) 维护；参数与公式只在代码里维护。
 

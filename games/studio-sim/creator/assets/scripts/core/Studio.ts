@@ -9,7 +9,7 @@ export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.91';
+export const VERSION = '0.4.92';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -1616,11 +1616,8 @@ function finishJob(state: any, project: any) {
   // must never start with one of its required lines still gated.
   while ((project.unlockLines || []).length) learnOpeningLine(state, project.unlockLines.shift());
   project.unlockAt = [];
-  const moved = state.office < 1;
-  if (moved) state.office = 1;
-  if (moved) studioLog(state, `租下${OFFICES[1].name}`, `${OFFICES[1].seats} 个工位，月租 ${moneyText(OFFICES[1].rent)}。`);
-  if (moved) announce(state, { kind: 'office', title: `搬进${OFFICES[1].name}，正式创业啦`, text: `${OFFICES[1].seats} 个工位，可以招人做自己的游戏了。`, amount: 0 });
-  state.event = { id: 'job', title: '委托完成', text: `客户收下了${name}，付了 ${moneyText(pay)}。这块模块也留在了你手里：首作会直接用上它，不用再做一遍。${moved ? `搬进${OFFICES[1].name}，正式创业啦！${OFFICES[1].seats} 个工位，月租 ${moneyText(OFFICES[1].rent)}，可以招人了。` : ''}`, gained, choices: [{ id: 'continue', title: '开始做自己的游戏', detail: '立项时会自动用上已有的模块。' }] };
+  // The hut is rented by the player's own tap on the delivery note.
+  state.event = { id: 'job', title: '委托完成', text: `客户收下了${name}，付了 ${moneyText(pay)}。这块模块也留在了你手里：首作会直接用上它，不用再做一遍。现在可以租下${OFFICES[1].name}了：${OFFICES[1].seats} 个工位，月租 ${moneyText(OFFICES[1].rent)}，搬进去就能招人、做自己的游戏。`, gained, choices: [{ id: 'move', title: `搬进${OFFICES[1].name}`, detail: `${OFFICES[1].seats} 个工位，月租 ${moneyText(OFFICES[1].rent)}，可以招人了。` }] };
 }
 
 export function channelOpen(state: any, channel: string) {
@@ -1876,6 +1873,8 @@ export function hire(state: any, id: string) {
   studioLog(next, `${person.name} 加入`, `${ROLES[person.role].name}，月薪 ${person.wage.toFixed(2)} 万。`);
   if (person.fame) news(next, next.focus || 0, true, `${person.name}加入${next.company}`, person.story ? `此前的动向：${person.story}` : '业内知名开发者换了新东家。', null, true);
   if (person.story) announce(next, { kind: 'record', title: `${person.name}加入了`, text: '曾在新闻里见过的名字，现在是你的同事', amount: 0 });
+  const rare = person.tags.find((tag: any) => tag.kind === 'rare');
+  if (rare) announce(next, { kind: 'record', title: `招到稀有人才：${person.name}`, text: `${ROLES[person.role].name} · 「${RARE_TAGS[rare.key]?.name || '稀有'}」`, amount: 0, share: true });
   // A star who insisted on bringing their old crew takes one along when a seat is free for them.
   if (person.fame && person.condition === 'crew' && next.staff.length < seats(next)) {
     const role = ['code', 'design', 'art'][Math.floor(random(next) * 3)];
@@ -2831,8 +2830,12 @@ export function startProject(state: any, draft: any) {
   const next = studioAction(state);
   if (!next.company) throw new Error('请先命名公司。');
   if (!draft || !draft.axes) throw new Error('请选择模块。');
+  // Only what the form can show goes into the title: a saved draft may still carry lines on an axis
+  // that is not open, which then surfaced as genres and mechanics the player never picked.
+  const axes: any = {};
+  for (const axis of AXES) if (axisOpen(next, axis)) axes[axis.key] = (draft.axes[axis.key] || []).filter((line: string) => moduleOpen(next, line));
   // Levels are written out first, then the scale is read from the work they add up to.
-  const plan = { ...draft, lineLevels: fixLevels(draft) };
+  const plan = { ...draft, axes, lineLevels: fixLevels({ ...draft, axes }) };
   plan.scale = planScale(plan);
   const original = plan.sequel ? next.catalog.find((book: any) => book.id === plan.sequel) : null;
   if (plan.sequel && (!original || original.reviewScore < 70)) throw new Error('好评达到 70 分的作品才能开发续作。');
@@ -3826,36 +3829,18 @@ function rateDay(state: any) {
   studioLog(state, '季度媒体评级', `${RATING_MEDIA}评分 ${score.toFixed(0)}，${line}。`);
 }
 
-export type StudioRecord = 'funds' | 'profit' | 'days' | 'achievements';
+export type StudioRecord = 'funds' | 'bestTitle' | 'days' | 'achievements';
 
 export function studioRecordScores(state: any): Record<StudioRecord, number | null> {
+  const books = (state.catalog || []).filter((book: any) => !book.parentId);
   const scores: Record<StudioRecord, number | null> = {
     funds: Math.max(state.fundsPeak ?? -Infinity, state.cashMax ?? -Infinity, state.recordPeaks?.funds ?? -Infinity, state.company ? state.cash : -Infinity),
-    profit: state.recordPeaks?.profit ?? null,
+    bestTitle: books.length ? round(Math.max(...books.map((book: any) => book.received - book.invested))) : null,
     days: state.company && state.day > 1 ? state.day - 1 : null,
     achievements: unlockedCount(state) || null
   };
-  const months = new Map<number, { closing: number; net: number }>();
-  for (const report of state.reports || []) {
-    if (Number.isInteger(report.month) && report.month > 0) months.set(report.month, report);
-  }
-  if (state.report?.month > 0 && !months.has(state.report.month)) months.set(state.report.month, state.report);
-  const bridgeMonth = state.flags?.bridge ? Math.ceil(state.flags.bridge / 30) : 0;
-  // The one-off contribution arrives in the new month, after the report with the shortfall.
-  const shortfall = months.get(bridgeMonth - 1)?.closing;
-  const contribution = state.flags?.bridgeAmount ?? (Number.isFinite(shortfall) ? round(Math.max(0, -shortfall!) + BRIDGE) : null);
-  const years = new Map<number, { months: number; net: number }>();
-  for (const [month, report] of months) {
+  for (const report of [...(state.reports || []), state.report].filter(Boolean)) {
     if (Number.isFinite(report.closing)) scores.funds = Math.max(scores.funds ?? -Infinity, report.closing);
-    if (!Number.isFinite(report.net) || (month === bridgeMonth && contribution === null)) continue;
-    const year = Math.ceil(month / 12);
-    const total = years.get(year) || { months: 0, net: 0 };
-    total.months += 1;
-    total.net += report.net - (month === bridgeMonth ? contribution! : 0);
-    years.set(year, total);
-  }
-  for (const total of years.values()) {
-    if (total.months === 12) scores.profit = Math.max(scores.profit ?? -Infinity, round(total.net));
   }
   if (!Number.isFinite(scores.funds)) scores.funds = null;
   return scores;
@@ -4006,7 +3991,7 @@ function checkMarks(state: any, book: any) {
   if (!book.paidBack && book.received >= book.invested) book.paidBack = true;
   if (book.paidBack && !book.paidBackAnnounced) {
     book.paidBackAnnounced = true;
-    announce(state, { kind: 'breakeven', title: `《${book.name}》回本了`, text: `累计回款超过投入 ${moneyText(book.invested)}`, amount: book.received });
+    announce(state, { kind: 'breakeven', title: `《${book.name}》回本了`, text: `累计回款超过投入 ${moneyText(book.invested)}`, amount: book.received, share: state.goals.breakEven === null });
     if (state.goals.breakEven === null) {
       state.goals.breakEven = state.day;
       tell(state, 'breakEven');
@@ -4018,22 +4003,29 @@ function checkMarks(state: any, book: any) {
   }
 }
 
-// Moving is the company's own call: any time, for the price. The hut is rented with the opening job.
+// Moving is the company's own call: any time, for the price. The hut opens once the opening job is delivered.
+const openingDone = (state: any) => !!state.company && state.staff.length > 0 && !state.projects.some((project: any) => project.job?.opening);
 export function moveCost(state: any) {
-  const office = state.office >= 1 ? OFFICES[state.office + 1] : null;
+  if (state.office < 1) return openingDone(state) ? OFFICES[1].cost || 0 : null;
+  const office = OFFICES[state.office + 1];
   return office ? office.cost : null;
 }
 
 export function moveOffice(state: any) {
   const next = studioAction(state);
-  if (next.office < 1) throw new Error('交付委托后会先租下小屋。');
+  if (next.office < 1 && !openingDone(next)) throw new Error('交付委托后才能租下小屋。');
   if (next.office >= OFFICES.length - 1) throw new Error('已经是最大的办公室了。');
   const office = OFFICES[next.office + 1];
   const cost = moveCost(next);
-  spend(next, cost, (next.office > 1 ? '扩建为' : '搬进') + office.name);
+  if (cost) spend(next, cost, (next.office > 1 ? '扩建为' : '搬进') + office.name);
   next.office += 1;
+  if (next.office === 1) {
+    studioLog(next, `租下${office.name}`, `${office.seats} 个工位，月租 ${moneyText(office.rent)}。`);
+    announce(next, { kind: 'office', title: `搬进${office.name}，正式创业啦`, text: `${office.seats} 个工位，可以招人做自己的游戏了`, amount: 0, share: true });
+    return nextStory(next);
+  }
   next.goals[next.office === 2 ? 'moved' : 'expanded'] = next.goals[next.office === 2 ? 'moved' : 'expanded'] ?? next.day;
-  announce(next, { kind: 'office', title: (next.office === 2 ? '搬进' : '扩建为') + office.name, text: `${office.seats} 个工位，月租 ${office.rent} 万`, amount: 0 });
+  announce(next, { kind: 'office', title: (next.office === 2 ? '搬进' : '扩建为') + office.name, text: `${office.seats} 个工位，月租 ${office.rent} 万`, amount: 0, share: true });
   if (next.office === 2) tell(next, 'moved');
   return nextStory(next);
 }
@@ -4147,8 +4139,16 @@ export const ACHIEVEMENTS: any[] = [
       text: `发售一部有 ${count} 个维度达到 90 分以上的作品。`,
       check: (s: any) => ownBooks(s).some((book: any) => DIM_KEYS.filter(key => ((book.metrics?.dimensions || {})[key] || 0) >= 90).length >= count)
     };
-  })
+  }),
+  ...[[3, '三块模块'], [6, '六块模块'], [10, '十块模块'], [15, '十五块模块'], [20, '二十块模块'], [Object.keys(MODULES).length, '模块全收']].map(([count, title]: any) => ({
+    key: count === Object.keys(MODULES).length ? 'modulesAll' : 'modules' + count, group: 'works', title,
+    text: `模块库里有 ${count} 条模块线。`,
+    check: (s: any) => libraryCount(s) >= count, progress: (s: any) => [libraryCount(s), count]
+  }))
 ];
+function libraryCount(state: any) {
+  return Object.keys(MODULES).filter(line => lineInfo(state, line).level >= 1).length;
+}
 
 function checkAchievements(state: any, quiet = false) {
   state.achievements = state.achievements || {};
@@ -4324,6 +4324,7 @@ export function stepDay(state: any) {
   playerReports(next);
   stressDay(next);
   staffDay(next);
+  if (!next.flags?.expoOpen && next.staff.length >= EXPO_STAFF) next.flags = { ...(next.flags || {}), expoOpen: next.day };
   resignOrContinue(next);
   calendarDay(next);
   promoDay(next);
@@ -4354,8 +4355,8 @@ export function stepDay(state: any) {
     next.fundsPeak = Math.max(next.fundsPeak ?? -Infinity, next.cashMax);
     next.cashMax = next.cash;
     if (next.reports.length > 600) {
-      const { funds, profit } = studioRecordScores(next);
-      next.recordPeaks = { funds, profit };
+      const { funds } = studioRecordScores(next);
+      next.recordPeaks = { funds };
       next.reports = next.reports.slice(-600);
     }
     next.ledger = { opening: next.cash, income: 0, expense: 0, payroll: 0 };
@@ -4882,7 +4883,7 @@ export function calendarOf(state: any, span = 180) {
   const end = state.day + span;
   const year = Math.floor((state.day - 1) / 360);
   const items: any[] = [];
-  TIERS.forEach((tier, level) => [year, year + 1].forEach(index => tier.expoDays.forEach(at => {
+  if (expoOpen(state)) TIERS.forEach((tier, level) => [year, year + 1].forEach(index => tier.expoDays.forEach(at => {
     const day = index * 360 + at;
     if (day < state.day || day > end) return;
     const entry = state.exhibitions.find((item: any) => item.day === day && (item.tier ?? 0) === level);
@@ -4935,15 +4936,16 @@ function industryDay(state: any) {
     book.weekOne = { units: firstWeek, lost, without: firstWeek + sum(lost.map((item: any) => item.units)) };
     const clashText = lost.length ? `被${lost.map((item: any) => `《${item.name}》分流约 ${item.units} 份`).join('、')}；不撞档大约能卖 ${book.weekOne.without} 份。` : '首周没有撞档。';
     news(state, state.focus, false, `《${book.name}》首周售出 ${firstWeek.toLocaleString('zh-CN')} 份`, `城市第 ${local} 名 · 全国第 ${national} 名 · 国际第 ${global} 名。`, null, true);
-    // The first-week numbers live in the news, the archive and the ledger. A banner on top of all
-    // three was the fourth copy of the same result, so it no longer pops up.
+    // The first-week ranks get a banner of their own; reaching the national top ten for the first time is
+    // the same moment, so it rides on that banner instead of a second one.
     studioLog(state, `《${book.name}》首周总结`, `首周售出 ${firstWeek} 份，全国首周榜第 ${national} 名。${clashText}`);
     reviewMarket(state, book);
-    if (national <= 10 && state.goals.topTen === null) {
+    const topTen = national <= 10 && state.goals.topTen === null;
+    if (topTen) {
       state.goals.topTen = state.day;
       state.fans += 200;
-      announce(state, { kind: 'record', title: `《${book.name}》进入全国前十`, text: `全国首周榜第 ${national} 名`, amount: 0 });
     }
+    announce(state, { kind: 'rank', title: `《${book.name}》首周全国第 ${national} 名`, text: `城市第 ${local} 名 · 国际第 ${global} 名 · 首周售出 ${firstWeek.toLocaleString('zh-CN')} 份${topTen ? ' · 首次进入全国前十' : ''}`, amount: 0, share: national <= 10, book: book.id });
   }
   if (state.day % 30 === 0) for (const book of state.catalog) book.totalRanks = totalRanks(state, book);
   rateDay(state);
@@ -4955,7 +4957,12 @@ function industryDay(state: any) {
   }
 }
 
+// Expos open once the team reaches ten people and stay open after that.
+export const EXPO_STAFF = 10;
+export const expoOpen = (state: any) => !!state.flags?.expoOpen || state.staff.length >= EXPO_STAFF || (state.exhibitions || []).length > 0;
+
 export function exhibitionOffers(state: any) {
+  if (!expoOpen(state)) return [];
   const ready = state.projects.find((project: any) => !project.released && project.progress >= TRIAL * 100);
   const year = Math.floor((state.day - 1) / 360);
   return TIERS.map((tier, level) => {
@@ -5032,7 +5039,7 @@ function awardsDay(state: any) {
     if (winner.own) {
       state.fans += half ? Math.round(tier.fans[index] / 2) : tier.fans[index];
       if (!half && level >= 1 && state.goals.award === null) state.goals.award = state.day;
-      announce(state, { kind: 'record', title: `获得${title}`, text: `第 ${year} 年 · ${winner.name} · 新增粉丝`, amount: 0 });
+      announce(state, { kind: 'record', title: `获得${title}`, text: `第 ${year} 年 · ${winner.name} · 新增粉丝`, amount: 0, share: true });
     }
     news(state, level, level === 2 || winner.own, `第 ${year} 年${title}：${winner.name}`, winner.own ? '本社获奖。' : '', null, winner.own);
     studioLog(state, `第 ${year} 年${title}`, `获奖作品：${winner.name}。`);

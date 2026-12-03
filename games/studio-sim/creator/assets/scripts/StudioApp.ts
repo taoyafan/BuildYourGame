@@ -8,7 +8,7 @@ import * as core from './core/Studio';
 import * as content from './core/Content';
 import { Pen, drawRoom, drawTrophy, drawBrick, drawModulePlate, drawWork, seatLayout, roomProps } from './ui/Art';
 import { platform } from './Platform';
-import type { StudioRankings, RankingSnapshot } from './Platform';
+import type { StudioServices, RankingSnapshot, RankingPeriod } from './Platform';
 import { ArtPack, Look, RoomRect, Station, officeRooms } from './ui/People';
 import { WorkPreviews } from './ui/WorkPreview';
 
@@ -111,7 +111,8 @@ export class StudioApp extends Component {
   private helpKey = '';
   private tip: { title: string; text: string } | null = null;
   private marketModal: { group: string; tag: string } | null = null;
-  private studioRankings: StudioRankings | null = null;
+  private services: StudioServices | null = null;
+  private sharing = false;
   private rankingSnapshot: RankingSnapshot | null = null;
   private rankingLoadId = 0;
   private rankingFailed = false;
@@ -189,11 +190,11 @@ export class StudioApp extends Component {
     // The storage warning stays until dismissed (no timer), so it is not lost while the player is still
     // reading the opening screen; normal notices still expire on their own.
     if (this.storageIssue) this.render();
-    void platform.studioRankings().then(rankings => {
-      if (!rankings || !this.isValid) return;
-      this.studioRankings = rankings;
+    void platform.services().then(services => {
+      if (!this.isValid) return;
+      this.services = services;
       void this.syncRankings();
-      if (this.routes[this.routes.length - 1]?.menu === 'finance') this.render();
+      if (services.rankings && this.routes[this.routes.length - 1]?.menu === 'finance') this.render();
     });
   }
 
@@ -426,7 +427,8 @@ export class StudioApp extends Component {
   private drain(next: any) {
     if (!next.feed.length) return next;
     if (next.feed.some((item: any) => item.kind === 'breakeven')) this.playSound('breakeven');
-    else if (next.feed.some((item: any) => item.kind === 'release')) this.playSound('launch');
+    else if (next.feed.some((item: any) => item.kind === 'release' || item.kind === 'office')) this.playSound('launch');
+    else if (next.feed.some((item: any) => item.kind === 'rank')) this.playSound('income');
     this.celebrations.push(...next.feed.filter((item: any) => item.kind !== 'release'));
     return core.consumeFeed(next);
   }
@@ -1760,9 +1762,9 @@ export class StudioApp extends Component {
     // Save pages need the slot list, which lives in device storage rather than in the state.
     const slotPage = ['slots', 'new-slot-confirm', 'slot', 'slot-delete'].includes(route.menu);
     const model = custom ? null : route.menu === 'player-rankings'
-      ? content.playerRankingMenu(route.id, core.studioRecordScores(this.state), this.rankingSnapshot, this.rankingFailed)
+      ? content.playerRankingMenu(route.id, route.dim || 'week', core.studioRecordScores(this.state), this.rankingSnapshot, this.rankingFailed)
       : route.menu === 'draft-assign' ? content.draftAssignMenu(this.state, this.draft)
-      : content.menu(this.state, route, slotPage ? this.slotSummaries() : [], !!this.studioRankings);
+      : content.menu(this.state, route, slotPage ? this.slotSummaries() : [], !!this.services?.rankings, !!this.services?.share);
     const title = route.menu === 'setup' ? '成立工作室' : route.menu === 'new-project' ? '新作立项' : route.menu === 'history' ? '经营记录' : model.title;
     const y = this.top;
     // Page-level explanations live behind one "?" button in the title bar; the text floats over the page.
@@ -2760,13 +2762,19 @@ export class StudioApp extends Component {
     this.text(node, block.label, 0, 10, width, 20, 13, colors.amber, true).horizontalAlign = HorizontalTextAlignment.CENTER;
     const label = this.text(node, '+' + content.money(block.amount), 0, 32, width, 48, 36, colors.amber, true);
     label.horizontalAlign = HorizontalTextAlignment.CENTER;
-    this.text(node, block.note, 0, 82, width, 20, 12, colors.muted).horizontalAlign = HorizontalTextAlignment.CENTER;
+    const note = this.text(node, block.note, 0, 82, width, 20, 12, colors.muted);
+    note.horizontalAlign = HorizontalTextAlignment.CENTER;
     const key = this.state.lastRelease + ':' + block.amount;
     if (this.paidOut !== key) {
       this.paidOut = key;
-      const counter = { value: 0 };
+      const counter = { value: 0, units: 0 };
       label.string = '+' + content.money(0);
-      tween(counter).delay(0.2).to(1.2, { value: block.amount }, { easing: 'quartOut', onUpdate: () => { if (label.isValid) label.string = '+' + content.money(counter.value); } }).start();
+      const noteOf = () => block.units !== undefined ? '首日售出 ' + content.number(counter.units) + ' 份 · 玩家评价 ' + block.score : block.note;
+      note.string = noteOf();
+      tween(counter).delay(0.2).to(1.2, { value: block.amount, units: block.units || 0 }, { easing: 'quartOut', onUpdate: () => {
+        if (label.isValid) label.string = '+' + content.money(counter.value);
+        if (note.isValid) note.string = noteOf();
+      } }).start();
       this.burst(node, width / 2, 56, block.amount);
     }
     return 112;
@@ -2838,24 +2846,36 @@ export class StudioApp extends Component {
       tween(opacity).to(0.2, { opacity: 255 }).delay(4).to(0.3, { opacity: 0 }).call(() => close(false)).start();
       return;
     }
-    const big = ['breakeven', 'office', 'record', 'warning'].includes(item.kind);
+    const big = ['breakeven', 'office', 'record', 'warning', 'rank'].includes(item.kind);
+    const shareable = !!item.share && !!this.services?.share;
     const banner = this.box(this.effects, 'Banner', 20, this.top + 98, width, 70, item.kind === 'warning' ? colors.danger : big ? colors.amber : colors.night, 14, 240);
-    this.image(banner, 'icons/' + (({ breakeven: 'Trophy', office: 'Building2', record: 'Star', units: 'TrendingUp', settle: 'Coins', warning: 'Award', job: 'Briefcase' } as any)[item.kind] || 'Sparkles'), 16, 24, 22, 22, '#ffffff');
-    this.text(banner, item.title, 50, 12, width - 64, 24, 16, '#ffffff', true);
-    this.text(banner, item.text, 50, 36, width - 64, 20, 12, '#fff3d6');
+    this.image(banner, 'icons/' + (({ breakeven: 'Trophy', office: 'Building2', record: 'Star', rank: 'Award', units: 'TrendingUp', settle: 'Coins', warning: 'Award', job: 'Briefcase' } as any)[item.kind] || 'Sparkles'), 16, 24, 22, 22, '#ffffff');
+    const textWidth = width - 64 - (shareable ? 70 : 0);
+    this.text(banner, item.title, 50, 12, textWidth, 24, 16, '#ffffff', true);
+    this.text(banner, item.text, 50, 36, textWidth, 20, 12, '#fff3d6');
     banner.setScale(0.9, 0.9, 1);
     const opacity = banner.addComponent(UIOpacity);
     opacity.opacity = 0;
-    // A banner that points somewhere opens that page when tapped.
-    if (item.route) this.clickable(banner, () => {
+    const dismiss = () => {
       Tween.stopAllByTarget(banner);
       Tween.stopAllByTarget(opacity);
       banner.destroy();
       this.celebrating = false;
+    };
+    // A banner that points somewhere opens that page when tapped.
+    if (item.route) this.clickable(banner, () => {
+      dismiss();
       this.openMenu(item.route.menu, item.route.id);
     });
+    if (shareable) {
+      const pill = this.box(banner, 'Share', width - 76, 19, 62, 32, '#ffffff', 16, 235);
+      this.text(pill, '分享', 0, 0, 62, 32, 13, colors.amber, true).horizontalAlign = HorizontalTextAlignment.CENTER;
+      this.clickable(pill, () => { dismiss(); void this.shareMoment(item.title, item.text); this.celebrate(); });
+    }
+    // Paying back, ranking and moving are the payoffs of the run, so they also throw coins.
+    if (['breakeven', 'rank', 'office'].includes(item.kind)) this.burst(banner, width / 2, 35, item.kind === 'breakeven' ? Math.max(15, item.amount || 0) : 8);
     tween(banner).to(0.25, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
-    tween(opacity).to(0.2, { opacity: 255 }).delay(big ? 2.6 : 1.8).to(0.3, { opacity: 0 }).call(() => {
+    tween(opacity).to(0.2, { opacity: 255 }).delay(shareable ? 4.5 : big ? 2.6 : 1.8).to(0.3, { opacity: 0 }).call(() => {
       banner.destroy();
       this.celebrating = false;
       this.celebrate();
@@ -3042,7 +3062,7 @@ export class StudioApp extends Component {
   }
 
   private openMenu(menu: string, id?: string, critical = false, dim?: string, bottom = false) {
-    if (menu === 'player-rankings' && !this.studioRankings) return;
+    if (menu === 'player-rankings' && !this.services?.rankings) return;
     this.helpKey = '';
     this.marketModal = null;
     // After a failed run the save/restart controls are at the bottom of the company page; a ready
@@ -3058,7 +3078,7 @@ export class StudioApp extends Component {
     if (menu === 'achievements') { this.state = core.markAchievementsSeen(this.state); this.save(); }
     this.focusMenuProject(menu, id);
     if (menu === 'player-rankings') {
-      this.routes.push({ menu, id: 'funds' });
+      this.routes.push({ menu, id: 'funds', dim: 'week' });
       void this.loadPlayerRanking();
       return;
     }
@@ -3085,7 +3105,7 @@ export class StudioApp extends Component {
   }
 
   private async loadPlayerRanking() {
-    const rankings = this.studioRankings;
+    const rankings = this.services?.rankings;
     const route = this.routes[this.routes.length - 1];
     if (!rankings || route?.menu !== 'player-rankings') return;
     await this.syncRankings();
@@ -3095,7 +3115,7 @@ export class StudioApp extends Component {
     this.rankingFailed = false;
     this.render();
     try {
-      const snapshot = await rankings.read(route.id as core.StudioRecord);
+      const snapshot = await rankings.read(route.id as core.StudioRecord, (route.dim || 'week') as RankingPeriod);
       if (!this.isValid || this.routes[this.routes.length - 1] !== route || this.rankingLoadId !== loadId) return;
       this.rankingSnapshot = snapshot;
     } catch {
@@ -3108,13 +3128,15 @@ export class StudioApp extends Component {
 
   // Scores only ever improve and the platform keeps each account's best, so the best scores are sent at
   // each month's settlement, when the run ends and when the app is left. A failed send is tried again next time.
+  // The achievement count goes to the platform's achievement service, the rest to its leaderboards.
   private async syncRankings() {
-    const rankings = this.studioRankings;
-    if (!rankings || !this.state?.company) return;
+    const services = this.services;
+    if (!services || !this.state?.company) return;
+    const send = (record: core.StudioRecord) => record === 'achievements' ? services.achievements : services.rankings;
     const scores = core.studioRecordScores(this.state);
     for (const record of Object.keys(scores) as core.StudioRecord[]) {
       const score = scores[record];
-      if (score !== null && score > Math.max(this.rankingSent[record] ?? -Infinity, this.rankingPending[record] ?? -Infinity)) {
+      if (send(record) && score !== null && score > Math.max(this.rankingSent[record] ?? -Infinity, this.rankingPending[record] ?? -Infinity)) {
         this.rankingPending[record] = score;
       }
     }
@@ -3128,7 +3150,8 @@ export class StudioApp extends Component {
               const score = batch[record]!;
               if (score <= (this.rankingSent[record] ?? -Infinity)) return;
               try {
-                await rankings.submit(record, score);
+                if (record === 'achievements') await services.achievements!.report(score);
+                else await services.rankings!.submit(record, score);
                 this.rankingSent[record] = score;
               } catch {
                 // A later settlement, exit or load can retry this score.
@@ -3178,6 +3201,7 @@ export class StudioApp extends Component {
 
   private apply(next: any, message?: string) {
     const ended = next.over && !this.state.over;
+    const moved = (next.office || 0) > (this.state.office || 0);
     this.state = this.drain(next);
     if (ended) void this.syncRankings();
     this.saveSoon();
@@ -3188,7 +3212,37 @@ export class StudioApp extends Component {
     // screen a second time for every action that showed a message.
     if (message) this.setNotice(message);
     this.render();
+    if (moved) this.moveEffect();
     this.celebrate();
+  }
+
+  // Moving day: the whole screen fills with confetti before the banner names the new office.
+  private moveEffect() {
+    const colorsUsed = [colors.gold, colors.green, colors.blue, '#c8574f', '#ffd77a'];
+    for (let index = 0; index < 40; index++) {
+      const piece = this.box(this.effects, 'Confetti', Math.random() * this.width, this.top - 20, 1, 1);
+      new Pen(piece.addComponent(Graphics)).rect(-4, -7, 8, 14, colorsUsed[index % colorsUsed.length], 2);
+      piece.angle = Math.random() * 360;
+      const opacity = piece.addComponent(UIOpacity);
+      const fall = this.height * (0.45 + Math.random() * 0.4);
+      tween(piece).delay(Math.random() * 0.4).by(1.4 + Math.random() * 0.6, { position: new Vec3((Math.random() - 0.5) * 80, -fall, 0), angle: 360 + Math.random() * 360 }, { easing: 'quadIn' }).start();
+      tween(opacity).delay(1.4).to(0.6, { opacity: 0 }).call(() => piece.destroy()).start();
+    }
+  }
+
+  // Shares a moment through the platform: a picture card plus a ready-made note the player can edit.
+  private async shareMoment(headline: string, detail: string) {
+    const share = this.services?.share;
+    if (!share || this.sharing) return;
+    this.sharing = true;
+    this.save();
+    try {
+      await share.share({ company: this.state.company, headline, detail }, headline, `我的游戏工作室「${this.state.company}」：${headline}。${detail}。\n在小红书小工具「造游工坊」里开一家自己的游戏工作室。#造游工坊 #模拟经营`);
+    } catch {
+      if (this.isValid) this.notify('这次没有分享出去，可以稍后再试。');
+    } finally {
+      this.sharing = false;
+    }
   }
 
   private notify(message: string) {
@@ -3242,6 +3296,15 @@ export class StudioApp extends Component {
           void this.loadPlayerRanking();
           break;
         }
+        case 'rank-period': {
+          const index = this.routes.length - 1;
+          const route = this.routes[index];
+          if (route?.menu !== 'player-rankings' || route.dim === data.period) break;
+          this.routes[index] = { ...route, dim: data.period };
+          void this.loadPlayerRanking();
+          break;
+        }
+        case 'share': void this.shareMoment(data.headline, data.detail); break;
         case 'rank-retry': void this.loadPlayerRanking(); break;
         case 'form-submit': {
           const next = core.startProject(this.state, { ...this.draft, name: this.draft.name.trim() || this.draft.suggested });

@@ -1,6 +1,7 @@
 import { sys, view } from 'cc';
 import type { StudioRecord } from './core/Studio';
-import { createXiaohongshuRankings } from './XiaohongshuRankings';
+import type { ShareCard } from './ShareCard';
+import { createXiaohongshuServices } from './Xiaohongshu';
 
 const host: any = globalThis as any;
 const api = host.wx || host.tt;
@@ -29,13 +30,31 @@ export interface RankingSnapshot {
   mine: { status: 'EXACT' | 'OVER_LIMIT' | 'NO_SCORE' | 'NOT_PARTICIPATING'; rank: number | null; score: number | null };
 }
 
+export type RankingPeriod = 'week' | 'month' | 'all';
+
 export interface StudioRankings {
-  read(record: StudioRecord): Promise<RankingSnapshot>;
+  read(record: StudioRecord, period: RankingPeriod): Promise<RankingSnapshot>;
   submit(record: StudioRecord, score: number): Promise<void>;
 }
 
+export interface StudioShare {
+  share(card: ShareCard, title: string, text: string): Promise<void>;
+}
+
+export interface StudioAchievements {
+  report(count: number): Promise<void>;
+}
+
+// What the host platform offers beyond storage. Each platform fills in what it supports; null means
+// the feature is hidden there. Only Xiaohongshu is wired up so far.
+export interface StudioServices {
+  rankings: StudioRankings | null;
+  share: StudioShare | null;
+  achievements: StudioAchievements | null;
+}
+
 export const platform = {
-  studioRankings: () => createXiaohongshuRankings(host.xhs),
+  services: (): Promise<StudioServices> => createXiaohongshuServices(host.xhs),
   // True on the mini program (wx/tt), where the native capsule sits on top of the canvas and the
   // layout has to leave room for it. Web builds are only constrained by the notch safe area.
   get mini(): boolean { return !!api; },

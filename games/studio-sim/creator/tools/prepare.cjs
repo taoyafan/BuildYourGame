@@ -10,7 +10,7 @@ const names = [
   'Sun', 'Play', 'Pause', 'FolderKanban', 'Users', 'FlaskConical', 'ChartNoAxesCombined', 'Building2', 'ArrowLeft', 'X', 'ChevronRight',
   'Rocket', 'Target', 'Coins', 'Trophy', 'Lock', 'Check', 'Megaphone', 'Bug', 'Sparkles', 'UserPlus', 'Palette', 'TrendingUp', 'Gift', 'Star', 'CircleHelp',
   'CalendarDays', 'Newspaper', 'Award', 'Hammer', 'ScrollText',
-  'ArrowUp', 'ArrowDown', 'Download', 'Upload', 'RotateCcw', 'Plane', 'Moon', 'UserMinus', 'GraduationCap', 'Briefcase', 'Music'
+  'ArrowUp', 'ArrowDown', 'Download', 'Upload', 'RotateCcw', 'Plane', 'Moon', 'UserMinus', 'GraduationCap', 'Briefcase', 'Music', 'Share2'
 ];
 for (const name of names) {
   const icon = lucide[name] || lucide.icons?.[name];
