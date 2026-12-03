@@ -9,7 +9,7 @@ export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.92';
+export const VERSION = '0.4.93';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -1616,8 +1616,9 @@ function finishJob(state: any, project: any) {
   // must never start with one of its required lines still gated.
   while ((project.unlockLines || []).length) learnOpeningLine(state, project.unlockLines.shift());
   project.unlockAt = [];
-  // The hut is rented by the player's own tap on the delivery note.
-  state.event = { id: 'job', title: '委托完成', text: `客户收下了${name}，付了 ${moneyText(pay)}。这块模块也留在了你手里：首作会直接用上它，不用再做一遍。现在可以租下${OFFICES[1].name}了：${OFFICES[1].seats} 个工位，月租 ${moneyText(OFFICES[1].rent)}，搬进去就能招人、做自己的游戏。`, gained, choices: [{ id: 'move', title: `搬进${OFFICES[1].name}`, detail: `${OFFICES[1].seats} 个工位，月租 ${moneyText(OFFICES[1].rent)}，可以招人了。` }] };
+  // The hut is rented by the player's own tap on the delivery note; what the office costs and what a
+  // move means is taught by the guide right after that tap, not in this paragraph.
+  state.event = { id: 'job', title: '委托完成', text: `客户收下了${name}，付了 ${moneyText(pay)}。这块模块也留在了你手里：首作会直接用上它，不用再做一遍。这笔钱够租下一间自己的办公室了。`, gained, choices: [{ id: 'move', title: `搬进${OFFICES[1].name}`, detail: `${OFFICES[1].seats} 个工位，月租 ${moneyText(OFFICES[1].rent)}，可以招人了。` }] };
 }
 
 export function channelOpen(state: any, channel: string) {
@@ -3684,6 +3685,10 @@ const DIMENSION_HINTS: any = {
 };
 
 // Revenue over the valuation window for a launch with these numbers, the same model the sale uses.
+// "Make it 10% bigger" is not one of the levers: revenue does grow about 10%, but the extra development
+// cost grows by the same share, so the net is noise on a small title (+0.02 万 on 2.8 万 invested) and
+// negative on a large one. It used to sit in the review and read as a bug; it belongs in the economy
+// rework, not in advice to the player.
 function launchGains(state: any, project: any, metrics: any, basis: any) {
   const scale = project.scale;
   const revenue = (score: number, cover: number, work = basis.work) => {
@@ -3703,19 +3708,20 @@ function launchGains(state: any, project: any, metrics: any, basis: any) {
   if (index < covers.length - 1) promos.push({ title: '推广多投一档', value: revenue(score, covers[index + 1]) - base - (spend(covers[index + 1]) - spend(now)) });
   if (index > 0) promos.push({ title: '推广少投一档', value: revenue(score, covers[index - 1]) - base + (spend(now) - spend(covers[index - 1])) });
   gains.push(...promos);
-  gains.push({ title: '体量大 10%', value: revenue(score, now, basis.work * 1.1) - base - 0.1 * Math.max(0, project.invested - (project.promoted || 0)) });
   return gains;
 }
 
-// What to change next time, as the money it would have moved: each dimension +5, one promotion tier up
-// or down, and a tenth more scale. The top three go to the review; the short quotes hint at the same.
+// What to change next time, as the money it would have moved: each dimension +5 and one promotion tier
+// up or down. The top three go to the review; the short quotes hint at the same. Each figure carries
+// its share of what the title cost, so a small absolute number on a small title still reads as a rate.
 function reviewOf(state: any, project: any, metrics: any, gains: any[] = []) {
   const dimensions = metrics.dimensions;
   const money = (value: number) => (value >= 0 ? '预计多收约 ' : '预计少收约 ') + moneyText(Math.abs(round(value)));
+  const rate = (value: number) => project.invested > 0 ? '，约投入的 ' + Math.max(1, Math.round(Math.abs(value) / project.invested * 100)) + '%' : '';
   const bestDimensions = gains.filter(item => item.dim).sort((left, right) => right.value - left.value).slice(0, 2);
   const reasons = [...bestDimensions, ...gains.filter(item => !item.dim)]
     .sort((left, right) => right.value - left.value).slice(0, 3)
-    .map(item => ({ title: item.title, text: money(item.value) + '。' }));
+    .map(item => ({ title: item.title, text: money(item.value) + (item.dim ? rate(item.value) : '') + '。' }));
   const quotes: any[] = [];
   const pick = (pool: string[], positive: boolean) => {
     if (pool?.length) quotes.push({ text: pool[Math.floor(random(state) * pool.length)], positive });
@@ -3968,10 +3974,9 @@ export function launchProject(state: any, projectId: string) {
     personNote(next, person, `参与《${project.name}》发售` + (gains.length ? `：${gains.join('、')}` : ''));
     if (gains.length) studioLog(next, `${person.name} 积累经验`, `参与《${project.name}》：${gains.join('、')}。工资在招聘时定下，不随成长上调。`);
   }
-  if (next.goals.firstRelease === null) {
-    next.goals.firstRelease = next.day;
-    tell(next, 'firstRelease');
-  }
+  // The first release no longer stops for a founder monologue: the review it pointed at already opens
+  // on the numbers, and the guide walks the player there.
+  if (next.goals.firstRelease === null) next.goals.firstRelease = next.day;
   for (const line of ensureAxisLines(next)) announce(next, { kind: 'unlock', title: `${AXES.find(axis => axis.key === MODULES[line].axis).name}开放`, text: `解锁${MODULES[line].name}：下一作可以选了。`, line, amount: 0 });
   announce(next, { kind: 'release', title: `《${book.name}》发售`, text: `首日售出 ${Math.round(units)} 份`, amount: receipt, book: book.id });
   if (book.record) announce(next, { kind: 'record', title: '新纪录', text: `首发到账超过此前最好成绩 ${moneyText(best)}`, amount: receipt });

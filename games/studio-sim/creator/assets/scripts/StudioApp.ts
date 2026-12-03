@@ -2009,8 +2009,10 @@ export class StudioApp extends Component {
       const previewTop = cursor;
       cursor += this.paragraph(body, content.planPreview(state, this.draft), cursor, false, 0, inner, 12, colors.green);
       this.anchors.set('plan-preview', this.box(body, 'PlanPreviewAnchor', 0, previewTop, inner, Math.max(20, cursor - previewTop - 6)));
-      // The same six cells as the project page, for the crew drafted for this title.
-      const forecast = core.planForecast(state, this.draft, this.draft.crew);
+      // The same six cells as the project page, for the crew drafted for this title. The first title
+      // skips them: there is nobody to draft yet, so the six rows only repeat the founder's own days and
+      // the tutorial explains hiring and assignment at the moment it uses them.
+      const forecast = state.catalog.length ? core.planForecast(state, this.draft, this.draft.crew) : null;
       if (forecast) {
         this.text(body, '各项预期时间（本作分工）', 0, cursor, inner, 24, 15, colors.ink, true);
         cursor += 30;

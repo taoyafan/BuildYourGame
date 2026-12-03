@@ -784,18 +784,14 @@ function outingsMenu(state: any) {
   }) }] };
 }
 
-// The founder's own words at turning points. The opening and the first release depend on where the
-// founder came from; the rest are the same for everyone.
+// The founder's own words at turning points. The opening depends on where the founder came from; the
+// rest are the same for everyone. The first release is not one of them: its review page carries the
+// lesson instead of a monologue.
 const STORY: any = {
   opening: {
     code: '辞职那天，我只带走了一台旧笔记本。第一单是替别人写个 2D 引擎——先把它跑顺，再做我自己的游戏。',
     design: '本子里攒了一百多个点子，一个都没做出来过。先替别人把分支剧情的结构搭好，攒点钱，也攒点手感。',
     art: '画了这么多年别人的角色，这回想画自己的。第一单是一套像素画风素材——画完它，我的游戏就有自己的样子了。'
-  },
-  firstRelease: {
-    code: '第一部作品上架了。代码里还有好多地方想重写，不过——它能跑，而且有人在玩。',
-    design: '玩家走的路线，有一半是我没想到的。原来设计出来的东西，到了别人手里会长出新样子。',
-    art: '看到玩家把我画的角色截图发出来，比收到钱还高兴。……当然，钱也要。'
   },
   breakEven: '账本第一次翻成了正数。不是赚了多少，而是——这条路走得通。',
   moved: '搬家那天，大家把旧桌子也搬来了。地方大了，可我还是习惯坐在靠窗那个位置。',
@@ -898,6 +894,48 @@ function exhibitionConfirmMenu(state: any, id: string, tierKey?: string) {
   ] };
 }
 
+// The first title is the tutorial's exam, and its archive is where it gets marked. Three money figures
+// alone read as noise on a title this small, so the first review also says which habit to change and
+// what the market wants right now — the other half of "what should the next one be".
+function firstReviewBlocks(state: any, book: any) {
+  const dims = book.metrics?.dimensions || {};
+  const named = (keys: string[]) => keys.map((key: string) => core.DIMENSIONS.find((item: any) => item.key === key)?.name).filter(Boolean);
+  // The review already ranks the dimensions by what +5 would have earned; a title with no ranking
+  // falls back to its two lowest numbers. Either way this is a money list, not a complaint list.
+  const hinted = named(book.review?.hints || []);
+  const weakest = named([...core.DIM_KEYS].sort((left: string, right: string) => dims[left] - dims[right]).slice(0, 2));
+  const weak = (hinted.length ? hinted : weakest).slice(0, 2);
+  const balance = (book.received || 0) - (book.invested || 0);
+  const lines: string[] = [];
+  if (weak.length) lines.push((hinted.length ? '下一作先补' : '这两项分最低：') + weak.join('和')
+    + '——各提 5 分，收入涨得最多。交给队里最擅长的人，或者自己多花几天。');
+  lines.push(balance < 0
+    ? '这一作亏了 ' + money(-balance) + '。小体量作品的回款上限就这么高，第二作要么把分数做上去，要么抬大一档体量，别原地重做一遍。'
+    : '这一作赚了 ' + money(balance) + '。第二作可以在同样的体量上补短板，也可以抬大一档赌更大的盘子。');
+  if (book.promo) {
+    const back = (book.promo.receipt || 0) >= (book.promo.cost || 0);
+    lines.push('推广花了 ' + money(book.promo.cost) + '，多卖 ' + number(book.promo.extraUnits || 0) + ' 份、约 ' + money(book.promo.receipt || 0)
+      + (back ? '，赚回来了，下一作可以照这个力度投。' : '，还没赚回来，下一作要么加一档，要么省下这笔钱。'));
+  } else {
+    lines.push('这次没花钱推广，首发热度基本来自之前攒下的关注。');
+  }
+  const blocks: any[] = [{ type: 'section', title: '首作复盘' }, { type: 'text', text: lines.join('') }];
+  const rows: any[] = [];
+  for (const group of core.heatGroups(state)) for (const option of group.options) rows.push({ axis: group.name, ...option, value: core.market(state, option.tag).multiplier });
+  rows.sort((left: any, right: any) => right.value - left.value);
+  const seen = new Set<string>();
+  const picks = [...rows.slice(0, 2), ...rows.slice(-1)].filter((item: any) => seen.has(item.tag) ? false : (seen.add(item.tag), true));
+  if (picks.length) {
+    blocks.push({ type: 'section', title: '现在的行情' });
+    blocks.push({ type: 'lines', items: picks.map((item: any) => {
+      const grade = core.heatGrade(item.value);
+      return [item.axis + ' · ' + item.name, grade.label + ' · 需求 ' + (item.value >= 1 ? '+' : '') + Math.round((item.value - 1) * 100) + '%', grade.tone === 'up' ? 'green' : grade.tone === 'down' ? 'red' : 'muted'];
+    }) });
+    blocks.push({ type: 'text', text: '立项时点「查看历史行情」能看到走势：顺着偏热的走更容易起量，行情只在发售当天结算。', muted: true });
+  }
+  return blocks;
+}
+
 function bookMenu(state: any, id: string) {
   const book = state.catalog.find((item: any) => item.id === id);
   if (!book) return { title: '作品档案', blocks: [{ type: 'text', text: '没有找到该作品。' }] };
@@ -911,7 +949,8 @@ function bookMenu(state: any, id: string) {
     blocks: [
       { type: 'cover', book },
       { type: 'stats', items: [['累计回款', money(book.received)], ['项目投入', money(book.invested)], [balance >= 0 ? '已盈利' : '尚差回本', money(Math.abs(balance))]], tone: balance >= 0 ? 'up' : 'down' },
-      ...(book.review.reasons.length ? [{ type: 'section', title: '下作可以这样改', help: '按这部作品发售时的情况估算：某一项各提高 5 分、推广多投或少投一档、体量大 10%，分别能让收入变化多少，列出变化最大的三条。' }, { type: 'reasons', items: book.review.reasons }] : []),
+      ...(book.tutorial ? firstReviewBlocks(state, book) : []),
+      ...(book.review.reasons.length ? [{ type: 'section', title: '下作可以这样改', help: '按这部作品发售时的情况估算：某一项各提高 5 分、推广多投或少投一档，分别能让收入变化多少，列出变化最大的三条；括号里是相对这部作品投入的比例。' }, { type: 'reasons', items: book.review.reasons }] : []),
       { type: 'chart', book },
       ...(book.parentId ? [{ type: 'text', text: '原作：《' + (state.catalog.find((item: any) => item.id === book.parentId)?.name || '原作') + '》；本资料片独立核算。', muted: true }] : []),
       ...dlcs.map((item: any) => ({ type: 'buttons', items: [{ text: item.name + (item.released ? ' · 已发售' : ' · 开发中'), action: 'menu', data: { menu: item.released ? 'book' : 'project', id: item.id } }] })),
@@ -1626,7 +1665,6 @@ function unlockStep(state: any, route: any): GuideStep | null {
       () => (state.awards.length || core.expoOpen(state)) && !seen.scene ? once('sceneBoard', 'board', '日历：' + (core.expoOpen(state) ? '展会、' : '') + '评选、评级和对手的发售日都在上面。') : null,
       () => core.expoOpen(state) ? once('expoOpen', 'nav-market', '团队满 ' + core.EXPO_STAFF + ' 人，展会开放了：在「市场」里报名，需要体验版，名次靠前能换来关注。') : null,
       () => state.catalog.length ? once('unlockWeb', 'nav-team', '已解锁：招聘网站、音频与测试岗位，以及中型作品。') : null,
-      () => state.office === 1 && (state.catalog.length || state.staff.length >= core.seats(state)) ? once('unlockMove', 'nav-finance', '办公室随时可以搬：点「公司」，在办公室一栏能看到搬家费和搬家后的月租。') : null,
       () => state.office >= 2 ? once('unlockOffice', 'nav-team', '搬进正式办公室了：多了「行业推荐」和「猎头」，立项也能选大型作品，做好的模块还能授权给同行。') : null,
       () => state.office >= 4 ? once('unlockHuge', 'nav-team', '搬进写字楼整层了：立项可以选超大型作品，做好回报最大，做砸也亏得最多。') : null
     ];
@@ -1709,6 +1747,10 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
   switch (route.menu) {
     case 'team': return hasTeammate ? null : { anchor: 'recruit', text: '招一位' + core.ROLES[weakestRole(state)].name + '，' + core.ROLES[weakestRole(state)].task + '。' };
     case 'finance':
+      // The first move is a tap on the delivery note, so what it rented is explained on the page that
+      // shows the rent and the next move — before the module tour that brought the player here, so the
+      // lesson lands while the office is still the new thing.
+      if (state.office === 1 && !state.catalog.length && !seen.moveIntro) return explain('moveIntro', 'move', '你的第一间办公室：' + core.seats(state) + ' 个工位，月租 ' + money(core.OFFICES[1].rent) + '，月底和工资一起结算。坐满了就搬下一间，下面的按钮写着搬家费。');
       if (!project && !state.catalog.length && !seen.moduleLibrary) return { anchor: 'library', text: '这就是模块库：做好的模块会一直留在这里，以后立项直接复用。', tap: 'moduleLibrary' };
       return !project && state.catalog.length === 1 ? { anchor: 'book-0', text: '打开首作，看看复盘。', tap: 'reviewBook' } : null;
     case 'recruit': {
