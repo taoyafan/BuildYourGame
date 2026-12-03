@@ -1,0 +1,41 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import esbuild from 'esbuild';
+
+const platformDir = path.dirname(fileURLToPath(import.meta.url));
+const gameRoot = path.resolve(platformDir, '..', '..');
+const version = fs.readFileSync(path.join(gameRoot, 'VERSION'), 'utf8').trim();
+const outRoot = path.join(gameRoot, 'dist', 'xiaohongshu');
+const pkgDir = path.join(outRoot, 'pkg');
+
+fs.rmSync(pkgDir, { recursive: true, force: true });
+fs.mkdirSync(pkgDir, { recursive: true });
+
+// 1. 将 Three.js + 共享源码打成符合小红书容器规范的经典 IIFE ES2017/Chrome61 单脚本
+await esbuild.build({
+  entryPoints: [path.join(gameRoot, 'src', 'main.js')],
+  bundle: true,
+  format: 'iife',
+  target: ['es2017', 'chrome61'],
+  minify: true,
+  sourcemap: false,
+  legalComments: 'none',
+  outfile: path.join(pkgDir, 'app.js'),
+});
+
+// 2. 生成离线入口 index.html（经典脚本外链，无 type="module"）
+const srcHtml = fs.readFileSync(path.join(gameRoot, 'index.html'), 'utf8');
+const builtHtml = srcHtml.replace(
+  '<script type="module" src="./src/main.js"></script>',
+  '<script defer src="./app.js"></script>'
+);
+if (builtHtml === srcHtml) {
+  throw new Error('Failed to replace module script tag in index.html');
+}
+fs.writeFileSync(path.join(pkgDir, 'index.html'), builtHtml, 'utf8');
+
+const stat = fs.statSync(path.join(pkgDir, 'app.js'));
+console.log(
+  `XHS_BUILD_OK version=${version} app.js=${(stat.size / 1024).toFixed(1)} KiB pkgDir=${pkgDir}`
+);

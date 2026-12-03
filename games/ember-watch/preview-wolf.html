@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>微光守望 · 程序化骨骼狼风格预览</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0c1424;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      color: #eef4ff;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 14px 16px;
+      background: rgba(11, 18, 32, 0.72);
+      border: 1px solid rgba(130, 185, 255, 0.22);
+      border-radius: 12px;
+      backdrop-filter: blur(8px);
+      max-width: 340px;
+      user-select: none;
+    }
+    .title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+    .sub {
+      font-size: 12px;
+      color: #9cb4d6;
+      line-height: 1.45;
+    }
+    .group-label {
+      font-size: 11px;
+      color: #7d96ba;
+      margin-bottom: 4px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      border: 1px solid rgba(155, 198, 255, 0.25);
+      background: rgba(25, 39, 64, 0.8);
+      color: #dbe8ff;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover {
+      background: rgba(45, 70, 110, 0.9);
+    }
+    button.active {
+      background: #2f8cff;
+      border-color: #7cc0ff;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .tip {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(10, 16, 28, 0.65);
+      font-size: 12px;
+      color: #a9c0e0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="title">微光守望 · 程序化骨骼狼预览</div>
+    <div class="sub">零外部模型：Three.js 实时生成骨骼蒙皮、放样表皮、毛皮程序纹理、冷暖光影与雾效。</div>
+
+    <div>
+      <div class="group-label">美术风格对比</div>
+      <div class="row" id="style-btns">
+        <button data-style="shadow" class="active">暗影 Low-Poly（推荐）</button>
+        <button data-style="realistic">偏写实平滑（灰狼）</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="group-label">动作状态</div>
+      <div class="row" id="anim-btns">
+        <button data-anim="run" class="active">高速飞奔</button>
+        <button data-anim="leap">伏低扑击</button>
+        <button data-anim="idle">警戒呼吸</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="group-label">镜头视角</div>
+      <div class="row" id="cam-btns">
+        <button data-cam="orbit" class="active">环绕检视</button>
+        <button data-cam="charge">2.2m 哨台迎面扑击</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tip" id="tip-text">左键拖动旋转视角 · 滚轮缩放 · 可切换「2.2m 哨台迎面扑击」感受压迫感</div>
+
+  <script type="module">
+    import * as THREE from './node_modules/three/build/three.module.min.js';
+    import { createProceduralWolf } from './src/wolf.js';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f1a2d);
+    scene.fog = new THREE.FogExp2(0x122038, 0.036);
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 120);
+
+    // ==========================================
+    // 光照：冷蓝月光 + 环境半球光 + 暖金摇曳篝火
+    // ==========================================
+    const hemiLight = new THREE.HemisphereLight(0x88b4e8, 0x1d2738, 0.7);
+    scene.add(hemiLight);
+
+    const moonLight = new THREE.DirectionalLight(0xaad0ff, 1.55);
+    moonLight.position.set(12, 18, 10);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.set(1024, 1024);
+    moonLight.shadow.camera.near = 1;
+    moonLight.shadow.camera.far = 65;
+    const d = 16;
+    moonLight.shadow.camera.left = -d;
+    moonLight.shadow.camera.right = d;
+    moonLight.shadow.camera.top = d;
+    moonLight.shadow.camera.bottom = -d;
+    moonLight.shadow.bias = -0.0005;
+    scene.add(moonLight);
+
+    // 暖色篝火点光源（位于镜头前方一侧，制造冷暖强对比）
+    const fireLight = new THREE.PointLight(0xff8c3a, 5.2, 16, 1.4);
+    fireLight.position.set(-2.4, 1.1, 3.2);
+    fireLight.castShadow = true;
+    scene.add(fireLight);
+
+    // 篝火视觉件
+    const fireGroup = new THREE.Group();
+    fireGroup.position.set(-2.4, 0, 3.2);
+    scene.add(fireGroup);
+
+    const logMat = new THREE.MeshStandardMaterial({ color: 0x3a2518, roughness: 0.9, flatShading: true });
+    for (let i = 0; i < 4; i++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.8, 6), logMat);
+      log.position.set(0, 0.08, 0);
+      log.rotation.z = Math.PI / 2 - 0.25;
+      log.rotation.y = (i * Math.PI) / 2 + 0.3;
+      fireGroup.add(log);
+    }
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xff9b3d });
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.65, 5), flameMat);
+    flame.position.y = 0.36;
+    fireGroup.add(flame);
+
+    // ==========================================
+    // 程序化起伏雪地 + 覆雪松树
+    // ==========================================
+    function createSnowTexture() {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#cfdcf0';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 3200; i++) {
+        const v = 185 + Math.floor(Math.random() * 65);
+        ctx.fillStyle = `rgba(${v},${v + 8},${Math.min(255, v + 18)},0.35)`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(22, 22);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const groundGeo = new THREE.PlaneGeometry(90, 90, 48, 48);
+    groundGeo.rotateX(-Math.PI / 2);
+    const gPos = groundGeo.attributes.position;
+    for (let i = 0; i < gPos.count; i++) {
+      const x = gPos.getX(i);
+      const z = gPos.getZ(i);
+      // 中间留出较平的雪道，两侧缓坡起伏
+      const sideFactor = Math.min(1, Math.max(0, (Math.abs(x) - 3.5) / 10));
+      const h = (Math.sin(x * 0.22) * Math.cos(z * 0.18) * 1.1 + Math.sin(z * 0.5) * 0.12) * sideFactor;
+      gPos.setY(i, h);
+    }
+    const flatGroundGeo = groundGeo.toNonIndexed();
+    flatGroundGeo.computeVertexNormals();
+    const groundMat = new THREE.MeshStandardMaterial({
+      map: createSnowTexture(),
+      color: 0xb7cbe4,
+      roughness: 0.92,
+      metalness: 0.02,
+      flatShading: true,
+    });
+    const ground = new THREE.Mesh(flatGroundGeo, groundMat);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // 低多边形覆雪松树
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2a22, roughness: 0.95, flatShading: true });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x1b3344, roughness: 0.85, flatShading: true });
+    const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xcbe0f7, roughness: 0.9, flatShading: true });
+
+    function addPineTree(x, z, scale = 1) {
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 1.4, 6), trunkMat);
+      trunk.position.y = 0.7;
+      trunk.castShadow = true;
+      tree.add(trunk);
+
+      for (let tier = 0; tier < 3; tier++) {
+        const r = (1.35 - tier * 0.3) * scale;
+        const h = (1.6 - tier * 0.2) * scale;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), leafMat);
+        cone.position.y = (1.5 + tier * 1.05) * scale;
+        cone.rotation.y = tier * 0.6;
+        cone.castShadow = true;
+        tree.add(cone);
+
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.72, h * 0.42, 6), snowCapMat);
+        cap.position.y = cone.position.y + h * 0.32;
+        cap.rotation.y = cone.rotation.y;
+        tree.add(cap);
+      }
+
+      tree.position.set(x, 0, z);
+      scene.add(tree);
+    }
+
+    const treeSpots = [
+      [-6.5, -4], [6.8, -5], [-8.2, -13], [7.5, -14],
+      [-5.8, -22], [6.2, -23], [-9.5, -31], [8.8, -32],
+      [-6.5, 5], [7.2, 4], [-11, -8], [11.5, -9],
+    ];
+    for (const [tx, tz] of treeSpots) {
+      addPineTree(tx, tz, 0.85 + Math.abs(Math.sin(tx * tz)) * 0.5);
+    }
+
+    // 飘雪粒子
+    const snowCount = 260;
+    const snowGeo = new THREE.BufferGeometry();
+    const snowPos = new Float32Array(snowCount * 3);
+    for (let i = 0; i < snowCount; i++) {
+      snowPos[i * 3] = (Math.random() - 0.5) * 32;
+      snowPos[i * 3 + 1] = Math.random() * 12;
+      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 44 - 10;
+    }
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+    const snowPoints = new THREE.Points(
+      snowGeo,
+      new THREE.PointsMaterial({ color: 0xdff0ff, size: 0.08, transparent: true, opacity: 0.7 })
+    );
+    scene.add(snowPoints);
+
+    // ==========================================
+    // 狼实例管理与风格切换
+    // ==========================================
+    let currentStyle = 'shadow';
+    let currentAnim = 'run';
+    let currentCam = 'orbit';
+    let wolf = null;
+    let chargeZ = -34;
+
+    function rebuildWolf(style) {
+      if (wolf) {
+        scene.remove(wolf.root);
+      }
+      wolf = createProceduralWolf({ style });
+      scene.add(wolf.root);
+      if (currentCam === 'charge') {
+        wolf.root.position.set(0, 0, chargeZ);
+      } else {
+        wolf.root.position.set(0, 0, 0);
+      }
+    }
+    rebuildWolf(currentStyle);
+
+    // ==========================================
+    // 轻量轨道相机控制
+    // ==========================================
+    let yaw = 0.72;
+    let pitch = 0.24;
+    let radius = 4.2;
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || currentCam !== 'orbit') return;
+      yaw -= (e.clientX - lastX) * 0.008;
+      pitch = Math.max(0.05, Math.min(1.15, pitch + (e.clientY - lastY) * 0.006));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    renderer.domElement.addEventListener('wheel', (e) => {
+      if (currentCam !== 'orbit') return;
+      radius = Math.max(2.1, Math.min(11, radius + e.deltaY * 0.003));
+    }, { passive: true });
+
+    // ==========================================
+    // UI 按钮绑定
+    // ==========================================
+    function bindGroup(id, attr, cb) {
+      const container = document.getElementById(id);
+      container.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        container.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        cb(btn.dataset[attr]);
+      });
+    }
+
+    bindGroup('style-btns', 'style', (val) => {
+      currentStyle = val;
+      rebuildWolf(val);
+    });
+    bindGroup('anim-btns', 'anim', (val) => {
+      currentAnim = val;
+    });
+    bindGroup('cam-btns', 'cam', (val) => {
+      currentCam = val;
+      const tip = document.getElementById('tip-text');
+      if (val === 'charge') {
+        chargeZ = -34;
+        wolf.root.position.set(0, 0, chargeZ);
+        tip.textContent = '2.2m 哨台第一人称压迫测试：影狼从远雾中疾冲并近身扑击';
+      } else {
+        wolf.root.position.set(0, 0, 0);
+        tip.textContent = '左键拖动旋转视角 · 滚轮缩放 · 可切换「2.2m 哨台迎面扑击」感受压迫感';
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ==========================================
+    // 主循环
+    // ==========================================
+    let prev = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - prev) / 1000);
+      prev = now;
+      const t = now * 0.001;
+
+      // 篝火摇曳
+      fireLight.intensity = 4.6 + Math.sin(t * 11) * 0.5 + Math.sin(t * 23) * 0.35;
+      flame.scale.set(
+        1 + Math.sin(t * 14) * 0.1,
+        1 + Math.sin(t * 19) * 0.16,
+        1 + Math.cos(t * 13) * 0.1
+      );
+
+      // 飘雪下落
+      const sArr = snowGeo.attributes.position.array;
+      for (let i = 0; i < snowCount; i++) {
+        sArr[i * 3 + 1] -= dt * 1.3;
+        sArr[i * 3] += Math.sin(t + i) * dt * 0.3;
+        if (sArr[i * 3 + 1] < 0) sArr[i * 3 + 1] = 12;
+      }
+      snowGeo.attributes.position.needsUpdate = true;
+
+      if (currentCam === 'charge') {
+        // 从 34m 远雾高速冲锋，到 -5.2m 起伏低→先抬前脚腾空扑向哨台
+        const pounceStart = -5.2;
+        const pounceEnd = 3.4;
+        const speed = chargeZ < pounceStart ? 10.5 : (chargeZ < -2.6 ? 6.2 : 11.5);
+        chargeZ += dt * speed;
+        if (chargeZ > pounceEnd) {
+          chargeZ = -34;
+        }
+        wolf.root.position.z = chargeZ;
+        wolf.root.position.y = 0;
+
+        if (chargeZ >= pounceStart) {
+          const p = Math.min(1, (chargeZ - pounceStart) / (pounceEnd - pounceStart));
+          wolf.update(dt, 'pounce', { progress: p });
+        } else {
+          wolf.update(dt, 'run', { speed: 12.5 });
+        }
+        camera.position.set(0, 2.25, 4.8);
+        camera.lookAt(0, 1.05, Math.min(chargeZ, 2.6));
+      } else {
+        wolf.root.position.set(0, 0, 0);
+        wolf.update(dt, currentAnim);
+        const cx = Math.sin(yaw) * Math.cos(pitch) * radius;
+        const cy = 0.9 + Math.sin(pitch) * radius;
+        const cz = Math.cos(yaw) * Math.cos(pitch) * radius;
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(0, 0.85, 0.1);
+      }
+
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
