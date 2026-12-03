@@ -3,30 +3,44 @@ import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
 import {
   createSpearMesh,
+  igniteSpearMesh,
   createChargeEffect,
   createAimConeGuide,
   getEffectiveSpread,
   createSpearTrail,
   SPEAR_GRAVITY,
 } from './spear.js';
+import {
+  UPGRADE_CARDS,
+  pickUpgradeCards,
+  createFrostHunterVisual,
+  createFrostSpearMesh,
+  createFlameGateVisual,
+  FLAME_GATE_CONFIG,
+  createSpikeBarricadeVisual,
+  BARRICADE_CONFIG,
+  createFlameShockwave,
+} from './roguelike.js';
 import { sound } from './audio.js';
 import { applySafeAreaLayout, setKeepScreenOn, triggerHaptic } from './xhs-bridge.js';
 
 applySafeAreaLayout();
 
-// 固定抛物线速度（自然明显弧线，瞄多久弹道都不飘） + 长按 1.25s 蓄满触发「微光贯穿矛」
+// 固定抛物线速度（自然明显弧线，瞄多久弹道都不飘）
 const FIXED_SPEAR_SPEED = 25.0;
 const FIXED_SPEAR_LOFT = 0.26;
-const CHARGE_DURATION = 1.25;
+const BASE_CHARGE_DURATION = 1.25;
+const MAX_FENCE_HP = 3;
 
 // 可升级 3D 弧形光锥规格（物理散布角与光锥张角 100% 绑定，过顶前不暗、过顶后平滑淡出）
-const AIM_GUIDE_SPEC = {
+const BASE_AIM_SPEC = {
   minDuration: 0.62,
-  pastApexTime: 0.38, // 始终越过抛物线最高点并向下弯折 0.38 秒，清晰预判落点
+  pastApexTime: 0.38,
   maxGroundFrac: 0.90,
   startRadius: 0.004,
-  spreadAngle: 0.028, // 约 ±1.6° 散布半角（满蓄力收束至 35%）
+  spreadAngle: 0.028,
 };
+const AIM_GUIDE_SPEC = Object.assign({}, BASE_AIM_SPEC);
 
 const TOUCH_SENSITIVITY = 1.38;
 const IS_TOUCH_DEVICE =
@@ -48,38 +62,70 @@ function createEnemyVisual(type) {
 }
 
 // ==========================================
-// 2. 3 波次编排（共 13 只暗影影狼，节奏由松到紧）
+// 2. 5 波次肉鸽编排（共 33 只暗影影狼，每波后三选一构筑流派）
 // ==========================================
 const WAVES = [
   {
     name: '第 1 波 · 远雾异动',
-    subtitle: '长按蓄力，预判提前量松手甩矛',
+    subtitle: '滑屏预判弧线甩矛，蓄满触发贯穿矛',
     spawns: [
       { delay: 0.8, x: 0.0, type: 'straight', speed: 6.2 },
-      { delay: 3.8, x: -3.2, type: 'straight', speed: 6.8 },
-      { delay: 6.6, x: 3.1, type: 'straight', speed: 7.2 },
+      { delay: 3.6, x: -3.2, type: 'straight', speed: 6.8 },
+      { delay: 6.2, x: 3.1, type: 'straight', speed: 7.2 },
     ],
   },
   {
     name: '第 2 波 · 绕行猎群',
-    subtitle: '注意 S 形绕行影狼，别等贴脸再蓄力',
+    subtitle: '注意 S 形绕行影狼，善用刚拿到的强化',
     spawns: [
-      { delay: 0.9, x: -2.6, type: 'strafe', speed: 7.3 },
-      { delay: 3.1, x: 2.8, type: 'straight', speed: 7.8 },
-      { delay: 5.5, x: 0.5, type: 'strafe', speed: 7.6 },
-      { delay: 7.2, x: -3.5, type: 'straight', speed: 8.1 },
+      { delay: 0.8, x: -2.6, type: 'strafe', speed: 7.3 },
+      { delay: 2.6, x: 2.8, type: 'straight', speed: 7.7 },
+      { delay: 4.6, x: 0.3, type: 'strafe', speed: 7.5 },
+      { delay: 6.2, x: -3.5, type: 'straight', speed: 8.0 },
+      { delay: 7.6, x: 3.2, type: 'straight', speed: 8.2 },
     ],
   },
   {
-    name: '第 3 波 · 暗影狂潮',
-    subtitle: '赤眸精英狼需 2 矛，爆头可一发秒杀！',
+    name: '第 3 波 · 赤眸突袭',
+    subtitle: '赤眸精英狼需 2 矛，爆头或蓄满可一发秒杀',
     spawns: [
-      { delay: 0.8, x: -3.2, type: 'straight', speed: 8.2 },
-      { delay: 2.2, x: 3.2, type: 'strafe', speed: 8.0 },
-      { delay: 4.0, x: 0.0, type: 'elite', speed: 7.1 },
-      { delay: 6.2, x: -2.4, type: 'strafe', speed: 8.4 },
-      { delay: 7.5, x: 2.8, type: 'straight', speed: 8.7 },
-      { delay: 9.2, x: -0.6, type: 'elite', speed: 7.6 },
+      { delay: 0.7, x: -3.2, type: 'straight', speed: 8.1 },
+      { delay: 2.0, x: 3.2, type: 'strafe', speed: 7.9 },
+      { delay: 3.6, x: 0.0, type: 'elite', speed: 7.1 },
+      { delay: 5.5, x: -2.4, type: 'strafe', speed: 8.3 },
+      { delay: 6.8, x: 2.8, type: 'straight', speed: 8.6 },
+      { delay: 8.4, x: -0.6, type: 'elite', speed: 7.5 },
+    ],
+  },
+  {
+    name: '第 4 波 · 狼群合围',
+    subtitle: '多路同时逼近，发挥你的构筑联动！',
+    spawns: [
+      { delay: 0.6, x: -3.6, type: 'straight', speed: 8.4 },
+      { delay: 1.5, x: 3.6, type: 'straight', speed: 8.4 },
+      { delay: 2.8, x: -1.4, type: 'strafe', speed: 8.2 },
+      { delay: 3.9, x: 1.6, type: 'elite', speed: 7.4 },
+      { delay: 5.4, x: -3.0, type: 'strafe', speed: 8.6 },
+      { delay: 6.3, x: 3.0, type: 'straight', speed: 8.9 },
+      { delay: 7.6, x: -0.4, type: 'elite', speed: 7.7 },
+      { delay: 8.8, x: 2.2, type: 'strafe', speed: 8.8 },
+    ],
+  },
+  {
+    name: '第 5 波 · 永夜狂潮',
+    subtitle: '最终兽潮来袭，守住微光哨站！',
+    spawns: [
+      { delay: 0.6, x: -3.5, type: 'straight', speed: 8.8 },
+      { delay: 1.3, x: 0.0, type: 'straight', speed: 8.9 },
+      { delay: 2.0, x: 3.5, type: 'straight', speed: 8.8 },
+      { delay: 3.2, x: -2.2, type: 'elite', speed: 7.6 },
+      { delay: 4.1, x: 2.2, type: 'elite', speed: 7.6 },
+      { delay: 5.4, x: -3.4, type: 'strafe', speed: 9.0 },
+      { delay: 6.1, x: 3.4, type: 'strafe', speed: 9.0 },
+      { delay: 7.0, x: 0.2, type: 'straight', speed: 9.4 },
+      { delay: 8.0, x: -1.6, type: 'strafe', speed: 9.1 },
+      { delay: 8.8, x: 1.8, type: 'straight', speed: 9.3 },
+      { delay: 9.8, x: 0.0, type: 'elite', speed: 8.0 },
     ],
   },
 ];
@@ -156,11 +202,16 @@ const aimGuide = createAimConeGuide(scene, AIM_GUIDE_SPEC);
 // ==========================================
 const elWave = document.getElementById('hud-wave');
 const elKills = document.getElementById('hud-kills');
+const elFence = document.getElementById('hud-fence');
+const elBuilds = document.getElementById('hud-builds');
 const elBanner = document.getElementById('wave-banner');
 const elBannerTitle = document.getElementById('banner-title');
 const elBannerSub = document.getElementById('banner-sub');
 const elDamageFlash = document.getElementById('damage-flash');
 const elPopupLayer = document.getElementById('popup-layer');
+const elUpgradeOverlay = document.getElementById('upgrade-overlay');
+const elUpgradeTitle = document.getElementById('upgrade-title');
+const elUpgradeCards = document.getElementById('upgrade-cards');
 const elOverlay = document.getElementById('overlay');
 const elOverlayTitle = document.getElementById('overlay-title');
 const elOverlayDesc = document.getElementById('overlay-desc');
@@ -169,19 +220,35 @@ const elStartBtn = document.getElementById('start-btn');
 const elMuteBtn = document.getElementById('mute-btn');
 
 // ==========================================
-// 5. 游戏状态
+// 5. 游戏状态 & 局内肉鸽构筑
 // ==========================================
-let gameState = 'title'; // 'title' | 'playing' | 'victory' | 'gameover'
+let gameState = 'title'; // 'title' | 'playing' | 'upgrade' | 'victory' | 'gameover'
 let waveIndex = 0;
 let waveTimer = 0;
 let waveSpawnCursor = 0;
 let waveClearDelay = 0;
+let fenceHp = MAX_FENCE_HP;
 let kills = 0;
 let headshots = 0;
 let airKills = 0;
 let spearsThrown = 0;
 let spearsHit = 0;
 let runsPlayed = 0;
+
+let ownedUpgrades = {};
+let runMods = {
+  chargeDuration: BASE_CHARGE_DURATION,
+  chargedPierce: 2,
+  tripleVolley: false,
+  hasFrostHunter: false,
+  hasFlameGate: false,
+  hasBarricade: false,
+};
+
+let frostHunter = null;
+let frostCooldown = 1.4;
+let flameGate = null;
+let spikeBarricade = null;
 
 let hitstopTimer = 0;
 let shakeIntensity = 0;
@@ -198,8 +265,10 @@ let pointerScreen = { x: window.innerWidth / 2, y: window.innerHeight * 0.46 };
 
 const activeWolves = [];
 const activeSpears = [];
+const allyBolts = [];
 const stuckSpears = [];
 const bursts = [];
+const shockwaves = [];
 
 const raycaster = new THREE.Raycaster();
 const tmpHead = new THREE.Vector3();
@@ -299,12 +368,7 @@ function computeLaunch(applySpread = false, chargeProgress = 0, isCharged = fals
   return { origin, velocity };
 }
 
-function throwSpear() {
-  if (gameState !== 'playing' || reloadTimer > 0) return;
-
-  const isCharged = chargeReady;
-  const { origin, velocity } = computeLaunch(true, chargeVal, isCharged);
-
+function spawnSingleSpear(origin, velocity, isCharged) {
   const mesh = createSpearMesh({ charged: isCharged });
   mesh.position.copy(origin);
   const lookTarget = origin.clone().add(velocity);
@@ -319,22 +383,245 @@ function throwSpear() {
     trail,
     pos: origin.clone(),
     prevPos: origin.clone(),
-    vel: velocity,
+    vel: velocity.clone(),
     isCharged,
-    pierceLeft: isCharged ? 2 : 1,
+    isFlaming: false,
+    pierceLeft: isCharged ? runMods.chargedPierce : 1,
     hitWolves: new Set(),
     age: 0,
   });
+}
+
+function throwSpear() {
+  if (gameState !== 'playing' || reloadTimer > 0) return;
+
+  const isCharged = chargeReady;
+  const { origin, velocity } = computeLaunch(true, chargeVal, isCharged);
+
+  if (isCharged && runMods.tripleVolley) {
+    const yawAxis = new THREE.Vector3(0, 1, 0);
+    const fanAngles = [-0.095, 0, 0.095];
+    for (const ang of fanAngles) {
+      const v = velocity.clone().applyAxisAngle(yawAxis, ang);
+      spawnSingleSpear(origin, v, true);
+    }
+  } else {
+    spawnSingleSpear(origin, velocity, isCharged);
+  }
 
   spearsThrown++;
   reloadTimer = 0.22;
   throwKick = isCharged ? 1.35 : 1.0;
-  if (isCharged) shakeIntensity = Math.max(shakeIntensity, 0.05);
+  if (isCharged) shakeIntensity = Math.max(shakeIntensity, 0.055);
   sound.playThrow(isCharged);
 }
 
 // ==========================================
-// 8. 生成暗影影狼 & 清理关卡
+// 8. 肉鸽强化系统（同伴 / 烈焰门 / 拒马 / 光锥 / 贯穿 / 齐射）
+// ==========================================
+function renderBuildChips() {
+  if (!elBuilds) return;
+  elBuilds.innerHTML = '';
+  for (const card of UPGRADE_CARDS) {
+    const lv = ownedUpgrades[card.id] || 0;
+    if (lv <= 0) continue;
+    const chip = document.createElement('div');
+    chip.className = 'build-chip';
+    chip.textContent = lv > 1 ? `${card.icon} ${card.name} Lv.${lv}` : `${card.icon} ${card.name}`;
+    elBuilds.appendChild(chip);
+  }
+}
+
+function applyUpgradeCard(cardId) {
+  const nextLv = (ownedUpgrades[cardId] || 0) + 1;
+  ownedUpgrades[cardId] = nextLv;
+
+  if (cardId === 'precision_cone') {
+    if (nextLv === 1) {
+      AIM_GUIDE_SPEC.spreadAngle = 0.015;
+      AIM_GUIDE_SPEC.pastApexTime = 0.56;
+      AIM_GUIDE_SPEC.maxGroundFrac = 0.94;
+    } else {
+      AIM_GUIDE_SPEC.spreadAngle = 0.005;
+      AIM_GUIDE_SPEC.pastApexTime = 0.80;
+      AIM_GUIDE_SPEC.maxGroundFrac = 0.98;
+    }
+    aimGuide.setSpec(AIM_GUIDE_SPEC);
+  } else if (cardId === 'frost_hunter') {
+    runMods.hasFrostHunter = true;
+    if (!frostHunter) {
+      frostHunter = createFrostHunterVisual();
+      frostHunter.root.position.set(-2.35, 0.85, 2.55);
+      scene.add(frostHunter.root);
+      frostCooldown = 1.0;
+    }
+  } else if (cardId === 'flame_gate') {
+    runMods.hasFlameGate = true;
+    if (!flameGate) {
+      flameGate = createFlameGateVisual();
+      scene.add(flameGate.root);
+    }
+  } else if (cardId === 'spike_barricade') {
+    runMods.hasBarricade = true;
+    if (!spikeBarricade) {
+      spikeBarricade = createSpikeBarricadeVisual();
+      scene.add(spikeBarricade.root);
+    }
+  } else if (cardId === 'rapid_pierce') {
+    runMods.chargeDuration = 0.72;
+    runMods.chargedPierce = 4;
+  } else if (cardId === 'triple_volley') {
+    runMods.tripleVolley = true;
+  }
+
+  renderBuildChips();
+  sound.playUpgradePick();
+  triggerHaptic('medium');
+}
+
+function openUpgradeModal() {
+  const choices = pickUpgradeCards(ownedUpgrades, 3);
+  if (choices.length === 0) {
+    advanceToNextWave();
+    return;
+  }
+
+  gameState = 'upgrade';
+  isCharging = false;
+  chargeVal = 0;
+  chargeReady = false;
+  activeTouchId = null;
+  aimGuide.update(camera.position, tmpDir, false, 0, false);
+
+  elUpgradeTitle.textContent = `第 ${waveIndex + 1} 波肃清 · 选择一项强化`;
+  elUpgradeCards.innerHTML = '';
+
+  for (const card of choices) {
+    const curLv = ownedUpgrades[card.id] || 0;
+    const btn = document.createElement('button');
+    btn.className = 'u-card';
+    btn.type = 'button';
+    const lvlBadge = card.maxStacks > 1 ? ` Lv.${curLv + 1}` : '';
+    btn.innerHTML = `
+      <div class="u-icon">${card.icon}</div>
+      <div class="u-body">
+        <div class="u-head">
+          <span class="u-name">${card.name}${lvlBadge}</span>
+          <span class="u-tag">${card.tag}</span>
+        </div>
+        <div class="u-desc">${card.desc(curLv)}</div>
+      </div>
+    `;
+    btn.addEventListener('click', () => {
+      elUpgradeOverlay.classList.add('hidden');
+      applyUpgradeCard(card.id);
+      advanceToNextWave();
+    });
+    elUpgradeCards.appendChild(btn);
+  }
+
+  elUpgradeOverlay.classList.remove('hidden');
+}
+
+function advanceToNextWave() {
+  waveIndex++;
+  waveTimer = 0;
+  waveSpawnCursor = 0;
+  waveClearDelay = 0;
+  if (waveIndex >= WAVES.length) {
+    endRun(true);
+    return;
+  }
+  gameState = 'playing';
+  updateHud();
+  showWaveBanner(WAVES[waveIndex].name, WAVES[waveIndex].subtitle);
+  sound.playWaveHorn();
+}
+
+function fireFrostBolt(targetWolf) {
+  if (!frostHunter) return;
+  frostHunter.triggerThrow();
+
+  const origin = frostHunter.root.position.clone().add(new THREE.Vector3(0.32, 1.25, -0.35));
+  const distZ = Math.abs(targetWolf.z - origin.z);
+  const flightTime = Math.max(0.38, Math.min(1.1, distZ / 22));
+  const predZ = Math.min(-2.5, targetWolf.z + targetWolf.speed * 0.55 * flightTime);
+  const targetPos = new THREE.Vector3(targetWolf.x, 0.9, predZ);
+
+  const vel = new THREE.Vector3(
+    (targetPos.x - origin.x) / flightTime,
+    (targetPos.y - origin.y - 0.5 * SPEAR_GRAVITY * flightTime * flightTime) / flightTime,
+    (targetPos.z - origin.z) / flightTime
+  );
+
+  const mesh = createFrostSpearMesh();
+  mesh.position.copy(origin);
+  mesh.lookAt(origin.clone().add(vel));
+  scene.add(mesh);
+
+  allyBolts.push({
+    mesh,
+    pos: origin.clone(),
+    prevPos: origin.clone(),
+    vel,
+    age: 0,
+  });
+}
+
+function triggerFlameExplosion(centerPos) {
+  const radius = 3.85;
+  shockwaves.push(createFlameShockwave(scene, centerPos, radius));
+  spawnBurst(centerPos, 0xff7724, 34);
+  sound.playFlameBoom();
+  shakeIntensity = Math.max(shakeIntensity, 0.16);
+  triggerHaptic('heavy');
+
+  let boomKills = 0;
+  for (let j = activeWolves.length - 1; j >= 0; j--) {
+    const w = activeWolves[j];
+    const dx = w.x - centerPos.x;
+    const dz = w.z - centerPos.z;
+    if (dx * dx + dz * dz <= radius * radius) {
+      w.hp -= 2;
+      w.flashTimer = 1.0;
+      if (w.hp <= 0) {
+        kills++;
+        boomKills++;
+        spawnBurst(new THREE.Vector3(w.x, 0.95, w.z), 0xff9b42, 22);
+        scene.remove(w.visual.root);
+        activeWolves.splice(j, 1);
+      }
+    }
+  }
+  if (boomKills > 0) {
+    showPopup(centerPos, boomKills >= 2 ? `烈焰连爆 ×${boomKills}!` : '烈焰爆燃!', 'headshot');
+    updateHud();
+  }
+}
+
+function damageFence(wolfIndex) {
+  const w = activeWolves[wolfIndex];
+  if (w) {
+    spawnBurst(new THREE.Vector3(w.x, 1.4, 2.2), 0xff5a45, 22);
+    scene.remove(w.visual.root);
+    activeWolves.splice(wolfIndex, 1);
+  }
+  fenceHp = Math.max(0, fenceHp - 1);
+  damageFlash = 0.88;
+  shakeIntensity = 0.34;
+  sound.playFenceHit();
+  triggerHaptic('heavy');
+  updateHud();
+
+  if (fenceHp <= 0) {
+    endRun(false);
+  } else {
+    showWaveBanner(`防线受损！剩余耐久 ${fenceHp}/${MAX_FENCE_HP}`, '小心近身扑击的影狼');
+  }
+}
+
+// ==========================================
+// 9. 生成暗影影狼 & 清理关卡
 // ==========================================
 function spawnWolf(cfg) {
   const isElite = cfg.type === 'elite';
@@ -354,7 +641,9 @@ function spawnWolf(cfg) {
     speed: cfg.speed,
     strafePhase: Math.random() * Math.PI * 2,
     strafeAmp: cfg.type === 'strafe' ? 2.6 + Math.random() * 0.9 : 0,
-    state: 'run', // 'run' | 'pounce'
+    state: 'run', // 'run' | 'blocked' | 'pounce'
+    blockTimer: 0,
+    passedBarricade: false,
     pounceProgress: 0,
     slowTimer: 0,
     flashTimer: 0,
@@ -372,6 +661,9 @@ function clearEntities() {
   }
   activeSpears.length = 0;
 
+  for (const b of allyBolts) scene.remove(b.mesh);
+  allyBolts.length = 0;
+
   for (const s of stuckSpears) scene.remove(s);
   stuckSpears.length = 0;
 
@@ -381,24 +673,53 @@ function clearEntities() {
     b.mat.dispose();
   }
   bursts.length = 0;
+
+  shockwaves.length = 0;
+
+  if (frostHunter) {
+    scene.remove(frostHunter.root);
+    frostHunter = null;
+  }
+  if (flameGate) {
+    scene.remove(flameGate.root);
+    flameGate = null;
+  }
+  if (spikeBarricade) {
+    scene.remove(spikeBarricade.root);
+    spikeBarricade = null;
+  }
 }
 
 function updateHud() {
-  const totalInWave = WAVES[waveIndex] ? WAVES[waveIndex].spawns.length : 0;
   const totalAll = WAVES.reduce((acc, w) => acc + w.spawns.length, 0);
   elWave.textContent = `第 ${Math.min(waveIndex + 1, WAVES.length)} / ${WAVES.length} 波`;
   elKills.textContent = `击退 ${kills} / ${totalAll}`;
+  if (elFence) elFence.textContent = `🛡️ ${fenceHp}/${MAX_FENCE_HP}`;
 }
 
 function startRun() {
   sound.unlock();
   clearEntities();
 
+  Object.assign(AIM_GUIDE_SPEC, BASE_AIM_SPEC);
+  aimGuide.setSpec(AIM_GUIDE_SPEC);
+  ownedUpgrades = {};
+  runMods = {
+    chargeDuration: BASE_CHARGE_DURATION,
+    chargedPierce: 2,
+    tripleVolley: false,
+    hasFrostHunter: false,
+    hasFlameGate: false,
+    hasBarricade: false,
+  };
+  renderBuildChips();
+
   gameState = 'playing';
   waveIndex = 0;
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
+  fenceHp = MAX_FENCE_HP;
   kills = 0;
   headshots = 0;
   airKills = 0;
@@ -415,6 +736,7 @@ function startRun() {
   damageFlash = 0;
 
   elOverlay.classList.add('hidden');
+  elUpgradeOverlay.classList.add('hidden');
   resetAimCenter();
   updateHud();
   showWaveBanner(WAVES[0].name, WAVES[0].subtitle);
@@ -430,12 +752,13 @@ function endRun(won) {
   chargeReady = false;
   activeTouchId = null;
   aimGuide.update(camera.position, tmpDir, false, 0, false);
+  elUpgradeOverlay.classList.add('hidden');
 
   const acc = spearsThrown > 0 ? Math.round((spearsHit / spearsThrown) * 100) : 0;
-  elOverlayTitle.textContent = won ? '守住微光哨站！' : '防线被突破';
+  elOverlayTitle.textContent = won ? '守住永夜哨站！' : '防线被突破';
   elOverlayDesc.textContent = won
-    ? '三波暗影狼群已尽数击退！你觉得蓄力手感与压迫感如何？'
-    : '暗影影狼扑上了哨台——趁手感还在，立刻再来一局！';
+    ? '五波暗影狂潮已尽数击退！换一套肉鸽强化再试试不同流派？'
+    : `你撑到了第 ${waveIndex + 1} 波——换一套构筑立刻再来一局！`;
   elOverlayStats.innerHTML = `
     <div><span>击退影狼</span><b>${kills}</b></div>
     <div><span>精准爆头</span><b>${headshots}</b></div>
@@ -665,7 +988,7 @@ function animate(now) {
 
   const activeAiming = gameState === 'playing' && isCharging && reloadTimer <= 0;
   if (activeAiming) {
-    chargeVal = Math.min(1, chargeVal + rawDt / CHARGE_DURATION);
+    chargeVal = Math.min(1, chargeVal + rawDt / runMods.chargeDuration);
     if (!chargeReady && chargeVal >= 1) {
       chargeReady = true;
       chargeFx.triggerReadyBurst();
@@ -710,14 +1033,36 @@ function animate(now) {
 
   // 在右手姿态更新完毕后再刷新 3D 弧形光锥，使光锥尖端严丝合缝从右手矛尖延展
   if (activeAiming) {
-    const { origin, velocity } = computeLaunch(false, chargeReady);
+    const { origin, velocity } = computeLaunch(false, chargeVal, chargeReady);
     aimGuide.update(origin, velocity, true, chargeVal, chargeReady);
   } else {
     aimGuide.update(camera.position, tmpDir, false, 0, false);
   }
 
+  // 更新 3D 肉鸽实体（烈焰门、尖刺拒马、霜晶猎手）
+  if (flameGate) flameGate.update(elapsed);
+  if (spikeBarricade) spikeBarricade.update(dt);
+  if (frostHunter) {
+    frostHunter.update(dt, elapsed);
+    if (gameState === 'playing' && activeWolves.length > 0) {
+      frostCooldown -= dt;
+      if (frostCooldown <= 0) {
+        let frontWolf = null;
+        for (const w of activeWolves) {
+          if (w.z > -42 && (!frontWolf || w.z > frontWolf.z)) {
+            frontWolf = w;
+          }
+        }
+        if (frontWolf) {
+          fireFrostBolt(frontWolf);
+          frostCooldown = 2.35;
+        }
+      }
+    }
+  }
+
   // ==========================================
-  // 波次刷怪逻辑
+  // 波次刷怪与波次结束三选一
   // ==========================================
   if (gameState === 'playing') {
     const curWave = WAVES[waveIndex];
@@ -730,17 +1075,11 @@ function animate(now) {
 
       if (waveSpawnCursor >= curWave.spawns.length && activeWolves.length === 0) {
         waveClearDelay += dt;
-        if (waveClearDelay >= 1.25) {
-          waveIndex++;
-          waveTimer = 0;
-          waveSpawnCursor = 0;
-          waveClearDelay = 0;
-          if (waveIndex >= WAVES.length) {
+        if (waveClearDelay >= 0.95) {
+          if (waveIndex >= WAVES.length - 1) {
             endRun(true);
           } else {
-            updateHud();
-            showWaveBanner(WAVES[waveIndex].name, WAVES[waveIndex].subtitle);
-            sound.playWaveHorn();
+            openUpgradeModal();
           }
         }
       }
@@ -748,7 +1087,7 @@ function animate(now) {
   }
 
   // ==========================================
-  // 更新暗影影狼（奔跑 / 绕行 / 三段式扑击）
+  // 更新暗影影狼（奔跑 / 拒马拦停聚怪 / 三段式扑击）
   // ==========================================
   const POUNCE_TRIGGER_Z = -4.6;
   const POUNCE_HIT_Z = 3.2;
@@ -761,7 +1100,7 @@ function animate(now) {
       w.visual.setFlash(w.flashTimer);
     }
 
-    const slowMul = w.slowTimer > 0 ? 0.52 : 1.0;
+    const slowMul = w.slowTimer > 0 ? 0.48 : 1.0;
     if (w.slowTimer > 0) w.slowTimer = Math.max(0, w.slowTimer - dt);
 
     if (w.state === 'run') {
@@ -781,13 +1120,28 @@ function animate(now) {
       w.visual.root.rotation.y = Math.atan2(dx, moveSpeed * 0.45) * 0.45;
       w.visual.update(dt, 'run', { speed: 10 + moveSpeed * 0.55 });
 
-      if (w.z >= POUNCE_TRIGGER_Z) {
+      // 尖刺拒马拦停聚怪
+      if (runMods.hasBarricade && !w.passedBarricade && w.z >= BARRICADE_CONFIG.z - 0.85) {
+        w.state = 'blocked';
+        w.blockTimer = BARRICADE_CONFIG.holdDuration;
+        w.z = BARRICADE_CONFIG.z - 0.85;
+        if (spikeBarricade) spikeBarricade.triggerRattle();
+      } else if (w.z >= POUNCE_TRIGGER_Z) {
         w.state = 'pounce';
         w.pounceProgress = 0;
         if (!w.pounceSoundPlayed) {
           w.pounceSoundPlayed = true;
           sound.playWolfLeap();
         }
+      }
+    } else if (w.state === 'blocked') {
+      w.blockTimer -= dt;
+      w.visual.root.position.set(w.x + Math.sin(elapsed * 18 + i) * 0.05, 0, w.z);
+      w.visual.update(dt, 'idle');
+      if (w.blockTimer <= 0) {
+        w.passedBarricade = true;
+        w.state = 'run';
+        if (spikeBarricade) spikeBarricade.triggerRattle();
       }
     } else if (w.state === 'pounce') {
       // 阶段 1 略微蓄力压低，随后加速腾空扑向哨台
@@ -802,14 +1156,56 @@ function animate(now) {
       w.visual.update(dt, 'pounce', { progress: t });
 
       if (t >= 1 && gameState === 'playing') {
-        endRun(false);
-        break;
+        damageFence(i);
+        if (gameState !== 'playing') break;
       }
     }
   }
 
   // ==========================================
-  // 更新飞行标枪与命中判定
+  // 更新同伴霜晶猎手抛出的冰矛
+  // ==========================================
+  for (let i = allyBolts.length - 1; i >= 0; i--) {
+    const b = allyBolts[i];
+    b.prevPos.copy(b.pos);
+    b.vel.y += SPEAR_GRAVITY * dt;
+    b.pos.addScaledVector(b.vel, dt);
+    b.age += dt;
+    b.mesh.position.copy(b.pos);
+    b.mesh.lookAt(b.pos.clone().add(b.vel));
+
+    let hitBolt = false;
+    for (let j = activeWolves.length - 1; j >= 0; j--) {
+      const w = activeWolves[j];
+      w.visual.getHitCenters(tmpHead, tmpBody);
+      const r = 1.05 * w.visual.scaleFactor;
+      if (distPointToSegmentSq(tmpBody, b.prevPos, b.pos) <= r * r) {
+        hitBolt = true;
+        w.slowTimer = Math.max(w.slowTimer, 3.6);
+        w.flashTimer = 0.85;
+        w.hp -= 0.5;
+        spawnBurst(tmpBody, 0x7ef2ff, 14);
+        if (w.hp <= 0) {
+          kills++;
+          scene.remove(w.visual.root);
+          activeWolves.splice(j, 1);
+          showPopup(tmpBody, '冰霜击碎', 'normal');
+          updateHud();
+        } else {
+          showPopup(tmpBody, '冰冻减速', 'normal');
+        }
+        break;
+      }
+    }
+
+    if (hitBolt || b.pos.y <= 0.12 || b.age > 3.5) {
+      scene.remove(b.mesh);
+      allyBolts.splice(i, 1);
+    }
+  }
+
+  // ==========================================
+  // 更新飞行标枪（含附魔烈焰门穿门点燃与命中判定）
   // ==========================================
   for (let i = activeSpears.length - 1; i >= 0; i--) {
     const s = activeSpears[i];
@@ -822,9 +1218,33 @@ function animate(now) {
     s.mesh.lookAt(s.pos.clone().add(s.vel));
     s.trail.push(s.pos);
 
+    // 物理联动：标枪穿过「附魔烈焰门」瞬间点燃成烈焰矛！
+    if (
+      runMods.hasFlameGate &&
+      !s.isFlaming &&
+      s.prevPos.z >= FLAME_GATE_CONFIG.z &&
+      s.pos.z <= FLAME_GATE_CONFIG.z
+    ) {
+      const ratio = (FLAME_GATE_CONFIG.z - s.prevPos.z) / Math.min(-1e-5, s.pos.z - s.prevPos.z);
+      const crossX = THREE.MathUtils.lerp(s.prevPos.x, s.pos.x, ratio);
+      const crossY = THREE.MathUtils.lerp(s.prevPos.y, s.pos.y, ratio);
+      if (
+        Math.abs(crossX) <= FLAME_GATE_CONFIG.halfWidth &&
+        crossY >= 0.15 &&
+        crossY <= FLAME_GATE_CONFIG.height
+      ) {
+        s.isFlaming = true;
+        igniteSpearMesh(s.mesh);
+        s.trail.setFlaming();
+        spawnBurst(new THREE.Vector3(crossX, crossY, FLAME_GATE_CONFIG.z), 0xff8c38, 16);
+        sound.playIgnite();
+        showPopup(new THREE.Vector3(crossX, crossY + 0.5, FLAME_GATE_CONFIG.z), '烈焰附魔!', 'air');
+      }
+    }
+
     let spearConsumed = false;
 
-    // 检测是否命中暗影影狼（满蓄力微光贯穿矛可连穿 2 只）
+    // 检测是否命中暗影影狼（满蓄力微光贯穿矛可连穿多只）
     for (let j = activeWolves.length - 1; j >= 0; j--) {
       const w = activeWolves[j];
       if (s.hitWolves.has(w)) continue;
@@ -841,6 +1261,15 @@ function animate(now) {
       if (dHeadSq <= headR * headR || dBodySq <= bodyR * bodyR) {
         s.hitWolves.add(w);
         if (s.hitWolves.size === 1) spearsHit++;
+
+        if (s.isFlaming) {
+          triggerFlameExplosion(tmpBody.clone());
+          scene.remove(s.mesh);
+          s.trail.dispose();
+          activeSpears.splice(i, 1);
+          spearConsumed = true;
+          break;
+        }
 
         const isHeadshot = dHeadSq <= headR * headR;
         const isAir = w.state === 'pounce' && w.pounceProgress > 0.35;
@@ -863,7 +1292,7 @@ function animate(now) {
           triggerHaptic((isHeadshot || isAir || s.isCharged) ? 'heavy' : 'medium');
 
           if (s.hitWolves.size >= 2) {
-            showPopup(tmpHead, '一矛双杀!', 'headshot');
+            showPopup(tmpHead, `一矛${s.hitWolves.size}杀!`, 'headshot');
           } else if (isAir) {
             showPopup(tmpHead, '空中绝杀!', 'air');
           } else if (s.isCharged) {
@@ -905,18 +1334,23 @@ function animate(now) {
 
     if (spearConsumed) continue;
 
-    // 落雪插地残留（帮玩家建立抛物线距离参照，最多保留 14 根）
+    // 落雪插地残留（烈焰矛落地同样触发范围火海爆炸！）
     if (s.pos.y <= 0.12 || s.age > 4.2) {
       s.trail.dispose();
       activeSpears.splice(i, 1);
       if (s.pos.y <= 0.12) {
         s.mesh.position.y = 0.12;
-        stuckSpears.push(s.mesh);
-        spawnBurst(s.mesh.position, 0xd8ecff, 8);
-        sound.playSnowStick();
-        if (stuckSpears.length > 14) {
-          const old = stuckSpears.shift();
-          scene.remove(old);
+        if (s.isFlaming) {
+          triggerFlameExplosion(s.mesh.position.clone());
+          scene.remove(s.mesh);
+        } else {
+          stuckSpears.push(s.mesh);
+          spawnBurst(s.mesh.position, 0xd8ecff, 8);
+          sound.playSnowStick();
+          if (stuckSpears.length > 14) {
+            const old = stuckSpears.shift();
+            scene.remove(old);
+          }
         }
       } else {
         scene.remove(s.mesh);
@@ -925,8 +1359,14 @@ function animate(now) {
   }
 
   // ==========================================
-  // 更新碎光粒子
+  // 更新烈焰冲击环与碎光粒子
   // ==========================================
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    if (!shockwaves[i].update(rawDt)) {
+      shockwaves.splice(i, 1);
+    }
+  }
+
   for (let i = bursts.length - 1; i >= 0; i--) {
     const b = bursts[i];
     b.life -= rawDt;

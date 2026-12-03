@@ -453,11 +453,36 @@ export function createSpearTrail(scene, isCharged = false) {
     geo.attributes.position.needsUpdate = true;
   }
 
+  function setFlaming() {
+    mat.color.setHex(0xff5e1f);
+    mat.opacity = 1.0;
+  }
+
   function dispose() {
     scene.remove(line);
     geo.dispose();
     mat.dispose();
   }
 
-  return { push, dispose };
+  return { push, setFlaming, dispose };
+}
+
+const flameTipMat = new THREE.MeshStandardMaterial({
+  color: 0xffe49e,
+  emissive: 0xff4d14,
+  emissiveIntensity: 3.6,
+  roughness: 0.15,
+  flatShading: true,
+});
+
+/**
+ * 飞行途中穿过烈焰门时，实时点燃标枪模型（矛尖爆红金光 + 尾羽燃火）
+ */
+export function igniteSpearMesh(mesh) {
+  mesh.traverse((child) => {
+    if (child.isMesh && child.position.z > 0.5) {
+      child.material = flameTipMat;
+      child.scale.setScalar(1.25);
+    }
+  });
 }
