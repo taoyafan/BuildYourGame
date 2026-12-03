@@ -3,13 +3,13 @@
 // score of a dimension is the ability of its finished work times its progress, never capped.
 import { MODULES, AXES, FIELDS, ORIGINS } from './Modules';
 import { marketWave, rotationSpan, smoothMarket } from './MarketCycle';
-import { PLANNING_OFFICES, LABOR_PARAMETERS, PROMOTION_TIERS, ECONOMY, monthlyWage, marketScore, industryShift, scaleOfWork, SCALE_BOUNDS, firstWeekOf, marketCapacity, unitPriceOf, conversionRate, spreadRate, attentionPrice, promotionCost, launchAttention, salesStep, simulateTitle } from './Planning';
+import { PLANNING_OFFICES, PLANNING_SCALES, LABOR_PARAMETERS, PROMOTION_TIERS, ECONOMY, monthlyWage, marketScore, industryShift, scaleOfWork, SCALE_BOUNDS, firstWeekOf, marketCapacity, unitPriceOf, conversionRate, spreadRate, attentionPrice, promotionCost, launchAttention, salesStep, simulateTitle, rentPerDayOfWork, salaryFactor } from './Planning';
 export { MODULES, AXES, FIELDS, ORIGINS };
 export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.93';
+export const VERSION = '0.4.94';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -3685,10 +3685,10 @@ const DIMENSION_HINTS: any = {
 };
 
 // Revenue over the valuation window for a launch with these numbers, the same model the sale uses.
-// "Make it 10% bigger" is not one of the levers: revenue does grow about 10%, but the extra development
-// cost grows by the same share, so the net is noise on a small title (+0.02 万 on 2.8 万 invested) and
-// negative on a large one. It used to sit in the review and read as a bug; it belongs in the economy
-// rework, not in advice to the player.
+// The scale lever is measured in tiers, not in percent: work runs 47 / 235 / 940 / 4230 person-days
+// across the four tiers, so "+10%" is a step nobody takes and its net lands within rounding of zero
+// (a tenth more work is a tenth more revenue and a tenth more cost). One tier up is the decision the
+// player actually makes, and on this model it is the largest lever in the list.
 function launchGains(state: any, project: any, metrics: any, basis: any) {
   const scale = project.scale;
   const revenue = (score: number, cover: number, work = basis.work) => {
@@ -3708,12 +3708,23 @@ function launchGains(state: any, project: any, metrics: any, basis: any) {
   if (index < covers.length - 1) promos.push({ title: '推广多投一档', value: revenue(score, covers[index + 1]) - base - (spend(covers[index + 1]) - spend(now)) });
   if (index > 0) promos.push({ title: '推广少投一档', value: revenue(score, covers[index - 1]) - base + (spend(now) - spend(covers[index - 1])) });
   gains.push(...promos);
+  // One tier up: the same title at the next scale's workload, net of what that work costs. Wages use
+  // the score's own level (数值设计 §九: cost includes the wages of a team that scores this well), and
+  // rent uses the curve each tier pays per work day — a bigger team amortises its office over more
+  // work. Charging this title's own burn rate instead would fold idle days into the advice.
+  const bigger = PLANNING_SCALES[scale + 1];
+  if (bigger && basis.work > 0) {
+    const standardCost = (work: number) => work * (LABOR_PARAMETERS.wageDay * salaryFactor(score) + rentPerDayOfWork(work)) / 10000;
+    const cost = standardCost(bigger.W) - standardCost(basis.work);
+    gains.push({ title: '体量做到' + SCALES[scale + 1].name, cost, value: revenue(score, now, bigger.W) - base - cost });
+  }
   return gains;
 }
 
-// What to change next time, as the money it would have moved: each dimension +5 and one promotion tier
-// up or down. The top three go to the review; the short quotes hint at the same. Each figure carries
-// its share of what the title cost, so a small absolute number on a small title still reads as a rate.
+// What to change next time, as the money it would have moved: each dimension +5, one promotion tier up
+// or down, and one scale tier up. The top three go to the review; the short quotes hint at the same.
+// Each figure carries its share of what the title cost, so a small absolute number on a small title
+// still reads as a rate.
 function reviewOf(state: any, project: any, metrics: any, gains: any[] = []) {
   const dimensions = metrics.dimensions;
   const money = (value: number) => (value >= 0 ? '预计多收约 ' : '预计少收约 ') + moneyText(Math.abs(round(value)));
@@ -3721,7 +3732,7 @@ function reviewOf(state: any, project: any, metrics: any, gains: any[] = []) {
   const bestDimensions = gains.filter(item => item.dim).sort((left, right) => right.value - left.value).slice(0, 2);
   const reasons = [...bestDimensions, ...gains.filter(item => !item.dim)]
     .sort((left, right) => right.value - left.value).slice(0, 3)
-    .map(item => ({ title: item.title, text: money(item.value) + (item.dim ? rate(item.value) : '') + '。' }));
+    .map(item => ({ title: item.title, text: money(item.value) + (item.dim ? rate(item.value) : '') + (item.cost ? '，多投入约 ' + moneyText(round(item.cost)) : '') + '。' }));
   const quotes: any[] = [];
   const pick = (pool: string[], positive: boolean) => {
     if (pool?.length) quotes.push({ text: pool[Math.floor(random(state) * pool.length)], positive });

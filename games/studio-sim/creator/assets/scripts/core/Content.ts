@@ -950,7 +950,7 @@ function bookMenu(state: any, id: string) {
       { type: 'cover', book },
       { type: 'stats', items: [['累计回款', money(book.received)], ['项目投入', money(book.invested)], [balance >= 0 ? '已盈利' : '尚差回本', money(Math.abs(balance))]], tone: balance >= 0 ? 'up' : 'down' },
       ...(book.tutorial ? firstReviewBlocks(state, book) : []),
-      ...(book.review.reasons.length ? [{ type: 'section', title: '下作可以这样改', help: '按这部作品发售时的情况估算：某一项各提高 5 分、推广多投或少投一档，分别能让收入变化多少，列出变化最大的三条；括号里是相对这部作品投入的比例。' }, { type: 'reasons', items: book.review.reasons }] : []),
+      ...(book.review.reasons.length ? [{ type: 'section', title: '下作可以这样改', help: '按这部作品发售时的情况估算：某一项各提高 5 分、推广多投或少投一档、体量做到下一档，分别能让净收入变化多少，列出变化最大的三条；维度后面括号里是相对这部作品投入的比例。体量那条的成本按本作评分水平的工资和该档的房租估，写明要多投多少。' }, { type: 'reasons', items: book.review.reasons }] : []),
       { type: 'chart', book },
       ...(book.parentId ? [{ type: 'text', text: '原作：《' + (state.catalog.find((item: any) => item.id === book.parentId)?.name || '原作') + '》；本资料片独立核算。', muted: true }] : []),
       ...dlcs.map((item: any) => ({ type: 'buttons', items: [{ text: item.name + (item.released ? ' · 已发售' : ' · 开发中'), action: 'menu', data: { menu: item.released ? 'book' : 'project', id: item.id } }] })),
