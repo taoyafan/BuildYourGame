@@ -26,11 +26,12 @@ export const PLANNING_OFFICES = [
   { name: '园区大楼', seats: 100, rent: 30, cost: 160, crew: 60, peak: 93 }
 ];
 // `price` is the unit price that makes a title scored at the break-even line pay back exactly.
+// `scoreExp` rises with scale so break-even stays at 48 while higher scales earn higher ROI above it.
 export const PLANNING_SCALES = [
-  { name: '小', w: 1, W: 47, price: 69.6, office: 1 },
-  { name: '中', w: 5, W: 235, price: 73.6, office: 2 },
-  { name: '大', w: 20, W: 940, price: 81.1, office: 3 },
-  { name: '超大', w: 90, W: 4230, price: 90.1, office: 4 }
+  { name: '小', w: 1, W: 47, price: 69.6, scoreExp: 1.24, office: 1 },
+  { name: '中', w: 5, W: 235, price: 90.4, scoreExp: 1.52, office: 2 },
+  { name: '大', w: 20, W: 940, price: 124.1, scoreExp: 1.82, office: 3 },
+  { name: '超大', w: 90, W: 4230, price: 174.4, scoreExp: 2.14, office: 4 }
 ];
 // A title's display scale is read from its nominal person-days: 85% of the next anchor W.
 export const SCALE_BOUNDS = [200, 800, 3600];
@@ -99,6 +100,23 @@ export function receptionOf(q) { return bound((q - ECONOMY.receptFrom) / (100 - 
 export function scaleWeightOfWork(work) {
   return Math.max(0.25, work / PLANNING_SCALES[0].W);
 }
+export function scoreExpOfWork(work) {
+  if (work <= PLANNING_SCALES[0].W) return PLANNING_SCALES[0].scoreExp;
+  const last = PLANNING_SCALES[PLANNING_SCALES.length - 1];
+  if (work >= last.W) return last.scoreExp;
+  for (let i = 0; i < PLANNING_SCALES.length - 1; i++) {
+    const a = PLANNING_SCALES[i];
+    const b = PLANNING_SCALES[i + 1];
+    if (work <= b.W) {
+      const t = Math.log(work / a.W) / Math.log(b.W / a.W);
+      return a.scoreExp + (b.scoreExp - a.scoreExp) * t;
+    }
+  }
+  return last.scoreExp;
+}
+export function scoreExpOf(scale, work = 0) {
+  return work > 0 ? scoreExpOfWork(work) : (PLANNING_SCALES[scale]?.scoreExp ?? ECONOMY.scoreExp);
+}
 export function rentPerDayOfWork(work) {
   const low = PLANNING_SCALES[0].W;
   const mid = PLANNING_SCALES[1].W;
@@ -108,7 +126,8 @@ export function rentPerDayOfWork(work) {
 }
 export function marketCapacity(scale, q, work = 0) {
   const w = work > 0 ? scaleWeightOfWork(work) : PLANNING_SCALES[scale].w;
-  return ECONOMY.pool * Math.pow(w, ECONOMY.poolExp) * Math.pow(q / 100, ECONOMY.scoreExp);
+  const exp = scoreExpOf(scale, work);
+  return ECONOMY.pool * Math.pow(w, ECONOMY.poolExp) * Math.pow(q / 100, exp);
 }
 let breakEvenSoldRatio = 0;
 function soldRatioAtBreakEven() {
@@ -129,9 +148,10 @@ function soldRatioAtBreakEven() {
 }
 export function unitPriceOfWork(work) {
   const w = scaleWeightOfWork(work);
+  const exp = scoreExpOfWork(work);
   const wage = LABOR_PARAMETERS.wageDay * salaryFactor(ECONOMY.breakEven);
   const cost = work * (wage + rentPerDayOfWork(work));
-  const market = ECONOMY.pool * Math.pow(w, ECONOMY.poolExp) * Math.pow(ECONOMY.breakEven / 100, ECONOMY.scoreExp);
+  const market = ECONOMY.pool * Math.pow(w, ECONOMY.poolExp) * Math.pow(ECONOMY.breakEven / 100, exp);
   return Math.round(cost / (market * soldRatioAtBreakEven()) * 10) / 10;
 }
 export function unitPriceOf(scale, work = 0) {
