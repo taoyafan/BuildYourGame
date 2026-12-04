@@ -285,6 +285,23 @@ export class WorkPreviews {
     });
   }
 
+  surface(work: { type: string; axes?: Record<string, string[]> }, progress: number) {
+    const theme = work.axes?.theme?.[0];
+    const source = theme && this.art?.[theme];
+    if (!theme || !source) return null;
+    const style = styles[work.axes?.art?.[0] || 'artHand'] || 'hand';
+    const core = work.axes?.core?.[0] as Layout;
+    const layout = layouts.includes(core) ? core : work.type === 'story' ? 'branchingStory' : work.type === 'think' ? 'turnTactics' : 'actionCombat';
+    const stage = progress < 0.25 ? 'sketch' : progress < 0.55 ? 'grayscale' : progress < 1 ? 'color' : 'complete';
+    let art = this.themes.get(theme);
+    if (!art) {
+      art = { backdrop: decode(source.backdrop), hero: decode(source.hero), enemy: decode(source.enemy) };
+      if (source.overhead) art.overhead = decode(source.overhead);
+      this.themes.set(theme, art);
+    }
+    return compose(art, style, layout, stage, source.floor, !!source.hover);
+  }
+
   frame(work: { type: string; axes?: Record<string, string[]> }, progress: number) {
     const theme = work.axes?.theme?.[0];
     const source = theme && this.art?.[theme];

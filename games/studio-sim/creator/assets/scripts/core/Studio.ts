@@ -9,7 +9,7 @@ export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.98';
+export const VERSION = '0.4.99';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -464,17 +464,24 @@ function startHandover(state: any) {
   for (const axis of MARKET_AXES) from[axis] = axisSwing(state, axis);
   cycle.handover = { start: state.day, from };
 }
-function openingWaveSeed(baseSeed: number) {
+function openingWaveSeed(baseSeed: number, starterTag = '动作') {
   const tags = axisTags('theme');
   const hashes = tags.map(idHash);
   const hotLimit = Math.max(1, Math.floor(tags.length / 2));
   const amp = QUIET_SWING * axisAmplitude('theme');
-  for (let offset = 0; offset < 500; offset++) {
+  const genreTags = axisTags('genre');
+  const genreHashes = genreTags.map(idHash);
+  const genreHotLimit = Math.max(1, Math.floor(genreTags.length / 2));
+  const genreAmp = FOCUS_SWING * axisAmplitude('genre');
+  const starterIndex = genreTags.indexOf(starterTag);
+  const rate = officeRate(0);
+  for (let offset = 0; offset < 3000; offset++) {
     const seed = (baseSeed + offset) >>> 0;
     let ok = true;
     let sign = 0;
     for (const day of [1, 7, 14, 21, 28]) {
-      const waves = hashes.map(h => marketWave(seed, h, day));
+      const time = 1 + (day - 1) * rate;
+      const waves = hashes.map(h => marketWave(seed, h, time));
       const competing = waves.filter(v => v > 0).sort((a, b) => b - a);
       const threshold = competing.length > hotLimit ? (competing[hotLimit - 1] + competing[hotLimit]) / 2 : 0;
       const d = (idx: number) => {
@@ -485,6 +492,20 @@ function openingWaveSeed(baseSeed: number) {
       const cur = a > 1.008 && b < 0.992 ? 1 : b > 1.008 && a < 0.992 ? -1 : 0;
       if (!cur || (sign && cur !== sign)) { ok = false; break; }
       sign = cur;
+    }
+    if (!ok) continue;
+    // Keep the founder's starter genre out of a cold trough during the opening title so the player
+    // never eats a harsh market penalty on the one axis where they had no second option at start.
+    if (starterIndex >= 0) {
+      for (const day of [1, 15, 30, 45, 65]) {
+        const time = 1 + (day - 1) * rate;
+        const gw = genreHashes.map(h => marketWave(seed, h, time));
+        const comp = gw.filter(v => v > 0).sort((a, b) => b - a);
+        const th = comp.length > genreHotLimit ? (comp[genreHotLimit - 1] + comp[genreHotLimit]) / 2 : 0;
+        const rel = gw[starterIndex] - th;
+        const val = 1 + genreAmp * (rel < 0 ? rel / (1 + th) : rel);
+        if (val < 0.97) { ok = false; break; }
+      }
     }
     if (ok) return seed;
   }
@@ -504,8 +525,9 @@ function ensureMarketCycle(state: any) {
   const recent = Array.isArray(state.heatLog) ? state.heatLog[state.heatLog.length - 1] : null;
   const migration = saved && recent?.v && typeof recent.v === 'object' && !Array.isArray(recent.v)
     && recent.day >= state.day - HEAT_EVERY - 1 && recent.day <= state.day ? { start: state.day, values: recent.v } : null;
+  const starterTag = MODULES[ORIGINS[state.founder]?.firstCore]?.tags?.[0] || '动作';
   const cycle = {
-    scale, waveSeed: saved ? (state.seed >>> 0) : openingWaveSeed(state.seed >>> 0), clock: { day: state.day, time: state.day, from: officeRate(state.office || 0), to: officeRate(state.office || 0) }, office: state.office || 0, newsAt: state.day,
+    scale, waveSeed: saved ? (state.seed >>> 0) : openingWaveSeed(state.seed >>> 0, starterTag), clock: { day: state.day, time: state.day, from: officeRate(state.office || 0), to: officeRate(state.office || 0) }, office: state.office || 0, newsAt: state.day,
     focus, done, focusDay: state.day,
     late: !!saved?.late, handover: saved?.handover ?? null, seen: seen.length ? seen : ['design'], migration
   };
@@ -635,19 +657,17 @@ export function tagDemand(state: any, tag: string) {
   }
   return heatRound(demand);
 }
-// Before the late market, the best option the studio has learned on an axis takes the weakest hot slot,
-// and the options between move down one rank; the axis keeps the same set of values and the same hot count.
+// Before the late market, if every learned option on an axis is cold (<= 0), gently lift only the
+// strongest learned option slightly above neutral without displacing any other option's wave.
+// Never rank-swap: swapping caused an already-chosen module to cliff-drop when a new line unlocked.
 function learnedHot(state: any, cycle: any, tags: string[], waves: number[]) {
   if (cycle.late) return waves;
-  const learned = tags.map(tag => (TAG_LINES[tag] || []).some((line: string) => moduleOpen(state, line)));
-  if (!learned.some(Boolean)) return waves;
-  const order = tags.map((_, index) => index).sort((left, right) => waves[right] - waves[left]);
-  const hot = Math.min(Math.max(1, Math.floor(tags.length / 2)), waves.filter(value => value > 0).length);
-  const best = order.findIndex(index => learned[index]);
-  if (!hot || best < hot) return waves;
+  const learned = tags.map((tag, index) => (TAG_LINES[tag] || []).some((line: string) => moduleOpen(state, line)) ? index : -1).filter(index => index >= 0);
+  if (learned.length < 2) return waves;
+  if (learned.some(index => waves[index] > 0)) return waves;
+  const best = learned.reduce((top, index) => waves[index] > waves[top] ? index : top, learned[0]);
   const out = [...waves];
-  out[order[best]] = waves[order[hot - 1]];
-  for (let rank = hot - 1; rank < best; rank++) out[order[rank]] = waves[order[rank + 1]];
+  out[best] = Math.max(waves[best], 0.25);
   return out;
 }
 // Per-axis breakdown of a title's launch heat so the archive can show which axes carried or dragged it.

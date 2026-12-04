@@ -1210,13 +1210,16 @@ export class StudioApp extends Component {
         drawRoom(oldPen, inner, height, transition.from, { cups: 0, books: state.catalog.length, stars: 1, starColor: tierColors[0] });
       }
       const oldOpacity = oldNode.addComponent(UIOpacity);
-      tween(oldNode).to(0.45, { position: new Vec3(-inner - 16, 0, 0) }, { easing: 'cubicIn' }).call(() => oldNode.destroy()).start();
-      tween(oldOpacity).to(0.42, { opacity: 0 }).start();
+      tween(oldNode).delay(0.35).to(1.0, { position: new Vec3(-inner - 16, 0, 0) }, { easing: 'cubicInOut' }).call(() => oldNode.destroy()).start();
+      tween(oldOpacity).delay(0.55).to(0.8, { opacity: 0 }).start();
     }
     const node = this.box(host, 'Office', 0, 0, inner, sceneHeight);
     if (transition) {
       node.setPosition(inner + 16, 0);
-      tween(node).to(0.55, { position: new Vec3(0, 0, 0) }, { easing: 'cubicOut' }).start();
+      tween(node).delay(0.35).to(1.05, { position: new Vec3(0, 0, 0) }, { easing: 'cubicOut' })
+        .to(0.1, { scale: new Vec3(1.02, 1.02, 1) })
+        .to(0.12, { scale: new Vec3(1, 1, 1) })
+        .start();
     }
     // A package that fails to arrive leaves the drawn room in place; say why instead of looking broken.
     if (art && roomName && !background && this.art.packedError) {
@@ -2916,7 +2919,7 @@ export class StudioApp extends Component {
     if (shareable) {
       const pill = this.box(banner, 'Share', width - 76, 19, 62, 32, '#ffffff', 16, 235);
       this.text(pill, '分享', 0, 0, 62, 32, 13, colors.amber, true).horizontalAlign = HorizontalTextAlignment.CENTER;
-      this.clickable(pill, () => { dismiss(); void this.shareMoment(item.title, item.text); this.celebrate(); });
+      this.clickable(pill, () => { dismiss(); void this.shareMoment(item.title, item.text, item.book); this.celebrate(); });
     }
     // Paying back, ranking and moving are the payoffs of the run, so they also throw coins.
     if (['breakeven', 'rank', 'office'].includes(item.kind)) this.burst(banner, width / 2, 35, item.kind === 'breakeven' ? Math.max(15, item.amount || 0) : 8);
@@ -3278,14 +3281,28 @@ export class StudioApp extends Component {
     }
   }
 
+  private sharePicture(bookId?: string): any {
+    if (bookId) {
+      const book = (this.state.catalog || []).find((item: any) => item.id === bookId);
+      const surface = book ? this.workPreviews.surface(book, 1) : null;
+      if (surface) return { kind: 'rgba', width: surface.width, height: surface.height, rgba: surface.rgba };
+    }
+    const roomName = officeRooms[this.state.office as number];
+    const frame: any = roomName && this.art.ready ? this.art.roomFrame(roomName) : null;
+    const source = frame?.texture?.image?.data;
+    if (source) return { kind: 'image', source, rect: frame.rect ? { x: frame.rect.x, y: frame.rect.y, width: frame.rect.width, height: frame.rect.height } : undefined };
+    return null;
+  }
+
   // Shares a moment through the platform: a picture card plus a ready-made note the player can edit.
-  private async shareMoment(headline: string, detail: string) {
+  private async shareMoment(headline: string, detail: string, bookId?: string) {
     const share = this.services?.share;
     if (!share || this.sharing) return;
     this.sharing = true;
     this.save();
     try {
-      await share.share({ company: this.state.company, headline, detail }, headline, `我的游戏工作室「${this.state.company}」：${headline}。${detail}。\n在小红书小工具「造游工坊」里开一家自己的游戏工作室。#造游工坊 #模拟经营`);
+      const picture = this.sharePicture(bookId);
+      await share.share({ company: this.state.company, headline, detail, picture }, headline, `我的游戏工作室「${this.state.company}」：${headline}。${detail}。\n在小红书小工具「造游工坊」里开一家自己的游戏工作室。#造游工坊 #模拟经营`);
     } catch {
       if (this.isValid) this.notify('这次没有分享出去，可以稍后再试。');
     } finally {
@@ -3352,7 +3369,7 @@ export class StudioApp extends Component {
           void this.loadPlayerRanking();
           break;
         }
-        case 'share': void this.shareMoment(data.headline, data.detail); break;
+        case 'share': void this.shareMoment(data.headline, data.detail, data.bookId); break;
         case 'rank-retry': void this.loadPlayerRanking(); break;
         case 'form-submit': {
           const next = core.startProject(this.state, { ...this.draft, name: this.draft.name.trim() || this.draft.suggested });

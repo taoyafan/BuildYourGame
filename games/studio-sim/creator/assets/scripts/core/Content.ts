@@ -16,7 +16,9 @@ export const monthSpent = (state: any) => state.ledger.expense + state.accrued;
 const dimensionName = (key: string) => core.DIMENSIONS.find(item => item.key === key)?.name || key;
 
 export function guideOn(state: any) {
-  return !!state.company && !state.tutorial.skipped && (state.catalog.length === 0 || state.catalog.length === 1 && !state.tutorial.seen.review);
+  const seen = state.tutorial.seen;
+  const reviewDone = !!(seen.review && seen.bookDiagnosis && seen.bookReasons);
+  return !!state.company && !state.tutorial.skipped && (state.catalog.length === 0 || (state.catalog.length === 1 && !reviewDone));
 }
 
 export function menuLock(state: any, menu: string) {
@@ -221,7 +223,7 @@ export function menu(state: any, route: any, slots: any[] = [], onlineRankings =
         ...gainedBlocks(state, event),
         { type: 'buttons', columns: canShare ? 2 : 1, items: [
           { text: released.tutorial ? '查看首作复盘' : '查看发售复盘', action: 'review', data: { id: released.id }, anchor: 'review' },
-          ...(canShare ? [{ text: '分享成绩', icon: 'Share2', action: 'share', data: { headline: '《' + released.name + '》首日到账 ' + money(released.openingReceipt), detail: '首日售出 ' + number(released.openingUnits) + ' 份 · 玩家评价 ' + released.reviewScore.toFixed(1) } }] : [])
+          ...(canShare ? [{ text: '分享成绩', icon: 'Share2', action: 'share', data: { bookId: released.id, headline: '《' + released.name + '》首日到账 ' + money(released.openingReceipt), detail: '首日售出 ' + number(released.openingUnits) + ' 份 · 玩家评价 ' + released.reviewScore.toFixed(1) } }] : [])
         ] },
         choices
       ];
