@@ -942,19 +942,15 @@ function bookMenu(state: any, id: string) {
         ['综合需求', (book.lean >= 1 ? '+' : '') + Math.round((book.lean - 1) * 100) + '%', book.lean >= 1.02 ? 'green' : book.lean <= 0.98 ? 'red' : 'muted']
       ] }] : []),
       { type: 'lines', items: core.DIMENSIONS.map(dimension => [dimension.name, String(Math.round(dims[dimension.key] || 0))]) },
-      { type: 'lines', items: [['首周销量', book.firstRanks ? number(book.firstWeek) + ' 份' : '首周统计中'], ['首周名次', rankText(book.firstRanks)], ['累计名次', rankText(book.totalRanks)], ['玩家期待', book.expectation ? '评分 −' + book.expectation : '无'], ['补丁', (book.updates || 0) + ' 次']] },
+      { type: 'lines', items: [['首周销量', book.firstRanks ? number(book.firstWeek) + ' 份' : '首周统计中'], ['首周名次', rankText(book.firstRanks)], ['累计名次', rankText(book.totalRanks)], ['玩家期待', book.expectation ? '评分 −' + book.expectation : '无']] },
       ...(book.weekOne?.lost.length ? [{ type: 'lines', title: '首周撞档', items: [...book.weekOne.lost.map((item: any) => ['被《' + item.name + '》分流', '约 ' + number(item.units) + ' 份']), ['不撞档大约能卖', number(book.weekOne.without) + ' 份']] }] : []),
       ...(book.promo ? [{ type: 'lines', title: '推广复盘', items: [['共投入', money(book.promo.cost)], ['比不投多卖', number(book.promo.extraUnits || 0) + ' 份 · 约 ' + money(book.promo.receipt)]] }] : []),
-      ...((book.patches || []).length ? [{ type: 'section', title: '补丁记录' }, { type: 'lines', items: [...book.patches].reverse().map((patch: any) => [core.dateText(patch.day) + (patch.rework ? ' · 返工' + core.DIMENSIONS.find(item => item.key === patch.rework)?.name : ''), '修复 ' + patch.fixed + '/' + patch.targets + ' · 综合 ' + Math.round(patch.overallBefore) + '→' + Math.round(patch.overallAfter)]) }, { type: 'text', text: (() => { const last = book.patches[book.patches.length - 1]; return '最近一次补丁上线时：口碑 ' + (last.reviewBefore ?? book.reviewScore).toFixed(1) + ' → ' + (last.reviewAt ?? book.reviewScore).toFixed(1) + '，日销 ' + number(last.dailyBefore) + ' → ' + number(last.dailyAt) + ' 份；现在口碑 ' + book.reviewScore.toFixed(1) + '，日销 ' + number(book.lastDayUnits) + ' 份。'; })(), muted: true }] : []),
-      { type: 'section', title: '作品运营' },
-      { type: 'actions', anchor: 'book-ops', items: [
-        project?.patch
-          ? { text: '查看进行中的补丁', detail: '修复与返工进度、人手和预计上线日。', icon: 'Hammer', action: 'menu', data: { menu: 'project', id }, anchor: 'patch-book' }
-          : { text: '开补丁', detail: (project ? project.defects.filter((defect: any) => defect.found && !defect.fixed).length : 0) + ' 项玩家报告的缺陷待修', icon: 'Hammer', action: 'menu', data: { menu: 'patch', id }, disabled: !project, anchor: 'patch-book' },
-        { text: book.sale ? '关闭促销' : '开启促销', detail: '统一 ' + (core.DISCOUNTS[0] * 10) + ' 折，系统择机开始', icon: 'Coins', action: 'sale', data: { id, enabled: !book.sale }, disabled: state.day - book.released > 540, anchor: 'sale-toggle', tag: book.sale ? '促销中' : '' },
-        ...(!book.parentId ? [{ text: '资料片（DLC）· ' + money(4 + book.scale * 2), detail: '作为新项目立项，独立开发、核算与发售。', icon: 'Gift', action: 'dlc', data: { id }, disabled: dlcs.length >= 2 || state.cash < 4 + book.scale * 2 || state.day - book.released > 540 }] : []),
-        { text: '开发续作', detail: book.reviewScore >= 70 ? '继承部分关注，玩家期待更高。' : '好评达到 70 分才能开发续作。', icon: 'Sparkles', action: 'sequel', data: { id }, disabled: book.reviewScore < 70 }
-      ] },
+      ...(book.reviewScore >= 70 ? [
+        { type: 'section', title: '续作' },
+        { type: 'actions', anchor: 'book-sequel', items: [
+          { text: '开发续作', detail: '沿用玩法类型、继承部分关注，可升级模块与换方向，玩家期待更高。', icon: 'Sparkles', action: 'sequel', data: { id } }
+        ] }
+      ] : []),
       ...(contributions.length ? [{ type: 'lines', title: '参与的人', items: contributions.map((item: any) => [item.name, core.ROLES[item.role].name + ' · 贡献约 ' + Math.round(item.share * 100) + '%']) }] : [])
     ]
   };
@@ -1661,7 +1657,7 @@ function unlockStep(state: any, route: any): GuideStep | null {
     case 'recruit': return core.channelOpen(state, 'web') ? once('recruitChannels', 'recruit-channels', '招聘网站开放了：不同渠道对应不同候选人，越往后能力越强、招聘费也越高。') : null;
     case 'book': {
       const book = state.catalog.find((item: any) => item.id === route.id);
-      return book ? once('bookOpsAll', 'book-ops', '已发售的作品还能继续经营：开补丁、促销、做资料片；口碑达到 70 分还能开发续作。') : null;
+      return book && book.reviewScore >= 70 ? once('sequelIntro', 'book-sequel', '口碑达到 70 分，解锁了「开发续作」：续作沿用原作玩法类型并继承部分关注，其余方向与模块等级可自由调整，但玩家期待更高。') : null;
     }
     case 'rating': return once('ratingIntro', 'rating', '媒体每季度评一次星级（最高五星），主要看最近三部作品的首周名次，其次是口碑；成绩下滑也会降星。');
     default: return null;

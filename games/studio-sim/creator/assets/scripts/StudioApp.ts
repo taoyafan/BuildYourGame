@@ -1878,7 +1878,7 @@ export class StudioApp extends Component {
     const nameInput = this.input(body, this.draft.suggested, this.draft.name, 26, 48, value => { this.draft.name = value; if (this.state.planDraft && !this.draft.sequel) this.state.planDraft.name = value; });
     if (nameInput.node.parent) this.anchors.set('plan-name', nameInput.node.parent);
     let cursor = 90;
-    if (this.draft.sequel) cursor += this.paragraph(body, '系列续作：继承原作的模块组合与部分关注，玩家期待更高。', cursor, true);
+    if (this.draft.sequel) cursor += this.paragraph(body, '系列续作：沿用原作的玩法类型并继承部分关注，其余方向与模块等级可自由调整，玩家期待更高。', cursor, true);
     const formTop = cursor;
     // Every axis comes filled in (what the company has, or a recommendation) and folded into one line;
     // the player opens only the axis they want to change. Every open line is a real choice, first title
@@ -1897,7 +1897,7 @@ export class StudioApp extends Component {
     for (const axis of core.AXES) {
       if (!core.axisOpen(state, axis)) continue;
       const chosen: string[] = this.draft.axes?.[axis.key] || [];
-      const fixed = !!this.draft.sequel;
+      const fixed = !!this.draft.sequel && axis.key === 'core';
       const expanded = !!open[axis.key];
       const summary = chosen.map(key => core.MODULES[key].name + '（' + statusOf(key).text + '）').join('、') || '未选';
       const row = this.box(body, 'Axis', 0, cursor, inner, 52, expanded ? colors.soft : colors.paper, 10);
@@ -1954,7 +1954,7 @@ export class StudioApp extends Component {
           levels.forEach((level, index) => this.button(body, level + ' 级', 100 + index * (cell + 6), cursor, cell, 36, () => {
             this.draft.lineLevels = { ...core.fixLevels(this.draft), [key]: level };
             this.render();
-          }, core.levelFor(this.draft, key) === level, !core.levelOpen(state, level) || !!fixed, undefined, undefined, !fixed && !core.levelOpen(state, level) ? core.SCALE_LOCKS[level - 1] : undefined));
+          }, core.levelFor(this.draft, key) === level, !core.levelOpen(state, level), undefined, undefined, !core.levelOpen(state, level) ? core.SCALE_LOCKS[level - 1] : undefined));
           if (axis.key === 'theme' && !this.anchors.has('plan-level')) this.anchors.set('plan-level', this.box(body, 'PlanLevelAnchor', 0, levelTop, inner, 36));
           cursor += 42;
         }
@@ -1978,7 +1978,7 @@ export class StudioApp extends Component {
     this.anchors.set('project-form', this.box(body, 'FormAnchor', 0, formTop, inner, cursor - formTop - 8));
     // One press sets every line to the same level; each axis can still change its own lines above.
     const openLevels = core.SCALES.map((_scale: any, index: number) => index + 1).filter((level: number) => core.levelOpen(state, level));
-    if (openLevels.length > 1 && !this.draft.sequel) {
+    if (openLevels.length > 1) {
       this.text(body, '全部模块设为', 0, cursor, inner, 24, 15, colors.ink, true);
       cursor += 30;
       const lines = core.planLines(this.draft);
@@ -2742,7 +2742,7 @@ export class StudioApp extends Component {
         const costY = valueY(cost);
         for (let cursor = left; cursor < right; cursor += 12) pen.line(cursor, costY, Math.min(cursor + 7, right), costY, colors.amber, 1.5);
         this.text(node, '当前累计投入 ' + content.money(cost), left, 4, right - left, 18, 11, colors.amber);
-      } else {
+      } else if (flags.some(Boolean)) {
         this.text(node, '原价周', left, 4, 70, 18, 11, colors.green);
         this.text(node, '促销周', left + 78, 4, 70, 18, 11, colors.amber);
       }
@@ -2769,11 +2769,6 @@ export class StudioApp extends Component {
     y += this.paragraph(parent, `当周收入 ${content.money(weekly[selected])} · 累计 ${content.money(cumulative[selected])}`, y, false, 0, width, 13);
     const balance = cumulative[selected] - cost;
     y += this.paragraph(parent, (balance >= 0 ? '超过当前投入 ' : '距覆盖当前投入还差 ') + content.money(Math.abs(balance)), y, true, 0, width, 12);
-    const saleWeeks = flags.filter(flag => flag).length;
-    const fullWeeks = weekly.length - saleWeeks;
-    const saleTotal = weekly.reduce((total: number, value: number, index: number) => total + (flags[index] ? value : 0), 0);
-    const fullTotal = weekly.reduce((total: number, value: number, index: number) => total + (flags[index] ? 0 : value), 0);
-    y += this.paragraph(parent, '促销周平均 ' + (saleWeeks ? content.money(saleTotal / saleWeeks) : '暂无') + ' · 原价周平均 ' + (fullWeeks ? content.money(fullTotal / fullWeeks) : '暂无'), y, true, 0, width, 12);
     return y - origin;
   }
 

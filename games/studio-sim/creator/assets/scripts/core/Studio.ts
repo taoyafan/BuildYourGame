@@ -9,7 +9,7 @@ export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.96';
+export const VERSION = '0.4.97';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -877,7 +877,7 @@ export const moduleOpen = (state: any, line: string) => !!MODULES[line]
   // The two libraries the first title needs start gated and are learned one by one during the opening job.
   && !((state.openingGates || {})[line] && !(state.openingLearned || {})[line]);
 export function planOptions(state: any, axis: string, draft?: any) {
-  const fixed = draft?.sequel ? draft.axes?.[axis] || [] : null;
+  const fixed = draft?.sequel && axis === 'core' ? draft.axes?.[axis] || [] : null;
   return Object.keys(MODULES).filter(line => MODULES[line].axis === axis && moduleOpen(state, line) && (!fixed || fixed.includes(line)));
 }
 // An axis opens together with one line to put in it. Returns the lines handed out.
@@ -4183,9 +4183,7 @@ export const ACHIEVEMENTS: any[] = [
   { key: 'units100k', group: 'works', title: '十万份销量', text: '单部作品累计售出 10 万份。', check: (s: any) => ownBooks(s).some((book: any) => book.units >= 100000) },
   { key: 'review85', group: 'works', title: '口碑之作', text: '一部作品的玩家口碑达到 85 分。', check: (s: any) => ownBooks(s).some((book: any) => book.reviewScore >= 85) },
   { key: 'sequel', group: 'works', title: '系列开端', text: '发售一部续作。', check: (s: any) => ownBooks(s).some((book: any) => book.sequel) },
-  { key: 'dlc', group: 'works', title: '还有后续', text: '发售一部资料片。', check: (s: any) => ownBooks(s).some((book: any) => book.parentId) },
   { key: 'breakout', group: 'works', title: '出圈', text: '一部作品凭创意出圈。', check: (s: any) => ownBooks(s).some((book: any) => book.breakout) },
-  { key: 'patched', group: 'works', title: '负责到底', text: '为已发售作品上线一个补丁。', check: (s: any) => flag(s, 'patched') },
   { key: 'tried3', group: 'works', title: '换着花样做', text: '发售过三种不同玩法的作品。', check: (s: any) => new Set(ownBooks(s).map((book: any) => (book.axes?.core || [])[0]).filter(Boolean)).size >= 3, progress: (s: any) => [new Set(ownBooks(s).map((book: any) => (book.axes?.core || [])[0]).filter(Boolean)).size, 3] },
   { key: 'styles', group: 'works', title: '两种画风', text: '像素和手绘的作品都发售过。', check: (s: any) => ['像素', '手绘'].every(tag => ownBooks(s).some((book: any) => (book.tags || []).includes(tag))) },
   { key: 'mentored', group: 'team', title: '出师', text: '一次带教让徒弟追上师傅。', check: (s: any) => flag(s, 'mentored') },
