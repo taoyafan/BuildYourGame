@@ -233,6 +233,7 @@ export function getEffectiveSpread(baseAngle, chargeProgress = 0, isReady = fals
  */
 export function createAimConeGuide(scene, config = {}) {
   const state = {
+    level: config.level ?? 0,
     minDuration: config.minDuration ?? 0.52,
     pastApexTime: config.pastApexTime ?? 0.28,
     maxGroundFrac: config.maxGroundFrac ?? 0.86,
@@ -328,6 +329,50 @@ export function createAimConeGuide(scene, config = {}) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   scene.add(mesh);
+// Lv1+ 中心亮芯弧线（明显拉开 Lv0 雾锥与升级后的视觉清晰度）
+  const spinePositions = new Float32Array((segs + 1) * 3);
+  const spineGeo = new THREE.BufferGeometry();
+  spineGeo.setAttribute('position', new THREE.BufferAttribute(spinePositions, 3));
+  const spineMat = new THREE.LineBasicMaterial({
+    color: 0xffe699,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const spineLine = new THREE.Line(spineGeo, spineMat);
+  spineLine.frustumCulled = false;
+  spineLine.visible = false;
+  scene.add(spineLine);
+
+  // Lv2 地面预测落点双层光圈（极光青高对比，雪地上清晰醒目）
+  const landingGroup = new THREE.Group();
+  landingGroup.visible = false;
+  const landingOuterMat = new THREE.MeshBasicMaterial({
+    color: 0x4df5ff,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const landingOuter = new THREE.Mesh(new THREE.RingGeometry(0.76, 1.0, 28), landingOuterMat);
+  landingOuter.rotation.x = -Math.PI / 2;
+  landingGroup.add(landingOuter);
+
+  const landingDotMat = new THREE.MeshBasicMaterial({
+    color: 0xeaffff,
+    transparent: true,
+    opacity: 0.92,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const landingDot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16), landingDotMat);
+  landingDot.rotation.x = -Math.PI / 2;
+  landingDot.position.y = 0.01;
+  landingGroup.add(landingDot);
+  scene.add(landingGroup);
 
   const pt = new THREE.Vector3();
   const tangent = new THREE.Vector3();
@@ -337,7 +382,8 @@ export function createAimConeGuide(scene, config = {}) {
   const upVec = new THREE.Vector3();
   const radialDir = new THREE.Vector3();
 
-  function setSpec({ minDuration, pastApexTime, maxGroundFrac, startRadius, spreadAngle }) {
+  function setSpec({ level, minDuration, pastApexTime, maxGroundFrac, startRadius, spreadAngle }) {
+    if (typeof level === 'number') state.level = level;
     if (typeof minDuration === 'number') state.minDuration = minDuration;
     if (typeof pastApexTime === 'number') state.pastApexTime = pastApexTime;
     if (typeof maxGroundFrac === 'number') state.maxGroundFrac = maxGroundFrac;
@@ -347,15 +393,33 @@ export function createAimConeGuide(scene, config = {}) {
 
   function update(origin, velocity, visible, chargeProgress = 0, isReady = false) {
     mesh.visible = visible;
+    spineLine.visible = visible && state.level >= 1;
+    landingGroup.visible = visible && state.level >= 2;
     if (!visible) return;
 
     // 有效散布角与实际发射完全一致，确保每发标枪 100% 落在可见圆锥之内
     const effSpread = getEffectiveSpread(state.spreadAngle, chargeProgress, isReady);
     const tanSpread = Math.tan(effSpread);
 
-    mat.uniforms.uColor.value.setHex(isReady ? 0xffe99e : 0xffbe5e);
-    mat.uniforms.uCoreColor.value.setHex(isReady ? 0xffffff : 0xfff0c2);
-    mat.uniforms.uOpacity.value = isReady ? 0.46 : 0.34 + chargeProgress * 0.08;
+    // 三阶颜色与亮度质变：Lv0 暗暖琥珀雾锥 -> Lv1 高亮暖金+芯线 -> Lv2 极光青+地面落点光圈
+    if (state.level >= 2) {
+      mat.uniforms.uColor.value.setHex(isReady ? 0xb5fbff : 0x42e8ff);
+      mat.uniforms.uCoreColor.value.setHex(0xffffff);
+      mat.uniforms.uOpacity.value = isReady ? 0.78 : 0.62 + chargeProgress * 0.1;
+      spineMat.color.setHex(isReady ? 0xffffff : 0x9ef9ff);
+      spineMat.opacity = isReady ? 1.0 : 0.92;
+      landingOuterMat.color.setHex(isReady ? 0xffffff : 0x4df5ff);
+    } else if (state.level === 1) {
+      mat.uniforms.uColor.value.setHex(isReady ? 0xfff0b0 : 0xffcb5c);
+      mat.uniforms.uCoreColor.value.setHex(0xffffff);
+      mat.uniforms.uOpacity.value = isReady ? 0.64 : 0.50 + chargeProgress * 0.1;
+      spineMat.color.setHex(isReady ? 0xffffff : 0xffe494);
+      spineMat.opacity = isReady ? 0.96 : 0.85;
+    } else {
+      mat.uniforms.uColor.value.setHex(isReady ? 0xffe49c : 0xe89b44);
+      mat.uniforms.uCoreColor.value.setHex(isReady ? 0xfff8de : 0xffdf9e);
+      mat.uniforms.uOpacity.value = isReady ? 0.44 : 0.30 + chargeProgress * 0.08;
+    }
 
     // 动态计算显示时长：确保越过抛物线最高点并继续向下弯折一段，方便玩家预判落点
     const g = -SPEAR_GRAVITY;
@@ -372,6 +436,7 @@ export function createAimConeGuide(scene, config = {}) {
     const speed = velocity.length();
     const posArr = geo.attributes.position.array;
     const normArr = geo.attributes.normal.array;
+    const spineArr = spineGeo.attributes.position.array;
     const dtStep = displayDuration / segs;
 
     for (let i = 0; i <= segs; i++) {
@@ -381,6 +446,12 @@ export function createAimConeGuide(scene, config = {}) {
         Math.max(0.06, origin.y + velocity.y * t + 0.5 * SPEAR_GRAVITY * t * t),
         origin.z + velocity.z * t
       );
+      if (state.level >= 1) {
+        spineArr[i * 3] = pt.x;
+        spineArr[i * 3 + 1] = pt.y;
+        spineArr[i * 3 + 2] = pt.z;
+      }
+
       tangent.set(velocity.x, velocity.y + SPEAR_GRAVITY * t, velocity.z).normalize();
 
       const ref = Math.abs(tangent.y) > 0.95 ? altRef : upRef;
@@ -414,6 +485,18 @@ export function createAimConeGuide(scene, config = {}) {
 
     geo.attributes.position.needsUpdate = true;
     geo.attributes.normal.needsUpdate = true;
+    if (state.level >= 1) {
+      spineGeo.attributes.position.needsUpdate = true;
+    }
+
+    // Lv2 地面预测落点光圈（贴地显示实际散布半径）
+    if (state.level >= 2) {
+      const gx = origin.x + velocity.x * tGround;
+      const gz = origin.z + velocity.z * tGround;
+      const groundR = Math.max(0.32, Math.min(1.6, speed * tGround * tanSpread * 1.15));
+      landingGroup.position.set(gx, 0.08, gz);
+      landingOuter.scale.setScalar(groundR);
+    }
   }
 
   return { update, setSpec, spec: state };

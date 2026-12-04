@@ -1,0 +1,79 @@
+import { loadContainerData, saveContainerData } from './xhs-bridge.js';
+
+const STORAGE_KEY = 'ember_watch_profile_v1';
+
+export const ACHIEVEMENTS = [
+  { id: 'wave_1', icon: '🔥', name: '初燃微光', desc: '成功守住第 1 波暗影影狼' },
+  { id: 'wave_3', icon: '⚔️', name: '中流砥柱', desc: '通过第 3 波赤眸突袭' },
+  { id: 'clear_5', icon: '👑', name: '永夜守望者', desc: '通关全部 5 波守住哨站' },
+  { id: 'perfect_fence', icon: '🛡️', name: '铜墙铁壁', desc: '满防线耐久（3/3）通关' },
+  { id: 'headshot_5', icon: '🎯', name: '穿云神射', desc: '单局精准爆头达到 5 次' },
+  { id: 'air_kill', icon: '🦅', name: '凌空截杀', desc: '空中拦截扑击影狼触发绝杀' },
+  { id: 'multi_pierce', icon: '⚡', name: '一矛多杀', desc: '1 根贯穿矛同时击碎 ≥ 2 只影狼' },
+  { id: 'flame_boom', icon: '💥', name: '烈焰附魔师', desc: '穿过附魔烈焰门引爆范围火海' },
+];
+
+export const RANK_BOARDS = [
+  { id: 1, name: '最高波次', unit: '波' },
+  { id: 2, name: '成就达成数', unit: '项' },
+];
+
+const profile = {
+  bestWave: 0,
+  unlocked: {},
+};
+
+let onUnlockCallback = null;
+
+export function setAchievementUnlockListener(cb) {
+  onUnlockCallback = cb;
+}
+
+export async function initProfile() {
+  const res = await loadContainerData(STORAGE_KEY);
+  if (res.available && res.data && typeof res.data === 'object') {
+    if (Number.isFinite(res.data.bestWave)) {
+      profile.bestWave = Math.max(profile.bestWave, res.data.bestWave);
+    }
+    if (res.data.unlocked && typeof res.data.unlocked === 'object') {
+      for (const a of ACHIEVEMENTS) {
+        if (res.data.unlocked[a.id]) profile.unlocked[a.id] = true;
+      }
+    }
+  }
+  return profile;
+}
+
+export function getProfileSnapshot() {
+  const count = ACHIEVEMENTS.reduce((n, a) => n + (profile.unlocked[a.id] ? 1 : 0), 0);
+  return {
+    bestWave: profile.bestWave,
+    unlocked: Object.assign({}, profile.unlocked),
+    unlockedCount: count,
+    totalCount: ACHIEVEMENTS.length,
+  };
+}
+
+export function unlockAchievement(id) {
+  if (profile.unlocked[id]) return false;
+  const meta = ACHIEVEMENTS.find((a) => a.id === id);
+  if (!meta) return false;
+  profile.unlocked[id] = true;
+  saveContainerData(STORAGE_KEY, profile);
+  if (typeof onUnlockCallback === 'function') {
+    onUnlockCallback(meta);
+  }
+  return true;
+}
+
+export function recordWaveCleared(waveNum) {
+  let changed = false;
+  if (waveNum > profile.bestWave) {
+    profile.bestWave = waveNum;
+    changed = true;
+  }
+  if (waveNum >= 1) unlockAchievement('wave_1');
+  if (waveNum >= 3) unlockAchievement('wave_3');
+  if (waveNum >= 5) unlockAchievement('clear_5');
+  if (changed) saveContainerData(STORAGE_KEY, profile);
+}

@@ -22,9 +22,35 @@ import {
   createFlameShockwave,
 } from './roguelike.js';
 import { sound } from './audio.js';
-import { applySafeAreaLayout, setKeepScreenOn, triggerHaptic } from './xhs-bridge.js';
+import {
+  applySafeAreaLayout,
+  getFollowUiMode,
+  setKeepScreenOn,
+  triggerHaptic,
+  submitRankScore,
+  fetchRankBoard,
+} from './xhs-bridge.js';
+import {
+  ACHIEVEMENTS,
+  RANK_BOARDS,
+  initProfile,
+  getProfileSnapshot,
+  setAchievementUnlockListener,
+  unlockAchievement,
+  recordWaveCleared,
+} from './achievements.js';
 
-applySafeAreaLayout();
+function updateFollowTipText(mode) {
+  const tipEl = document.getElementById('follow-tip');
+  if (!tipEl) return;
+  tipEl.textContent =
+    mode === 'capsule'
+      ? '点右上角「···」关注作者，第一时间获取新据点与更新！'
+      : '点右上角人物图标关注作者，第一时间获取新据点与更新！';
+}
+
+applySafeAreaLayout().then(updateFollowTipText);
+initProfile();
 
 // 固定抛物线速度（自然明显弧线，瞄多久弹道都不飘）
 const FIXED_SPEAR_SPEED = 25.0;
@@ -34,6 +60,7 @@ const MAX_FENCE_HP = 3;
 
 // 可升级 3D 弧形光锥规格（物理散布角与光锥张角 100% 绑定，过顶前不暗、过顶后平滑淡出）
 const BASE_AIM_SPEC = {
+  level: 0,
   minDuration: 0.62,
   pastApexTime: 0.38,
   maxGroundFrac: 0.90,
@@ -216,8 +243,142 @@ const elOverlay = document.getElementById('overlay');
 const elOverlayTitle = document.getElementById('overlay-title');
 const elOverlayDesc = document.getElementById('overlay-desc');
 const elOverlayStats = document.getElementById('overlay-stats');
+const elFollowTip = document.getElementById('follow-tip');
 const elStartBtn = document.getElementById('start-btn');
+const elRankBtn = document.getElementById('rank-btn');
 const elMuteBtn = document.getElementById('mute-btn');
+const elAchToast = document.getElementById('ach-toast');
+const elRankModal = document.getElementById('rank-modal');
+const elRankClose = document.getElementById('rank-close');
+const elTabRank = document.getElementById('tab-rank');
+const elTabAch = document.getElementById('tab-ach');
+const elRankView = document.getElementById('rank-view');
+const elAchView = document.getElementById('ach-view');
+const elPeriodRow = document.getElementById('period-row');
+const elBoardRow = document.getElementById('board-row');
+const elMyRankBar = document.getElementById('my-rank-bar');
+const elRankList = document.getElementById('rank-list');
+const elAchSummary = document.getElementById('ach-summary');
+const elAchList = document.getElementById('ach-list');
+
+// 成就解锁金色 Toast 队列
+let achToastTimer = null;
+setAchievementUnlockListener((meta) => {
+  if (!elAchToast) return;
+  elAchToast.textContent = `🏅 成就解锁：${meta.icon} ${meta.name}`;
+  elAchToast.classList.add('show');
+  if (achToastTimer) clearTimeout(achToastTimer);
+  achToastTimer = setTimeout(() => elAchToast.classList.remove('show'), 2600);
+});
+
+// 排行榜与成就弹窗交互
+let activeRankPeriod = 'week';
+let activeRankBoard = 1;
+
+function renderAchView() {
+  const snap = getProfileSnapshot();
+  elAchSummary.innerHTML = `<span>已达成成就</span><span>${snap.unlockedCount} / ${snap.totalCount}</span>`;
+  elAchList.innerHTML = '';
+  for (const a of ACHIEVEMENTS) {
+    const done = !!snap.unlocked[a.id];
+    const row = document.createElement('div');
+    row.className = done ? 'ach-row done' : 'ach-row';
+    row.innerHTML = `
+      <div class="ach-icon">${a.icon}</div>
+      <div class="ach-info">
+        <div class="ach-title">${a.name}</div>
+        <div class="ach-desc">${a.desc}</div>
+      </div>
+      <div class="ach-badge">${done ? '已解锁' : '未解锁'}</div>
+    `;
+    elAchList.appendChild(row);
+  }
+}
+
+async function renderRankView() {
+  const boardMeta = RANK_BOARDS.find((b) => b.id === activeRankBoard) || RANK_BOARDS[0];
+  elRankList.innerHTML = '<div class="empty-msg">正在读取榜单…</div>';
+  elMyRankBar.innerHTML = '<span>我的排名：--</span><span>最好成绩：--</span>';
+
+  const res = await fetchRankBoard(activeRankBoard, activeRankPeriod);
+  if (res.status !== 'ok') {
+    elRankList.innerHTML = `<div class="empty-msg">${res.message}</div>`;
+    return;
+  }
+
+  const mine = res.mine || {};
+  let myRankText = '未上榜';
+  let myScoreText = '--';
+  if (mine.status === 'EXACT') {
+    myRankText = `第 ${mine.rank} 名`;
+    myScoreText = `${mine.score} ${boardMeta.unit}`;
+  } else if (mine.status === 'OVER_LIMIT') {
+    myRankText = '500+ 名';
+  }
+  elMyRankBar.innerHTML = `<span>我的排名：${myRankText}</span><span>最好成绩：${myScoreText}</span>`;
+
+  if (!res.list || res.list.length === 0) {
+    elRankList.innerHTML = '<div class="empty-msg">本期还没有守夜人上榜，打一局抢占榜首吧！</div>';
+    return;
+  }
+
+  elRankList.innerHTML = '';
+  for (const item of res.list) {
+    const row = document.createElement('div');
+    row.className = 'rank-row';
+    const nick = item.nickname || '神秘守夜人';
+    const numSpan = document.createElement('span');
+    numSpan.className = 'rank-num';
+    numSpan.textContent = `#${item.rank}`;
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'rank-name';
+    nameSpan.textContent = nick;
+    const valSpan = document.createElement('span');
+    valSpan.className = 'rank-val';
+    valSpan.textContent = `${item.score} ${boardMeta.unit}`;
+    row.appendChild(numSpan);
+    row.appendChild(nameSpan);
+    row.appendChild(valSpan);
+    elRankList.appendChild(row);
+  }
+}
+
+function openRankModal(tab = 'rank') {
+  elRankModal.classList.remove('hidden');
+  const isRank = tab === 'rank';
+  elTabRank.classList.toggle('active', isRank);
+  elTabAch.classList.toggle('active', !isRank);
+  elRankView.classList.toggle('hidden', !isRank);
+  elAchView.classList.toggle('hidden', isRank);
+  if (isRank) {
+    renderRankView();
+  } else {
+    renderAchView();
+  }
+}
+
+elRankBtn.addEventListener('click', () => openRankModal('rank'));
+elRankClose.addEventListener('click', () => elRankModal.classList.add('hidden'));
+elTabRank.addEventListener('click', () => openRankModal('rank'));
+elTabAch.addEventListener('click', () => openRankModal('ach'));
+
+elPeriodRow.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-period]');
+  if (!btn) return;
+  activeRankPeriod = btn.dataset.period;
+  elPeriodRow.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderRankView();
+});
+
+elBoardRow.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-board]');
+  if (!btn) return;
+  activeRankBoard = Number(btn.dataset.board) || 1;
+  elBoardRow.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderRankView();
+});
 
 // ==========================================
 // 5. 游戏状态 & 局内肉鸽构筑
@@ -438,10 +599,12 @@ function applyUpgradeCard(cardId) {
 
   if (cardId === 'precision_cone') {
     if (nextLv === 1) {
+      AIM_GUIDE_SPEC.level = 1;
       AIM_GUIDE_SPEC.spreadAngle = 0.015;
       AIM_GUIDE_SPEC.pastApexTime = 0.56;
       AIM_GUIDE_SPEC.maxGroundFrac = 0.94;
     } else {
+      AIM_GUIDE_SPEC.level = 2;
       AIM_GUIDE_SPEC.spreadAngle = 0.005;
       AIM_GUIDE_SPEC.pastApexTime = 0.80;
       AIM_GUIDE_SPEC.maxGroundFrac = 0.98;
@@ -594,6 +757,7 @@ function triggerFlameExplosion(centerPos) {
     }
   }
   if (boomKills > 0) {
+    unlockAchievement('flame_boom');
     showPopup(centerPos, boomKills >= 2 ? `烈焰连爆 ×${boomKills}!` : '烈焰爆燃!', 'headshot');
     updateHud();
   }
@@ -635,16 +799,18 @@ function spawnWolf(cfg) {
     type: cfg.type,
     isElite,
     hp: isElite ? 2 : 1,
-    baseX: cfg.x,
+    baseX: Math.max(-3.2, Math.min(3.2, cfg.x)),
     x: cfg.x,
     z: startZ,
     speed: cfg.speed,
     strafePhase: Math.random() * Math.PI * 2,
-    strafeAmp: cfg.type === 'strafe' ? 2.6 + Math.random() * 0.9 : 0,
+    strafeAmp: cfg.type === 'strafe' ? 2.1 + Math.random() * 0.7 : 0,
     state: 'run', // 'run' | 'blocked' | 'pounce'
     blockTimer: 0,
     passedBarricade: false,
     pounceProgress: 0,
+    pounceStartX: cfg.x,
+    pounceTargetX: cfg.x,
     slowTimer: 0,
     flashTimer: 0,
     pounceSoundPlayed: false,
@@ -736,6 +902,7 @@ function startRun() {
   damageFlash = 0;
 
   elOverlay.classList.add('hidden');
+  if (elFollowTip) elFollowTip.classList.add('hidden');
   elUpgradeOverlay.classList.add('hidden');
   resetAimCenter();
   updateHud();
@@ -765,16 +932,30 @@ function endRun(won) {
     <div><span>空中绝杀</span><b>${airKills}</b></div>
     <div><span>命中率</span><b>${acc}%</b></div>
   `;
+  updateFollowTipText(getFollowUiMode());
+  if (elFollowTip) elFollowTip.classList.remove('hidden');
   elOverlayStats.classList.remove('hidden');
   elStartBtn.textContent = won ? '再守一局 (Space)' : '1 秒重开 (Space)';
   elOverlay.classList.remove('hidden');
 
   if (won) {
+    recordWaveCleared(WAVES.length);
+    if (fenceHp >= MAX_FENCE_HP) unlockAchievement('perfect_fence');
     sound.playVictory();
   } else {
     damageFlash = 1.0;
     shakeIntensity = 0.42;
     sound.playGameOver();
+  }
+
+  // 上报平台双榜（榜 1：最高波次；榜 2：成就达成数）
+  const clearedWaves = won ? WAVES.length : waveIndex;
+  const snap = getProfileSnapshot();
+  if (clearedWaves > 0) {
+    submitRankScore(1, clearedWaves);
+  }
+  if (snap.unlockedCount > 0) {
+    submitRankScore(2, snap.unlockedCount);
   }
 }
 
@@ -1076,6 +1257,7 @@ function animate(now) {
       if (waveSpawnCursor >= curWave.spawns.length && activeWolves.length === 0) {
         waveClearDelay += dt;
         if (waveClearDelay >= 0.95) {
+          recordWaveCleared(waveIndex + 1);
           if (waveIndex >= WAVES.length - 1) {
             endRun(true);
           } else {
@@ -1087,7 +1269,7 @@ function animate(now) {
   }
 
   // ==========================================
-  // 更新暗影影狼（奔跑 / 拒马拦停聚怪 / 三段式扑击）
+  // 更新暗影影狼（多路宽幅冲锋 / 拒马拦停 / 各自侧位快速扑击，不再聚中）
   // ==========================================
   const POUNCE_TRIGGER_Z = -4.6;
   const POUNCE_HIT_Z = 3.2;
@@ -1107,14 +1289,14 @@ function animate(now) {
       const moveSpeed = w.speed * slowMul;
       w.z += dt * moveSpeed;
 
-      // S 形绕行影狼随着逼近逐渐向玩家中心收敛
-      let targetX = w.baseX * Math.max(0, Math.min(1, -w.z / 32));
+      // 保持各自左右路线冲向宽防线（不再向中心 x=0 收拢）
+      let targetX = w.baseX;
       if (w.strafeAmp > 0) {
-        const taper = Math.max(0, Math.min(1, (-w.z - 5) / 28));
-        targetX += Math.sin(elapsed * 2.4 + w.strafePhase) * w.strafeAmp * taper;
+        const taper = Math.max(0.35, Math.min(1, (-w.z - 2) / 26));
+        targetX = Math.max(-3.4, Math.min(3.4, w.baseX + Math.sin(elapsed * 2.5 + w.strafePhase) * w.strafeAmp * taper));
       }
       const dx = targetX - w.x;
-      w.x += dx * Math.min(1, dt * 3.8);
+      w.x += dx * Math.min(1, dt * 4.2);
 
       w.visual.root.position.set(w.x, 0, w.z);
       w.visual.root.rotation.y = Math.atan2(dx, moveSpeed * 0.45) * 0.45;
@@ -1129,6 +1311,9 @@ function animate(now) {
       } else if (w.z >= POUNCE_TRIGGER_Z) {
         w.state = 'pounce';
         w.pounceProgress = 0;
+        w.pounceStartX = w.x;
+        // 保留当前横向位置，直接扑向对应侧防线，绝不拉回屏幕正中
+        w.pounceTargetX = Math.max(-3.1, Math.min(3.1, w.x * 0.88));
         if (!w.pounceSoundPlayed) {
           w.pounceSoundPlayed = true;
           sound.playWolfLeap();
@@ -1144,15 +1329,15 @@ function animate(now) {
         if (spikeBarricade) spikeBarricade.triggerRattle();
       }
     } else if (w.state === 'pounce') {
-      // 阶段 1 略微蓄力压低，随后加速腾空扑向哨台
-      const pounceSpeed = w.pounceProgress < 0.3 ? 0.72 : 1.18;
+      // 加快侧位扑击节奏，避免玩家故意等起跳无脑拦截
+      const pounceSpeed = w.pounceProgress < 0.28 ? 0.92 : 1.48;
       w.pounceProgress += dt * pounceSpeed * slowMul;
       const t = Math.min(1, w.pounceProgress);
 
       w.z = THREE.MathUtils.lerp(POUNCE_TRIGGER_Z, POUNCE_HIT_Z, t);
-      w.x = THREE.MathUtils.lerp(w.x, 0, Math.min(1, dt * 4.5));
+      w.x = THREE.MathUtils.lerp(w.pounceStartX, w.pounceTargetX, t);
       w.visual.root.position.set(w.x, 0, w.z);
-      w.visual.root.rotation.y = Math.atan2(-w.x, 4.5) * 0.5;
+      w.visual.root.rotation.y = Math.atan2(w.pounceTargetX - w.pounceStartX, POUNCE_HIT_Z - POUNCE_TRIGGER_Z);
       w.visual.update(dt, 'pounce', { progress: t });
 
       if (t >= 1 && gameState === 'playing') {
@@ -1278,8 +1463,17 @@ function animate(now) {
 
         if (w.hp <= 0) {
           kills++;
-          if (isHeadshot) headshots++;
-          if (isAir) airKills++;
+          if (isHeadshot) {
+            headshots++;
+            if (headshots >= 5) unlockAchievement('headshot_5');
+          }
+          if (isAir) {
+            airKills++;
+            unlockAchievement('air_kill');
+          }
+          if (s.hitWolves.size >= 2) {
+            unlockAchievement('multi_pierce');
+          }
 
           const burstColor = s.isCharged ? 0xfff0b5 : (isHeadshot ? 0xffd275 : 0x5aefff);
           spawnBurst(isHeadshot ? tmpHead : tmpBody, burstColor, (isHeadshot || s.isCharged) ? 36 : 24);

@@ -218,6 +218,17 @@
       font-size: 12px;
       color: #7f9cc0;
     }
+    .follow-tip {
+      margin-top: 12px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(255, 198, 110, 0.1);
+      border: 1px solid rgba(255, 198, 110, 0.28);
+      font-size: 12px;
+      line-height: 1.5;
+      color: #ffe3ab;
+    }
+    .follow-tip.hidden { display: none; }
 
     /* 已选肉鸽强化轻量展示条 */
     #hud-builds {
@@ -341,6 +352,211 @@
       line-height: 1.45;
       color: #c2d7f0;
     }
+
+    /* 成就解锁轻量金色横幅 */
+    #ach-toast {
+      position: fixed;
+      top: 66px;
+      top: calc(var(--content-top, 14px) + 46px);
+      left: 50%;
+      transform: translate(-50%, -14px);
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(20, 32, 54, 0.94);
+      border: 1px solid rgba(255, 210, 118, 0.72);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffe3ab;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+      white-space: nowrap;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #ach-toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+    .hidden { display: none !important; }
+
+    /* 次要按钮（排行与成就） */
+    .secondary-btn {
+      margin-top: 10px;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(145, 198, 255, 0.3);
+      background: rgba(24, 41, 70, 0.78);
+      color: #dcebff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .secondary-btn:active { transform: scale(0.98); }
+
+    /* 排行榜 & 成就弹窗 */
+    #rank-modal {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 12, 22, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 35;
+      padding: 16px;
+    }
+    #rank-modal.hidden { display: none; }
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      max-height: 82%;
+      display: flex;
+      flex-direction: column;
+      background: rgba(13, 23, 40, 0.96);
+      border: 1px solid rgba(145, 198, 255, 0.28);
+      border-radius: 18px;
+      padding: 18px 16px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .modal-tabs {
+      display: flex;
+    }
+    .tab-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(145, 198, 255, 0.22);
+      background: rgba(24, 38, 64, 0.7);
+      color: #a9c4e5;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 8px;
+    }
+    .tab-btn.active {
+      background: #ff993b;
+      border-color: #ffbe75;
+      color: #190d05;
+    }
+    .close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid rgba(145, 198, 255, 0.25);
+      background: rgba(25, 40, 66, 0.8);
+      color: #dcebff;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .filter-row {
+      display: flex;
+      margin-bottom: 8px;
+    }
+    .chip-btn {
+      flex: 1;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(145, 198, 255, 0.2);
+      background: rgba(20, 34, 58, 0.72);
+      color: #a5c0e0;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-right: 6px;
+    }
+    .chip-btn:last-child { margin-right: 0; }
+    .chip-btn.active {
+      background: rgba(77, 178, 255, 0.25);
+      border-color: #6bc8ff;
+      color: #ffffff;
+    }
+    .my-rank-bar {
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(255, 198, 110, 0.12);
+      border: 1px solid rgba(255, 198, 110, 0.28);
+      font-size: 12px;
+      color: #ffe3ab;
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .modal-list {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      min-height: 180px;
+      max-height: 340px;
+    }
+    .rank-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(22, 36, 62, 0.65);
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+    .rank-num {
+      width: 30px;
+      font-weight: 800;
+      color: #ffd382;
+    }
+    .rank-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #e6f0ff;
+      margin-right: 8px;
+    }
+    .rank-val {
+      font-weight: 700;
+      color: #88e8ff;
+    }
+    .ach-row {
+      display: flex;
+      align-items: center;
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: rgba(22, 36, 62, 0.65);
+      border: 1px solid rgba(145, 198, 255, 0.14);
+      margin-bottom: 7px;
+      opacity: 0.52;
+    }
+    .ach-row.done {
+      opacity: 1;
+      border-color: rgba(255, 206, 115, 0.45);
+      background: rgba(34, 48, 72, 0.85);
+    }
+    .ach-icon {
+      font-size: 20px;
+      width: 32px;
+      text-align: center;
+      margin-right: 10px;
+    }
+    .ach-info { flex: 1; }
+    .ach-title { font-size: 13px; font-weight: 700; color: #ffe3ab; }
+    .ach-desc { font-size: 11px; color: #a7c2e2; margin-top: 2px; }
+    .ach-badge { font-size: 11px; font-weight: 700; color: #7ce8ff; margin-left: 8px; }
+    .empty-msg {
+      text-align: center;
+      padding: 36px 14px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #93b0d4;
+    }
   </style>
 </head>
 <body>
@@ -364,6 +580,7 @@
 
   <div id="popup-layer"></div>
   <div id="damage-flash"></div>
+  <div id="ach-toast"></div>
 
   <div id="upgrade-overlay" class="hidden">
     <div class="upgrade-panel">
@@ -378,8 +595,45 @@
       <h1 id="overlay-title">微光守望</h1>
       <p id="overlay-desc">守住雪原哨站，击退 5 波暗影狼群！<br />每波结束可三选一强化：升级光锥、招募同伴、立起烈焰门与尖刺拒马。</p>
       <div class="stats hidden" id="overlay-stats"></div>
+      <div class="follow-tip hidden" id="follow-tip">点右上角人物图标关注作者，第一时间获取新据点与更新！</div>
       <button id="start-btn">开始守夜</button>
+      <button id="rank-btn" class="secondary-btn" type="button">🏆 排行榜 · 成就</button>
       <div class="hint">爆头一击必杀 · 蓄满激发微光贯穿矛</div>
+    </div>
+  </div>
+
+  <div id="rank-modal" class="hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-tabs">
+          <button class="tab-btn active" id="tab-rank" type="button">排行榜</button>
+          <button class="tab-btn" id="tab-ach" type="button">成就</button>
+        </div>
+        <button class="close-btn" id="rank-close" type="button">×</button>
+      </div>
+      <div id="rank-view">
+        <div class="filter-row" id="period-row">
+          <button class="chip-btn active" data-period="week" type="button">周榜</button>
+          <button class="chip-btn" data-period="month" type="button">月榜</button>
+          <button class="chip-btn" data-period="all" type="button">总榜</button>
+        </div>
+        <div class="filter-row" id="board-row">
+          <button class="chip-btn active" data-board="1" type="button">最高波次</button>
+          <button class="chip-btn" data-board="2" type="button">成就达成数</button>
+        </div>
+        <div class="my-rank-bar" id="my-rank-bar">
+          <span>我的排名：--</span>
+          <span>最好成绩：--</span>
+        </div>
+        <div class="modal-list" id="rank-list"></div>
+      </div>
+      <div id="ach-view" class="hidden">
+        <div class="my-rank-bar" id="ach-summary">
+          <span>已达成成就</span>
+          <span>0 / 8</span>
+        </div>
+        <div class="modal-list" id="ach-list"></div>
+      </div>
     </div>
   </div>
 
