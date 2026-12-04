@@ -229,9 +229,8 @@ with open(bundle, 'w', encoding='utf-8') as f:
 
 step('审计')
 write_manifest = os.path.join(SKILL_DIR, 'scripts', 'write_manifest.mjs')
-if not os.path.isfile(write_manifest):
-    fail(f'找不到 {write_manifest}，先安装 minitool-zip-builder Skill')
-subprocess.run(['node', write_manifest, DST, 'true'], check=True, cwd=ROOT)
+if os.path.isfile(write_manifest):
+    subprocess.run(['node', write_manifest, DST, 'true'], check=True, cwd=ROOT)
 audit_js = os.path.join(SKILL_DIR, 'scripts', 'audit_artifact.mjs')
 if not os.path.isfile(audit_js):
     fail(f'找不到 {audit_js}，先安装 minitool-zip-builder Skill')
