@@ -17,7 +17,10 @@ const dimensionName = (key: string) => core.DIMENSIONS.find(item => item.key ===
 
 export function guideOn(state: any) {
   const seen = state.tutorial.seen;
-  const reviewDone = !!(seen.review && seen.bookDiagnosis && seen.bookReasons);
+  const first = state.catalog[0];
+  const needMarket = !!(first?.leanDetail || []).length;
+  const needPromo = !!first?.promo;
+  const reviewDone = !!(seen.review && seen.bookDiagnosis && seen.bookReasons && (!needMarket || seen.bookMarket) && (!needPromo || seen.bookPromo));
   return !!state.company && !state.tutorial.skipped && (state.catalog.length === 0 || (state.catalog.length === 1 && !reviewDone));
 }
 
@@ -922,7 +925,7 @@ function bookMenu(state: any, id: string) {
     blocks: [
       { type: 'stats', items: [['累计回款', money(book.received)], ['项目投入', money(book.invested)], thirdStat], tone: thirdTone },
       ...(diagnosis.length ? [{ type: 'diagnosis', items: diagnosis, anchor: 'book-diagnosis' }] : []),
-      ...(book.review?.reasons?.length ? [{ type: 'section', title: '下作最值钱的改法', help: '按同等增量投入估算：补短板（按低分更容易提分的成本曲线换算）、扩大体量（扣完研发与推广增量）、调整推广档位或避开冷门行情，各自预计能多赚多少纯利润，只列正向收益最高的三条。' }, { type: 'reasons', items: book.review.reasons, anchor: 'book-reasons' }] : []),
+      ...(book.review?.reasons?.length ? [{ type: 'section', title: '下作最值钱的改法', help: '在同一净增量预算上限内估算：按实际工期算薪资（补空缺岗位扣去缩工期省下的工资与房租，已有专职则按人数平均）、两段估算稳定度（修缺陷/试玩后再提测试覆盖，封顶 95 分）、扩大体量（含研发与推广增量）、调推广档位或避开冷门行情，只列纯利润最高的三条。' }, { type: 'reasons', items: book.review.reasons, anchor: 'book-reasons' }] : []),
       { type: 'cover', book },
       { type: 'chart', book },
       ...(book.parentId ? [{ type: 'text', text: '原作：《' + (state.catalog.find((item: any) => item.id === book.parentId)?.name || '原作') + '》；本资料片独立核算。', muted: true }] : []),
@@ -940,14 +943,14 @@ function bookMenu(state: any, id: string) {
         ...(book.royalty ? [['租用分成', Math.round(book.royalty * 100) + '%']] : []),
         ...(book.rent || []).map((line: string) => { const record = core.rentRecord(state, line); return ['租用' + core.MODULES[line].name, '累计 ' + record.count + ' 次 · 已付约 ' + money(record.paid) + ' · 自己做约需 ' + money(core.rentPrice(line, book.scale).build)]; })
       ] },
-      ...((book.leanDetail || []).length ? [{ type: 'lines', title: '赶上的行情', items: [
+      ...((book.leanDetail || []).length ? [{ type: 'lines', title: '赶上的行情', anchor: 'book-market', items: [
         ...book.leanDetail.map((item: any) => [item.name + ' · ' + (item.tags || []).join(' / '), item.label, item.tone === 'up' ? 'green' : item.tone === 'down' ? 'red' : 'muted']),
         ['综合需求', (book.lean >= 1 ? '+' : '') + Math.round((book.lean - 1) * 100) + '%', book.lean >= 1.02 ? 'green' : book.lean <= 0.98 ? 'red' : 'muted']
       ] }] : []),
       { type: 'lines', items: core.DIMENSIONS.map(dimension => [dimension.name, String(Math.round(dims[dimension.key] || 0))]) },
       { type: 'lines', items: [['首周销量', book.firstRanks ? number(book.firstWeek) + ' 份' : '首周统计中'], ['首周名次', rankText(book.firstRanks)], ['累计名次', rankText(book.totalRanks)], ['玩家期待', book.expectation ? '评分 −' + book.expectation : '无']] },
       ...(book.weekOne?.lost.length ? [{ type: 'lines', title: '首周撞档', items: [...book.weekOne.lost.map((item: any) => ['被《' + item.name + '》分流', '约 ' + number(item.units) + ' 份']), ['不撞档大约能卖', number(book.weekOne.without) + ' 份']] }] : []),
-      ...(book.promo ? [{ type: 'lines', title: '推广复盘', items: [['共投入', money(book.promo.cost)], ['比不投多卖', number(book.promo.extraUnits || 0) + ' 份 · 约 ' + money(book.promo.receipt)]] }] : []),
+      ...(book.promo ? [{ type: 'lines', title: '推广复盘', anchor: 'book-promo', items: [['共投入', money(book.promo.cost)], ['比不投多卖', number(book.promo.extraUnits || 0) + ' 份 · 约 ' + money(book.promo.receipt)]] }] : []),
       ...(book.reviewScore >= 70 ? [
         { type: 'section', title: '续作' },
         { type: 'actions', anchor: 'book-sequel', items: [
@@ -1726,6 +1729,8 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
       if (book?.tutorial) {
         if ((book.review?.diagnosis || []).length && !seen.bookDiagnosis) return explain('bookDiagnosis', 'book-diagnosis', '这四格一眼看清本作赢在哪、输在哪：质量、体量、宣发和行情。');
         if ((book.review?.reasons || []).length && !seen.bookReasons) return explain('bookReasons', 'book-reasons', '这里按同等投入排出了最划算的改法，下一作照着补短板或调策略，赚得会明显更多。');
+        if ((book.leanDetail || []).length && !seen.bookMarket) return explain('bookMarket', 'book-market', '这里记着发售时各方向赶上的行情冷热和综合需求，下一作立项前先看历史行情，尽量避开冷门。');
+        if (book.promo && !seen.bookPromo) return explain('bookPromo', 'book-promo', '这里核对推广划不划算：对比共投入和比不投多卖的回款，决定下一作加档还是少投。');
       }
       return null;
     }

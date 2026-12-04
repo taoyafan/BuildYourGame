@@ -9,7 +9,7 @@ export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.99';
+export const VERSION = '0.4.101';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -3713,9 +3713,13 @@ const DIM_ACTION: Record<string, string> = {
   stability: '安排测试并先修完缺陷再发售'
 };
 
-// Evaluate every improvement lever against the same incremental budget (~30% of dev cost, min 2 万)
-// so low-scoring dimensions that are cheap to raise beat high-scoring dimensions that cost far more,
-// and scale expansion accounts for both dev cost and extra promotion cost.
+// Evaluate every improvement lever within the same net incremental budget ceiling:
+// - Content dimensions use actual project calendar days and cubic wage curve, deducting wages & rent
+//   saved by shortening duration when filling a missing specialist role, and averaging across k
+//   existing specialists when upgrading or adding to a staffed role.
+// - Stability uses a two-stage model (fix open defects / run playtest first, then raise test coverage
+//   under the same specialist/averaging wage curve), strictly capped at COVERAGE_CAP (95).
+// - Scale expansion fits extra dev + extra promotion cost inside the same budget ceiling.
 function launchGains(state: any, project: any, metrics: any, basis: any) {
   const scale = project.scale;
   const work = basis.work > 0 ? basis.work : PLANNING_SCALES[scale].W;
@@ -3733,28 +3737,125 @@ function launchGains(state: any, project: any, metrics: any, basis: any) {
   // Promo spend follows promoBasis (without the starter-cottage 1.2x sale bonus).
   const spendAt = (w: number, cover: number) => promotionCost(scale, qe, cover, basis.demand, 1, w) * sidePrice;
   const unitDevCost = (w: number) => (LABOR_PARAMETERS.wageDay * salaryFactor(score) + rentPerDayOfWork(w)) / 10000;
-  const baseDevCost = work * unitDevCost(work);
-  const budget = Math.max(0.4, round(baseDevCost * 0.35));
+
+  const staff: any[] = Array.isArray(state.staff) ? state.staff : [];
+  const teamSize = Math.max(1, staff.length);
+  const days = Math.max(5, project.started ? state.day - project.started : Math.round(work / teamSize));
+  const wagePerDay60 = LABOR_PARAMETERS.wageDay / 10000;
+  const oldWagePerDay = staff.reduce((total: number, person: any) => total + (person.wage || 0), 0) / 30;
+  const rentPerDay = (OFFICES[state.office]?.rent || 0) / 30;
+  const hireDays = days * teamSize / (teamSize + 1);
+  const savedByShortening = (days - hireDays) * (oldWagePerDay + rentPerDay);
+  const hireDayCost60 = Math.max(0.01, hireDays * wagePerDay60);
+  const fullDayCost60 = Math.max(0.01, days * wagePerDay60);
+  const baseDevCost = Math.max(days * (oldWagePerDay + rentPerDay), work * unitDevCost(work));
+  const budget = Math.max(0.35, round(baseDevCost * 0.30));
+  // Realistic hiring ceiling for the next title (headhunt unlocks at office >= 2; web unlocks after first title).
+  const hireCap = state.office >= 2 ? CHANNELS.headhunt.skill[1] : CHANNELS.web.skill[1];
+  const stabCap = Math.round(COVERAGE_CAP * 100);
+  const budgetSteps = [0, 0.15, 0.35, 0.6, 1];
+  const specialistCount = (dim: string) => {
+    const roleKey = dim === 'stability' ? 'discover' : dim;
+    return staff.filter((person: any) => {
+      const home = ROLES[person.role]?.home || [];
+      return home.includes(roleKey) || home.includes(dim);
+    }).length;
+  };
 
   const gains: any[] = [];
   for (const key of DIM_KEYS) {
     const cur = metrics.dimensions[key] || 0;
-    if (cur >= 98) continue;
+    const cap = key === 'stability' ? stabCap : hireCap;
+    if (cur >= cap - 1) continue;
     const name = DIMENSIONS.find(item => item.key === key)?.name || key;
+    const k = specialistCount(key);
+
     if (key === 'stability') {
-      const target = Math.min(100, Math.round(cur + 15));
-      const extraCost = round(work * 0.08 * unitDevCost(work));
-      const net = revenue(scoreOf({ ...metrics.dimensions, stability: target }), now) - base - extraCost;
-      gains.push({ dim: key, title: `补短板 · ${name} ${Math.round(cur)} → ${target} 分`, value: net, cost: extraCost, action: DIM_ACTION[key] });
+      const playtested = !!project.test;
+      const playBonus = playtested ? Math.round((project.playCover || 0) * 100) : 0;
+      const playtestCost = playtested ? 0 : (playtestOf(project).cost || 0.8);
+      const openDefects = Math.max(0, metrics.defects || 0);
+      const fixCost = openDefects * REPAIR_WORK * wagePerDay60 * salaryFactor(Math.max(40, score));
+      let best: { target: number; cost: number; net: number } | null = null;
+      for (const ratio of budgetSteps) {
+        const capSpend = round(budget * ratio);
+        let rem = capSpend;
+        let target = cur;
+        let curCover = Math.min(stabCap, metrics.coverage || cur);
+        if (!playtested && rem >= playtestCost) {
+          rem -= playtestCost;
+          curCover = Math.min(stabCap, curCover + Math.round((stabCap - curCover) * 0.28));
+        }
+        if (cur < curCover && rem > 0) {
+          const spendFix = Math.min(rem, fixCost);
+          const fixShare = fixCost > 0 ? spendFix / fixCost : 1;
+          target = cur + (curCover - cur) * fixShare;
+          rem -= spendFix;
+        }
+        if ((rem > 0.01 || (k === 0 && savedByShortening > 0.01)) && target < stabCap) {
+          const testBase = Math.max(0, target - playBonus);
+          if (k === 0) {
+            const hireQ = Math.min(hireCap, qualityFromFactor((rem + savedByShortening) / hireDayCost60));
+            const newCover = Math.min(stabCap, hireQ + playBonus);
+            if (newCover > target) {
+              const neededQ = Math.min(hireCap, Math.max(0, newCover - playBonus));
+              const netUsed = Math.max(0, hireDayCost60 * salaryFactor(neededQ) - savedByShortening);
+              rem -= Math.min(rem, netUsed);
+              target = newCover;
+            }
+          } else {
+            const upQ = Math.min(hireCap, qualityFromFactor(salaryFactor(testBase) + rem / fullDayCost60));
+            const avgQ = ((k - 1) * testBase + upQ) / k;
+            const addQ = Math.min(hireCap, qualityFromFactor((rem + savedByShortening) / hireDayCost60));
+            const addAvg = (k * testBase + addQ) / (k + 1);
+            const bestTest = Math.max(avgQ, addAvg);
+            const newCover = Math.min(stabCap, bestTest + playBonus);
+            if (newCover > target) {
+              const netUsed = avgQ >= addAvg
+                ? fullDayCost60 * Math.max(0, salaryFactor(upQ) - salaryFactor(testBase))
+                : Math.max(0, hireDayCost60 * salaryFactor(addQ) - savedByShortening);
+              rem -= Math.min(rem, netUsed);
+              target = newCover;
+            }
+          }
+        }
+        const finalTarget = Math.min(stabCap, Math.round(target));
+        if (finalTarget - Math.round(cur) < 2) continue;
+        const cost = round(Math.max(0, capSpend - Math.max(0, rem)));
+        const net = revenue(scoreOf({ ...metrics.dimensions, stability: finalTarget }), now) - base - cost;
+        if (!best || net > best.net) best = { target: finalTarget, cost, net };
+      }
+      if (best) gains.push({ dim: key, title: `补短板 · ${name} ${Math.round(cur)} → ${best.target} 分`, value: best.net, cost: best.cost, action: DIM_ACTION[key] });
       continue;
     }
-    const dimWork = Math.max(work * 0.12, project.work?.[key]?.total || 0);
-    // Equal effort step in wage-factor space: cheap low scores jump +20..+30, high scores move only +4..+6.
-    const target = Math.min(100, Math.round(qualityFromFactor(salaryFactor(cur) + 0.45)));
-    if (target - Math.round(cur) < 2) continue;
-    const dimCost = round(dimWork * LABOR_PARAMETERS.wageDay * Math.max(0, salaryFactor(target) - salaryFactor(cur)) / 10000);
-    const net = revenue(scoreOf({ ...metrics.dimensions, [key]: target }), now) - base - dimCost;
-    gains.push({ dim: key, title: `补短板 · ${name} ${Math.round(cur)} → ${target} 分`, value: net, cost: dimCost, action: DIM_ACTION[key] });
+
+    let best: { target: number; cost: number; net: number } | null = null;
+    for (const ratio of budgetSteps) {
+      const capSpend = round(budget * ratio);
+      let target = cur;
+      let cost = capSpend;
+      if (k === 0) {
+        const hireQ = Math.min(hireCap, qualityFromFactor((capSpend + savedByShortening) / hireDayCost60));
+        target = Math.max(cur, Math.round(hireQ));
+        cost = round(Math.max(0, Math.min(capSpend, hireDayCost60 * salaryFactor(target) - savedByShortening)));
+      } else {
+        const upQ = Math.min(hireCap, qualityFromFactor(salaryFactor(cur) + capSpend / fullDayCost60));
+        const repAvg = ((k - 1) * cur + upQ) / k;
+        const addQ = Math.min(hireCap, qualityFromFactor((capSpend + savedByShortening) / hireDayCost60));
+        const addAvg = (k * cur + addQ) / (k + 1);
+        if (repAvg >= addAvg) {
+          target = Math.max(cur, Math.round(repAvg));
+          cost = round(Math.max(0, Math.min(capSpend, fullDayCost60 * Math.max(0, salaryFactor(upQ) - salaryFactor(cur)))));
+        } else {
+          target = Math.max(cur, Math.round(addAvg));
+          cost = round(Math.max(0, Math.min(capSpend, hireDayCost60 * salaryFactor(addQ) - savedByShortening)));
+        }
+      }
+      if (target - Math.round(cur) < 2) continue;
+      const net = revenue(scoreOf({ ...metrics.dimensions, [key]: target }), now) - base - cost;
+      if (!best || net > best.net) best = { target, cost, net };
+    }
+    if (best) gains.push({ dim: key, title: `补短板 · ${name} ${Math.round(cur)} → ${best.target} 分`, value: best.net, cost: best.cost, action: DIM_ACTION[key] });
   }
 
   const index = covers.reduce((best: number, cover: number, at: number) => now >= cover - 1e-9 ? at : best, 0);
@@ -3771,13 +3872,26 @@ function launchGains(state: any, project: any, metrics: any, basis: any) {
     gains.push({ kind: 'promo', title: '省推广 · 少投一档', value: promoDown, cost: 0, action: '评分未达标或已够满盘时少投更赚' });
   }
 
-  // Scale expansion under the same incremental budget (dev + extra promo cost).
-  const biggerWork = round(work + budget / Math.max(0.001, unitDevCost(work)));
-  const biggerPct = Math.max(10, Math.round((biggerWork / work - 1) * 100));
-  const extraPromo = spendAt(biggerWork, now) - spendAt(work, now);
-  const biggerCost = round(budget + extraPromo);
-  const biggerNet = revenue(score, now, biggerWork) - base - biggerCost;
-  gains.push({ kind: 'scale', title: `扩体量 · 体量 +${biggerPct}%`, value: biggerNet, cost: biggerCost, action: '立项时把 1～2 个模块升一级' });
+  // Scale expansion within the same net incremental budget ceiling: extra dev + extra promo <= budget.
+  const scaleExtraCost = (w: number) => (w - work) * unitDevCost(work) + Math.max(0, spendAt(w, now) - spendAt(work, now));
+  let bestScale = { pct: 5, cost: budget, net: -Infinity };
+  for (const ratio of [0.35, 0.7, 1]) {
+    const capSpend = round(budget * ratio);
+    let lo = work;
+    let hi = work + capSpend / Math.max(0.001, unitDevCost(work));
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (scaleExtraCost(mid) > capSpend) hi = mid;
+      else lo = mid;
+    }
+    const biggerWork = round(lo);
+    const pct = Math.max(5, Math.round((biggerWork / work - 1) * 100));
+    const cost = round(scaleExtraCost(biggerWork));
+    const net = revenue(score, now, biggerWork) - base - cost;
+    if (net > bestScale.net) bestScale = { pct, cost, net };
+  }
+  const biggerNet = bestScale.net;
+  gains.push({ kind: 'scale', title: `扩体量 · 体量 +${bestScale.pct}%`, value: biggerNet, cost: bestScale.cost, action: '立项时把 1～2 个模块升一级' });
 
   // Market timing: if the title launched into a cold market, show what neutral timing would have added.
   const lean = basis.lean ?? 1;
@@ -3823,7 +3937,7 @@ function reviewOf(state: any, project: any, metrics: any, analysis: any = { gain
   const dimensions = metrics.dimensions;
   const positive = gains.filter(item => item.value > minGain);
   const bestDimensions = positive.filter(item => item.dim).sort((left, right) => right.value - left.value).slice(0, 2);
-  const reasons = [...bestDimensions, ...positive.filter(item => !item.dim)]
+  const reasons = [...positive]
     .sort((left, right) => right.value - left.value).slice(0, 3)
     .map(item => ({
       title: item.title,

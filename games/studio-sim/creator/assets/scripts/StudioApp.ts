@@ -2120,6 +2120,7 @@ export class StudioApp extends Component {
         return y + height + 12;
       }
       case 'lines': {
+        const start = y;
         if (block.title) { this.text(parent, block.title, 0, y, width, 28, 16, colors.ink, true); y += 34; }
         for (const [name, value, tone] of block.items) {
           const row = y;
@@ -2131,6 +2132,7 @@ export class StudioApp extends Component {
           if (!block.lazy || !this.defer(row, 44, draw)) draw();
           y += 44;
         }
+        if (block.anchor) this.anchors.set(block.anchor, this.box(parent, 'LinesAnchor', 0, start, width, Math.max(24, y - start - 4)));
         return y + 8;
       }
       case 'stats': {
