@@ -2353,7 +2353,25 @@ export class StudioApp extends Component {
           y += height + 8;
         }
         return y + 6;
-      case 'reasons':
+      case 'diagnosis': {
+        const items: any[] = block.items || [];
+        const cols = Math.max(1, items.length);
+        const gap = 6;
+        const cell = (width - (cols - 1) * gap) / cols;
+        const height = 50;
+        const wrap = this.box(parent, 'Diagnosis', 0, y, width, height);
+        if (block.anchor) this.anchors.set(block.anchor, wrap);
+        items.forEach((item: any, index: number) => {
+          const x = index * (cell + gap);
+          const bg = item.tone === 'green' ? '#eaf4ee' : item.tone === 'red' ? '#f8ebe8' : item.tone === 'gold' ? '#fdf4df' : colors.pale;
+          const card = this.box(wrap, 'Diag-' + index, x, 0, cell, height, bg, 8);
+          this.text(card, item.label, 2, 4, cell - 4, 16, 10, colors.muted).horizontalAlign = HorizontalTextAlignment.CENTER;
+          this.text(card, item.value, 2, 22, cell - 4, 22, 11, toneColors[item.tone] || colors.ink, true).horizontalAlign = HorizontalTextAlignment.CENTER;
+        });
+        return y + height + 10;
+      }
+      case 'reasons': {
+        const start = y;
         block.items.forEach((item: any, index: number) => {
           const mark = this.box(parent, 'Number', 0, y + 2, 22, 22, colors.amber, 11);
           this.text(mark, String(index + 1), 0, 0, 22, 22, 12, '#ffffff', true).horizontalAlign = HorizontalTextAlignment.CENTER;
@@ -2361,7 +2379,9 @@ export class StudioApp extends Component {
           y += 26;
           y += this.paragraph(parent, item.text, y, true, 32, width - 32, 13);
         });
+        if (block.anchor && y > start) this.anchors.set(block.anchor, this.box(parent, 'ReasonsAnchor', 0, start, width, y - start));
         return y + 4;
+      }
       case 'goals':
         for (const step of block.items) {
           const current = step.key === block.current;
@@ -2759,13 +2779,17 @@ export class StudioApp extends Component {
 
   private payout(parent: Node, y: number, block: any) {
     const width = this.width - 40;
-    const node = this.box(parent, 'Payout', 0, y, width, 112, '#fff8e6', 12);
+    const height = block.subnote ? 134 : 112;
+    const node = this.box(parent, 'Payout', 0, y, width, height, '#fff8e6', 12);
     this.anchors.set('payout', node);
     this.text(node, block.label, 0, 10, width, 20, 13, colors.amber, true).horizontalAlign = HorizontalTextAlignment.CENTER;
     const label = this.text(node, '+' + content.money(block.amount), 0, 32, width, 48, 36, colors.amber, true);
     label.horizontalAlign = HorizontalTextAlignment.CENTER;
     const note = this.text(node, block.note, 0, 82, width, 20, 12, colors.muted);
     note.horizontalAlign = HorizontalTextAlignment.CENTER;
+    if (block.subnote) {
+      this.text(node, block.subnote, 8, 106, width - 16, 20, 11, colors.green, true).horizontalAlign = HorizontalTextAlignment.CENTER;
+    }
     const key = this.state.lastRelease + ':' + block.amount;
     if (this.paidOut !== key) {
       this.paidOut = key;
@@ -2779,7 +2803,7 @@ export class StudioApp extends Component {
       } }).start();
       this.burst(node, width / 2, 56, block.amount);
     }
-    return 112;
+    return height;
   }
 
   // Coin burst scaled by the amount received.

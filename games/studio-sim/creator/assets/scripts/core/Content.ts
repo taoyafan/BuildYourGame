@@ -206,9 +206,15 @@ export function menu(state: any, route: any, slots: any[] = [], onlineRankings =
       // 重构时这几块被删到只剩一行文字，发售就变成了一个没有仪式感的确认框。
       const released = event.id === 'release' ? state.catalog.find((book: any) => book.id === state.lastRelease) : null;
       if (!released) return { title: event.title, blocks: [{ type: 'text', text: event.text }, choices] };
+      const expectedSub = released.expectedTotal > 0
+        ? (() => {
+            const net = released.expectedTotal - released.invested;
+            return '按当前口碑预计总回款约 ' + money(released.expectedTotal) + '（预计' + (net >= 0 ? '盈利 ' : '小亏 ') + money(Math.abs(net)) + '）';
+          })()
+        : '';
       const blocks: any[] = [
         { type: 'cover', book: released },
-        { type: 'payout', amount: released.openingReceipt, units: released.openingUnits, label: '首日到账', note: '首日售出 ' + number(released.openingUnits) + ' 份 · 玩家评价 ' + released.reviewScore.toFixed(1), score: released.reviewScore.toFixed(1) },
+        { type: 'payout', amount: released.openingReceipt, units: released.openingUnits, label: '首日到账', note: '首日售出 ' + number(released.openingUnits) + ' 份 · 玩家评价 ' + released.reviewScore.toFixed(1), subnote: expectedSub, score: released.reviewScore.toFixed(1) },
         ...(released.review?.quotes?.length ? [{ type: 'quotes', items: released.review.quotes }] : []),
         { type: 'text', text: event.text },
         ...gainedBlocks(state, event),
@@ -894,63 +900,27 @@ function exhibitionConfirmMenu(state: any, id: string, tierKey?: string) {
   ] };
 }
 
-// The first title is the tutorial's exam, and its archive is where it gets marked. Three money figures
-// alone read as noise on a title this small, so the first review also says which habit to change and
-// what the market wants right now — the other half of "what should the next one be".
-function firstReviewBlocks(state: any, book: any) {
-  const dims = book.metrics?.dimensions || {};
-  const named = (keys: string[]) => keys.map((key: string) => core.DIMENSIONS.find((item: any) => item.key === key)?.name).filter(Boolean);
-  // The review already ranks the dimensions by what +5 would have earned; a title with no ranking
-  // falls back to its two lowest numbers. Either way this is a money list, not a complaint list.
-  const hinted = named(book.review?.hints || []);
-  const weakest = named([...core.DIM_KEYS].sort((left: string, right: string) => dims[left] - dims[right]).slice(0, 2));
-  const weak = (hinted.length ? hinted : weakest).slice(0, 2);
-  const balance = (book.received || 0) - (book.invested || 0);
-  const lines: string[] = [];
-  if (weak.length) lines.push((hinted.length ? '下一作先补' : '这两项分最低：') + weak.join('和')
-    + '——各提 5 分，收入涨得最多。交给队里最擅长的人，或者自己多花几天。');
-  lines.push(balance < 0
-    ? '这一作亏了 ' + money(-balance) + '。小体量作品的回款上限就这么高，第二作要么把分数做上去，要么抬大一档体量，别原地重做一遍。'
-    : '这一作赚了 ' + money(balance) + '。第二作可以在同样的体量上补短板，也可以抬大一档赌更大的盘子。');
-  if (book.promo) {
-    const back = (book.promo.receipt || 0) >= (book.promo.cost || 0);
-    lines.push('推广花了 ' + money(book.promo.cost) + '，多卖 ' + number(book.promo.extraUnits || 0) + ' 份、约 ' + money(book.promo.receipt || 0)
-      + (back ? '，赚回来了，下一作可以照这个力度投。' : '，还没赚回来，下一作要么加一档，要么省下这笔钱。'));
-  } else {
-    lines.push('这次没花钱推广，首发热度基本来自之前攒下的关注。');
-  }
-  const blocks: any[] = [{ type: 'section', title: '首作复盘' }, { type: 'text', text: lines.join('') }];
-  const rows: any[] = [];
-  for (const group of core.heatGroups(state)) for (const option of group.options) rows.push({ axis: group.name, ...option, value: core.market(state, option.tag).multiplier });
-  rows.sort((left: any, right: any) => right.value - left.value);
-  const seen = new Set<string>();
-  const picks = [...rows.slice(0, 2), ...rows.slice(-1)].filter((item: any) => seen.has(item.tag) ? false : (seen.add(item.tag), true));
-  if (picks.length) {
-    blocks.push({ type: 'section', title: '现在的行情' });
-    blocks.push({ type: 'lines', items: picks.map((item: any) => {
-      const grade = core.heatGrade(item.value);
-      return [item.axis + ' · ' + item.name, grade.label + ' · 需求 ' + (item.value >= 1 ? '+' : '') + Math.round((item.value - 1) * 100) + '%', grade.tone === 'up' ? 'green' : grade.tone === 'down' ? 'red' : 'muted'];
-    }) });
-    blocks.push({ type: 'text', text: '立项时点「查看历史行情」能看到走势：顺着偏热的走更容易起量，行情只在发售当天结算。', muted: true });
-  }
-  return blocks;
-}
-
 function bookMenu(state: any, id: string) {
   const book = state.catalog.find((item: any) => item.id === id);
   if (!book) return { title: '作品档案', blocks: [{ type: 'text', text: '没有找到该作品。' }] };
   const balance = book.received - book.invested;
+  const projecting = balance < 0 && book.expectedTotal > 0 && state.day - book.released < 180;
+  const thirdStat: [string, string] = projecting
+    ? ['预计总回款', '约 ' + money(book.expectedTotal)]
+    : [balance >= 0 ? '已盈利' : '尚差回本', money(Math.abs(balance))];
+  const thirdTone = projecting ? (book.expectedTotal >= book.invested ? 'up' : 'down') : (balance >= 0 ? 'up' : 'down');
   const project = state.projects.find((item: any) => item.id === id);
   const dims = project ? core.visibleMetrics(project).dimensions : book.metrics.dimensions;
   const dlcs = state.projects.filter((item: any) => item.parentId === id);
   const contributions = core.companyArchive(state).books.find((item: any) => item.id === id)?.contributions || [];
+  const diagnosis = book.review?.diagnosis || [];
   return {
     title: '《' + book.name + '》',
     blocks: [
+      { type: 'stats', items: [['累计回款', money(book.received)], ['项目投入', money(book.invested)], thirdStat], tone: thirdTone },
+      ...(diagnosis.length ? [{ type: 'diagnosis', items: diagnosis, anchor: 'book-diagnosis' }] : []),
+      ...(book.review?.reasons?.length ? [{ type: 'section', title: '下作最值钱的改法', help: '按同等增量投入估算：补短板（按低分更容易提分的成本曲线换算）、扩大体量（扣完研发与推广增量）、调整推广档位或避开冷门行情，各自预计能多赚多少纯利润，只列正向收益最高的三条。' }, { type: 'reasons', items: book.review.reasons, anchor: 'book-reasons' }] : []),
       { type: 'cover', book },
-      { type: 'stats', items: [['累计回款', money(book.received)], ['项目投入', money(book.invested)], [balance >= 0 ? '已盈利' : '尚差回本', money(Math.abs(balance))]], tone: balance >= 0 ? 'up' : 'down' },
-      ...(book.tutorial ? firstReviewBlocks(state, book) : []),
-      ...(book.review.reasons.length ? [{ type: 'section', title: '下作可以这样改', help: '按这部作品发售时的情况估算：某一项各提高 5 分、推广多投或少投一档、体量做到下一档，分别能让净收入变化多少，列出变化最大的三条；维度后面括号里是相对这部作品投入的比例。体量那条的成本按本作评分水平的工资和该档的房租估，写明要多投多少。' }, { type: 'reasons', items: book.review.reasons }] : []),
       { type: 'chart', book },
       ...(book.parentId ? [{ type: 'text', text: '原作：《' + (state.catalog.find((item: any) => item.id === book.parentId)?.name || '原作') + '》；本资料片独立核算。', muted: true }] : []),
       ...dlcs.map((item: any) => ({ type: 'buttons', items: [{ text: item.name + (item.released ? ' · 已发售' : ' · 开发中'), action: 'menu', data: { menu: item.released ? 'book' : 'project', id: item.id } }] })),
@@ -1739,12 +1709,25 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
       () => project?.test && !seen.promote && !project.promoted ? explain('promote', 'nav-market', '试玩之后可以去「市场」投推广：共五档，可以分几次追加到更高一档，投入后马上看到带来了多少关注。') : null,
       () => project?.test && !seen.defects ? explain('defects', 'stat-defects', '待修缺陷是测试和玩家发现、还没修的问题。员工负责的工作做满后自动消耗工时修复；没测到的缺陷会在发售后被玩家发现。') : null,
       () => complete && !project.released ? explain('launchBook', 'nav-project', '各评分项都做满了。想发售时在「项目」里正式发售，也可以继续返工提高评分。') : null,
-      () => !project && state.catalog.length === 1 && !seen.navReview ? { anchor: 'nav-finance', text: '首作已发售。点「公司」，在作品履历里打开它看看复盘：哪里亏了，下一作怎么改。', tap: 'navReview' } : null
+      () => !project && state.catalog.length === 1 && !seen.bookDiagnosis && !seen.navReview ? { anchor: 'nav-finance', text: '首作已发售。点「公司」，在作品履历里打开它看看复盘：赢在哪、下一作怎么改。', tap: 'navReview' } : null
     ];
     for (const step of steps) { const result = step(); if (result) return result; }
     return null;
   }
   switch (route.menu) {
+    case 'event': {
+      const released = state.event?.id === 'release' ? state.catalog.find((book: any) => book.id === state.lastRelease) : null;
+      if (released?.tutorial && !seen.firstReviewTap) return { anchor: 'review', text: '首作发售了！点「查看首作复盘」，看看这作赢在哪、下一作怎么改更赚钱。', tap: 'firstReviewTap' };
+      return null;
+    }
+    case 'book': {
+      const book = state.catalog.find((item: any) => item.id === route.id);
+      if (book?.tutorial) {
+        if ((book.review?.diagnosis || []).length && !seen.bookDiagnosis) return explain('bookDiagnosis', 'book-diagnosis', '这四格一眼看清本作赢在哪、输在哪：质量、体量、宣发和行情。');
+        if ((book.review?.reasons || []).length && !seen.bookReasons) return explain('bookReasons', 'book-reasons', '这里按同等投入排出了最划算的改法，下一作照着补短板或调策略，赚得会明显更多。');
+      }
+      return null;
+    }
     case 'team': return hasTeammate ? null : { anchor: 'recruit', text: '招一位' + core.ROLES[weakestRole(state)].name + '，' + core.ROLES[weakestRole(state)].task + '。' };
     case 'finance':
       // The first move is a tap on the delivery note, so what it rented is explained on the page that

@@ -3,13 +3,13 @@
 // score of a dimension is the ability of its finished work times its progress, never capped.
 import { MODULES, AXES, FIELDS, ORIGINS } from './Modules';
 import { marketWave, rotationSpan, smoothMarket } from './MarketCycle';
-import { PLANNING_OFFICES, PLANNING_SCALES, LABOR_PARAMETERS, PROMOTION_TIERS, ECONOMY, monthlyWage, marketScore, industryShift, scaleOfWork, SCALE_BOUNDS, firstWeekOf, marketCapacity, unitPriceOf, conversionRate, spreadRate, attentionPrice, promotionCost, launchAttention, salesStep, simulateTitle, rentPerDayOfWork, salaryFactor } from './Planning';
+import { PLANNING_OFFICES, PLANNING_SCALES, LABOR_PARAMETERS, PROMOTION_TIERS, ECONOMY, monthlyWage, marketScore, industryShift, scaleOfWork, SCALE_BOUNDS, firstWeekOf, marketCapacity, unitPriceOf, conversionRate, spreadRate, attentionPrice, promotionCost, launchAttention, salesStep, simulateTitle, rentPerDayOfWork, salaryFactor, qualityFromFactor } from './Planning';
 export { MODULES, AXES, FIELDS, ORIGINS };
 export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.95';
+export const VERSION = '0.4.96';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -3684,64 +3684,140 @@ const DIMENSION_HINTS: any = {
   stability: ['偶尔会遇到奇怪的问题，希望多修修。', '碰到几个小 bug，有点出戏。', '再多测一测就更好了。']
 };
 
-// Revenue over the valuation window for a launch with these numbers, the same model the sale uses.
-// The scale lever is measured in tiers, not in percent: work runs 47 / 235 / 940 / 4230 person-days
-// across the four tiers, so "+10%" is a step nobody takes and its net lands within rounding of zero
-// (a tenth more work is a tenth more revenue and a tenth more cost). One tier up is the decision the
-// player actually makes, and on this model it is the largest lever in the list.
+const DIM_ACTION: Record<string, string> = {
+  creativity: '招策划或让创意更高的人负责',
+  depth: '招策划/程序或调整分工补深',
+  fluidity: '招程序或调整分工负责流畅',
+  picture: '招美术或调整分工负责画面',
+  sound: '招音频或让声音更高的人负责',
+  stability: '安排测试并先修完缺陷再发售'
+};
+
+// Evaluate every improvement lever against the same incremental budget (~30% of dev cost, min 2 万)
+// so low-scoring dimensions that are cheap to raise beat high-scoring dimensions that cost far more,
+// and scale expansion accounts for both dev cost and extra promotion cost.
 function launchGains(state: any, project: any, metrics: any, basis: any) {
   const scale = project.scale;
-  const revenue = (score: number, cover: number, work = basis.work) => {
+  const work = basis.work > 0 ? basis.work : PLANNING_SCALES[scale].W;
+  const sidePrice = project.parentId ? SIDE_PRICE : 1;
+  const revenue = (score: number, cover: number, w = work, demand = basis.demand) => {
     const qe = marketScore(clamp(score, 0, 100), state.day);
-    return simulateTitle(scale, qe, cover * (1 + basis.exposure), basis.stock, basis.demand, 1, work).sold * unitPriceOf(scale, work) * basis.priceShare / 10000;
+    return simulateTitle(scale, qe, cover * (1 + basis.exposure), basis.stock, demand, 1, w).sold * unitPriceOf(scale, w) * basis.priceShare / 10000;
   };
   const scoreOf = (dims: any) => clamp(overallOf(project.type, dims) - (project.expectation || 0), 0, 100);
   const score = scoreOf(metrics.dimensions);
   const covers = [ECONOMY.platform, ...PROMOTE_TIERS.map((tier: any) => tier.cover)];
   const now = project.promoCover > 0 ? project.promoCover : ECONOMY.platform;
   const base = revenue(score, now);
-  const gains: any[] = DIM_KEYS.map(key => ({ dim: key, title: `${DIMENSIONS.find(item => item.key === key)?.name} +5 分`, value: revenue(scoreOf({ ...metrics.dimensions, [key]: Math.min(100, metrics.dimensions[key] + 5) }), now) - base }));
   const qe = marketScore(score, state.day);
-  const spend = (cover: number) => promotionCost(scale, qe, cover, basis.demand, 1, basis.work) * basis.priceShare;
-  const index = covers.reduce((best: number, cover: number, at: number) => now >= cover - 1e-9 ? at : best, 0);
-  const promos: any[] = [];
-  if (index < covers.length - 1) promos.push({ title: '推广多投一档', value: revenue(score, covers[index + 1]) - base - (spend(covers[index + 1]) - spend(now)) });
-  if (index > 0) promos.push({ title: '推广少投一档', value: revenue(score, covers[index - 1]) - base + (spend(now) - spend(covers[index - 1])) });
-  gains.push(...promos);
-  // One tier up: the same title at the next scale's workload, net of what that work costs. Wages use
-  // the score's own level (数值设计 §九: cost includes the wages of a team that scores this well), and
-  // rent uses the curve each tier pays per work day — a bigger team amortises its office over more
-  // work. Charging this title's own burn rate instead would fold idle days into the advice.
-  const bigger = PLANNING_SCALES[scale + 1];
-  if (bigger && basis.work > 0) {
-    const standardCost = (work: number) => work * (LABOR_PARAMETERS.wageDay * salaryFactor(score) + rentPerDayOfWork(work)) / 10000;
-    const cost = standardCost(bigger.W) - standardCost(basis.work);
-    gains.push({ title: '体量做到' + SCALES[scale + 1].name, cost, value: revenue(score, now, bigger.W) - base - cost });
+  // Promo spend follows promoBasis (without the starter-cottage 1.2x sale bonus).
+  const spendAt = (w: number, cover: number) => promotionCost(scale, qe, cover, basis.demand, 1, w) * sidePrice;
+  const unitDevCost = (w: number) => (LABOR_PARAMETERS.wageDay * salaryFactor(score) + rentPerDayOfWork(w)) / 10000;
+  const baseDevCost = work * unitDevCost(work);
+  const budget = Math.max(0.4, round(baseDevCost * 0.35));
+
+  const gains: any[] = [];
+  for (const key of DIM_KEYS) {
+    const cur = metrics.dimensions[key] || 0;
+    if (cur >= 98) continue;
+    const name = DIMENSIONS.find(item => item.key === key)?.name || key;
+    if (key === 'stability') {
+      const target = Math.min(100, Math.round(cur + 15));
+      const extraCost = round(work * 0.08 * unitDevCost(work));
+      const net = revenue(scoreOf({ ...metrics.dimensions, stability: target }), now) - base - extraCost;
+      gains.push({ dim: key, title: `补短板 · ${name} ${Math.round(cur)} → ${target} 分`, value: net, cost: extraCost, action: DIM_ACTION[key] });
+      continue;
+    }
+    const dimWork = Math.max(work * 0.12, project.work?.[key]?.total || 0);
+    // Equal effort step in wage-factor space: cheap low scores jump +20..+30, high scores move only +4..+6.
+    const target = Math.min(100, Math.round(qualityFromFactor(salaryFactor(cur) + 0.45)));
+    if (target - Math.round(cur) < 2) continue;
+    const dimCost = round(dimWork * LABOR_PARAMETERS.wageDay * Math.max(0, salaryFactor(target) - salaryFactor(cur)) / 10000);
+    const net = revenue(scoreOf({ ...metrics.dimensions, [key]: target }), now) - base - dimCost;
+    gains.push({ dim: key, title: `补短板 · ${name} ${Math.round(cur)} → ${target} 分`, value: net, cost: dimCost, action: DIM_ACTION[key] });
   }
-  return gains;
+
+  const index = covers.reduce((best: number, cover: number, at: number) => now >= cover - 1e-9 ? at : best, 0);
+  let promoUp = -Infinity;
+  let promoDown = -Infinity;
+  if (index < covers.length - 1) {
+    const extra = spendAt(work, covers[index + 1]) - spendAt(work, now);
+    promoUp = revenue(score, covers[index + 1]) - base - extra;
+    gains.push({ kind: 'promo', title: '加推广 · 多投一档', value: promoUp, cost: extra, action: '体验版试玩后再追加一档推广' });
+  }
+  if (index > 0) {
+    const saved = spendAt(work, now) - spendAt(work, covers[index - 1]);
+    promoDown = revenue(score, covers[index - 1]) - base + saved;
+    gains.push({ kind: 'promo', title: '省推广 · 少投一档', value: promoDown, cost: 0, action: '评分未达标或已够满盘时少投更赚' });
+  }
+
+  // Scale expansion under the same incremental budget (dev + extra promo cost).
+  const biggerWork = round(work + budget / Math.max(0.001, unitDevCost(work)));
+  const biggerPct = Math.max(10, Math.round((biggerWork / work - 1) * 100));
+  const extraPromo = spendAt(biggerWork, now) - spendAt(work, now);
+  const biggerCost = round(budget + extraPromo);
+  const biggerNet = revenue(score, now, biggerWork) - base - biggerCost;
+  gains.push({ kind: 'scale', title: `扩体量 · 体量 +${biggerPct}%`, value: biggerNet, cost: biggerCost, action: '立项时把 1～2 个模块升一级' });
+
+  // Market timing: if the title launched into a cold market, show what neutral timing would have added.
+  const lean = basis.lean ?? 1;
+  if (lean < 0.98) {
+    const neutralDemand = basis.demand / Math.max(0.1, lean);
+    const marketNet = revenue(score, now, work, neutralDemand) - base;
+    gains.push({ kind: 'market', title: '避冷门 · 顺行情发售', value: marketNet, cost: 0, action: '立项前看历史行情，避开退潮方向' });
+  }
+
+  // Four-cell diagnosis for the top of the archive page.
+  const qualityCell = score < ECONOMY.breakEven
+    ? { label: '质量', value: `${Math.round(score)}分 偏低`, tone: 'red' }
+    : score < 65
+      ? { label: '质量', value: `${Math.round(score)}分 达标`, tone: 'muted' }
+      : { label: '质量', value: `${Math.round(score)}分 优秀`, tone: 'green' };
+  const minGain = Math.min(0.1, Math.max(0.01, base * 0.005));
+  const scaleCell = {
+    label: '体量',
+    value: SCALES[scale].name + (biggerNet > minGain ? ' 可扩大' : ' 先提分'),
+    tone: biggerNet > minGain ? 'green' : 'muted'
+  };
+  const promoCell = promoUp > minGain
+    ? { label: '宣发', value: '偏少', tone: 'gold' }
+    : promoDown > minGain
+      ? { label: '宣发', value: '偏多', tone: 'red' }
+      : { label: '宣发', value: '合适', tone: 'green' };
+  const leanPct = Math.round((lean - 1) * 100);
+  const marketCell = lean >= 1.03
+    ? { label: '行情', value: `顺风 +${leanPct}%`, tone: 'green' }
+    : lean <= 0.97
+      ? { label: '行情', value: `逆风 ${leanPct}%`, tone: 'red' }
+      : { label: '行情', value: '平稳', tone: 'muted' };
+
+  return { gains, diagnosis: [qualityCell, scaleCell, promoCell, marketCell], minGain };
 }
 
-// What to change next time, as the money it would have moved: each dimension +5, one promotion tier up
-// or down, and one scale tier up. The top three go to the review; the short quotes hint at the same.
-// Each figure carries its share of what the title cost, so a small absolute number on a small title
-// still reads as a rate.
-function reviewOf(state: any, project: any, metrics: any, gains: any[] = []) {
+// What to change next time, ranked by net profit gain under the same incremental budget.
+// Only positive-gain suggestions are kept so the player gets clear, actionable levers.
+function reviewOf(state: any, project: any, metrics: any, analysis: any = { gains: [], diagnosis: [], minGain: 0.01 }) {
+  const gains: any[] = Array.isArray(analysis) ? analysis : (analysis?.gains || []);
+  const diagnosis: any[] = Array.isArray(analysis) ? [] : (analysis?.diagnosis || []);
+  const minGain: number = Array.isArray(analysis) ? 0.01 : (analysis?.minGain ?? 0.01);
   const dimensions = metrics.dimensions;
-  const money = (value: number) => (value >= 0 ? '预计多收约 ' : '预计少收约 ') + moneyText(Math.abs(round(value)));
-  const rate = (value: number) => project.invested > 0 ? '，约投入的 ' + Math.max(1, Math.round(Math.abs(value) / project.invested * 100)) + '%' : '';
-  const bestDimensions = gains.filter(item => item.dim).sort((left, right) => right.value - left.value).slice(0, 2);
-  const reasons = [...bestDimensions, ...gains.filter(item => !item.dim)]
+  const positive = gains.filter(item => item.value > minGain);
+  const bestDimensions = positive.filter(item => item.dim).sort((left, right) => right.value - left.value).slice(0, 2);
+  const reasons = [...bestDimensions, ...positive.filter(item => !item.dim)]
     .sort((left, right) => right.value - left.value).slice(0, 3)
-    .map(item => ({ title: item.title, text: money(item.value) + (item.dim ? rate(item.value) : '') + (item.cost ? '，多投入约 ' + moneyText(round(item.cost)) : '') + '。' }));
+    .map(item => ({
+      title: item.title,
+      text: '预计多赚约 ' + moneyText(round(item.value)) + (item.cost > 0.05 ? '（需多投入约 ' + moneyText(round(item.cost)) + '）' : '') + (item.action ? ' · ' + item.action : '') + '。'
+    }));
   const quotes: any[] = [];
-  const pick = (pool: string[], positive: boolean) => {
-    if (pool?.length) quotes.push({ text: pool[Math.floor(random(state) * pool.length)], positive });
+  const pick = (pool: string[], positiveTone: boolean) => {
+    if (pool?.length) quotes.push({ text: pool[Math.floor(random(state) * pool.length)], positive: positiveTone });
   };
   const worth = bestDimensions.map(item => item.dim);
   const strongest = [...DIM_KEYS].sort((left, right) => dimensions[right] - dimensions[left])[0];
   pick(DIMENSION_QUOTES[strongest], true);
   for (const key of worth) pick(DIMENSION_HINTS[key], false);
-  return { reasons, quotes, hints: worth, best: strongest };
+  return { reasons, diagnosis, quotes, hints: worth, best: strongest };
 }
 
 // A released project keeps its catalogue entry live: a patch's fixes and rework move the review score
@@ -3940,12 +4016,13 @@ export function launchProject(state: any, projectId: string) {
     const paid = simulateTitle(project.scale, qe, cover, stock, lean * share, 1, work);
     return { cost: project.promoted, tier: (project.promoPlan || []).length === 1 && project.promoPlan[0] === 0 ? 0 : 1, cover: project.promoCover, followers: project.promoFollowers || 0, extraUnits: Math.round(Math.max(0, paid.sold - bare.sold)), receipt: round(Math.max(0, paid.sold - bare.sold) * price) };
   })() : null;
+  const expectedTotal = round(simulateTitle(project.scale, qe, cover, stock, lean * share, 1, work).sold * price);
   const best = Math.max(0, ...next.catalog.map((book: any) => book.openingReceipt));
   // At launch the players see the real game, so the review reads the true stability, not the estimate.
-  const review = reviewOf(next, project, metrics, launchGains(next, project, metrics, { work, stock, demand: lean * share, priceShare: (project.parentId ? SIDE_PRICE : 1) * premium, exposure }));
+  const review = reviewOf(next, project, metrics, launchGains(next, project, metrics, { work, stock, demand: lean * share, lean, priceShare: (project.parentId ? SIDE_PRICE : 1) * premium, exposure }));
   const book = {
     id: project.id, name: project.name, type: project.type, scale: project.scale, nominalWork: work, axes: project.axes, lineLevels: project.lineLevels,
-    released: next.day, metrics, invested: round(project.invested), received: receipt,
+    released: next.day, metrics, invested: round(project.invested), received: receipt, expectedTotal,
     price, units, openingUnits: units, openingReceipt: receipt, openingFollowers: launchFollowers,
     followers: launchFollowers, dailyUnits: units, reviewScore: score,
     reviewCount: Math.max(1, Math.round(units * 0.12)), tested: project.tests > 0,
