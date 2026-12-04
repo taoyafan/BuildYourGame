@@ -6,7 +6,7 @@ export const ACHIEVEMENTS = [
   { id: 'wave_1', icon: '🔥', name: '初燃微光', desc: '成功守住第 1 波暗影影狼' },
   { id: 'wave_3', icon: '⚔️', name: '中流砥柱', desc: '通过第 3 波赤眸突袭' },
   { id: 'clear_5', icon: '👑', name: '永夜守望者', desc: '通关全部 5 波守住哨站' },
-  { id: 'perfect_fence', icon: '🛡️', name: '铜墙铁壁', desc: '满防线耐久（3/3）通关' },
+  { id: 'perfect_fence', icon: '🛡️', name: '铜墙铁壁', desc: '护盾满格（3/3）通关' },
   { id: 'headshot_5', icon: '🎯', name: '穿云神射', desc: '单局精准爆头达到 5 次' },
   { id: 'air_kill', icon: '🦅', name: '凌空截杀', desc: '空中拦截扑击影狼触发绝杀' },
   { id: 'multi_pierce', icon: '⚡', name: '一矛多杀', desc: '1 根贯穿矛同时击碎 ≥ 2 只影狼' },

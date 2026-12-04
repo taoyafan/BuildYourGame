@@ -5,7 +5,7 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
  */
 export const OUTPOST_SLOTS = {
   playerEye: new THREE.Vector3(0, 2.9, 6.2),
-  // 同伴站位（栅栏后左右两侧，竖屏 390×844 / FOV 76 下均在画面内）
+  // 同伴站位（哨台前左右两侧，竖屏 390×844 / FOV 76 下均在画面内）
   allies: [
     new THREE.Vector3(-1.7, 0, 0.1),
     new THREE.Vector3(1.7, 0, 0.1),
@@ -103,7 +103,7 @@ export function buildSnowOutpostScene(scene) {
   scene.add(ground);
 
   // ==========================================
-  // 2. 低矮木栅栏防线 & 2.2m 微高台边缘（前景代入感 + 距离参照）
+  // 2. 哨台胸墙 & 火盆（前景代入感）
   // ==========================================
   const woodMat = new THREE.MeshStandardMaterial({
     color: 0x4b3322,
@@ -127,18 +127,6 @@ export function buildSnowOutpostScene(scene) {
   parapet.castShadow = true;
   parapet.receiveShadow = true;
   scene.add(parapet);
-
-  // 前方低矮木桩栅栏（z = -1.5m，宽 ±2.6m，竖屏可完整看到）
-  for (let i = -3; i <= 3; i++) {
-    const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 1.35, 5), darkWoodMat);
-    stake.position.set(i * 0.86, 0.65, -1.5);
-    stake.rotation.z = (Math.sin(i * 2.1) * 0.05);
-    stake.castShadow = true;
-    scene.add(stake);
-  }
-  const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 0.14), woodMat);
-  crossBeam.position.set(0, 0.86, -1.5);
-  scene.add(crossBeam);
 
   // 两侧火盆（暖金火焰）
   const flames = [];

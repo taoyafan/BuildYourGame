@@ -254,6 +254,40 @@
       color: #ffe3ab;
     }
 
+    /* 箭袋：左下角小矛图标 */
+    #hud-quiver {
+      position: fixed;
+      left: 18px;
+      bottom: 22px;
+      bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .q-spear {
+      position: relative;
+      width: 4px;
+      height: 34px;
+      margin-right: 9px;
+      border-radius: 2px;
+      background: linear-gradient(#ffe3ab, #8a5a2e);
+      box-shadow: 0 0 6px rgba(255, 198, 110, 0.6);
+    }
+    .q-spear::before {
+      content: '';
+      position: absolute;
+      left: -4px;
+      top: -10px;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-bottom: 11px solid #fff1cf;
+    }
+    .q-spear.empty {
+      opacity: 0.22;
+      box-shadow: none;
+    }
+
     /* 肉鸽三选一卡片浮层 */
     #upgrade-overlay {
       position: fixed;
@@ -572,6 +606,7 @@
   </div>
 
   <div id="hud-builds"></div>
+  <div id="hud-quiver"></div>
 
   <div id="wave-banner">
     <div id="banner-title">第 1 波 · 远雾异动</div>

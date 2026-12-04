@@ -43,9 +43,9 @@ export const UPGRADE_CARDS = [
     id: 'rapid_pierce',
     tag: '蓄力质变',
     icon: '⚡',
-    name: '疾速贯穿',
+    name: '极速蓄力',
     maxStacks: 1,
-    desc: () => '满蓄力时间缩至 0.72 秒，微光贯穿矛可连穿 4 只影狼！',
+    desc: () => '蓄满时间缩至 0.72 秒，微光贯穿矛可连穿 4 只影狼！',
   },
   {
     id: 'triple_volley',
@@ -53,7 +53,23 @@ export const UPGRADE_CARDS = [
     icon: '🔱',
     name: '三连齐射',
     maxStacks: 1,
-    desc: () => '满蓄力松手时同时甩出 3 根扇形展开的微光标枪，迎面清潮极爽！',
+    desc: () => '满蓄力松手时同时甩出 3 根扇形展开的微光标枪，只消耗 1 支矛！',
+  },
+  {
+    id: 'swift_throw',
+    tag: '出手节奏',
+    icon: '💨',
+    name: '疾风连掷',
+    maxStacks: 1,
+    desc: () => '取矛冷却从 0.6 秒缩短到 0.35 秒，连续出手更流畅。',
+  },
+  {
+    id: 'spear_pouch',
+    tag: '弹药储备',
+    icon: '🏹',
+    name: '矛袋',
+    maxStacks: 2,
+    desc: () => '箭袋上限 +1 支矛，并立即补满 1 支。',
   },
 ];
 

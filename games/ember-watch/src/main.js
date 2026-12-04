@@ -57,6 +57,10 @@ const FIXED_SPEAR_SPEED = 25.0;
 const FIXED_SPEAR_LOFT = 0.26;
 const BASE_CHARGE_DURATION = 1.25;
 const MAX_FENCE_HP = 3;
+const BASE_THROW_COOLDOWN = 0.6;
+const SWIFT_THROW_COOLDOWN = 0.35;
+const BASE_QUIVER_MAX = 3;
+const QUIVER_REGEN_TIME = 1.2;
 
 // 可升级 3D 弧形光锥规格（物理散布角与光锥张角 100% 绑定，过顶前不暗、过顶后平滑淡出）
 const BASE_AIM_SPEC = {
@@ -230,6 +234,7 @@ const aimGuide = createAimConeGuide(scene, AIM_GUIDE_SPEC);
 const elWave = document.getElementById('hud-wave');
 const elKills = document.getElementById('hud-kills');
 const elFence = document.getElementById('hud-fence');
+const elQuiver = document.getElementById('hud-quiver');
 const elBuilds = document.getElementById('hud-builds');
 const elBanner = document.getElementById('wave-banner');
 const elBannerTitle = document.getElementById('banner-title');
@@ -401,10 +406,14 @@ let runMods = {
   chargeDuration: BASE_CHARGE_DURATION,
   chargedPierce: 2,
   tripleVolley: false,
+  throwCooldown: BASE_THROW_COOLDOWN,
+  quiverMax: BASE_QUIVER_MAX,
   hasFrostHunter: false,
   hasFlameGate: false,
   hasBarricade: false,
 };
+let quiver = BASE_QUIVER_MAX;
+let quiverRegen = 0;
 
 let frostHunter = null;
 let frostCooldown = 1.4;
@@ -553,8 +562,17 @@ function spawnSingleSpear(origin, velocity, isCharged) {
   });
 }
 
+function updateQuiverHud() {
+  if (!elQuiver) return;
+  let html = '';
+  for (let i = 0; i < runMods.quiverMax; i++) {
+    html += `<span class="q-spear${i < quiver ? '' : ' empty'}"></span>`;
+  }
+  elQuiver.innerHTML = html;
+}
+
 function throwSpear() {
-  if (gameState !== 'playing' || reloadTimer > 0) return;
+  if (gameState !== 'playing' || reloadTimer > 0 || quiver <= 0) return;
 
   const isCharged = chargeReady;
   const { origin, velocity } = computeLaunch(true, chargeVal, isCharged);
@@ -571,7 +589,9 @@ function throwSpear() {
   }
 
   spearsThrown++;
-  reloadTimer = 0.22;
+  quiver--;
+  updateQuiverHud();
+  reloadTimer = runMods.throwCooldown;
   throwKick = isCharged ? 1.35 : 1.0;
   if (isCharged) shakeIntensity = Math.max(shakeIntensity, 0.055);
   sound.playThrow(isCharged);
@@ -635,6 +655,12 @@ function applyUpgradeCard(cardId) {
     runMods.chargedPierce = 4;
   } else if (cardId === 'triple_volley') {
     runMods.tripleVolley = true;
+  } else if (cardId === 'swift_throw') {
+    runMods.throwCooldown = SWIFT_THROW_COOLDOWN;
+  } else if (cardId === 'spear_pouch') {
+    runMods.quiverMax++;
+    quiver = Math.min(runMods.quiverMax, quiver + 1);
+    updateQuiverHud();
   }
 
   renderBuildChips();
@@ -696,6 +722,9 @@ function advanceToNextWave() {
     return;
   }
   gameState = 'playing';
+  quiver = runMods.quiverMax;
+  quiverRegen = 0;
+  updateQuiverHud();
   updateHud();
   showWaveBanner(WAVES[waveIndex].name, WAVES[waveIndex].subtitle);
   sound.playWaveHorn();
@@ -780,7 +809,7 @@ function damageFence(wolfIndex) {
   if (fenceHp <= 0) {
     endRun(false);
   } else {
-    showWaveBanner(`防线受损！剩余耐久 ${fenceHp}/${MAX_FENCE_HP}`, '小心近身扑击的影狼');
+    showWaveBanner(`被扑中！护盾剩余 ${fenceHp}/${MAX_FENCE_HP}`, '小心近身扑击的影狼');
   }
 }
 
@@ -875,10 +904,15 @@ function startRun() {
     chargeDuration: BASE_CHARGE_DURATION,
     chargedPierce: 2,
     tripleVolley: false,
+    throwCooldown: BASE_THROW_COOLDOWN,
+    quiverMax: BASE_QUIVER_MAX,
     hasFrostHunter: false,
     hasFlameGate: false,
     hasBarricade: false,
   };
+  quiver = BASE_QUIVER_MAX;
+  quiverRegen = 0;
+  updateQuiverHud();
   renderBuildChips();
 
   gameState = 'playing';
@@ -923,7 +957,7 @@ function endRun(won) {
   elUpgradeOverlay.classList.add('hidden');
 
   const acc = spearsThrown > 0 ? Math.round((spearsHit / spearsThrown) * 100) : 0;
-  elOverlayTitle.textContent = won ? '守住永夜哨站！' : '防线被突破';
+  elOverlayTitle.textContent = won ? '守住永夜哨站！' : '护盾被击碎';
   elOverlayDesc.textContent = won
     ? '五波暗影狂潮已尽数击退！换一套肉鸽强化再试试不同流派？'
     : `你撑到了第 ${waveIndex + 1} 波——换一套构筑立刻再来一局！`;
@@ -1172,7 +1206,20 @@ function animate(now) {
   if (reloadTimer > 0) reloadTimer = Math.max(0, reloadTimer - dt);
   if (throwKick > 0) throwKick = Math.max(0, throwKick - rawDt * 5.2);
 
-  const activeAiming = gameState === 'playing' && isCharging && reloadTimer <= 0;
+  if (gameState === 'playing' && quiver < runMods.quiverMax) {
+    quiverRegen += dt;
+    if (quiverRegen >= QUIVER_REGEN_TIME) {
+      quiverRegen = 0;
+      // 空手时补到的矛也走一遍取矛动作
+      if (quiver === 0) reloadTimer = Math.max(reloadTimer, runMods.throwCooldown);
+      quiver++;
+      updateQuiverHud();
+    }
+  } else {
+    quiverRegen = 0;
+  }
+
+  const activeAiming = gameState === 'playing' && isCharging && reloadTimer <= 0 && quiver > 0;
   if (activeAiming) {
     chargeVal = Math.min(1, chargeVal + rawDt / runMods.chargeDuration);
     if (!chargeReady && chargeVal >= 1) {
@@ -1195,24 +1242,27 @@ function animate(now) {
   camera.lookAt(pointerNDC.x * 3.0, 0.9 + pointerNDC.y * 0.65, -18);
 
   // 第一人称右手标枪姿态（竖屏略微内收，确保手机上清晰可见矛尖与弧形光锥起点）
-  const visibleHeld = gameState === 'playing' && reloadTimer < 0.1;
+  // 冷却期间播放右手向肩后取矛再举起的动作；箭袋空时手中无矛
+  const visibleHeld = gameState === 'playing' && quiver > 0;
   heldSpearPivot.visible = visibleHeld;
   if (visibleHeld) {
     const isPortrait = window.innerHeight > window.innerWidth;
     const baseHandX = isPortrait ? 0.30 : 0.44;
     const baseHandY = isPortrait ? -0.36 : -0.34;
-    const pull = isCharging ? chargeVal : 0;
+    const pull = isCharging && reloadTimer <= 0 ? chargeVal : 0;
     const bob = Math.sin(elapsed * 3.2) * 0.012;
     const jitter = chargeReady ? (Math.random() - 0.5) * 0.008 : pull * (Math.random() - 0.5) * 0.003;
+    const drawP = reloadTimer > 0 ? 1 - reloadTimer / runMods.throwCooldown : 1;
+    const reach = Math.sin(Math.min(1, Math.max(0, drawP)) * Math.PI);
     heldSpearPivot.position.set(
-      baseHandX + pull * 0.05 + jitter,
-      baseHandY + pull * 0.11 + bob + jitter - reloadTimer * 1.2,
-      -0.78 + pull * 0.18 - throwKick * 0.35
+      baseHandX + pull * 0.05 + jitter + reach * 0.14,
+      baseHandY + pull * 0.11 + bob + jitter + reach * 0.22,
+      -0.78 + pull * 0.18 - throwKick * 0.35 + reach * 0.42
     );
     heldSpearPivot.rotation.set(
-      0.14 + pointerNDC.y * 0.18 + pull * 0.16 - throwKick * 0.3,
+      0.14 + pointerNDC.y * 0.18 + pull * 0.16 - throwKick * 0.3 - reach * 1.1,
       0.14 - pointerNDC.x * 0.24 - pull * 0.06,
-      -0.08 - pull * 0.08
+      -0.08 - pull * 0.08 - reach * 0.6
     );
   }
   chargeFx.update(rawDt, chargeVal, visibleHeld && isCharging, chargeReady, elapsed);
