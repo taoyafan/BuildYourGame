@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>微光守望 · 商店素材渲染</title>
+  <style>body { margin: 0; background: #111; color: #ccc; font: 14px sans-serif; } canvas { max-width: 45vw; margin: 8px; }</style>
+</head>
+<body>
+  <!-- 用游戏真实模型渲染小红书图标（1:1）与封面（3:4）；window.renderStoreArt() 返回 PNG dataURL -->
+  <script type="module">
+    import * as THREE from '../../node_modules/three/build/three.module.min.js';
+    import { buildSnowOutpostScene } from '../../src/scene.js';
+    import { createProceduralWolf } from '../../src/wolf.js';
+    import { createSpearMesh, createSpearTrail, SPEAR_GRAVITY } from '../../src/spear.js';
+    import { createFrostHunterVisual } from '../../src/roguelike.js';
+
+    function makeRenderer(w, h) {
+      const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      r.setPixelRatio(1);
+      r.setSize(w, h, false);
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = THREE.PCFSoftShadowMap;
+      r.toneMapping = THREE.ACESFilmicToneMapping;
+      r.toneMappingExposure = 1.15;
+      return r;
+    }
+
+    function posedWolf(variant, mode, extra, steps = 30) {
+      const wolf = createProceduralWolf({ style: 'shadow', variant, enableEyeLight: true });
+      for (let i = 0; i < steps; i++) wolf.update(1 / 60, mode, extra);
+      return wolf;
+    }
+
+    function addFlightSpear(scene, origin, vel, flightT) {
+      const trail = createSpearTrail(scene, true);
+      const p = origin.clone();
+      const v = vel.clone();
+      const dt = 1 / 60;
+      for (let t = 0; t < flightT; t += dt) {
+        trail.push(p.clone());
+        v.y += SPEAR_GRAVITY * dt;
+        p.addScaledVector(v, dt);
+      }
+      const spear = createSpearMesh({ charged: true });
+      spear.position.copy(p);
+      spear.lookAt(p.clone().add(v));
+      scene.add(spear);
+    }
+
+    function vignette(ctx, w, h, strength) {
+      const g = ctx.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.28, w / 2, h / 2, Math.max(w, h) * 0.75);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, `rgba(3,8,20,${strength})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    function glowText(ctx, text, x, y, font, colors, glow) {
+      ctx.font = font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 36;
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = 'rgba(20,10,4,0.85)';
+      ctx.strokeText(text, x, y);
+      const m = ctx.measureText(text);
+      const g = ctx.createLinearGradient(0, y - m.actualBoundingBoxAscent, 0, y + m.actualBoundingBoxDescent);
+      colors.forEach((c, i) => g.addColorStop(i / (colors.length - 1), c));
+      ctx.fillStyle = g;
+      ctx.fillText(text, x, y);
+      ctx.shadowBlur = 0;
+    }
+
+    function renderIcon() {
+      const W = 1024, H = 1024;
+      const renderer = makeRenderer(W, H);
+      const scene = new THREE.Scene();
+      const { updateEnvironment } = buildSnowOutpostScene(scene);
+      updateEnvironment(0.016, 1.3);
+
+      const wolf = posedWolf('normal', 'pounce', { progress: 0.24 });
+      wolf.root.position.set(0, 0, 0);
+      scene.add(wolf.root);
+      const head = new THREE.Vector3();
+      const body = new THREE.Vector3();
+      wolf.root.updateMatrixWorld(true);
+      wolf.getHitCenters(head, body);
+
+      const eyeGlow = new THREE.PointLight(0xff8a36, 7, 5, 1.4);
+      eyeGlow.position.set(head.x - 1.0, head.y - 0.3, head.z + 1.0);
+      scene.add(eyeGlow);
+
+      const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 130);
+      camera.position.set(head.x + 0.12, head.y + 0.06, head.z + 1.08);
+      camera.lookAt(head.x, head.y - 0.12, head.z);
+      renderer.render(scene, camera);
+
+      const out = document.createElement('canvas');
+      out.width = W; out.height = H;
+      const ctx = out.getContext('2d');
+      ctx.drawImage(renderer.domElement, 0, 0);
+      vignette(ctx, W, H, 0.9);
+      document.body.appendChild(out);
+      return out.toDataURL('image/png');
+    }
+
+    function renderCover() {
+      const W = 1080, H = 1440;
+      const renderer = makeRenderer(W, H);
+      const scene = new THREE.Scene();
+      const { updateEnvironment } = buildSnowOutpostScene(scene);
+      updateEnvironment(0.016, 2.1);
+      // 近景火盆在封面比例下会遮挡标语，只保留其灯光
+      scene.children
+        .filter((o) => o.isGroup && Math.abs(o.position.z - 3.0) < 0.01 && Math.abs(Math.abs(o.position.x) - 1.15) < 0.01)
+        .forEach((o) => scene.remove(o));
+
+      const runners = [
+        ['normal', -2.2, -9.5], ['normal', 1.9, -13], ['elite', -0.6, -17],
+        ['normal', 2.4, -23], ['normal', -2.6, -27], ['normal', 0.8, -33],
+      ];
+      runners.forEach(([variant, x, z], i) => {
+        const w = posedWolf(variant, 'run', { speed: 14 }, 12 + i * 7);
+        w.root.position.set(x, 0, z);
+        w.root.rotation.y = -x * 0.04;
+        scene.add(w.root);
+      });
+
+      const leaper = posedWolf('elite', 'pounce', { progress: 0.86 });
+      leaper.root.position.set(1.1, 1.1, -0.6);
+      leaper.root.rotation.y = -0.35;
+      scene.add(leaper.root);
+
+      const hunter = createFrostHunterVisual();
+      hunter.root.position.set(-2.3, 0, -0.7);
+      scene.add(hunter.root);
+
+      addFlightSpear(scene, new THREE.Vector3(0.35, 2.55, 5.4), new THREE.Vector3(-0.2, 6.2, -24), 0.14);
+
+      const camera = new THREE.PerspectiveCamera(64, W / H, 0.1, 130);
+      camera.position.set(0, 2.9, 6.2);
+      camera.lookAt(0, 1.2, -18);
+      renderer.render(scene, camera);
+
+      const out = document.createElement('canvas');
+      out.width = W; out.height = H;
+      const ctx = out.getContext('2d');
+      ctx.drawImage(renderer.domElement, 0, 0);
+
+      const top = ctx.createLinearGradient(0, 0, 0, H * 0.32);
+      top.addColorStop(0, 'rgba(4,10,24,0.82)');
+      top.addColorStop(1, 'rgba(4,10,24,0)');
+      ctx.fillStyle = top;
+      ctx.fillRect(0, 0, W, H * 0.32);
+      const bottom = ctx.createLinearGradient(0, H * 0.78, 0, H);
+      bottom.addColorStop(0, 'rgba(4,10,24,0)');
+      bottom.addColorStop(1, 'rgba(4,10,24,0.85)');
+      ctx.fillStyle = bottom;
+      ctx.fillRect(0, H * 0.78, W, H * 0.22);
+
+      const font = '"Microsoft YaHei", "PingFang SC", sans-serif';
+      glowText(ctx, '微光守望', W / 2, 190, `900 168px ${font}`, ['#fff4d6', '#ffcf73', '#ff8a2e'], 'rgba(255,150,60,0.9)');
+      glowText(ctx, 'EMBER  WATCH', W / 2, 315, `700 46px ${font}`, ['#d8f4ff', '#7fd8ff'], 'rgba(90,200,255,0.8)');
+      glowText(ctx, '预判甩矛 · 击退暗影狼群', W / 2, H - 110, `800 64px ${font}`, ['#ffffff', '#ffe3ab'], 'rgba(255,170,80,0.7)');
+
+      document.body.appendChild(out);
+      return out.toDataURL('image/png');
+    }
+
+    window.renderStoreArt = (kind) => (kind === 'icon' ? renderIcon() : renderCover());
+    window.storeArtReady = true;
+  </script>
+</body>
+</html>
