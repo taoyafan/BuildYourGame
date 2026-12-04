@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 /**
- * 0.2.0 精选 6 张肉鸽机制质变卡（覆盖弹道、同伴、物理联动塔防、控场、蓄力与清潮）
+ * 肉鸽机制卡（cost：篝火商店余烬价格，可叠加卡每级同价）
  */
 export const UPGRADE_CARDS = [
   {
@@ -9,6 +9,7 @@ export const UPGRADE_CARDS = [
     tag: '弹道升级',
     icon: '🎯',
     name: '精准光锥',
+    cost: 14,
     maxStacks: 2,
     desc: (lvl) =>
       lvl === 0
@@ -20,6 +21,7 @@ export const UPGRADE_CARDS = [
     tag: '可见同伴',
     icon: '❄️',
     name: '霜晶猎手',
+    cost: 18,
     maxStacks: 1,
     desc: () => '招募 1 名霜晶猎手站上左侧哨位，自动掷出冰矛减速最前的影狼。',
   },
@@ -28,6 +30,7 @@ export const UPGRADE_CARDS = [
     tag: '物理联动',
     icon: '🔥',
     name: '附魔烈焰门',
+    cost: 18,
     maxStacks: 1,
     desc: () => '雪道中段立起烈焰拱门；你的标枪穿门即点燃，命中或落地爆开范围火海！',
   },
@@ -36,6 +39,7 @@ export const UPGRADE_CARDS = [
     tag: '防线控场',
     icon: '🪵',
     name: '尖刺拒马',
+    cost: 14,
     maxStacks: 1,
     desc: () => '雪道前方架起尖刺木拒马，将冲锋影狼拦停聚团约 3 秒，方便一矛全收。',
   },
@@ -44,6 +48,7 @@ export const UPGRADE_CARDS = [
     tag: '蓄力质变',
     icon: '⚡',
     name: '极速蓄力',
+    cost: 16,
     maxStacks: 1,
     desc: () => '蓄满时间缩至 0.72 秒，微光贯穿矛可连穿 4 只影狼！',
   },
@@ -52,6 +57,7 @@ export const UPGRADE_CARDS = [
     tag: '清潮质变',
     icon: '🔱',
     name: '三连齐射',
+    cost: 22,
     maxStacks: 1,
     desc: () => '满蓄力松手时同时甩出 3 根扇形展开的微光标枪，只消耗 1 支矛！',
   },
@@ -60,6 +66,7 @@ export const UPGRADE_CARDS = [
     tag: '出手节奏',
     icon: '💨',
     name: '疾风连掷',
+    cost: 10,
     maxStacks: 1,
     desc: () => '取矛冷却从 0.6 秒缩短到 0.35 秒，连续出手更流畅。',
   },
@@ -68,8 +75,27 @@ export const UPGRADE_CARDS = [
     tag: '弹药储备',
     icon: '🏹',
     name: '矛袋',
+    cost: 8,
     maxStacks: 2,
     desc: () => '箭袋上限 +1 支矛，并立即补满 1 支。',
+  },
+  {
+    id: 'torch_thrower',
+    tag: '可见同伴',
+    icon: '☄️',
+    name: '火把掷手',
+    cost: 18,
+    maxStacks: 1,
+    desc: () => '招募 1 名火把掷手站上右侧哨位，定时投出火把在狼群中炸开小范围火焰。',
+  },
+  {
+    id: 'snare_traps',
+    tag: '防线控场',
+    icon: '🪤',
+    name: '捕兽夹',
+    cost: 14,
+    maxStacks: 1,
+    desc: () => '雪道中段埋下 3 个捕兽夹，踩中的影狼被夹住约 2 秒，夹子 5 秒后重新张开。',
   },
 ];
 
@@ -91,22 +117,36 @@ export function pickUpgradeCards(ownedCounts, count = 3) {
  * 1. 可见同伴：哨台左侧的 Low-Poly 霜晶猎手
  */
 export function createFrostHunterVisual() {
+  return createCompanionVisual({
+    cloak: 0x26486e, trim: 0x8de8ff, trimGlow: 0x3ec8ff, hood: 0x1b3352, aura: 0x72e6ff,
+    weapon: createFrostSpearMesh,
+  });
+}
+
+export function createTorchThrowerVisual() {
+  return createCompanionVisual({
+    cloak: 0x6e3a22, trim: 0xffb35c, trimGlow: 0xff7a1a, hood: 0x3d2214, aura: 0xff9a3c,
+    weapon: createTorchMesh,
+  });
+}
+
+function createCompanionVisual(palette) {
   const root = new THREE.Group();
 
   const cloakMat = new THREE.MeshStandardMaterial({
-    color: 0x26486e,
+    color: palette.cloak,
     roughness: 0.78,
     flatShading: true,
   });
   const trimMat = new THREE.MeshStandardMaterial({
-    color: 0x8de8ff,
-    emissive: 0x3ec8ff,
+    color: palette.trim,
+    emissive: palette.trimGlow,
     emissiveIntensity: 0.75,
     roughness: 0.35,
     flatShading: true,
   });
   const hoodMat = new THREE.MeshStandardMaterial({
-    color: 0x1b3352,
+    color: palette.hood,
     roughness: 0.82,
     flatShading: true,
   });
@@ -137,7 +177,7 @@ export function createFrostHunterVisual() {
   arm.position.set(0, -0.18, 0);
   armPivot.add(arm);
 
-  const frostSpear = createFrostSpearMesh();
+  const frostSpear = palette.weapon();
   frostSpear.scale.setScalar(0.7);
   frostSpear.position.set(0.06, -0.25, -0.25);
   frostSpear.rotation.y = Math.PI; // 朝向 -Z 前方
@@ -147,7 +187,7 @@ export function createFrostHunterVisual() {
   const aura = new THREE.Mesh(
     new THREE.RingGeometry(0.42, 0.56, 16),
     new THREE.MeshBasicMaterial({
-      color: 0x72e6ff,
+      color: palette.aura,
       transparent: true,
       opacity: 0.55,
       side: THREE.DoubleSide,
@@ -210,6 +250,29 @@ export function createFrostSpearMesh() {
   const tip = new THREE.Mesh(tipGeo, frostTipMat);
   tip.position.z = 0.72;
   g.add(tip);
+  return g;
+}
+
+/**
+ * 火把掷手的火把（+Z 朝前，前端燃烧）
+ */
+const torchStickMat = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9, flatShading: true });
+const torchFlameMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
+const torchCoreMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
+
+export function createTorchMesh() {
+  const g = new THREE.Group();
+  const stickGeo = new THREE.CylinderGeometry(0.03, 0.035, 0.8, 5);
+  stickGeo.rotateX(Math.PI / 2);
+  g.add(new THREE.Mesh(stickGeo, torchStickMat));
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 5), torchFlameMat);
+  flame.rotation.x = Math.PI / 2;
+  flame.position.z = 0.5;
+  g.add(flame);
+  const core = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.18, 5), torchCoreMat);
+  core.rotation.x = Math.PI / 2;
+  core.position.z = 0.48;
+  g.add(core);
   return g;
 }
 
@@ -376,6 +439,68 @@ export function createSpikeBarricadeVisual() {
   }
 
   return { root, triggerRattle, update };
+}
+
+/**
+ * 3b. 防线控场：雪道中段的 3 个「捕兽夹」，夹住踩中的影狼
+ */
+export const SNARE_CONFIG = {
+  z: -11.5,
+  xs: [-1.8, 0, 1.8],
+  radius: 0.8,
+  holdDuration: 2.1,
+  rearm: 5.0,
+};
+
+export function createSnareTrapsVisual() {
+  const root = new THREE.Group();
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x5d6673, metalness: 0.6, roughness: 0.45, flatShading: true });
+  const toothMat = new THREE.MeshStandardMaterial({ color: 0xc9d2dc, metalness: 0.5, roughness: 0.35, flatShading: true });
+
+  const traps = SNARE_CONFIG.xs.map((x) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0.04, SNARE_CONFIG.z);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 5, 14), ironMat);
+    ring.rotation.x = -Math.PI / 2;
+    g.add(ring);
+    const jaws = new THREE.Group();
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.2, 4), toothMat);
+      tooth.position.set(Math.cos(a) * 0.38, 0.08, Math.sin(a) * 0.38);
+      jaws.add(tooth);
+    }
+    g.add(jaws);
+    root.add(g);
+    return { g, jaws, ready: true, cooldown: 0, snap: 0 };
+  });
+
+  // 返回能夹住该位置的已张开夹子；夹中后进入冷却
+  function tryTrigger(x) {
+    for (const t of traps) {
+      if (t.ready && Math.abs(t.g.position.x - x) <= SNARE_CONFIG.radius) {
+        t.ready = false;
+        t.cooldown = SNARE_CONFIG.rearm;
+        t.snap = 1;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function update(dt) {
+    for (const t of traps) {
+      if (!t.ready) {
+        t.cooldown -= dt;
+        if (t.cooldown <= 0) t.ready = true;
+      }
+      if (t.snap > 0) t.snap = Math.max(0, t.snap - dt * 3);
+      t.jaws.scale.setScalar(t.ready ? 1 : 0.55);
+      t.g.position.y = 0.04 + t.snap * 0.12;
+    }
+  }
+
+  return { root, tryTrigger, update };
 }
 
 /**

@@ -1,24 +1,30 @@
 import { loadContainerData, saveContainerData } from './xhs-bridge.js';
 
 const STORAGE_KEY = 'ember_watch_profile_v1';
+const PROFILE_SCHEMA = 2;
 
+// 已发布的成就 ID 只增不删
 export const ACHIEVEMENTS = [
-  { id: 'wave_1', icon: '🔥', name: '初燃微光', desc: '成功守住第 1 波暗影影狼' },
-  { id: 'wave_3', icon: '⚔️', name: '中流砥柱', desc: '通过第 3 波赤眸突袭' },
-  { id: 'clear_5', icon: '👑', name: '永夜守望者', desc: '通关全部 5 波守住哨站' },
-  { id: 'perfect_fence', icon: '🛡️', name: '铜墙铁壁', desc: '护盾满格（3/3）通关' },
+  { id: 'wave_1', icon: '🔥', name: '初燃微光', desc: '成功守住第 1 关' },
+  { id: 'wave_3', icon: '⚔️', name: '中流砥柱', desc: '通过第 3 关赤眸突袭' },
+  { id: 'clear_5', icon: '👑', name: '永夜守望者', desc: '通过第 5 关' },
+  { id: 'perfect_fence', icon: '🛡️', name: '铜墙铁壁', desc: '生命满格（3/3）通关' },
   { id: 'headshot_5', icon: '🎯', name: '穿云神射', desc: '单局精准爆头达到 5 次' },
   { id: 'air_kill', icon: '🦅', name: '凌空截杀', desc: '空中拦截扑击影狼触发绝杀' },
   { id: 'multi_pierce', icon: '⚡', name: '一矛多杀', desc: '1 根贯穿矛同时击碎 ≥ 2 只影狼' },
   { id: 'flame_boom', icon: '💥', name: '烈焰附魔师', desc: '穿过附魔烈焰门引爆范围火海' },
+  { id: 'clear_10', icon: '🏔️', name: '雪原前哨之主', desc: '通关雪原前哨全部 10 关' },
+  { id: 'boss_kill', icon: '🐺', name: '狼王终结者', desc: '击败暗影狼王' },
 ];
 
 export const RANK_BOARDS = [
-  { id: 1, name: '最高波次', unit: '波' },
+  { id: 1, name: '最高关数', unit: '关' },
   { id: 2, name: '成就达成数', unit: '项' },
 ];
 
-const profile = {
+// 读写保留不认识的字段，兼容新旧版本交替运行
+let profile = {
+  schema: PROFILE_SCHEMA,
   bestWave: 0,
   unlocked: {},
 };
@@ -32,14 +38,14 @@ export function setAchievementUnlockListener(cb) {
 export async function initProfile() {
   const res = await loadContainerData(STORAGE_KEY);
   if (res.available && res.data && typeof res.data === 'object') {
-    if (Number.isFinite(res.data.bestWave)) {
-      profile.bestWave = Math.max(profile.bestWave, res.data.bestWave);
-    }
-    if (res.data.unlocked && typeof res.data.unlocked === 'object') {
-      for (const a of ACHIEVEMENTS) {
-        if (res.data.unlocked[a.id]) profile.unlocked[a.id] = true;
-      }
-    }
+    const saved = res.data;
+    const unlocked = Object.assign({}, saved.unlocked && typeof saved.unlocked === 'object' ? saved.unlocked : {}, profile.unlocked);
+    const bestWave = Math.max(profile.bestWave, Number.isFinite(saved.bestWave) ? saved.bestWave : 0);
+    profile = Object.assign({}, saved, profile, {
+      schema: Math.max(PROFILE_SCHEMA, Number.isFinite(saved.schema) ? saved.schema : 0),
+      bestWave,
+      unlocked,
+    });
   }
   return profile;
 }
@@ -75,5 +81,6 @@ export function recordWaveCleared(waveNum) {
   if (waveNum >= 1) unlockAchievement('wave_1');
   if (waveNum >= 3) unlockAchievement('wave_3');
   if (waveNum >= 5) unlockAchievement('clear_5');
+  if (waveNum >= 10) unlockAchievement('clear_10');
   if (changed) saveContainerData(STORAGE_KEY, profile);
 }

@@ -15,12 +15,29 @@ import {
   pickUpgradeCards,
   createFrostHunterVisual,
   createFrostSpearMesh,
+  createTorchThrowerVisual,
+  createTorchMesh,
   createFlameGateVisual,
   FLAME_GATE_CONFIG,
   createSpikeBarricadeVisual,
   BARRICADE_CONFIG,
+  createSnareTrapsVisual,
+  SNARE_CONFIG,
   createFlameShockwave,
 } from './roguelike.js';
+import {
+  LEVELS,
+  ENEMY_STATS,
+  HEADSHOT_BONUS,
+  AIR_KILL_BONUS,
+  BOSS_SUMMON_COUNT,
+  SHOP_OFFER_COUNT,
+  SHOP_REFRESH_BASE,
+  SHOP_REFRESH_STEP,
+  HEAL_ITEM,
+  getCardPrice,
+} from './campaign.js';
+import { createLootSystem } from './loot.js';
 import { sound } from './audio.js';
 import {
   applySafeAreaLayout,
@@ -93,73 +110,9 @@ function createEnemyVisual(type) {
 }
 
 // ==========================================
-// 2. 5 波次肉鸽编排（共 33 只暗影影狼，每波后三选一构筑流派）
+// 2. 大关「雪原前哨」10 个小关（定义见 campaign.js）
 // ==========================================
-const WAVES = [
-  {
-    name: '第 1 波 · 远雾异动',
-    subtitle: '滑屏预判弧线甩矛，蓄满触发贯穿矛',
-    spawns: [
-      { delay: 0.8, x: 0.0, type: 'straight', speed: 6.2 },
-      { delay: 3.6, x: -3.2, type: 'straight', speed: 6.8 },
-      { delay: 6.2, x: 3.1, type: 'straight', speed: 7.2 },
-    ],
-  },
-  {
-    name: '第 2 波 · 绕行猎群',
-    subtitle: '注意 S 形绕行影狼，善用刚拿到的强化',
-    spawns: [
-      { delay: 0.8, x: -2.6, type: 'strafe', speed: 7.3 },
-      { delay: 2.6, x: 2.8, type: 'straight', speed: 7.7 },
-      { delay: 4.6, x: 0.3, type: 'strafe', speed: 7.5 },
-      { delay: 6.2, x: -3.5, type: 'straight', speed: 8.0 },
-      { delay: 7.6, x: 3.2, type: 'straight', speed: 8.2 },
-    ],
-  },
-  {
-    name: '第 3 波 · 赤眸突袭',
-    subtitle: '赤眸精英狼需 2 矛，爆头或蓄满可一发秒杀',
-    spawns: [
-      { delay: 0.7, x: -3.2, type: 'straight', speed: 8.1 },
-      { delay: 2.0, x: 3.2, type: 'strafe', speed: 7.9 },
-      { delay: 3.6, x: 0.0, type: 'elite', speed: 7.1 },
-      { delay: 5.5, x: -2.4, type: 'strafe', speed: 8.3 },
-      { delay: 6.8, x: 2.8, type: 'straight', speed: 8.6 },
-      { delay: 8.4, x: -0.6, type: 'elite', speed: 7.5 },
-    ],
-  },
-  {
-    name: '第 4 波 · 狼群合围',
-    subtitle: '多路同时逼近，发挥你的构筑联动！',
-    spawns: [
-      { delay: 0.6, x: -3.6, type: 'straight', speed: 8.4 },
-      { delay: 1.5, x: 3.6, type: 'straight', speed: 8.4 },
-      { delay: 2.8, x: -1.4, type: 'strafe', speed: 8.2 },
-      { delay: 3.9, x: 1.6, type: 'elite', speed: 7.4 },
-      { delay: 5.4, x: -3.0, type: 'strafe', speed: 8.6 },
-      { delay: 6.3, x: 3.0, type: 'straight', speed: 8.9 },
-      { delay: 7.6, x: -0.4, type: 'elite', speed: 7.7 },
-      { delay: 8.8, x: 2.2, type: 'strafe', speed: 8.8 },
-    ],
-  },
-  {
-    name: '第 5 波 · 永夜狂潮',
-    subtitle: '最终兽潮来袭，守住微光哨站！',
-    spawns: [
-      { delay: 0.6, x: -3.5, type: 'straight', speed: 8.8 },
-      { delay: 1.3, x: 0.0, type: 'straight', speed: 8.9 },
-      { delay: 2.0, x: 3.5, type: 'straight', speed: 8.8 },
-      { delay: 3.2, x: -2.2, type: 'elite', speed: 7.6 },
-      { delay: 4.1, x: 2.2, type: 'elite', speed: 7.6 },
-      { delay: 5.4, x: -3.4, type: 'strafe', speed: 9.0 },
-      { delay: 6.1, x: 3.4, type: 'strafe', speed: 9.0 },
-      { delay: 7.0, x: 0.2, type: 'straight', speed: 9.4 },
-      { delay: 8.0, x: -1.6, type: 'strafe', speed: 9.1 },
-      { delay: 8.8, x: 1.8, type: 'straight', speed: 9.3 },
-      { delay: 9.8, x: 0.0, type: 'elite', speed: 8.0 },
-    ],
-  },
-];
+const WAVES = LEVELS;
 
 // ==========================================
 // 3. 渲染器、场景与相机（含像素预算与 WebGL 兜底）
@@ -233,7 +186,16 @@ const aimGuide = createAimConeGuide(scene, AIM_GUIDE_SPEC);
 // ==========================================
 const elWave = document.getElementById('hud-wave');
 const elKills = document.getElementById('hud-kills');
-const elFence = document.getElementById('hud-fence');
+const elHearts = document.getElementById('hud-hearts');
+const elEmber = document.getElementById('hud-ember');
+const elBossBar = document.getElementById('boss-bar');
+const elBossFill = document.getElementById('boss-fill');
+const elShopOverlay = document.getElementById('shop-overlay');
+const elShopTitle = document.getElementById('shop-title');
+const elShopSub = document.getElementById('shop-sub');
+const elShopItems = document.getElementById('shop-items');
+const elShopRefresh = document.getElementById('shop-refresh');
+const elShopGo = document.getElementById('shop-go');
 const elQuiver = document.getElementById('hud-quiver');
 const elBuilds = document.getElementById('hud-builds');
 const elBanner = document.getElementById('wave-banner');
@@ -411,9 +373,21 @@ let runMods = {
   hasFrostHunter: false,
   hasFlameGate: false,
   hasBarricade: false,
+  hasTorchThrower: false,
+  hasSnares: false,
 };
 let quiver = BASE_QUIVER_MAX;
 let quiverRegen = 0;
+let embers = 0;
+let embersEarned = 0;
+let crystalsHooked = 0;
+let shopOffers = [];
+let shopRefreshCost = SHOP_REFRESH_BASE;
+
+let torchThrower = null;
+let torchCooldown = 1.6;
+let snareTraps = null;
+const loot = createLootSystem(scene);
 
 let frostHunter = null;
 let frostCooldown = 1.4;
@@ -446,6 +420,7 @@ const tmpBody = new THREE.Vector3();
 const tmpClosest = new THREE.Vector3();
 const tmpProj = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
+const hookHandWorld = new THREE.Vector3();
 
 // ==========================================
 // 6. 视觉反馈：碎光粒子、飘字、横幅
@@ -661,6 +636,20 @@ function applyUpgradeCard(cardId) {
     runMods.quiverMax++;
     quiver = Math.min(runMods.quiverMax, quiver + 1);
     updateQuiverHud();
+  } else if (cardId === 'torch_thrower') {
+    runMods.hasTorchThrower = true;
+    if (!torchThrower) {
+      torchThrower = createTorchThrowerVisual();
+      torchThrower.root.position.copy(OUTPOST_SLOTS.allies[1]);
+      scene.add(torchThrower.root);
+      torchCooldown = 1.2;
+    }
+  } else if (cardId === 'snare_traps') {
+    runMods.hasSnares = true;
+    if (!snareTraps) {
+      snareTraps = createSnareTrapsVisual();
+      scene.add(snareTraps.root);
+    }
   }
 
   renderBuildChips();
@@ -671,7 +660,7 @@ function applyUpgradeCard(cardId) {
 function openUpgradeModal() {
   const choices = pickUpgradeCards(ownedUpgrades, 3);
   if (choices.length === 0) {
-    advanceToNextWave();
+    openShop();
     return;
   }
 
@@ -682,7 +671,7 @@ function openUpgradeModal() {
   activeTouchId = null;
   aimGuide.update(camera.position, tmpDir, false, 0, false);
 
-  elUpgradeTitle.textContent = `第 ${waveIndex + 1} 波肃清 · 选择一项强化`;
+  elUpgradeTitle.textContent = `第 ${waveIndex + 1} 关精英奖励 · 免费三选一`;
   elUpgradeCards.innerHTML = '';
 
   for (const card of choices) {
@@ -704,7 +693,7 @@ function openUpgradeModal() {
     btn.addEventListener('click', () => {
       elUpgradeOverlay.classList.add('hidden');
       applyUpgradeCard(card.id);
-      advanceToNextWave();
+      openShop();
     });
     elUpgradeCards.appendChild(btn);
   }
@@ -730,6 +719,97 @@ function advanceToNextWave() {
   sound.playWaveHorn();
 }
 
+// ==========================================
+// 营地篝火商店：小关间隙用余烬购买强化
+// ==========================================
+function rollShopOffers() {
+  shopOffers = pickUpgradeCards(ownedUpgrades, SHOP_OFFER_COUNT).map((card) => ({ card, sold: false }));
+}
+
+function openShop() {
+  gameState = 'shop';
+  isCharging = false;
+  chargeVal = 0;
+  chargeReady = false;
+  activeTouchId = null;
+  aimGuide.update(camera.position, tmpDir, false, 0, false);
+  shopRefreshCost = SHOP_REFRESH_BASE;
+  rollShopOffers();
+  elShopTitle.textContent = `第 ${waveIndex + 1} 关守住 · 营地篝火`;
+  elShopGo.textContent = `出发 · 第 ${waveIndex + 2} 关`;
+  renderShop();
+  elShopOverlay.classList.remove('hidden');
+}
+
+function makeShopRow(icon, name, tag, desc, cost, sold) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'u-card' + (sold ? ' sold' : embers < cost ? ' poor' : '');
+  btn.innerHTML = `
+    <div class="u-icon">${icon}</div>
+    <div class="u-body">
+      <div class="u-head">
+        <span class="u-name">${name}</span>
+        <span class="u-tag">${tag}</span>
+      </div>
+      <div class="u-desc">${desc}</div>
+    </div>
+    <div class="u-price">${sold ? '已购' : `${cost} 🔥`}</div>
+  `;
+  return btn;
+}
+
+function renderShop() {
+  elShopSub.textContent = `🔥 余烬 ${embers} · 点击购买，可以多买`;
+  elShopItems.innerHTML = '';
+  for (const offer of shopOffers) {
+    const card = offer.card;
+    const curLv = ownedUpgrades[card.id] || 0;
+    const lvlBadge = card.maxStacks > 1 ? ` Lv.${curLv + 1}` : '';
+    const price = getCardPrice(card, ownedUpgrades);
+    const btn = makeShopRow(card.icon, card.name + lvlBadge, card.tag, card.desc(curLv), price, offer.sold);
+    btn.addEventListener('click', () => {
+      if (offer.sold || embers < price) return;
+      embers -= price;
+      offer.sold = true;
+      applyUpgradeCard(card.id);
+      updateHud();
+      renderShop();
+    });
+    elShopItems.appendChild(btn);
+  }
+  if (fenceHp < MAX_FENCE_HP) {
+    const healBtn = makeShopRow(HEAL_ITEM.icon, HEAL_ITEM.name, HEAL_ITEM.tag, HEAL_ITEM.desc, HEAL_ITEM.cost, false);
+    healBtn.addEventListener('click', () => {
+      if (embers < HEAL_ITEM.cost || fenceHp >= MAX_FENCE_HP) return;
+      embers -= HEAL_ITEM.cost;
+      fenceHp++;
+      sound.playUpgradePick();
+      updateHud();
+      renderShop();
+    });
+    elShopItems.appendChild(healBtn);
+  }
+  elShopRefresh.textContent = `刷新 · ${shopRefreshCost} 🔥`;
+  elShopRefresh.disabled = embers < shopRefreshCost;
+  elShopRefresh.style.opacity = elShopRefresh.disabled ? '0.45' : '1';
+}
+
+elShopRefresh.addEventListener('click', () => {
+  if (gameState !== 'shop' || embers < shopRefreshCost) return;
+  embers -= shopRefreshCost;
+  shopRefreshCost += SHOP_REFRESH_STEP;
+  rollShopOffers();
+  updateHud();
+  renderShop();
+});
+
+elShopGo.addEventListener('click', () => {
+  if (gameState !== 'shop') return;
+  elShopOverlay.classList.add('hidden');
+  advanceToNextWave();
+});
+
 function fireFrostBolt(targetWolf) {
   if (!frostHunter) return;
   frostHunter.triggerThrow();
@@ -752,6 +832,7 @@ function fireFrostBolt(targetWolf) {
   scene.add(mesh);
 
   allyBolts.push({
+    kind: 'frost',
     mesh,
     pos: origin.clone(),
     prevPos: origin.clone(),
@@ -760,13 +841,47 @@ function fireFrostBolt(targetWolf) {
   });
 }
 
-function triggerFlameExplosion(centerPos) {
-  const radius = 3.85;
+function fireTorch(targetWolf) {
+  if (!torchThrower) return;
+  torchThrower.triggerThrow();
+
+  const origin = torchThrower.root.position.clone().add(new THREE.Vector3(0.32, 1.25, -0.35));
+  const flightTime = Math.max(0.45, Math.min(1.2, Math.abs(targetWolf.z - origin.z) / 20));
+  const predZ = Math.min(-2.5, targetWolf.z + targetWolf.speed * 0.55 * flightTime);
+  const targetPos = new THREE.Vector3(targetWolf.x, 0.3, predZ);
+  const vel = new THREE.Vector3(
+    (targetPos.x - origin.x) / flightTime,
+    (targetPos.y - origin.y - 0.5 * SPEAR_GRAVITY * flightTime * flightTime) / flightTime,
+    (targetPos.z - origin.z) / flightTime
+  );
+
+  const mesh = createTorchMesh();
+  mesh.position.copy(origin);
+  scene.add(mesh);
+  allyBolts.push({ kind: 'torch', mesh, pos: origin.clone(), prevPos: origin.clone(), vel, age: 0 });
+}
+
+// 统一结算击杀：余烬奖励、晶石掉落、狼王成就
+function rewardKill(w, isHeadshot = false, isAir = false) {
+  const stats = ENEMY_STATS[w.type] || ENEMY_STATS.straight;
+  const gain = stats.reward + (isHeadshot ? HEADSHOT_BONUS : 0) + (isAir ? AIR_KILL_BONUS : 0);
+  embers += gain;
+  embersEarned += gain;
+  if (Math.random() < stats.crystalChance) {
+    loot.spawnCrystal(w.x, w.z, stats.crystalValue);
+  }
+  if (w.type === 'boss') {
+    unlockAchievement('boss_kill');
+    elBossBar.classList.add('hidden');
+  }
+}
+
+function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = false) {
   shockwaves.push(createFlameShockwave(scene, centerPos, radius));
-  spawnBurst(centerPos, 0xff7724, 34);
+  spawnBurst(centerPos, 0xff7724, fromTorch ? 20 : 34);
   sound.playFlameBoom();
-  shakeIntensity = Math.max(shakeIntensity, 0.16);
-  triggerHaptic('heavy');
+  shakeIntensity = Math.max(shakeIntensity, fromTorch ? 0.06 : 0.16);
+  if (!fromTorch) triggerHaptic('heavy');
 
   let boomKills = 0;
   for (let j = activeWolves.length - 1; j >= 0; j--) {
@@ -774,27 +889,52 @@ function triggerFlameExplosion(centerPos) {
     const dx = w.x - centerPos.x;
     const dz = w.z - centerPos.z;
     if (dx * dx + dz * dz <= radius * radius) {
-      w.hp -= 2;
+      w.hp -= dmg;
       w.flashTimer = 1.0;
       if (w.hp <= 0) {
         kills++;
         boomKills++;
+        rewardKill(w);
         spawnBurst(new THREE.Vector3(w.x, 0.95, w.z), 0xff9b42, 22);
         scene.remove(w.visual.root);
         activeWolves.splice(j, 1);
+      } else {
+        onWolfHurt(w);
       }
     }
   }
   if (boomKills > 0) {
-    unlockAchievement('flame_boom');
+    if (!fromTorch) unlockAchievement('flame_boom');
     showPopup(centerPos, boomKills >= 2 ? `烈焰连爆 ×${boomKills}!` : '烈焰爆燃!', 'headshot');
-    updateHud();
+  }
+  updateHud();
+}
+
+// 未死亡的受伤：更新狼王血条，半血召唤狼群
+function onWolfHurt(w) {
+  if (w.type !== 'boss') return;
+  elBossFill.style.width = `${Math.max(0, (w.hp / w.maxHp) * 100)}%`;
+  if (!w.summoned && w.hp <= w.maxHp / 2) {
+    w.summoned = true;
+    showWaveBanner('狼王召唤狼群！', '优先处理靠近的小狼');
+    for (let k = 0; k < BOSS_SUMMON_COUNT; k++) {
+      spawnWolf({ x: k % 2 === 0 ? -3.0 + k * 0.4 : 3.0 - k * 0.4, type: 'straight', speed: 8.6 + k * 0.3 });
+    }
   }
 }
 
 function damageFence(wolfIndex) {
   const w = activeWolves[wolfIndex];
-  if (w) {
+  if (w && w.type === 'boss') {
+    // 狼王扑中后退回远处继续压迫
+    spawnBurst(new THREE.Vector3(0, 2.2, 3.8), 0xff5a45, 30);
+    w.state = 'run';
+    w.z = -24;
+    w.pounceProgress = 0;
+    w.pounceSoundPlayed = false;
+    w.visual.root.position.set(w.x, 0, w.z);
+    w.visual.root.rotation.y = 0;
+  } else if (w) {
     spawnBurst(new THREE.Vector3(w.x, 2.0, 3.8), 0xff5a45, 22);
     scene.remove(w.visual.root);
     activeWolves.splice(wolfIndex, 1);
@@ -805,11 +945,16 @@ function damageFence(wolfIndex) {
   sound.playFenceHit();
   triggerHaptic('heavy');
   updateHud();
+  if (elHearts) {
+    elHearts.classList.remove('hit');
+    void elHearts.offsetWidth;
+    elHearts.classList.add('hit');
+  }
 
   if (fenceHp <= 0) {
     endRun(false);
   } else {
-    showWaveBanner(`被扑中！护盾剩余 ${fenceHp}/${MAX_FENCE_HP}`, '小心近身扑击的影狼');
+    showWaveBanner(`被扑中！剩余 ${fenceHp} 颗心`, '小心近身扑击的影狼');
   }
 }
 
@@ -817,25 +962,34 @@ function damageFence(wolfIndex) {
 // 9. 生成暗影影狼 & 清理关卡
 // ==========================================
 function spawnWolf(cfg) {
-  const isElite = cfg.type === 'elite';
+  const stats = ENEMY_STATS[cfg.type] || ENEMY_STATS.straight;
+  const isElite = cfg.type !== 'straight' && cfg.type !== 'strafe';
   const visual = createEnemyVisual(isElite ? 'elite' : 'normal');
+  visual.root.scale.setScalar(stats.hitScale);
   const startZ = -48 - Math.random() * 5;
   visual.root.position.set(cfg.x, 0, startZ);
   scene.add(visual.root);
 
-  const laneX = Math.max(-2.4, Math.min(2.4, cfg.x * 0.7));
-  activeWolves.push({
+  const laneX = cfg.type === 'boss' ? 0 : Math.max(-2.4, Math.min(2.4, cfg.x * 0.7));
+  const wolf = {
     visual,
     type: cfg.type,
     isElite,
-    hp: isElite ? 2 : 1,
+    hp: stats.hp,
+    maxHp: stats.hp,
+    hitScale: stats.hitScale,
+    feintsLeft: cfg.type === 'alpha' ? 1 : 0,
+    feintTimer: 0,
+    summoned: false,
+    snared: false,
+    blockSource: '',
     baseX: laneX,
     x: laneX,
     z: startZ,
     speed: cfg.speed,
     strafePhase: Math.random() * Math.PI * 2,
     strafeAmp: cfg.type === 'strafe' ? 1.4 + Math.random() * 0.5 : 0,
-    state: 'run', // 'run' | 'blocked' | 'pounce'
+    state: 'run', // 'run' | 'blocked' | 'feint' | 'pounce'
     blockTimer: 0,
     passedBarricade: false,
     pounceProgress: 0,
@@ -844,7 +998,12 @@ function spawnWolf(cfg) {
     slowTimer: 0,
     flashTimer: 0,
     pounceSoundPlayed: false,
-  });
+  };
+  activeWolves.push(wolf);
+  if (cfg.type === 'boss') {
+    elBossFill.style.width = '100%';
+    elBossBar.classList.remove('hidden');
+  }
 }
 
 function clearEntities() {
@@ -884,13 +1043,38 @@ function clearEntities() {
     scene.remove(spikeBarricade.root);
     spikeBarricade = null;
   }
+  if (torchThrower) {
+    scene.remove(torchThrower.root);
+    torchThrower = null;
+  }
+  if (snareTraps) {
+    scene.remove(snareTraps.root);
+    snareTraps = null;
+  }
+  loot.clear();
+  elBossBar.classList.add('hidden');
 }
 
 function updateHud() {
-  const totalAll = WAVES.reduce((acc, w) => acc + w.spawns.length, 0);
-  elWave.textContent = `第 ${Math.min(waveIndex + 1, WAVES.length)} / ${WAVES.length} 波`;
-  elKills.textContent = `击退 ${kills} / ${totalAll}`;
-  if (elFence) elFence.textContent = `🛡️ ${fenceHp}/${MAX_FENCE_HP}`;
+  let nodes = '';
+  for (let i = 0; i < WAVES.length; i++) {
+    const kind = WAVES[i].kind;
+    const cls = ['lv-node'];
+    if (kind === 'elite' || kind === 'boss') cls.push(kind);
+    if (i < waveIndex) cls.push('done');
+    else if (i === waveIndex) cls.push('cur');
+    nodes += `<span class="${cls.join(' ')}"></span>`;
+  }
+  elWave.innerHTML = `第 ${Math.min(waveIndex + 1, WAVES.length)} 关 ${nodes}`;
+  elKills.textContent = `击退 ${kills}`;
+  if (elEmber) elEmber.textContent = `🔥 ${embers}`;
+  if (elHearts) {
+    let hearts = '';
+    for (let i = 0; i < MAX_FENCE_HP; i++) {
+      hearts += `<span class="heart${i < fenceHp ? '' : ' lost'}">❤</span>`;
+    }
+    elHearts.innerHTML = hearts;
+  }
 }
 
 function startRun() {
@@ -909,9 +1093,15 @@ function startRun() {
     hasFrostHunter: false,
     hasFlameGate: false,
     hasBarricade: false,
+    hasTorchThrower: false,
+    hasSnares: false,
   };
   quiver = BASE_QUIVER_MAX;
   quiverRegen = 0;
+  embers = 0;
+  embersEarned = 0;
+  crystalsHooked = 0;
+  torchCooldown = 1.6;
   updateQuiverHud();
   renderBuildChips();
 
@@ -939,6 +1129,7 @@ function startRun() {
   elOverlay.classList.add('hidden');
   if (elFollowTip) elFollowTip.classList.add('hidden');
   elUpgradeOverlay.classList.add('hidden');
+  elShopOverlay.classList.add('hidden');
   resetAimCenter();
   updateHud();
   showWaveBanner(WAVES[0].name, WAVES[0].subtitle);
@@ -955,17 +1146,21 @@ function endRun(won) {
   activeTouchId = null;
   aimGuide.update(camera.position, tmpDir, false, 0, false);
   elUpgradeOverlay.classList.add('hidden');
+  elShopOverlay.classList.add('hidden');
+  elBossBar.classList.add('hidden');
 
   const acc = spearsThrown > 0 ? Math.round((spearsHit / spearsThrown) * 100) : 0;
-  elOverlayTitle.textContent = won ? '守住永夜哨站！' : '护盾被击碎';
+  elOverlayTitle.textContent = won ? '守住雪原前哨！' : '生命耗尽';
   elOverlayDesc.textContent = won
-    ? '五波暗影狂潮已尽数击退！换一套肉鸽强化再试试不同流派？'
-    : `你撑到了第 ${waveIndex + 1} 波——换一套构筑立刻再来一局！`;
+    ? '十关狼潮与暗影狼王尽数击退！换一套构筑再试试不同流派？'
+    : `你撑到了第 ${waveIndex + 1} 关——换一套构筑立刻再来一局！`;
   elOverlayStats.innerHTML = `
     <div><span>击退影狼</span><b>${kills}</b></div>
     <div><span>精准爆头</span><b>${headshots}</b></div>
     <div><span>空中绝杀</span><b>${airKills}</b></div>
     <div><span>命中率</span><b>${acc}%</b></div>
+    <div><span>钩回晶石</span><b>${crystalsHooked}</b></div>
+    <div><span>获得余烬</span><b>${embersEarned}</b></div>
   `;
   if (won) {
     updateFollowTipText(getFollowUiMode());
@@ -987,7 +1182,7 @@ function endRun(won) {
     sound.playGameOver();
   }
 
-  // 上报平台双榜（榜 1：最高波次；榜 2：成就达成数）
+  // 上报平台双榜（榜 1：最高通关关数；榜 2：成就达成数）
   const clearedWaves = won ? WAVES.length : waveIndex;
   const snap = getProfileSnapshot();
   if (clearedWaves > 0) {
@@ -1034,6 +1229,23 @@ function resetAimCenter() {
   setAimScreen(window.innerWidth * 0.5, window.innerHeight * 0.44);
 }
 
+// 快速轻点判定：按下到抬起不超过 0.22 秒且几乎不移动
+const TAP_MAX_MS = 220;
+const TAP_MAX_MOVE = 12;
+let tapStartTime = 0;
+let tapStartX = 0;
+let tapStartY = 0;
+let tapMoved = false;
+
+function tryHook(sx, sy) {
+  if (gameState !== 'playing' || reloadTimer > 0) return false;
+  const target = loot.findTapTarget(camera, sx, sy, IS_TOUCH_DEVICE ? 56 : 40);
+  if (!target || !loot.startHook(target, hookHandWorld)) return false;
+  reloadTimer = runMods.throwCooldown;
+  sound.playThrow(false);
+  return true;
+}
+
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (gameState !== 'playing') return;
   sound.unlock();
@@ -1046,6 +1258,10 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   } else {
     setAimScreen(e.clientX, e.clientY);
   }
+  tapStartTime = performance.now();
+  tapStartX = e.clientX;
+  tapStartY = e.clientY;
+  tapMoved = false;
 
   isCharging = true;
   chargeVal = 0;
@@ -1059,6 +1275,9 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 
 window.addEventListener('pointermove', (e) => {
   if (gameState !== 'playing') return;
+  if (isCharging && Math.abs(e.clientX - tapStartX) + Math.abs(e.clientY - tapStartY) > TAP_MAX_MOVE) {
+    tapMoved = true;
+  }
   if (e.pointerType === 'touch') {
     if (!isCharging || e.pointerId !== activeTouchId) return;
     const dx = e.clientX - lastTouchX;
@@ -1079,7 +1298,8 @@ window.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'touch' && e.pointerId !== activeTouchId) return;
   activeTouchId = null;
   isCharging = false;
-  throwSpear();
+  const isTap = !tapMoved && performance.now() - tapStartTime <= TAP_MAX_MS;
+  if (!(isTap && tryHook(e.clientX, e.clientY))) throwSpear();
   chargeVal = 0;
   chargeReady = false;
 });
@@ -1296,6 +1516,35 @@ function animate(now) {
       }
     }
   }
+  if (snareTraps) snareTraps.update(dt);
+  if (torchThrower) {
+    torchThrower.update(dt, elapsed);
+    if (gameState === 'playing' && activeWolves.length > 0) {
+      torchCooldown -= dt;
+      if (torchCooldown <= 0) {
+        let target = null;
+        for (const w of activeWolves) {
+          if (w.z > -36 && w.z < -3 && (!target || w.z > target.z)) target = w;
+        }
+        if (target) {
+          fireTorch(target);
+          torchCooldown = 3.0;
+        }
+      }
+    }
+  }
+
+  camera.updateMatrixWorld(true);
+  camera.localToWorld(hookHandWorld.set(0.28, -0.32, -0.7));
+  loot.update(dt, elapsed, hookHandWorld, (value, pos) => {
+    embers += value;
+    embersEarned += value;
+    crystalsHooked++;
+    showPopup(pos, `+${value} 余烬`, 'headshot');
+    sound.playUpgradePick();
+    triggerHaptic('light');
+    updateHud();
+  });
 
   // ==========================================
   // 波次刷怪与波次结束三选一
@@ -1309,14 +1558,17 @@ function animate(now) {
         waveSpawnCursor++;
       }
 
-      if (waveSpawnCursor >= curWave.spawns.length && activeWolves.length === 0) {
+      // 等场上晶石被钩回或消失后再进营地，给玩家抢最后一颗的机会
+      if (waveSpawnCursor >= curWave.spawns.length && activeWolves.length === 0 && loot.count() === 0) {
         waveClearDelay += dt;
         if (waveClearDelay >= 0.95) {
           recordWaveCleared(waveIndex + 1);
           if (waveIndex >= WAVES.length - 1) {
             endRun(true);
-          } else {
+          } else if (curWave.kind === 'elite') {
             openUpgradeModal();
+          } else {
+            openShop();
           }
         }
       }
@@ -1360,9 +1612,21 @@ function animate(now) {
       // 尖刺拒马拦停聚怪
       if (runMods.hasBarricade && !w.passedBarricade && w.z >= BARRICADE_CONFIG.z - 0.85) {
         w.state = 'blocked';
+        w.blockSource = 'barricade';
         w.blockTimer = BARRICADE_CONFIG.holdDuration;
         w.z = BARRICADE_CONFIG.z - 0.85;
         if (spikeBarricade) spikeBarricade.triggerRattle();
+      } else if (snareTraps && !w.snared && Math.abs(w.z - SNARE_CONFIG.z) < 0.6 && snareTraps.tryTrigger(w.x)) {
+        w.snared = true;
+        w.state = 'blocked';
+        w.blockSource = 'snare';
+        w.blockTimer = SNARE_CONFIG.holdDuration;
+        showPopup(new THREE.Vector3(w.x, 1.2, w.z), '被夹住!', 'normal');
+      } else if (w.z >= POUNCE_TRIGGER_Z && w.feintsLeft > 0) {
+        // 头狼佯扑：伏低蓄势后跳回远处
+        w.feintsLeft--;
+        w.state = 'feint';
+        w.feintTimer = 0;
       } else if (w.z >= POUNCE_TRIGGER_Z) {
         w.state = 'pounce';
         w.pounceProgress = 0;
@@ -1379,9 +1643,20 @@ function animate(now) {
       w.visual.root.position.set(w.x + Math.sin(elapsed * 18 + i) * 0.05, 0, w.z);
       w.visual.update(dt, 'idle');
       if (w.blockTimer <= 0) {
-        w.passedBarricade = true;
+        if (w.blockSource !== 'snare') w.passedBarricade = true;
         w.state = 'run';
-        if (spikeBarricade) spikeBarricade.triggerRattle();
+        if (spikeBarricade && w.blockSource !== 'snare') spikeBarricade.triggerRattle();
+      }
+    } else if (w.state === 'feint') {
+      w.feintTimer += dt * slowMul;
+      if (w.feintTimer < 0.5) {
+        w.visual.update(dt, 'pounce', { progress: Math.min(0.28, w.feintTimer * 0.6) });
+      } else {
+        const k = Math.min(1, (w.feintTimer - 0.5) / 0.55);
+        w.z = POUNCE_TRIGGER_Z - k * 4.4;
+        w.visual.root.position.set(w.x, Math.sin(k * Math.PI) * 0.9, w.z);
+        w.visual.update(dt, 'idle');
+        if (k >= 1) w.state = 'run';
       }
     } else if (w.state === 'pounce') {
       // 加快侧位扑击节奏，避免玩家故意等起跳无脑拦截
@@ -1419,20 +1694,23 @@ function animate(now) {
     for (let j = activeWolves.length - 1; j >= 0; j--) {
       const w = activeWolves[j];
       w.visual.getHitCenters(tmpHead, tmpBody);
-      const r = 1.05 * w.visual.scaleFactor;
+      const r = 1.05 * w.visual.scaleFactor * w.hitScale;
       if (distPointToSegmentSq(tmpBody, b.prevPos, b.pos) <= r * r) {
         hitBolt = true;
+        if (b.kind === 'torch') break;
         w.slowTimer = Math.max(w.slowTimer, 3.6);
         w.flashTimer = 0.85;
         w.hp -= 0.5;
         spawnBurst(tmpBody, 0x7ef2ff, 14);
         if (w.hp <= 0) {
           kills++;
+          rewardKill(w);
           scene.remove(w.visual.root);
           activeWolves.splice(j, 1);
           showPopup(tmpBody, '冰霜击碎', 'normal');
           updateHud();
         } else {
+          onWolfHurt(w);
           showPopup(tmpBody, '冰冻减速', 'normal');
         }
         break;
@@ -1440,6 +1718,9 @@ function animate(now) {
     }
 
     if (hitBolt || b.pos.y <= 0.12 || b.age > 3.5) {
+      if (b.kind === 'torch' && b.age <= 3.5) {
+        triggerFlameExplosion(new THREE.Vector3(b.pos.x, 0.3, b.pos.z), 2.1, 1, true);
+      }
       scene.remove(b.mesh);
       allyBolts.splice(i, 1);
     }
@@ -1491,7 +1772,7 @@ function animate(now) {
       if (s.hitWolves.has(w)) continue;
 
       w.visual.getHitCenters(tmpHead, tmpBody);
-      const sc = w.visual.scaleFactor;
+      const sc = w.visual.scaleFactor * w.hitScale;
 
       const headR = 0.58 * sc;
       const bodyR = 0.86 * sc;
@@ -1514,11 +1795,13 @@ function animate(now) {
 
         const isHeadshot = dHeadSq <= headR * headR;
         const isAir = w.state === 'pounce' && w.pounceProgress > 0.35;
-        const dmg = (isHeadshot || s.isCharged) ? 2 : 1;
+        // 狼王头部弱点伤害更高
+        const dmg = isHeadshot ? (w.type === 'boss' ? 3 : 2) : (s.isCharged ? 2 : 1);
         w.hp -= dmg;
 
         if (w.hp <= 0) {
           kills++;
+          rewardKill(w, isHeadshot, isAir);
           if (isHeadshot) {
             headshots++;
             if (headshots >= 5) unlockAchievement('headshot_5');
@@ -1555,6 +1838,7 @@ function animate(now) {
           updateHud();
         } else {
           // 精英狼未死：减速趔趄 + 标枪直接插在它胸口继续冲锋！
+          onWolfHurt(w);
           w.slowTimer = 1.6;
           w.flashTimer = 1.0;
           w.z -= 1.2;

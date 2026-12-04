@@ -254,8 +254,8 @@
       color: #ffe3ab;
     }
 
-    /* 箭袋：左下角小矛图标 */
-    #hud-quiver {
+    /* 左下角：箭袋小矛图标 + 余烬 */
+    #hud-bottom-left {
       position: fixed;
       left: 18px;
       bottom: 22px;
@@ -265,6 +265,83 @@
       pointer-events: none;
       z-index: 10;
     }
+    #hud-quiver {
+      display: flex;
+      align-items: flex-end;
+    }
+    #hud-ember {
+      margin-left: 6px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #ffcf7a;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+    }
+    /* 右下角：心形生命 */
+    #hud-hearts {
+      position: fixed;
+      right: 18px;
+      bottom: 20px;
+      bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .heart {
+      margin-left: 6px;
+      font-size: 26px;
+      line-height: 1;
+      color: #ff4d5e;
+      text-shadow: 0 0 10px rgba(255, 70, 90, 0.7);
+      transition: color 0.2s, transform 0.2s;
+    }
+    .heart.lost {
+      color: rgba(120, 130, 150, 0.45);
+      text-shadow: none;
+      transform: scale(0.85);
+    }
+    #hud-hearts.hit .heart { animation: heartHit 0.5s ease; }
+    @keyframes heartHit {
+      0%, 100% { transform: scale(1); }
+      40% { transform: scale(1.35); }
+    }
+    /* 顶部关卡进度节点 */
+    .lv-node {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      margin-left: 3px;
+      border-radius: 50%;
+      background: rgba(160, 190, 230, 0.3);
+      vertical-align: middle;
+    }
+    .lv-node.done { background: #ffcf7a; }
+    .lv-node.cur { background: #ffffff; box-shadow: 0 0 6px #ffe3ab; }
+    .lv-node.elite { border-radius: 1px; transform: rotate(45deg); }
+    .lv-node.boss { width: 9px; height: 9px; background-color: rgba(255, 90, 90, 0.55); }
+    .lv-node.boss.cur { background: #ff6a6a; }
+    /* 首领血条（底部居中） */
+    #boss-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 76px;
+      bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+      width: 56%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #boss-bar.hidden { display: none; }
+    .boss-name { font-size: 12px; font-weight: 800; color: #ff9a8a; letter-spacing: 2px; }
+    .boss-track {
+      margin-top: 4px;
+      height: 8px;
+      border-radius: 4px;
+      background: rgba(40, 20, 30, 0.8);
+      border: 1px solid rgba(255, 120, 120, 0.4);
+      overflow: hidden;
+    }
+    #boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff5a5a, #ffb36b); transition: width 0.2s; }
     .q-spear {
       position: relative;
       width: 4px;
@@ -286,6 +363,70 @@
     .q-spear.empty {
       opacity: 0.22;
       box-shadow: none;
+    }
+
+    /* 营地篝火商店（复用三选一卡片样式） */
+    #shop-overlay {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      background: rgba(7, 13, 25, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 25;
+      padding: 18px;
+      overflow-y: auto;
+      touch-action: pan-y;
+      -webkit-overflow-scrolling: touch;
+    }
+    #shop-overlay .upgrade-panel { margin: auto 0; }
+    #shop-overlay .u-card { padding: 10px 14px; }
+    #shop-overlay.hidden { display: none; }
+    #shop-items {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+    }
+    .u-price {
+      margin-left: 10px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(255, 150, 60, 0.18);
+      border: 1px solid rgba(255, 180, 100, 0.45);
+      color: #ffcf7a;
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .u-card.sold { opacity: 0.4; cursor: default; }
+    .u-card.poor .u-price { color: #8f9bb0; border-color: rgba(140, 150, 170, 0.35); background: transparent; }
+    .shop-actions {
+      margin-top: 6px;
+      display: flex;
+    }
+    .shop-actions button {
+      flex: 1;
+      padding: 12px;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    #shop-refresh {
+      margin-right: 10px;
+      border: 1px solid rgba(152, 202, 255, 0.4);
+      background: rgba(18, 32, 56, 0.9);
+      color: #dcebff;
+    }
+    #shop-go {
+      border: none;
+      background: linear-gradient(135deg, #ff993b, #ff6c2b);
+      color: #190d05;
     }
 
     /* 肉鸽三选一卡片浮层 */
@@ -598,18 +739,25 @@
 
   <div class="topbar">
     <div class="pill-group">
-      <div class="pill" id="hud-wave">第 1 / 5 波</div>
-      <div class="pill" id="hud-kills">击退 0 / 33</div>
-      <div class="pill" id="hud-fence">🛡️ 3/3</div>
+      <div class="pill" id="hud-wave">第 1 关</div>
+      <div class="pill" id="hud-kills">击退 0</div>
     </div>
     <button class="pill" id="mute-btn">🔊 音效</button>
   </div>
 
   <div id="hud-builds"></div>
-  <div id="hud-quiver"></div>
+  <div id="hud-bottom-left">
+    <div id="hud-quiver"></div>
+    <div id="hud-ember"></div>
+  </div>
+  <div id="hud-hearts"></div>
+  <div id="boss-bar" class="hidden">
+    <div class="boss-name">暗影狼王</div>
+    <div class="boss-track"><div id="boss-fill"></div></div>
+  </div>
 
   <div id="wave-banner">
-    <div id="banner-title">第 1 波 · 远雾异动</div>
+    <div id="banner-title">第 1 关 · 远雾异动</div>
     <div id="banner-sub">长按蓄力，预判提前量松手甩矛</div>
   </div>
 
@@ -625,15 +773,27 @@
     </div>
   </div>
 
+  <div id="shop-overlay" class="hidden">
+    <div class="upgrade-panel">
+      <div class="upgrade-title" id="shop-title">营地篝火</div>
+      <div class="upgrade-sub" id="shop-sub">🔥 余烬 0 · 点击购买，可以多买</div>
+      <div id="shop-items"></div>
+      <div class="shop-actions">
+        <button id="shop-refresh" type="button">刷新</button>
+        <button id="shop-go" type="button">出发</button>
+      </div>
+    </div>
+  </div>
+
   <div id="overlay">
     <div class="card">
       <h1 id="overlay-title">微光守望</h1>
-      <p id="overlay-desc">守住雪原哨站，击退 5 波暗影狼群！<br />每波结束可三选一强化：升级光锥、招募同伴、立起烈焰门与尖刺拒马。</p>
+      <p id="overlay-desc">守住雪原前哨 10 关，击败暗影狼王！<br />击杀得余烬，轻点雪地晶石甩钩爪抢宝，关间在营地篝火购买强化。</p>
       <div class="stats hidden" id="overlay-stats"></div>
       <div class="follow-tip hidden" id="follow-tip">点右上角人物图标关注作者，第一时间获取新据点与更新！</div>
       <button id="start-btn">开始守夜</button>
       <button id="rank-btn" class="secondary-btn" type="button">🏆 排行榜 · 成就</button>
-      <div class="hint">爆头一击必杀 · 蓄满激发微光贯穿矛</div>
+      <div class="hint">爆头一击必杀 · 蓄满激发微光贯穿矛 · 轻点晶石甩钩爪</div>
     </div>
   </div>
 
@@ -653,7 +813,7 @@
           <button class="chip-btn" data-period="all" type="button">总榜</button>
         </div>
         <div class="filter-row" id="board-row">
-          <button class="chip-btn active" data-board="1" type="button">最高波次</button>
+          <button class="chip-btn active" data-board="1" type="button">最高关数</button>
           <button class="chip-btn" data-board="2" type="button">成就达成数</button>
         </div>
         <div class="my-rank-bar" id="my-rank-bar">
@@ -665,7 +825,7 @@
       <div id="ach-view" class="hidden">
         <div class="my-rank-bar" id="ach-summary">
           <span>已达成成就</span>
-          <span>0 / 8</span>
+          <span>0 / 10</span>
         </div>
         <div class="modal-list" id="ach-list"></div>
       </div>
