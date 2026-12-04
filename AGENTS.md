@@ -5,4 +5,4 @@
 - 顶层 TODO 只管理跨游戏候选和实验。新增游戏先按[实验流程](workflow/README.md)定假设、预算、渠道、指标和停止条件。
 - 只有第二款游戏确实需要的工具才抽到 `tools/`。共享素材按[素材约定](shared/assets/README.md)登记；不要把构建缓存、产物或账号凭据提交进仓库。
 - 平台操作使用已安装的对应 skill，不在项目里复制平台 runbook；平台兼容、上传、审核和上线分别验证，不默认发布。
-- 未经用户要求不提交；用户要求提交时，核对范围后提交并推送。
+- 提交规则：代码改动构建并验证通过、检查 `git diff` 无误后，自动 commit 并立即 `git push`，不留只在本地的提交；纯文档讨论与反复修改 TODO 期间不自动提交，只在用户要求或开始实现前提交。push 失败先排查重试（SSH 失败可用 `git push https://github.com/taoyafan/BuildYourGame.git main`），确实推不上去再说明原因。

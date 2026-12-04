@@ -75,7 +75,7 @@ const IS_TOUCH_DEVICE =
   (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
 
 function getBaseFov() {
-  return window.innerHeight > window.innerWidth ? 66 : 54;
+  return window.innerHeight > window.innerWidth ? 76 : 54;
 }
 
 // ==========================================
@@ -203,7 +203,7 @@ const { updateEnvironment } = buildSnowOutpostScene(scene);
 const camera = new THREE.PerspectiveCamera(getBaseFov(), window.innerWidth / window.innerHeight, 0.1, 130);
 const camBasePos = OUTPOST_SLOTS.playerEye.clone();
 camera.position.copy(camBasePos);
-camera.lookAt(0, 1.0, -18);
+camera.lookAt(0, 0.9, -18);
 scene.add(camera);
 
 // 第一人称右手持矛模型（挂在相机上）
@@ -614,7 +614,7 @@ function applyUpgradeCard(cardId) {
     runMods.hasFrostHunter = true;
     if (!frostHunter) {
       frostHunter = createFrostHunterVisual();
-      frostHunter.root.position.set(-2.35, 0.85, 2.55);
+      frostHunter.root.position.copy(OUTPOST_SLOTS.allies[0]);
       scene.add(frostHunter.root);
       frostCooldown = 1.0;
     }
@@ -766,7 +766,7 @@ function triggerFlameExplosion(centerPos) {
 function damageFence(wolfIndex) {
   const w = activeWolves[wolfIndex];
   if (w) {
-    spawnBurst(new THREE.Vector3(w.x, 1.4, 2.2), 0xff5a45, 22);
+    spawnBurst(new THREE.Vector3(w.x, 2.0, 3.8), 0xff5a45, 22);
     scene.remove(w.visual.root);
     activeWolves.splice(wolfIndex, 1);
   }
@@ -794,23 +794,24 @@ function spawnWolf(cfg) {
   visual.root.position.set(cfg.x, 0, startZ);
   scene.add(visual.root);
 
+  const laneX = Math.max(-2.4, Math.min(2.4, cfg.x * 0.7));
   activeWolves.push({
     visual,
     type: cfg.type,
     isElite,
     hp: isElite ? 2 : 1,
-    baseX: Math.max(-3.2, Math.min(3.2, cfg.x)),
-    x: cfg.x,
+    baseX: laneX,
+    x: laneX,
     z: startZ,
     speed: cfg.speed,
     strafePhase: Math.random() * Math.PI * 2,
-    strafeAmp: cfg.type === 'strafe' ? 2.1 + Math.random() * 0.7 : 0,
+    strafeAmp: cfg.type === 'strafe' ? 1.4 + Math.random() * 0.5 : 0,
     state: 'run', // 'run' | 'blocked' | 'pounce'
     blockTimer: 0,
     passedBarricade: false,
     pounceProgress: 0,
-    pounceStartX: cfg.x,
-    pounceTargetX: cfg.x,
+    pounceStartX: laneX,
+    pounceTargetX: laneX,
     slowTimer: 0,
     flashTimer: 0,
     pounceSoundPlayed: false,
@@ -932,10 +933,14 @@ function endRun(won) {
     <div><span>空中绝杀</span><b>${airKills}</b></div>
     <div><span>命中率</span><b>${acc}%</b></div>
   `;
-  updateFollowTipText(getFollowUiMode());
-  if (elFollowTip) elFollowTip.classList.remove('hidden');
+  if (won) {
+    updateFollowTipText(getFollowUiMode());
+    if (elFollowTip) elFollowTip.classList.remove('hidden');
+  } else if (elFollowTip) {
+    elFollowTip.classList.add('hidden');
+  }
   elOverlayStats.classList.remove('hidden');
-  elStartBtn.textContent = won ? '再守一局 (Space)' : '1 秒重开 (Space)';
+  elStartBtn.textContent = won ? '再来一局' : '重开';
   elOverlay.classList.remove('hidden');
 
   if (won) {
@@ -1187,7 +1192,7 @@ function animate(now) {
   const sx = (Math.random() - 0.5) * shakeIntensity;
   const sy = (Math.random() - 0.5) * shakeIntensity;
   camera.position.set(camBasePos.x + sx, camBasePos.y + sy, camBasePos.z);
-  camera.lookAt(pointerNDC.x * 1.2, 1.0 + pointerNDC.y * 0.65, -18);
+  camera.lookAt(pointerNDC.x * 3.0, 0.9 + pointerNDC.y * 0.65, -18);
 
   // 第一人称右手标枪姿态（竖屏略微内收，确保手机上清晰可见矛尖与弧形光锥起点）
   const visibleHeld = gameState === 'playing' && reloadTimer < 0.1;
@@ -1272,7 +1277,7 @@ function animate(now) {
   // 更新暗影影狼（多路宽幅冲锋 / 拒马拦停 / 各自侧位快速扑击，不再聚中）
   // ==========================================
   const POUNCE_TRIGGER_Z = -4.6;
-  const POUNCE_HIT_Z = 3.2;
+  const POUNCE_HIT_Z = 4.2;
 
   for (let i = activeWolves.length - 1; i >= 0; i--) {
     const w = activeWolves[i];
@@ -1293,7 +1298,7 @@ function animate(now) {
       let targetX = w.baseX;
       if (w.strafeAmp > 0) {
         const taper = Math.max(0.35, Math.min(1, (-w.z - 2) / 26));
-        targetX = Math.max(-3.4, Math.min(3.4, w.baseX + Math.sin(elapsed * 2.5 + w.strafePhase) * w.strafeAmp * taper));
+        targetX = Math.max(-2.5, Math.min(2.5, w.baseX + Math.sin(elapsed * 2.5 + w.strafePhase) * w.strafeAmp * taper));
       }
       const dx = targetX - w.x;
       w.x += dx * Math.min(1, dt * 4.2);
@@ -1312,8 +1317,8 @@ function animate(now) {
         w.state = 'pounce';
         w.pounceProgress = 0;
         w.pounceStartX = w.x;
-        // 保留当前横向位置，直接扑向对应侧防线，绝不拉回屏幕正中
-        w.pounceTargetX = Math.max(-3.1, Math.min(3.1, w.x * 0.88));
+        // 奔跑阶段保持各自路线；起跳后直扑玩家面门
+        w.pounceTargetX = 0;
         if (!w.pounceSoundPlayed) {
           w.pounceSoundPlayed = true;
           sound.playWolfLeap();
@@ -1336,7 +1341,8 @@ function animate(now) {
 
       w.z = THREE.MathUtils.lerp(POUNCE_TRIGGER_Z, POUNCE_HIT_Z, t);
       w.x = THREE.MathUtils.lerp(w.pounceStartX, w.pounceTargetX, t);
-      w.visual.root.position.set(w.x, 0, w.z);
+      const faceLift = t > 0.52 ? THREE.MathUtils.smoothstep(t, 0.52, 1) * 1.4 : 0;
+      w.visual.root.position.set(w.x, faceLift, w.z);
       w.visual.root.rotation.y = Math.atan2(w.pounceTargetX - w.pounceStartX, POUNCE_HIT_Z - POUNCE_TRIGGER_Z);
       w.visual.update(dt, 'pounce', { progress: t });
 
