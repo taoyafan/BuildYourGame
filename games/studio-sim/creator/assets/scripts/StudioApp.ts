@@ -111,6 +111,7 @@ export class StudioApp extends Component {
   private helpKey = '';
   private tip: { title: string; text: string } | null = null;
   private marketModal: { group: string; tag: string } | null = null;
+  private officeTransition: { from: number; to: number } | null = null;
   private services: StudioServices | null = null;
   private sharing = false;
   private rankingSnapshot: RankingSnapshot | null = null;
@@ -1192,7 +1193,31 @@ export class StudioApp extends Component {
     const background = art && roomName ? art.roomFrame(roomName) : null;
     const dividerHeight = room?.staffFloor && background ? BULLETIN_HEIGHT + 2 * OFFICE_DIVIDER_GAP : 0;
     const sceneHeight = height + dividerHeight;
-    const node = this.box(body, 'Office', 0, 0, inner, sceneHeight);
+    const transition = this.officeTransition && this.officeTransition.to === state.office ? this.officeTransition : null;
+    if (transition) this.officeTransition = null;
+    const host = transition ? this.box(body, 'OfficeFrame', 0, 0, inner, sceneHeight) : body;
+    if (transition) {
+      host.addComponent(Mask).type = Mask.Type.GRAPHICS_RECT;
+      const prevName = officeRooms[transition.from];
+      const prevRoom = art && prevName ? art.layout![prevName] : null;
+      const prevBg = art && prevName ? art.roomFrame(prevName) : null;
+      const oldNode = this.box(host, 'PrevOffice', 0, 0, inner, sceneHeight);
+      if (art && prevName && prevRoom && prevBg) {
+        const pk = inner / prevRoom.size[0];
+        art.place(oldNode, prevBg, 0, 0, inner, prevRoom.size[1] * pk);
+      } else {
+        const { pen: oldPen } = this.canvasNode(oldNode, 'PrevRoom', 0, 0, inner, height);
+        drawRoom(oldPen, inner, height, transition.from, { cups: 0, books: state.catalog.length, stars: 1, starColor: tierColors[0] });
+      }
+      const oldOpacity = oldNode.addComponent(UIOpacity);
+      tween(oldNode).to(0.45, { position: new Vec3(-inner - 16, 0, 0) }, { easing: 'cubicIn' }).call(() => oldNode.destroy()).start();
+      tween(oldOpacity).to(0.42, { opacity: 0 }).start();
+    }
+    const node = this.box(host, 'Office', 0, 0, inner, sceneHeight);
+    if (transition) {
+      node.setPosition(inner + 16, 0);
+      tween(node).to(0.55, { position: new Vec3(0, 0, 0) }, { easing: 'cubicOut' }).start();
+    }
     // A package that fails to arrive leaves the drawn room in place; say why instead of looking broken.
     if (art && roomName && !background && this.art.packedError) {
       const retry = this.text(node, '场景插画没加载出来 · 点这里重试', 8, height - 30, inner - 16, 22, 12, colors.muted, false);
@@ -3222,7 +3247,9 @@ export class StudioApp extends Component {
 
   private apply(next: any, message?: string) {
     const ended = next.over && !this.state.over;
-    const moved = (next.office || 0) > (this.state.office || 0);
+    const prevOffice = this.state.office || 0;
+    const moved = (next.office || 0) > prevOffice;
+    if (moved) this.officeTransition = { from: prevOffice, to: next.office || 0 };
     this.state = this.drain(next);
     if (ended) void this.syncRankings();
     this.saveSoon();
@@ -3444,7 +3471,7 @@ export class StudioApp extends Component {
           this.routes = [];
           this.openMenu('book', data.id);
           break;
-        case 'move': this.apply(core.moveOffice(this.state)); this.closeMenu(); this.celebrate(); break;
+        case 'move': this.apply(core.moveOffice(this.state)); if (!this.state.event) this.closeMenu(); this.celebrate(); break;
         case 'load-slot': {
           const id = Number(data.id);
           if (id === this.slot) break;

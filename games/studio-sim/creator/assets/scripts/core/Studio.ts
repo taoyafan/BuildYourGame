@@ -9,7 +9,7 @@ export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.97';
+export const VERSION = '0.4.98';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -1616,9 +1616,9 @@ function finishJob(state: any, project: any) {
   // must never start with one of its required lines still gated.
   while ((project.unlockLines || []).length) learnOpeningLine(state, project.unlockLines.shift());
   project.unlockAt = [];
-  // The hut is rented by the player's own tap on the delivery note; what the office costs and what a
-  // move means is taught by the guide right after that tap, not in this paragraph.
-  state.event = { id: 'job', title: '委托完成', text: `客户收下了${name}，付了 ${moneyText(pay)}。这块模块也留在了你手里：首作会直接用上它，不用再做一遍。这笔钱够租下一间自己的办公室了。`, gained, choices: [{ id: 'move', title: `搬进${OFFICES[1].name}`, detail: `${OFFICES[1].seats} 个工位，月租 ${moneyText(OFFICES[1].rent)}，可以招人了。` }] };
+  // The opening job pays the seed money and hands over the first module; renting the hut happens on
+  // the company page via the tutorial so the player performs the first move themselves.
+  state.event = { id: 'job', title: '委托完成', text: `客户收下了${name}，付了 ${moneyText(pay)}。这块模块也留在了你手里：首作会直接用上它，不用再做一遍。这笔钱够租下一间自己的办公室了。`, gained, choices: [{ id: 'continue', title: '收下报酬，去租办公室' }] };
 }
 
 export function channelOpen(state: any, channel: string) {

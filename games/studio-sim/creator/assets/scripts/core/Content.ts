@@ -72,6 +72,7 @@ export function advice(state: any, projectId?: string) {
     return { title: '推进《' + project.name + '》补丁', text, menu: 'project', id: project.id };
   }
   if (!project) {
+    if (state.office === 0 && core.moveCost(state) !== null) return { title: '搬进' + core.OFFICES[1].name, text: '委托已完成，去「公司」租下第一间工作室，就能招人做自己的游戏。', menu: 'finance' };
     if (!state.catalog.length) return { title: '为第一款游戏立项', text: '首作是练习，建议选小型作品。', menu: 'new-project' };
     return { title: '为下一款作品立项', text: '参考上一作复盘，先补最被在意的短板。', menu: 'new-project' };
   }
@@ -1677,10 +1678,12 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
     const steps: Array<() => GuideStep | null> = [
       () => project?.job && !seen.jobIntro ? explain('jobIntro', 'track', '你一个人在家里接了第一份委托：' + core.MODULES[project.job.module].name + '。做完有一笔报酬，这块模块也会留在你手里，之后做自己的游戏时直接用上。') : null,
       () => project?.job && !playing && !seen.clock ? { anchor: 'clock', text: '点这里开始时间，把委托做完。右边可以切换速度。', tap: 'clock' } : null,
+      // After the opening job pays out, guide the player to the company page to rent their first office.
+      () => project?.job ? null : !project && state.office === 0 && !state.catalog.length && !seen.moveHut ? { anchor: 'nav-finance', text: '委托做完了，拿到了启动资金！点「公司」，自己租下第一间工作室。', tap: 'moveHut' } : null,
       // The finished commission becomes a library entry: go and see it before starting a title.
-      () => project?.job ? null : !project && !state.catalog.length && !seen.moduleTour ? { anchor: 'nav-finance', text: '第一块模块做好了，收进公司的模块库：点「公司」看看它。', tap: 'moduleTour' } : null,
+      () => project?.job ? null : !project && state.office >= 1 && !state.catalog.length && !seen.moduleTour ? { anchor: 'nav-finance', text: '第一块模块做好了，收进公司的模块库：点「公司」看看它。', tap: 'moduleTour' } : null,
       // One tip for the first title, not an explanation followed by a second tap to the same place.
-      () => project?.job ? null : !project && !state.catalog.length && !seen.firstGame ? { anchor: 'nav-project', text: '委托做完了。点「项目」→「新项目」，做自己的第一款游戏；手里的模块会自动用上，缺的部分要自己做，也可以招人帮忙。', tap: 'firstGame' } : null,
+      () => project?.job ? null : !project && state.office >= 1 && !state.catalog.length && !seen.firstGame ? { anchor: 'nav-project', text: '工作室搬好了。点「项目」→「新项目」，做自己的第一款游戏；手里的模块会自动用上，缺的部分要自己做，也可以招人帮忙。', tap: 'firstGame' } : null,
       () => project?.job ? null : project && !seen.trackIntro ? explain('trackIntro', 'track', '进度条显示作品做了多少：原型能看雏形，体验版能试玩和发售，做满就能正式发售。') : null,
       () => project && !playing && !seen.clock ? { anchor: 'clock', text: '点这里开始时间，团队每天推进开发。右边可以切换速度。', tap: 'clock' } : null,
       () => project && !project.job && !seen.assign ? { anchor: 'nav-project', text: '作品需要有人去做：点「项目」，找到「调整分工」，把人分到各项工作上。', tap: 'navProject' } : null,
@@ -1726,11 +1729,10 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
     }
     case 'team': return hasTeammate ? null : { anchor: 'recruit', text: '招一位' + core.ROLES[weakestRole(state)].name + '，' + core.ROLES[weakestRole(state)].task + '。' };
     case 'finance':
-      // The first move is a tap on the delivery note, so what it rented is explained on the page that
-      // shows the rent and the next move — before the module tour that brought the player here, so the
-      // lesson lands while the office is still the new thing.
-      if (state.office === 1 && !state.catalog.length && !seen.moveIntro) return explain('moveIntro', 'move', '你的第一间办公室：' + core.seats(state) + ' 个工位，月租 ' + money(core.OFFICES[1].rent) + '，月底和工资一起结算。坐满了就搬下一间，下面的按钮写着搬家费。');
-      if (!project && !state.catalog.length && !seen.moduleLibrary) return { anchor: 'library', text: '这就是模块库：做好的模块会一直留在这里，以后立项直接复用。', tap: 'moduleLibrary' };
+      if (state.office === 0 && !project && !state.catalog.length && core.moveCost(state) !== null && !seen.moveHutTap) {
+        return { anchor: 'move', text: '点「搬进' + core.OFFICES[1].name + '」租下你的第一间办公室：' + core.OFFICES[1].seats + ' 个工位，月租 ' + money(core.OFFICES[1].rent) + '，月底和工资一起结算。以后坐满了也在这里搬家。', tap: 'moveHutTap' };
+      }
+      if (!project && state.office >= 1 && !state.catalog.length && !seen.moduleLibrary) return { anchor: 'library', text: '这就是模块库：做好的模块会一直留在这里，以后立项直接复用。', tap: 'moduleLibrary' };
       return !project && state.catalog.length === 1 ? { anchor: 'book-0', text: '打开首作，看看复盘。', tap: 'reviewBook' } : null;
     case 'recruit': {
       if (hasTeammate) return null;
