@@ -1772,7 +1772,7 @@ function animate(now) {
     if (kills > tutorialKillBase) {
       tutorialStage = 2;
       tutorialRespawnTimer = 0;
-      // 从毕业这一刻重新计时，留出抓晶石的空档再上第 2 只狼
+      // 从毕业这一刻重新计时；第 2 只狼延迟为 0，钩爪教学一完成立刻刷出
       waveTimer = 0;
       hideTutorialTip();
       // 毕业礼物：一颗必定出现、带光柱的教学晶石，教钩爪
