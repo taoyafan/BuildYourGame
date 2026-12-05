@@ -2,6 +2,7 @@ import { sys, view } from 'cc';
 import type { StudioRecord } from './core/Studio';
 import type { ShareCard } from './ShareCard';
 import { createXiaohongshuServices } from './Xiaohongshu';
+import { createWechatServices } from './Wechat';
 
 const host: any = globalThis as any;
 const api = host.wx || host.tt;
@@ -54,7 +55,7 @@ export interface StudioServices {
 }
 
 export const platform = {
-  services: (): Promise<StudioServices> => createXiaohongshuServices(host.xhs),
+  services: (): Promise<StudioServices> => host.wx ? createWechatServices(host.wx) : createXiaohongshuServices(host.xhs),
   // True on the mini program (wx/tt), where the native capsule sits on top of the canvas and the
   // layout has to leave room for it. Web builds are only constrained by the notch safe area.
   get mini(): boolean { return !!api; },
