@@ -441,11 +441,12 @@ export function createAimConeGuide(scene, config = {}) {
     const tanSpread = Math.tan(effSpread);
 
     if (isReady) {
-      mat.uniforms.uColor.value.setHex(0xfff0b0);
-      mat.uniforms.uCoreColor.value.setHex(0xffffff);
-      mat.uniforms.uOpacity.value = 0.64;
-      spineMat.color.setHex(0xffffff);
-      spineMat.opacity = 0.96;
+      // 蓄满=贯穿矛，整条瞄准线换成醒目的亮红色，和未蓄满的暖金一眼可分
+      mat.uniforms.uColor.value.setHex(0xff2e18);
+      mat.uniforms.uCoreColor.value.setHex(0xff7a4a);
+      mat.uniforms.uOpacity.value = 0.78;
+      spineMat.color.setHex(0xff3d1f);
+      spineMat.opacity = 1.0;
     } else {
       mat.uniforms.uColor.value.setHex(0xffcb5c);
       mat.uniforms.uCoreColor.value.setHex(0xffffff);
@@ -551,9 +552,9 @@ export function createSpearTrail(scene, isCharged = false) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const mat = new THREE.LineBasicMaterial({
-    color: isCharged ? 0xfff0b5 : 0xffbd59,
+    color: isCharged ? 0xff2e18 : 0xffbd59,
     transparent: true,
-    opacity: isCharged ? 0.95 : 0.75,
+    opacity: isCharged ? 1.0 : 0.75,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });

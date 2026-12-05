@@ -269,9 +269,9 @@ export function createTorchMesh() {
  * 标枪穿过门框即点燃变成烈焰矛
  */
 export const FLAME_GATE_CONFIG = {
-  z: -16.5,
-  halfWidth: 3.15,
-  height: 4.6,
+  z: -15.0,       // 离玩家约 21.2 米，在捕兽夹（z=-11.5）后方 3.5 米，确保「门比夹子远」
+  halfWidth: 4.0, // 门洞总宽 8 米（原 6.3 米）
+  height: 10.5,   // 抬满准星 45° 时矛在门处高约 9.2 米，门高必须盖住才穿得过
 };
 
 export function createFlameGateVisual() {
@@ -293,20 +293,20 @@ export function createFlameGateVisual() {
 
   // 左右石柱
   for (const side of [-1, 1]) {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 4.4, 6), stoneMat);
-    pillar.position.set(side * FLAME_GATE_CONFIG.halfWidth, 2.2, 0);
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, FLAME_GATE_CONFIG.height - 0.2, 6), stoneMat);
+    pillar.position.set(side * FLAME_GATE_CONFIG.halfWidth, (FLAME_GATE_CONFIG.height - 0.2) / 2, 0);
     pillar.castShadow = true;
     root.add(pillar);
 
     // 柱身炽热符文环
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.22, 6), runeMat);
-    ring.position.set(side * FLAME_GATE_CONFIG.halfWidth, 3.2, 0);
+    ring.position.set(side * FLAME_GATE_CONFIG.halfWidth, FLAME_GATE_CONFIG.height * 0.7, 0);
     root.add(ring);
   }
 
   // 顶部横梁
   const beam = new THREE.Mesh(new THREE.BoxGeometry(FLAME_GATE_CONFIG.halfWidth * 2 + 1.1, 0.42, 0.56), stoneMat);
-  beam.position.set(0, 4.45, 0);
+  beam.position.set(0, FLAME_GATE_CONFIG.height - 0.15, 0);
   beam.castShadow = true;
   root.add(beam);
 
@@ -320,10 +320,10 @@ export function createFlameGateVisual() {
     depthWrite: false,
   });
   const curtain = new THREE.Mesh(
-    new THREE.PlaneGeometry(FLAME_GATE_CONFIG.halfWidth * 2 - 0.3, 4.1),
+    new THREE.PlaneGeometry(FLAME_GATE_CONFIG.halfWidth * 2 - 0.3, FLAME_GATE_CONFIG.height - 0.5),
     curtainMat
   );
-  curtain.position.set(0, 2.15, 0);
+  curtain.position.set(0, (FLAME_GATE_CONFIG.height - 0.5) / 2, 0);
   root.add(curtain);
 
   // 横梁顶部跳动的火舌
@@ -337,14 +337,14 @@ export function createFlameGateVisual() {
   });
   for (let i = -3; i <= 3; i++) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.85, 5), flameMat);
-    cone.position.set(i * 0.86, 4.95, 0);
+    cone.position.set(i * (FLAME_GATE_CONFIG.halfWidth * 2 / 7), FLAME_GATE_CONFIG.height + 0.35, 0);
     root.add(cone);
     flameCones.push({ cone, phase: i * 1.1 });
   }
 
   // 门洞暖红点光源（照亮下方雪地与穿过的影狼）
   const gateLight = new THREE.PointLight(0xff6b22, 4.6, 16, 1.5);
-  gateLight.position.set(0, 3.0, 0.6);
+  gateLight.position.set(0, FLAME_GATE_CONFIG.height * 0.65, 0.6);
   root.add(gateLight);
 
   function update(elapsed) {
@@ -511,13 +511,21 @@ export function createFlameShockwave(scene, pos, radius = 3.8) {
 
   let life = 0.42;
   const maxLife = 0.42;
+  let disposed = false;
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    scene.remove(mesh);
+    geo.dispose();
+    mat.dispose();
+  }
 
   function update(dt) {
+    if (disposed) return false;
     life -= dt;
     if (life <= 0) {
-      scene.remove(mesh);
-      geo.dispose();
-      mat.dispose();
+      dispose();
       return false;
     }
     const p = 1 - life / maxLife;
@@ -527,5 +535,5 @@ export function createFlameShockwave(scene, pos, radius = 3.8) {
     return true;
   }
 
-  return { update };
+  return { update, dispose };
 }

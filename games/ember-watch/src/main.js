@@ -70,8 +70,10 @@ applySafeAreaLayout().then(updateFollowTipText);
 initProfile();
 
 // 固定抛物线速度（自然明显弧线，瞄多久弹道都不飘）
-const FIXED_SPEAR_SPEED = 25.0;
+const FIXED_SPEAR_SPEED = 28.0;
 const FIXED_SPEAR_LOFT = 0.26;
+// 普通怪统一从「抬满准星刚好能打中」的最远距离出场（玩家眼前约 32 米），不再 48 米外空等
+const NORMAL_SPAWN_Z = -25.8;
 const BASE_CHARGE_DURATION = 1.25;
 const MAX_FENCE_HP = 3;
 const BASE_THROW_COOLDOWN = 0.6;
@@ -383,10 +385,8 @@ let runsPlayed = 0;
 
 // 第一关教学：1 = 投矛教学未毕业，2 = 已毕业（钩爪 + 正常战斗），0 = 非教学关
 let tutorialStage = 0;
-let tutorialKillBase = 0;
 let tutorialTipTimer = 0;
 let tutorialTipShown = false;
-let tutorialRespawnTimer = 0;
 // 首只教学狼的死亡位置：毕业晶石就掉在它倒下的地方，避免狼在左、晶石在中间
 let tutorialKillPos = null;
 // 钩爪教学：毕业时掉一颗必现的教学晶石；没抓到会再补，最多 3 颗
@@ -812,7 +812,6 @@ function advanceToNextWave() {
   waveSpawnCursor = 0;
   waveClearDelay = 0;
   tutorialStage = 0;
-  tutorialRespawnTimer = 0;
   tutorialKillPos = null;
   hookTutorialLeft = 0;
   hookTutorialTimer = 0;
@@ -984,7 +983,8 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
   if (tutorialStage === 1) {
     tutorialKillPos = { x: w.x, z: w.z };
   } else if (Math.random() < stats.crystalChance) {
-    loot.spawnCrystal(w.x, w.z, stats.crystalValue);
+    // 普通晶石也带向上光柱，避免被拒马挡住时看不到
+    loot.spawnCrystal(w.x, w.z, stats.crystalValue, { beam: true });
   }
   if (w.type === 'boss') {
     unlockAchievement('boss_kill');
@@ -1042,15 +1042,6 @@ function onWolfHurt(w) {
 function damageFence(wolfIndex) {
   const w = activeWolves[wolfIndex];
 
-  // 教学期（第 1 关首只狼未毕业）：扑空不扣心、不计漏，狼消散后补一只，玩家有无限次尝试
-  if (tutorialStage === 1 && w && w.isTutorial) {
-    spawnBurst(new THREE.Vector3(w.x, 2.0, 3.8), 0xffa24d, 14);
-    scene.remove(w.visual.root);
-    activeWolves.splice(wolfIndex, 1);
-    tutorialRespawnTimer = 1.1;
-    return;
-  }
-
   if (w && w.type === 'boss') {
     // 狼王扑中后退回远处继续压迫
     spawnBurst(new THREE.Vector3(0, 2.2, 3.8), 0xff5a45, 30);
@@ -1092,12 +1083,10 @@ function spawnWolf(cfg) {
   const isElite = cfg.type !== 'straight' && cfg.type !== 'strafe';
   const visual = createEnemyVisual(isElite ? 'elite' : 'normal');
   visual.root.scale.setScalar(stats.hitScale);
-  const startZ = typeof cfg.startZ === 'number' ? cfg.startZ : -48 - Math.random() * 5;
+  const startZ = typeof cfg.startZ === 'number' ? cfg.startZ : NORMAL_SPAWN_Z;
   visual.root.position.set(cfg.x, 0, startZ);
-  // 就地出场的狼（教学）给一团暗影提示，避免凭空出现
-  if (typeof cfg.startZ === 'number') {
-    spawnBurst(new THREE.Vector3(cfg.x, 0.9, startZ), 0x6f9fd8, 14);
-  }
+  // 32 米处也可能在雾里，给一团暗影提示，避免凭空出现
+  spawnBurst(new THREE.Vector3(cfg.x, 0.9, startZ), 0x6f9fd8, 14);
   scene.add(visual.root);
 
   const laneX = cfg.type === 'boss' ? 0 : Math.max(-2.4, Math.min(2.4, cfg.x * 0.7));
@@ -1128,7 +1117,6 @@ function spawnWolf(cfg) {
     slowTimer: 0,
     flashTimer: 0,
     pounceSoundPlayed: false,
-    isTutorial: !!cfg.tutorial,
     // 教学狼把起跳点后移，给新手更长的瞄准时间
     pounceZ: typeof cfg.pounceZ === 'number' ? cfg.pounceZ : -4.6,
   };
@@ -1162,7 +1150,11 @@ function clearEntities() {
   }
   bursts.length = 0;
 
+  // 冲击环的网格直接挂在 scene 上：必须显式移除，否则重开后永久留在雪地上
+  for (const sw of shockwaves) sw.dispose();
   shockwaves.length = 0;
+
+  tutorialEndRing.visible = false;
 
   if (frostHunter) {
     scene.remove(frostHunter.root);
@@ -1253,10 +1245,8 @@ function startRun() {
 
   // 第一关从教学段开始：投矛未毕业前不扣心、不刷随机晶石
   tutorialStage = 1;
-  tutorialKillBase = 0;
   tutorialTipTimer = 0;
   tutorialTipShown = false;
-  tutorialRespawnTimer = 0;
   tutorialKillPos = null;
   hookTutorialLeft = 0;
   hookTutorialTimer = 0;
@@ -1290,7 +1280,6 @@ function startRun() {
 function endRun(won) {
   gameState = won ? 'victory' : 'gameover';
   tutorialStage = 0;
-  tutorialRespawnTimer = 0;
   tutorialKillPos = null;
   hookTutorialLeft = 0;
   hookTutorialTimer = 0;
@@ -1763,7 +1752,7 @@ function animate(now) {
   });
 
   // ==========================================
-  // 第一关教学：手势提示、扑空补怪、击杀首只即毕业
+  // 第一关教学：手势提示、击杀首只即毕业
   // ==========================================
   if (gameState === 'playing' && tutorialStage === 1) {
     tutorialTipTimer += dt;
@@ -1771,16 +1760,8 @@ function animate(now) {
       tutorialTipShown = true;
       if (elTutorialTip) elTutorialTip.classList.remove('hidden');
     }
-    if (tutorialRespawnTimer > 0) {
-      tutorialRespawnTimer -= dt;
-      if (tutorialRespawnTimer <= 0 && activeWolves.length === 0) {
-        // 补怪参数直接取第一关配置里的教学狼，避免两处不一致
-        spawnWolf(WAVES[0].spawns[0]);
-      }
-    }
-    if (kills > tutorialKillBase) {
+    if (kills > 0) {
       tutorialStage = 2;
-      tutorialRespawnTimer = 0;
       // 从毕业这一刻重新计时；第 2 只狼延迟为 0，钩爪教学一完成立刻刷出
       waveTimer = 0;
       hideTutorialTip();
@@ -1809,10 +1790,12 @@ function animate(now) {
       waveTimer += dt;
       while (waveSpawnCursor < curWave.spawns.length && waveTimer >= curWave.spawns[waveSpawnCursor].delay) {
         const next = curWave.spawns[waveSpawnCursor];
-        // 教学关串行：按累计击杀数放行（扑空消散不算击杀），且一次只放一只
+        // 教学关串行：按累计击杀数放行，且一次只放一只
         if (typeof next.needKills === 'number' && kills < next.needKills) break;
         // 钩爪教学没完成前不出第 2 只狼，别让狼打断教学
         if (next.needHook && !hookTutorialCleared) break;
+        // 第 3 只等前一只离场（打死或扑空都算），别用累计击杀数卡住
+        if (next.needClear && activeWolves.length > 0) break;
         spawnWolf(next);
         waveSpawnCursor++;
         if (typeof next.needKills === 'number') break;

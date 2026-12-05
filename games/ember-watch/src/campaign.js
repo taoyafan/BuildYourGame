@@ -6,13 +6,12 @@ export const LEVELS = [
     name: '第 1 关 · 远雾异动',
     subtitle: '按住屏幕拖动瞄准，松手投掷',
     kind: 'normal',
-    tutorial: true,
     spawns: [
-      // 教学段：第 1 只从左侧慢速靠近、出场 16 米（实测这个距离「准星对准狼身」恰好能中，是新手最自然的直觉）、起跳点 7 米（比正式狼更晚起跳，扑击更短）；扑空不扣心，补一只继续，直到击杀
-      { delay: 0.8, x: -3.0, type: 'straight', speed: 1.5, startZ: -9.8, pounceZ: -0.8, tutorial: true },
-      // 钩爪教学一完成（或晶石补完都没抓）立刻刷出；16 米在射程内，起跳点后移到 7 米留出可投时间，速度回到正常
-      { delay: 0.0, x: -2.6, type: 'straight', speed: 6.2, startZ: -9.8, pounceZ: -0.8, needKills: 1, needHook: true },
-      { delay: 0.0, x: 2.8, type: 'straight', speed: 6.4, needKills: 2 },
+      // 教学段：第 1 只在左侧 16 米原地跑（动画照跑、不靠近、不起跳），准星对准狼身就能中；不会靠近也不会扑击，打掉即毕业
+      { delay: 0.8, x: -3.0, type: 'straight', speed: 0, startZ: -9.8 },
+      // 钩爪教学一完成（或晶石补完都没抓）立刻刷出；和所有非首狼一样从 NORMAL_SPAWN_Z（约 32 米）出场，别和首狼同一位置
+      { delay: 0.0, x: 2.6, type: 'straight', speed: 6.2, pounceZ: -0.8, needKills: 1, needHook: true },
+      { delay: 0.0, x: 2.8, type: 'straight', speed: 6.4, needClear: true },
     ],
   },
   {
