@@ -5,18 +5,6 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
  */
 export const UPGRADE_CARDS = [
   {
-    id: 'precision_cone',
-    tag: '弹道升级',
-    icon: '🎯',
-    name: '精准光锥',
-    cost: 14,
-    maxStacks: 2,
-    desc: (lvl) =>
-      lvl === 0
-        ? '光锥升级为高亮暖金并浮现中心亮芯弧线，更长更稳、显著降散布。'
-        : '光锥跃升为极光青并解锁地面落点光圈，远距爆头指哪打哪！',
-  },
-  {
     id: 'frost_hunter',
     tag: '可见同伴',
     icon: '❄️',

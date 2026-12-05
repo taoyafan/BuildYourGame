@@ -79,14 +79,11 @@ const SWIFT_THROW_COOLDOWN = 0.35;
 const BASE_QUIVER_MAX = 3;
 const QUIVER_REGEN_TIME = 1.2;
 
-// 可升级 3D 弧形光锥规格（物理散布角与光锥张角 100% 绑定，过顶前不暗、过顶后平滑淡出）
+// 3D 弧形光锥规格（物理散布角与光锥张角 100% 绑定，末端落地或被物体截断）
 const BASE_AIM_SPEC = {
-  level: 0,
-  minDuration: 0.62,
-  pastApexTime: 0.38,
-  maxGroundFrac: 0.90,
+  maxGroundFrac: 1.0,
   startRadius: 0.004,
-  spreadAngle: 0.028,
+  spreadAngle: 0.015,
 };
 const AIM_GUIDE_SPEC = Object.assign({}, BASE_AIM_SPEC);
 
@@ -211,6 +208,7 @@ const elOverlayTitle = document.getElementById('overlay-title');
 const elOverlayDesc = document.getElementById('overlay-desc');
 const elOverlayStats = document.getElementById('overlay-stats');
 const elFollowTip = document.getElementById('follow-tip');
+const elTutorialTip = document.getElementById('tutorial-tip');
 const elStartBtn = document.getElementById('start-btn');
 const elRankBtn = document.getElementById('rank-btn');
 const elMuteBtn = document.getElementById('mute-btn');
@@ -363,6 +361,13 @@ let spearsThrown = 0;
 let spearsHit = 0;
 let runsPlayed = 0;
 
+// 第一关教学：1 = 投矛教学未毕业，2 = 已毕业（钩爪 + 正常战斗），0 = 非教学关
+let tutorialStage = 0;
+let tutorialKillBase = 0;
+let tutorialTipTimer = 0;
+let tutorialTipShown = false;
+let tutorialRespawnTimer = 0;
+
 let ownedUpgrades = {};
 let runMods = {
   chargeDuration: BASE_CHARGE_DURATION,
@@ -421,6 +426,64 @@ const tmpClosest = new THREE.Vector3();
 const tmpProj = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
 const hookHandWorld = new THREE.Vector3();
+
+// ==========================================
+// 光锥求交：每只狼的视觉体表胶囊链（躯干 + 头颈），对象池复用避免每帧 GC
+// ==========================================
+const GUIDE_BLOCKERS = [];
+const gbHip = new THREE.Vector3();
+const gbChest = new THREE.Vector3();
+const gbNeck = new THREE.Vector3();
+const gbHeadC = new THREE.Vector3();
+
+function ensureGuideBlocker(index) {
+  let b = GUIDE_BLOCKERS[index];
+  if (!b) {
+    b = {
+      a: new THREE.Vector3(),
+      b: new THREE.Vector3(),
+      r: 0.25,
+      minX: 0,
+      maxX: 0,
+      minY: 0,
+      maxY: 0,
+      minZ: 0,
+      maxZ: 0,
+    };
+    GUIDE_BLOCKERS[index] = b;
+  }
+  return b;
+}
+
+function writeGuideBlocker(b, from, to, r) {
+  b.a.copy(from);
+  b.b.copy(to);
+  b.r = r;
+  b.minX = Math.min(from.x, to.x) - r;
+  b.maxX = Math.max(from.x, to.x) + r;
+  b.minY = Math.min(from.y, to.y) - r;
+  b.maxY = Math.max(from.y, to.y) + r;
+  b.minZ = Math.min(from.z, to.z) - r;
+  b.maxZ = Math.max(from.z, to.z) + r;
+}
+
+// 只在瞄准时调用：把弹道走廊内的狼整理成胶囊列表，供光锥做末端截断
+function buildGuideBlockers(origin) {
+  let n = 0;
+  for (let i = 0; i < activeWolves.length; i++) {
+    const w = activeWolves[i];
+    const dx = w.x - origin.x;
+    const dz = w.z - origin.z;
+    if (dz > 3) continue;
+    if (dx * dx + dz * dz > 44 * 44) continue;
+    w.visual.getBodyChain(gbHip, gbChest, gbNeck, gbHeadC);
+    const sc = w.visual.scaleFactor * w.hitScale;
+    writeGuideBlocker(ensureGuideBlocker(n++), gbHip, gbChest, 0.26 * sc);
+    writeGuideBlocker(ensureGuideBlocker(n++), gbNeck, gbHeadC, 0.2 * sc);
+  }
+  if (n === 0) return null;
+  return GUIDE_BLOCKERS.slice(0, n);
+}
 
 // ==========================================
 // 6. 视觉反馈：碎光粒子、飘字、横幅
@@ -592,20 +655,7 @@ function applyUpgradeCard(cardId) {
   const nextLv = (ownedUpgrades[cardId] || 0) + 1;
   ownedUpgrades[cardId] = nextLv;
 
-  if (cardId === 'precision_cone') {
-    if (nextLv === 1) {
-      AIM_GUIDE_SPEC.level = 1;
-      AIM_GUIDE_SPEC.spreadAngle = 0.015;
-      AIM_GUIDE_SPEC.pastApexTime = 0.56;
-      AIM_GUIDE_SPEC.maxGroundFrac = 0.94;
-    } else {
-      AIM_GUIDE_SPEC.level = 2;
-      AIM_GUIDE_SPEC.spreadAngle = 0.005;
-      AIM_GUIDE_SPEC.pastApexTime = 0.80;
-      AIM_GUIDE_SPEC.maxGroundFrac = 0.98;
-    }
-    aimGuide.setSpec(AIM_GUIDE_SPEC);
-  } else if (cardId === 'frost_hunter') {
+  if (cardId === 'frost_hunter') {
     runMods.hasFrostHunter = true;
     if (!frostHunter) {
       frostHunter = createFrostHunterVisual();
@@ -701,11 +751,24 @@ function openUpgradeModal() {
   elUpgradeOverlay.classList.remove('hidden');
 }
 
+function hideTutorialTip() {
+  if (!elTutorialTip) return;
+  elTutorialTip.classList.add('done');
+  window.setTimeout(() => {
+    if (!elTutorialTip || !elTutorialTip.classList.contains('done')) return;
+    elTutorialTip.classList.add('hidden');
+    elTutorialTip.classList.remove('done');
+  }, 420);
+}
+
 function advanceToNextWave() {
   waveIndex++;
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
+  tutorialStage = 0;
+  tutorialRespawnTimer = 0;
+  hideTutorialTip();
   if (waveIndex >= WAVES.length) {
     endRun(true);
     return;
@@ -867,7 +930,8 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
   const gain = stats.reward + (isHeadshot ? HEADSHOT_BONUS : 0) + (isAir ? AIR_KILL_BONUS : 0);
   embers += gain;
   embersEarned += gain;
-  if (Math.random() < stats.crystalChance) {
+  // 教学期不掉随机晶石：钩爪教学只认毕业时那颗必出现的
+  if (tutorialStage !== 1 && Math.random() < stats.crystalChance) {
     loot.spawnCrystal(w.x, w.z, stats.crystalValue);
   }
   if (w.type === 'boss') {
@@ -925,6 +989,16 @@ function onWolfHurt(w) {
 
 function damageFence(wolfIndex) {
   const w = activeWolves[wolfIndex];
+
+  // 教学期（第 1 关首只狼未毕业）：扑空不扣心、不计漏，狼消散后补一只，玩家有无限次尝试
+  if (tutorialStage === 1 && w && w.isTutorial) {
+    spawnBurst(new THREE.Vector3(w.x, 2.0, 3.8), 0xffa24d, 14);
+    scene.remove(w.visual.root);
+    activeWolves.splice(wolfIndex, 1);
+    tutorialRespawnTimer = 1.1;
+    return;
+  }
+
   if (w && w.type === 'boss') {
     // 狼王扑中后退回远处继续压迫
     spawnBurst(new THREE.Vector3(0, 2.2, 3.8), 0xff5a45, 30);
@@ -966,8 +1040,12 @@ function spawnWolf(cfg) {
   const isElite = cfg.type !== 'straight' && cfg.type !== 'strafe';
   const visual = createEnemyVisual(isElite ? 'elite' : 'normal');
   visual.root.scale.setScalar(stats.hitScale);
-  const startZ = -48 - Math.random() * 5;
+  const startZ = typeof cfg.startZ === 'number' ? cfg.startZ : -48 - Math.random() * 5;
   visual.root.position.set(cfg.x, 0, startZ);
+  // 就地出场的狼（教学）给一团暗影提示，避免凭空出现
+  if (typeof cfg.startZ === 'number') {
+    spawnBurst(new THREE.Vector3(cfg.x, 0.9, startZ), 0x6f9fd8, 14);
+  }
   scene.add(visual.root);
 
   const laneX = cfg.type === 'boss' ? 0 : Math.max(-2.4, Math.min(2.4, cfg.x * 0.7));
@@ -998,6 +1076,9 @@ function spawnWolf(cfg) {
     slowTimer: 0,
     flashTimer: 0,
     pounceSoundPlayed: false,
+    isTutorial: !!cfg.tutorial,
+    // 教学狼把起跳点后移，给新手更长的瞄准时间
+    pounceZ: typeof cfg.pounceZ === 'number' ? cfg.pounceZ : -4.6,
   };
   activeWolves.push(wolf);
   if (cfg.type === 'boss') {
@@ -1118,6 +1199,17 @@ function startRun() {
   spearsHit = 0;
   runsPlayed++;
 
+  // 第一关从教学段开始：投矛未毕业前不扣心、不刷随机晶石
+  tutorialStage = 1;
+  tutorialKillBase = 0;
+  tutorialTipTimer = 0;
+  tutorialTipShown = false;
+  tutorialRespawnTimer = 0;
+  if (elTutorialTip) {
+    elTutorialTip.classList.add('hidden');
+    elTutorialTip.classList.remove('done');
+  }
+
   isCharging = false;
   chargeReady = false;
   chargeVal = 0;
@@ -1139,6 +1231,9 @@ function startRun() {
 
 function endRun(won) {
   gameState = won ? 'victory' : 'gameover';
+  tutorialStage = 0;
+  tutorialRespawnTimer = 0;
+  hideTutorialTip();
   setKeepScreenOn(false);
   isCharging = false;
   chargeVal = 0;
@@ -1490,7 +1585,7 @@ function animate(now) {
   // 在右手姿态更新完毕后再刷新 3D 弧形光锥，使光锥尖端严丝合缝从右手矛尖延展
   if (activeAiming) {
     const { origin, velocity } = computeLaunch(false, chargeVal, chargeReady);
-    aimGuide.update(origin, velocity, true, chargeVal, chargeReady);
+    aimGuide.update(origin, velocity, true, chargeVal, chargeReady, buildGuideBlockers(origin));
   } else {
     aimGuide.update(camera.position, tmpDir, false, 0, false);
   }
@@ -1547,6 +1642,33 @@ function animate(now) {
   });
 
   // ==========================================
+  // 第一关教学：手势提示、扑空补怪、击杀首只即毕业
+  // ==========================================
+  if (gameState === 'playing' && tutorialStage === 1) {
+    tutorialTipTimer += dt;
+    if (!tutorialTipShown && tutorialTipTimer >= 0.7) {
+      tutorialTipShown = true;
+      if (elTutorialTip) elTutorialTip.classList.remove('hidden');
+    }
+    if (tutorialRespawnTimer > 0) {
+      tutorialRespawnTimer -= dt;
+      if (tutorialRespawnTimer <= 0 && activeWolves.length === 0) {
+        spawnWolf({ x: 0, type: 'straight', speed: 1.2, startZ: -5.8, pounceZ: -2.0, tutorial: true });
+      }
+    }
+    if (kills > tutorialKillBase) {
+      tutorialStage = 2;
+      tutorialRespawnTimer = 0;
+      // 从毕业这一刻重新计时，留出抓晶石的空档再上第 2 只狼
+      waveTimer = 0;
+      hideTutorialTip();
+      // 毕业礼物：一颗必定出现的晶石，教钩爪
+      loot.spawnCrystal(0, -6.5, 8);
+      showWaveBanner('烽火点亮！', '轻点雪地上的余烬晶石，甩钩爪收回来');
+    }
+  }
+
+  // ==========================================
   // 波次刷怪与波次结束三选一
   // ==========================================
   if (gameState === 'playing') {
@@ -1554,8 +1676,12 @@ function animate(now) {
     if (curWave) {
       waveTimer += dt;
       while (waveSpawnCursor < curWave.spawns.length && waveTimer >= curWave.spawns[waveSpawnCursor].delay) {
-        spawnWolf(curWave.spawns[waveSpawnCursor]);
+        const next = curWave.spawns[waveSpawnCursor];
+        // 教学关串行：按累计击杀数放行（扑空消散不算击杀），且一次只放一只
+        if (typeof next.needKills === 'number' && kills < next.needKills) break;
+        spawnWolf(next);
         waveSpawnCursor++;
+        if (typeof next.needKills === 'number') break;
       }
 
       // 等场上晶石被钩回或消失后再进营地，给玩家抢最后一颗的机会
@@ -1622,12 +1748,12 @@ function animate(now) {
         w.blockSource = 'snare';
         w.blockTimer = SNARE_CONFIG.holdDuration;
         showPopup(new THREE.Vector3(w.x, 1.2, w.z), '被夹住!', 'normal');
-      } else if (w.z >= POUNCE_TRIGGER_Z && w.feintsLeft > 0) {
+      } else if (w.z >= w.pounceZ && w.feintsLeft > 0) {
         // 头狼佯扑：伏低蓄势后跳回远处
         w.feintsLeft--;
         w.state = 'feint';
         w.feintTimer = 0;
-      } else if (w.z >= POUNCE_TRIGGER_Z) {
+      } else if (w.z >= w.pounceZ) {
         w.state = 'pounce';
         w.pounceProgress = 0;
         w.pounceStartX = w.x;
@@ -1664,11 +1790,11 @@ function animate(now) {
       w.pounceProgress += dt * pounceSpeed * slowMul;
       const t = Math.min(1, w.pounceProgress);
 
-      w.z = THREE.MathUtils.lerp(POUNCE_TRIGGER_Z, POUNCE_HIT_Z, t);
+      w.z = THREE.MathUtils.lerp(w.pounceZ, POUNCE_HIT_Z, t);
       w.x = THREE.MathUtils.lerp(w.pounceStartX, w.pounceTargetX, t);
       const faceLift = t > 0.52 ? THREE.MathUtils.smoothstep(t, 0.52, 1) * 1.4 : 0;
       w.visual.root.position.set(w.x, faceLift, w.z);
-      w.visual.root.rotation.y = Math.atan2(w.pounceTargetX - w.pounceStartX, POUNCE_HIT_Z - POUNCE_TRIGGER_Z);
+      w.visual.root.rotation.y = Math.atan2(w.pounceTargetX - w.pounceStartX, POUNCE_HIT_Z - w.pounceZ);
       w.visual.update(dt, 'pounce', { progress: t });
 
       if (t >= 1 && gameState === 'playing') {

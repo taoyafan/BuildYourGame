@@ -95,6 +95,47 @@
       color: #b7d2f2;
     }
 
+    /* 第一关手势引导（投矛教学，击杀首只后淡出） */
+    #tutorial-tip {
+      position: fixed;
+      left: 50%;
+      bottom: 24%;
+      transform: translate(-50%, 0);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: rgba(12, 22, 38, 0.74);
+      border: 1px solid rgba(255, 203, 92, 0.42);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+      z-index: 14;
+      opacity: 1;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    #tutorial-tip.done {
+      opacity: 0;
+      transform: translate(-50%, 8px);
+    }
+    #tutorial-tip .tip-hand {
+      font-size: 26px;
+      line-height: 1;
+      color: #ffd98a;
+      animation: tip-drag 1.6s ease-in-out infinite;
+    }
+    #tutorial-tip .tip-text {
+      font-size: 13px;
+      line-height: 1.35;
+      color: #e8f1ff;
+    }
+    #tutorial-tip .tip-text b { color: #ffd98a; }
+    #tutorial-tip .tip-text span { font-size: 12px; color: #9fb6d4; }
+    @keyframes tip-drag {
+      0%, 100% { transform: translateY(6px); }
+      50% { transform: translateY(-6px); }
+    }
+
     /* 命中飘字 */
     #popup-layer {
       position: fixed;
@@ -758,7 +799,12 @@
 
   <div id="wave-banner">
     <div id="banner-title">第 1 关 · 远雾异动</div>
-    <div id="banner-sub">长按蓄力，预判提前量松手甩矛</div>
+    <div id="banner-sub">按住屏幕拖动瞄准，松手投掷</div>
+  </div>
+
+  <div id="tutorial-tip" class="hidden">
+    <div class="tip-hand">☝</div>
+    <div class="tip-text"><b>按住屏幕</b>并滑动瞄准<br /><span>松开手指即投掷</span></div>
   </div>
 
   <div id="popup-layer"></div>

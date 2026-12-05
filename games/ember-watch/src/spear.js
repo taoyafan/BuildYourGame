@@ -227,20 +227,18 @@ export function getEffectiveSpread(baseAngle, chargeProgress = 0, isReady = fals
 }
 
 /**
- * 可升级的 3D 弧形半透明柔光锥（靠近矛尖极窄，随距离按真实散布角平滑张开，自动越过抛物线最高点并向下弯折）
- * 早期：minDuration=0.52, pastApexTime=0.28, spreadAngle=0.028（过顶下弯，前方较宽，100% 包住实际落点范围）；
- * 未来升级可增大 pastApexTime/maxGroundFrac 并缩小 spreadAngle，演变成超长精准光弧。
+ * 弧形半透明柔光锥（靠近矛尖极窄，随距离按真实散布角平滑张开，自动越过抛物线最高点并向下弯折）。
+ * 默认（0 级）即为最终形态：暖金锥体 + 中心亮芯弧线 + 末端一直画到地面，或被物体（狼 / 静态物件）截断。
+ * 截断取「中心线与胶囊链的首个交点」，整束光在该处断掉，锥体自然形成一个垂直切向的断面圈。
  */
 export function createAimConeGuide(scene, config = {}) {
   const state = {
-    level: config.level ?? 0,
-    minDuration: config.minDuration ?? 0.52,
-    pastApexTime: config.pastApexTime ?? 0.28,
-    maxGroundFrac: config.maxGroundFrac ?? 0.86,
+    maxGroundFrac: config.maxGroundFrac ?? 1.0,
     startRadius: config.startRadius ?? 0.004,
-    spreadAngle: config.spreadAngle ?? 0.028,
+    spreadAngle: config.spreadAngle ?? 0.015,
     segments: config.segments ?? 28,
     radialSegments: config.radialSegments ?? 14,
+    lastHitT: Infinity,
   };
 
   const segs = state.segments;
@@ -277,13 +275,13 @@ export function createAimConeGuide(scene, config = {}) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
 
-  // 自定义体积柔光锥着色器：过顶前全程清晰不暗，仅在过顶下坠后平滑渐隐
+  // 自定义体积柔光锥着色器：全程保持清晰，不在末端渐隐（末端要么落地、要么被物体截断）
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uColor: { value: new THREE.Color(0xffc368) },
-      uCoreColor: { value: new THREE.Color(0xfff4cf) },
-      uOpacity: { value: 0.42 },
-      uApexT: { value: 0.45 },
+      uColor: { value: new THREE.Color(0xffcb5c) },
+      uCoreColor: { value: new THREE.Color(0xffffff) },
+      uOpacity: { value: 0.5 },
+      uApexT: { value: 1.0 },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -311,11 +309,11 @@ export function createAimConeGuide(scene, config = {}) {
         float facing = abs(dot(normalize(vViewNormal), normalize(vViewDir)));
         float softBody = pow(facing, 1.75);
         float centerLine = pow(facing, 5.2) * 0.48;
-        // 过顶之前（t <= uApexT）保持完整亮度不变暗，清楚看见弧线与顶点；过顶下坠后再平滑淡出
-        float postApex = clamp((t - uApexT) / max(0.08, 1.0 - uApexT), 0.0, 1.0);
+        // uApexT 固定为 1：末端不再按「过顶点」淡出，落点/截断面始终可见
+        float postApex = clamp((t - uApexT) / 0.08, 0.0, 1.0);
         float farFade = pow(1.0 - postApex, 1.45);
         float alpha = (softBody + centerLine) * farFade * uOpacity;
-        vec3 col = mix(uColor, uCoreColor, pow(facing, 3.2) * (1.0 - postApex * 0.4));
+        vec3 col = mix(uColor, uCoreColor, pow(facing, 3.2));
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -329,14 +327,15 @@ export function createAimConeGuide(scene, config = {}) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   scene.add(mesh);
-// Lv1+ 中心亮芯弧线（明显拉开 Lv0 雾锥与升级后的视觉清晰度）
+
+  // 中心亮芯弧线（默认形态自带，不再分级解锁）
   const spinePositions = new Float32Array((segs + 1) * 3);
   const spineGeo = new THREE.BufferGeometry();
   spineGeo.setAttribute('position', new THREE.BufferAttribute(spinePositions, 3));
   const spineMat = new THREE.LineBasicMaterial({
-    color: 0xffe699,
+    color: 0xffe494,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.85,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -344,35 +343,6 @@ export function createAimConeGuide(scene, config = {}) {
   spineLine.frustumCulled = false;
   spineLine.visible = false;
   scene.add(spineLine);
-
-  // Lv2 地面预测落点双层光圈（极光青高对比，雪地上清晰醒目）
-  const landingGroup = new THREE.Group();
-  landingGroup.visible = false;
-  const landingOuterMat = new THREE.MeshBasicMaterial({
-    color: 0x4df5ff,
-    transparent: true,
-    opacity: 0.85,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const landingOuter = new THREE.Mesh(new THREE.RingGeometry(0.76, 1.0, 28), landingOuterMat);
-  landingOuter.rotation.x = -Math.PI / 2;
-  landingGroup.add(landingOuter);
-
-  const landingDotMat = new THREE.MeshBasicMaterial({
-    color: 0xeaffff,
-    transparent: true,
-    opacity: 0.92,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const landingDot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16), landingDotMat);
-  landingDot.rotation.x = -Math.PI / 2;
-  landingDot.position.y = 0.01;
-  landingGroup.add(landingDot);
-  scene.add(landingGroup);
 
   const pt = new THREE.Vector3();
   const tangent = new THREE.Vector3();
@@ -382,58 +352,130 @@ export function createAimConeGuide(scene, config = {}) {
   const upVec = new THREE.Vector3();
   const radialDir = new THREE.Vector3();
 
-  function setSpec({ level, minDuration, pastApexTime, maxGroundFrac, startRadius, spreadAngle }) {
-    if (typeof level === 'number') state.level = level;
-    if (typeof minDuration === 'number') state.minDuration = minDuration;
-    if (typeof pastApexTime === 'number') state.pastApexTime = pastApexTime;
+  // ---- 胶囊链求交（中心线 vs 狼身躯干/头颈）----
+  const probe = new THREE.Vector3();
+  const segVec = new THREE.Vector3();
+  const toProbe = new THREE.Vector3();
+  const closest = new THREE.Vector3();
+
+  function segPointDistSq(p, a, b) {
+    segVec.subVectors(b, a);
+    toProbe.subVectors(p, a);
+    const len2 = segVec.lengthSq();
+    let k = len2 > 1e-9 ? toProbe.dot(segVec) / len2 : 0;
+    if (k < 0) k = 0;
+    else if (k > 1) k = 1;
+    closest.copy(a).addScaledVector(segVec, k);
+    return p.distanceToSquared(closest);
+  }
+
+  function sampleAt(origin, velocity, t, out) {
+    out.set(
+      origin.x + velocity.x * t,
+      Math.max(0.02, origin.y + velocity.y * t + 0.5 * SPEAR_GRAVITY * t * t),
+      origin.z + velocity.z * t
+    );
+    return out;
+  }
+
+  function hitsAny(p, blockers) {
+    for (let i = 0; i < blockers.length; i++) {
+      const bl = blockers[i];
+      if (
+        p.x < bl.minX || p.x > bl.maxX ||
+        p.y < bl.minY || p.y > bl.maxY ||
+        p.z < bl.minZ || p.z > bl.maxZ
+      ) {
+        continue;
+      }
+      if (segPointDistSq(p, bl.a, bl.b) <= bl.r * bl.r) return true;
+    }
+    return false;
+  }
+
+  function firstContactTime(origin, velocity, tMax, blockers) {
+    const speed = Math.sqrt(
+      velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z
+    );
+    const steps = Math.max(12, Math.min(160, Math.ceil((speed * tMax) / 0.25)));
+    const dt = tMax / steps;
+    for (let i = 1; i <= steps; i++) {
+      const t = i * dt;
+      sampleAt(origin, velocity, t, probe);
+      if (!hitsAny(probe, blockers)) continue;
+      // 二分细化到 1cm 级，避免末端突然跳一格
+      let lo = (i - 1) * dt;
+      let hi = t;
+      for (let k = 0; k < 7; k++) {
+        const mid = (lo + hi) * 0.5;
+        sampleAt(origin, velocity, mid, probe);
+        if (hitsAny(probe, blockers)) hi = mid;
+        else lo = mid;
+      }
+      return hi;
+    }
+    return Infinity;
+  }
+
+  function setSpec({ maxGroundFrac, startRadius, spreadAngle }) {
     if (typeof maxGroundFrac === 'number') state.maxGroundFrac = maxGroundFrac;
     if (typeof startRadius === 'number') state.startRadius = startRadius;
     if (typeof spreadAngle === 'number') state.spreadAngle = spreadAngle;
   }
 
-  function update(origin, velocity, visible, chargeProgress = 0, isReady = false) {
+  function update(origin, velocity, visible, chargeProgress = 0, isReady = false, blockers = null) {
     mesh.visible = visible;
-    spineLine.visible = visible && state.level >= 1;
-    landingGroup.visible = visible && state.level >= 2;
-    if (!visible) return;
+    spineLine.visible = visible;
+    if (!visible) {
+      state.lastHitT = Infinity;
+      return;
+    }
 
     // 有效散布角与实际发射完全一致，确保每发标枪 100% 落在可见圆锥之内
     const effSpread = getEffectiveSpread(state.spreadAngle, chargeProgress, isReady);
     const tanSpread = Math.tan(effSpread);
 
-    // 三阶颜色与亮度质变：Lv0 暗暖琥珀雾锥 -> Lv1 高亮暖金+芯线 -> Lv2 极光青+地面落点光圈
-    if (state.level >= 2) {
-      mat.uniforms.uColor.value.setHex(isReady ? 0xb5fbff : 0x42e8ff);
+    if (isReady) {
+      mat.uniforms.uColor.value.setHex(0xfff0b0);
       mat.uniforms.uCoreColor.value.setHex(0xffffff);
-      mat.uniforms.uOpacity.value = isReady ? 0.78 : 0.62 + chargeProgress * 0.1;
-      spineMat.color.setHex(isReady ? 0xffffff : 0x9ef9ff);
-      spineMat.opacity = isReady ? 1.0 : 0.92;
-      landingOuterMat.color.setHex(isReady ? 0xffffff : 0x4df5ff);
-    } else if (state.level === 1) {
-      mat.uniforms.uColor.value.setHex(isReady ? 0xfff0b0 : 0xffcb5c);
-      mat.uniforms.uCoreColor.value.setHex(0xffffff);
-      mat.uniforms.uOpacity.value = isReady ? 0.64 : 0.50 + chargeProgress * 0.1;
-      spineMat.color.setHex(isReady ? 0xffffff : 0xffe494);
-      spineMat.opacity = isReady ? 0.96 : 0.85;
+      mat.uniforms.uOpacity.value = 0.64;
+      spineMat.color.setHex(0xffffff);
+      spineMat.opacity = 0.96;
     } else {
-      mat.uniforms.uColor.value.setHex(isReady ? 0xffe49c : 0xe89b44);
-      mat.uniforms.uCoreColor.value.setHex(isReady ? 0xfff8de : 0xffdf9e);
-      mat.uniforms.uOpacity.value = isReady ? 0.44 : 0.30 + chargeProgress * 0.08;
+      mat.uniforms.uColor.value.setHex(0xffcb5c);
+      mat.uniforms.uCoreColor.value.setHex(0xffffff);
+      mat.uniforms.uOpacity.value = 0.5 + chargeProgress * 0.1;
+      spineMat.color.setHex(0xffe494);
+      spineMat.opacity = 0.85;
     }
 
-    // 动态计算显示时长：确保越过抛物线最高点并继续向下弯折一段，方便玩家预判落点
     const g = -SPEAR_GRAVITY;
     const tApex = Math.max(0, velocity.y / g);
     const tGround =
       (velocity.y + Math.sqrt(Math.max(0, velocity.y * velocity.y + 2 * g * Math.max(0.05, origin.y)))) / g;
-    const displayDuration = Math.min(
-      tGround * state.maxGroundFrac,
-      Math.max(state.minDuration, tApex + state.pastApexTime)
-    );
-    const apexFrac = Math.max(0.28, Math.min(0.72, tApex / Math.max(0.05, displayDuration)));
-    mat.uniforms.uApexT.value = apexFrac;
-
     const speed = velocity.length();
+
+    // 末端：优先取与物体的首个交点，否则一直画到地面
+    let displayDuration = Math.max(0.08, tGround * state.maxGroundFrac);
+    let hitT = Infinity;
+    if (blockers && blockers.length > 0) {
+      hitT = firstContactTime(origin, velocity, displayDuration, blockers);
+    }
+    if (hitT < Infinity) {
+      const prev = state.lastHitT;
+      // 同一目标上连续命中才平滑；换目标/刚命中时直接贴合，避免光柱拖在狼身后
+      if (prev < Infinity && Math.abs(hitT - prev) * speed < 0.6) {
+        displayDuration = prev + (hitT - prev) * 0.4;
+      } else {
+        displayDuration = hitT;
+      }
+      state.lastHitT = hitT;
+    } else {
+      state.lastHitT = Infinity;
+    }
+    if (displayDuration > tGround) displayDuration = tGround;
+    mat.uniforms.uApexT.value = 1.0;
+
     const posArr = geo.attributes.position.array;
     const normArr = geo.attributes.normal.array;
     const spineArr = spineGeo.attributes.position.array;
@@ -446,11 +488,9 @@ export function createAimConeGuide(scene, config = {}) {
         Math.max(0.06, origin.y + velocity.y * t + 0.5 * SPEAR_GRAVITY * t * t),
         origin.z + velocity.z * t
       );
-      if (state.level >= 1) {
-        spineArr[i * 3] = pt.x;
-        spineArr[i * 3 + 1] = pt.y;
-        spineArr[i * 3 + 2] = pt.z;
-      }
+      spineArr[i * 3] = pt.x;
+      spineArr[i * 3 + 1] = pt.y;
+      spineArr[i * 3 + 2] = pt.z;
 
       tangent.set(velocity.x, velocity.y + SPEAR_GRAVITY * t, velocity.z).normalize();
 
@@ -485,23 +525,11 @@ export function createAimConeGuide(scene, config = {}) {
 
     geo.attributes.position.needsUpdate = true;
     geo.attributes.normal.needsUpdate = true;
-    if (state.level >= 1) {
-      spineGeo.attributes.position.needsUpdate = true;
-    }
-
-    // Lv2 地面预测落点光圈（贴地显示实际散布半径）
-    if (state.level >= 2) {
-      const gx = origin.x + velocity.x * tGround;
-      const gz = origin.z + velocity.z * tGround;
-      const groundR = Math.max(0.32, Math.min(1.6, speed * tGround * tanSpread * 1.15));
-      landingGroup.position.set(gx, 0.08, gz);
-      landingOuter.scale.setScalar(groundR);
-    }
+    spineGeo.attributes.position.needsUpdate = true;
   }
 
   return { update, setSpec, spec: state };
 }
-
 /**
  * 飞行中的标枪光带拖尾
  */

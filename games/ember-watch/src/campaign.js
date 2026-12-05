@@ -4,12 +4,15 @@
 export const LEVELS = [
   {
     name: '第 1 关 · 远雾异动',
-    subtitle: '滑屏预判弧线甩矛，蓄满触发贯穿矛',
+    subtitle: '按住屏幕拖动瞄准，松手投掷',
     kind: 'normal',
+    tutorial: true,
     spawns: [
-      { delay: 0.8, x: 0.0, type: 'straight', speed: 6.2 },
-      { delay: 3.6, x: -3.2, type: 'straight', speed: 6.8 },
-      { delay: 6.2, x: 3.1, type: 'straight', speed: 7.2 },
+      // 教学段：第 1 只慢速靠近、出场即在射程内、起跳点后移；扑空不扣心，补一只继续，直到击杀
+      { delay: 0.8, x: 0.0, type: 'straight', speed: 1.2, startZ: -5.8, pounceZ: -2.0, tutorial: true },
+      // 击杀第 1 只后才依次刷出，速度回到正常（留出钩爪教学的空档）
+      { delay: 4.5, x: -2.6, type: 'straight', speed: 6.2, needKills: 1 },
+      { delay: 0.0, x: 2.8, type: 'straight', speed: 6.4, needKills: 2 },
     ],
   },
   {

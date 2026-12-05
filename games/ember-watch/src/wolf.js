@@ -686,6 +686,15 @@ export function createProceduralWolf(options = {}) {
     bChest.getWorldPosition(bodyOut);
   }
 
+  // 视觉体表的骨架链（世界坐标）：屁股-胸 为躯干胶囊，颈-头 为头颈胶囊。
+  // 仅供光锥求交显示使用；命中判定仍走 getHitCenters 的宽容球。
+  function getBodyChain(hipOut, chestOut, neckOut, headOut) {
+    bPelvis.getWorldPosition(hipOut);
+    bChest.getWorldPosition(chestOut);
+    bNeck.getWorldPosition(neckOut);
+    bHead.getWorldPosition(headOut);
+  }
+
   return {
     root,
     attachNode: bChest,
@@ -693,5 +702,6 @@ export function createProceduralWolf(options = {}) {
     update,
     setFlash,
     getHitCenters,
+    getBodyChain,
   };
 }
