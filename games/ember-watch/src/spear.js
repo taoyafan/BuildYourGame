@@ -239,6 +239,11 @@ export function createAimConeGuide(scene, config = {}) {
     segments: config.segments ?? 28,
     radialSegments: config.radialSegments ?? 14,
     lastHitT: Infinity,
+    // 末端信息（供教学期高亮圈定位）：位置、切向、半径、是否被物体截断
+    endPoint: new THREE.Vector3(),
+    endTangent: new THREE.Vector3(0, 0, -1),
+    endRadius: 0,
+    endBlocked: false,
   };
 
   const segs = state.segments;
@@ -521,7 +526,14 @@ export function createAimConeGuide(scene, config = {}) {
         normArr[idx3 + 1] = radialDir.y;
         normArr[idx3 + 2] = radialDir.z;
       }
+
+      if (i === segs) {
+        state.endPoint.copy(pt);
+        state.endTangent.copy(tangent);
+        state.endRadius = radius;
+      }
     }
+    state.endBlocked = hitT < Infinity;
 
     geo.attributes.position.needsUpdate = true;
     geo.attributes.normal.needsUpdate = true;

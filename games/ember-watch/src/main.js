@@ -178,6 +178,25 @@ heldSpearMesh.add(handTipAnchor);
 const chargeFx = createChargeEffect(heldSpearMesh);
 const aimGuide = createAimConeGuide(scene, AIM_GUIDE_SPEC);
 
+// 教学期专用：光锥末端高亮圈（打中狼＝亮白锁定，没打中＝贴地金环），让玩家知道「要看光的末端」
+const tutorialEndRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.78, 1.0, 40),
+  new THREE.MeshBasicMaterial({
+    color: 0xffc860,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  })
+);
+tutorialEndRing.frustumCulled = false;
+tutorialEndRing.renderOrder = 20;
+tutorialEndRing.visible = false;
+scene.add(tutorialEndRing);
+const tmpMark = new THREE.Vector3();
+
 // ==========================================
 // 4. DOM UI 引用
 // ==========================================
@@ -209,6 +228,7 @@ const elOverlayDesc = document.getElementById('overlay-desc');
 const elOverlayStats = document.getElementById('overlay-stats');
 const elFollowTip = document.getElementById('follow-tip');
 const elTutorialTip = document.getElementById('tutorial-tip');
+const elCrystalMark = document.getElementById('crystal-mark');
 const elStartBtn = document.getElementById('start-btn');
 const elRankBtn = document.getElementById('rank-btn');
 const elMuteBtn = document.getElementById('mute-btn');
@@ -367,6 +387,12 @@ let tutorialKillBase = 0;
 let tutorialTipTimer = 0;
 let tutorialTipShown = false;
 let tutorialRespawnTimer = 0;
+// 钩爪教学：毕业时掉一颗必现的教学晶石；没抓到会再补，最多 3 颗
+let hookTutorialLeft = 0;
+let hookTutorialTimer = 0;
+let hookTutorialDone = false;
+// 钩爪教学是否已放行（抓到了，或补完 3 颗都没抓）：放行后才出第 2 只狼
+let hookTutorialCleared = false;
 
 let ownedUpgrades = {};
 let runMods = {
@@ -393,6 +419,21 @@ let torchThrower = null;
 let torchCooldown = 1.6;
 let snareTraps = null;
 const loot = createLootSystem(scene);
+
+// 钩爪教学晶石：放大 + 竖直光柱 + 14 秒寿命，屏幕上有点击标记
+function spawnTutorialCrystal() {
+  loot.spawnCrystal(0, -6.5, 8, { scale: 1.8, beam: true, life: 14, tutorial: true });
+}
+// 教学晶石自然过期（没被抓）：1.6 秒后再补一颗；补完 3 颗都没抓就放行，不再卡住出怪
+loot.setOnExpire(() => {
+  if (hookTutorialDone || gameState !== 'playing') return;
+  if (hookTutorialLeft > 0) {
+    hookTutorialLeft -= 1;
+    hookTutorialTimer = 1.6;
+  } else {
+    hookTutorialCleared = true;
+  }
+});
 
 let frostHunter = null;
 let frostCooldown = 1.4;
@@ -768,6 +809,10 @@ function advanceToNextWave() {
   waveClearDelay = 0;
   tutorialStage = 0;
   tutorialRespawnTimer = 0;
+  hookTutorialLeft = 0;
+  hookTutorialTimer = 0;
+  hookTutorialDone = true;
+  hookTutorialCleared = true;
   hideTutorialTip();
   if (waveIndex >= WAVES.length) {
     endRun(true);
@@ -1205,6 +1250,11 @@ function startRun() {
   tutorialTipTimer = 0;
   tutorialTipShown = false;
   tutorialRespawnTimer = 0;
+  hookTutorialLeft = 0;
+  hookTutorialTimer = 0;
+  hookTutorialDone = false;
+  hookTutorialCleared = false;
+  if (elCrystalMark) elCrystalMark.classList.add('hidden');
   if (elTutorialTip) {
     elTutorialTip.classList.add('hidden');
     elTutorialTip.classList.remove('done');
@@ -1233,6 +1283,11 @@ function endRun(won) {
   gameState = won ? 'victory' : 'gameover';
   tutorialStage = 0;
   tutorialRespawnTimer = 0;
+  hookTutorialLeft = 0;
+  hookTutorialTimer = 0;
+  hookTutorialDone = true;
+  hookTutorialCleared = true;
+  tutorialEndRing.visible = false;
   hideTutorialTip();
   setKeepScreenOn(false);
   isCharging = false;
@@ -1333,9 +1388,19 @@ let tapStartY = 0;
 let tapMoved = false;
 
 function tryHook(sx, sy) {
-  if (gameState !== 'playing' || reloadTimer > 0) return false;
-  const target = loot.findTapTarget(camera, sx, sy, IS_TOUCH_DEVICE ? 56 : 40);
-  if (!target || !loot.startHook(target, hookHandWorld)) return false;
+  if (gameState !== 'playing') return false;
+  const target = loot.findTapTarget(camera, sx, sy, IS_TOUCH_DEVICE ? 56 : 40, true);
+  if (!target) return false;
+  // 教学晶石不占投矛冷却，避免「刚投完矛点不动」
+  if (!target.tutorial && reloadTimer > 0) return false;
+  if (!loot.startHook(target, hookHandWorld)) return false;
+  if (target.tutorial) {
+    // 钩爪教学完成：不再补晶石，放行第 2 只狼
+    hookTutorialDone = true;
+    hookTutorialCleared = true;
+    hookTutorialLeft = 0;
+    hookTutorialTimer = 0;
+  }
   reloadTimer = runMods.throwCooldown;
   sound.playThrow(false);
   return true;
@@ -1393,8 +1458,17 @@ window.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'touch' && e.pointerId !== activeTouchId) return;
   activeTouchId = null;
   isCharging = false;
-  const isTap = !tapMoved && performance.now() - tapStartTime <= TAP_MAX_MS;
-  if (!(isTap && tryHook(e.clientX, e.clientY))) throwSpear();
+
+  // 教学晶石：按在它身上松手就算钩爪，不受「轻点」时长/位移限制（新手常按得慢、手指会抖）
+  let hooked = false;
+  if (gameState === 'playing' && loot.tutorialCrystal()) {
+    const near = loot.findTapTarget(camera, e.clientX, e.clientY, IS_TOUCH_DEVICE ? 56 : 40, true);
+    if (near && near.tutorial) hooked = tryHook(e.clientX, e.clientY);
+  }
+  if (!hooked) {
+    const isTap = !tapMoved && performance.now() - tapStartTime <= TAP_MAX_MS;
+    if (!(isTap && tryHook(e.clientX, e.clientY))) throwSpear();
+  }
   chargeVal = 0;
   chargeReady = false;
 });
@@ -1590,6 +1664,44 @@ function animate(now) {
     aimGuide.update(camera.position, tmpDir, false, 0, false);
   }
 
+  // 教学期：光锥末端高亮圈 + 钩爪晶石屏幕标记
+  const spec = aimGuide.spec;
+  if (gameState === 'playing' && tutorialStage === 1 && activeAiming && spec.endRadius > 0) {
+    const pulse = 1 + 0.18 * Math.sin(elapsed * 9);
+    const baseR = Math.max(0.55, spec.endRadius * 2.4);
+    tutorialEndRing.visible = true;
+    tutorialEndRing.position.copy(spec.endPoint);
+    tutorialEndRing.scale.setScalar(baseR * (spec.endBlocked ? pulse * 0.82 : pulse));
+    if (spec.endBlocked) {
+      // 打在狼身上：面向玩家、亮白，表示「松手就中」
+      tutorialEndRing.quaternion.copy(camera.quaternion);
+      tutorialEndRing.material.color.setHex(0xffffff);
+      tutorialEndRing.material.opacity = 0.95;
+    } else {
+      // 落在地面：贴地金环，表示「光会落在这里」
+      tutorialEndRing.rotation.set(-Math.PI / 2, 0, 0);
+      tutorialEndRing.material.color.setHex(0xffc860);
+      tutorialEndRing.material.opacity = 0.6;
+    }
+  } else {
+    tutorialEndRing.visible = false;
+  }
+
+  const tutCrystal = gameState === 'playing' ? loot.tutorialCrystal() : null;
+  if (tutCrystal && elCrystalMark) {
+    tmpMark.copy(tutCrystal.mesh.position).project(camera);
+    if (tmpMark.z < 1) {
+      const px = (tmpMark.x * 0.5 + 0.5) * window.innerWidth;
+      const py = (-tmpMark.y * 0.5 + 0.5) * window.innerHeight;
+      elCrystalMark.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+      elCrystalMark.classList.remove('hidden');
+    } else {
+      elCrystalMark.classList.add('hidden');
+    }
+  } else if (elCrystalMark) {
+    elCrystalMark.classList.add('hidden');
+  }
+
   // 更新 3D 肉鸽实体（烈焰门、尖刺拒马、霜晶猎手）
   if (flameGate) flameGate.update(elapsed);
   if (spikeBarricade) spikeBarricade.update(dt);
@@ -1653,7 +1765,8 @@ function animate(now) {
     if (tutorialRespawnTimer > 0) {
       tutorialRespawnTimer -= dt;
       if (tutorialRespawnTimer <= 0 && activeWolves.length === 0) {
-        spawnWolf({ x: 0, type: 'straight', speed: 1.2, startZ: -5.8, pounceZ: -2.0, tutorial: true });
+        // 补怪参数直接取第一关配置里的教学狼，避免两处不一致
+        spawnWolf(WAVES[0].spawns[0]);
       }
     }
     if (kills > tutorialKillBase) {
@@ -1662,9 +1775,19 @@ function animate(now) {
       // 从毕业这一刻重新计时，留出抓晶石的空档再上第 2 只狼
       waveTimer = 0;
       hideTutorialTip();
-      // 毕业礼物：一颗必定出现的晶石，教钩爪
-      loot.spawnCrystal(0, -6.5, 8);
-      showWaveBanner('烽火点亮！', '轻点雪地上的余烬晶石，甩钩爪收回来');
+      // 毕业礼物：一颗必定出现、带光柱的教学晶石，教钩爪
+      spawnTutorialCrystal();
+      hookTutorialLeft = 2;
+      hookTutorialDone = false;
+      showWaveBanner('干得漂亮！', '轻点发光的那根光柱，把晶石钩回来');
+    }
+  }
+
+  // 钩爪教学晶石：过期没抓到就再补一颗，保证一定学得会
+  if (gameState === 'playing' && hookTutorialTimer > 0) {
+    hookTutorialTimer -= dt;
+    if (hookTutorialTimer <= 0 && !hookTutorialDone && !loot.tutorialCrystal()) {
+      spawnTutorialCrystal();
     }
   }
 
@@ -1679,6 +1802,8 @@ function animate(now) {
         const next = curWave.spawns[waveSpawnCursor];
         // 教学关串行：按累计击杀数放行（扑空消散不算击杀），且一次只放一只
         if (typeof next.needKills === 'number' && kills < next.needKills) break;
+        // 钩爪教学没完成前不出第 2 只狼，别让狼打断教学
+        if (next.needHook && !hookTutorialCleared) break;
         spawnWolf(next);
         waveSpawnCursor++;
         if (typeof next.needKills === 'number') break;

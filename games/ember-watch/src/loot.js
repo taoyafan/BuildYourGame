@@ -7,9 +7,14 @@ const HOOK_BACK_TIME = 0.32;
 
 const crystalGeo = new THREE.OctahedronGeometry(0.26, 0);
 const glowGeo = new THREE.RingGeometry(0.3, 0.5, 18);
+// 教学晶石专用：竖直光柱，远处也能一眼看到
+const beamGeo = new THREE.CylinderGeometry(0.05, 0.16, 3.4, 12, 1, true);
+beamGeo.translate(0, 1.7, 0);
 
 export function createLootSystem(scene) {
   const crystals = [];
+  // 教学晶石自然过期（没被抓）时回调，交给上层决定是否补一颗
+  let onExpire = null;
 
   const lineGeo = new THREE.BufferGeometry();
   lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
@@ -24,7 +29,9 @@ export function createLootSystem(scene) {
   let hook = null; // { crystal, t, from: Vector3 }
   const tmp = new THREE.Vector3();
 
-  function spawnCrystal(x, z, value) {
+  function spawnCrystal(x, z, value, opts = {}) {
+    const scale = opts.scale ?? 1;
+    const life = opts.life ?? CRYSTAL_LIFE;
     const mat = new THREE.MeshStandardMaterial({
       color: 0xffb347,
       emissive: 0xff7a1a,
@@ -35,6 +42,7 @@ export function createLootSystem(scene) {
     });
     const mesh = new THREE.Mesh(crystalGeo, mat);
     mesh.position.set(Math.max(-2.6, Math.min(2.6, x)), 0.5, Math.min(-1.0, z));
+    mesh.scale.setScalar(scale);
     const glow = new THREE.Mesh(
       glowGeo,
       new THREE.MeshBasicMaterial({
@@ -48,24 +56,47 @@ export function createLootSystem(scene) {
     );
     glow.rotation.x = -Math.PI / 2;
     glow.position.set(mesh.position.x, 0.05, mesh.position.z);
+    glow.scale.setScalar(scale);
     scene.add(mesh);
     scene.add(glow);
-    crystals.push({ mesh, glow, mat, value, life: CRYSTAL_LIFE, hooked: false });
+
+    let beam = null;
+    if (opts.beam) {
+      beam = new THREE.Mesh(
+        beamGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xffc070,
+          transparent: true,
+          opacity: 0.5,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      beam.position.set(mesh.position.x, 0.05, mesh.position.z);
+      scene.add(beam);
+    }
+
+    crystals.push({ mesh, glow, beam, mat, value, life, hooked: false, tutorial: !!opts.tutorial });
   }
 
   function removeCrystal(c) {
     scene.remove(c.mesh);
     scene.remove(c.glow);
+    if (c.beam) {
+      scene.remove(c.beam);
+      c.beam.material.dispose();
+    }
     c.mat.dispose();
     c.glow.material.dispose();
     const idx = crystals.indexOf(c);
     if (idx >= 0) crystals.splice(idx, 1);
   }
 
-  // 返回屏幕上距离点击点最近、且在 maxPx 内的地面晶石
-  function findTapTarget(camera, sx, sy, maxPx) {
+  // 返回屏幕上距离点击点最近、且在 maxPx 内的地面晶石；tutorialBoost 时教学晶石的判定范围放宽
+  function findTapTarget(camera, sx, sy, maxPx, tutorialBoost = false) {
     let best = null;
-    let bestD = maxPx * maxPx;
+    let bestD = Infinity;
     for (const c of crystals) {
       if (c.hooked) continue;
       tmp.copy(c.mesh.position).project(camera);
@@ -73,7 +104,8 @@ export function createLootSystem(scene) {
       const px = (tmp.x * 0.5 + 0.5) * window.innerWidth;
       const py = (-tmp.y * 0.5 + 0.5) * window.innerHeight;
       const d = (px - sx) * (px - sx) + (py - sy) * (py - sy);
-      if (d <= bestD) {
+      const limit = tutorialBoost && c.tutorial ? maxPx * 2.2 : maxPx;
+      if (d <= limit * limit && d < bestD) {
         bestD = d;
         best = c;
       }
@@ -100,14 +132,25 @@ export function createLootSystem(scene) {
     for (let i = crystals.length - 1; i >= 0; i--) {
       const c = crystals[i];
       c.mesh.rotation.y += dt * 2.4;
-      if (c.hooked) continue;
+      if (c.hooked) {
+        if (c.beam) c.beam.visible = false;
+        continue;
+      }
       c.life -= dt;
-      c.mesh.position.y = 0.5 + Math.sin(elapsed * 3 + i) * 0.08;
+      c.mesh.position.y = c.mesh.scale.x * (0.5 + Math.sin(elapsed * 3 + i) * 0.08);
       // 最后 1.5 秒闪烁提示即将消失
       const blink = c.life < 1.5 ? (Math.sin(elapsed * 22) > 0 ? 1 : 0.25) : 1;
       c.mat.opacity = blink;
       c.glow.material.opacity = 0.55 * blink;
-      if (c.life <= 0) removeCrystal(c);
+      if (c.beam) {
+        c.beam.material.opacity = (0.34 + 0.16 * Math.sin(elapsed * 5)) * blink;
+        c.beam.rotation.y += dt * 0.6;
+      }
+      if (c.life <= 0) {
+        const wasTutorial = c.tutorial;
+        removeCrystal(c);
+        if (wasTutorial && onExpire) onExpire();
+      }
     }
 
     if (!hook) return;
@@ -136,11 +179,27 @@ export function createLootSystem(scene) {
     return crystals.length;
   }
 
+  // 教学晶石（还没被钩住的），供屏幕标记定位
+  function tutorialCrystal() {
+    for (const c of crystals) {
+      if (c.tutorial && !c.hooked) return c;
+    }
+    return null;
+  }
+
+  function hookBusy() {
+    return !!hook;
+  }
+
+  function setOnExpire(fn) {
+    onExpire = fn;
+  }
+
   function clear() {
     while (crystals.length) removeCrystal(crystals[0]);
     hook = null;
     hookLine.visible = false;
   }
 
-  return { spawnCrystal, findTapTarget, startHook, update, count, clear };
+  return { spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
 }

@@ -95,45 +95,135 @@
       color: #b7d2f2;
     }
 
-    /* 第一关手势引导（投矛教学，击杀首只后淡出） */
+    /* 第一关手势引导（投矛教学，击杀首只后淡出）：屏幕中下部的手指轨迹演示 + 说明 */
     #tutorial-tip {
       position: fixed;
       left: 50%;
-      bottom: 24%;
+      top: 55%;
       transform: translate(-50%, 0);
       display: flex;
+      flex-direction: column;
       align-items: center;
-      gap: 10px;
-      padding: 10px 16px;
-      border-radius: 999px;
-      background: rgba(12, 22, 38, 0.74);
-      border: 1px solid rgba(255, 203, 92, 0.42);
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+      gap: 8px;
       pointer-events: none;
       z-index: 14;
       opacity: 1;
-      transition: opacity 0.4s ease, transform 0.4s ease;
+      transition: opacity 0.4s ease;
     }
-    #tutorial-tip.done {
-      opacity: 0;
-      transform: translate(-50%, 8px);
+    #tutorial-tip.done { opacity: 0; }
+    #tutorial-tip.hidden { display: flex !important; opacity: 0; }
+    .tip-stage {
+      position: relative;
+      width: 92px;
+      height: 132px;
     }
-    #tutorial-tip .tip-hand {
-      font-size: 26px;
+    .tip-track {
+      position: absolute;
+      left: 50%;
+      top: 10px;
+      bottom: 10px;
+      width: 0;
+      border-left: 2px dashed rgba(255, 217, 138, 0.6);
+      transform: translateX(-1px);
+    }
+    .tip-finger {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      width: 58px;
+      height: 58px;
+      margin-left: -29px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 232, 170, 0.95) 0%, rgba(255, 190, 80, 0.55) 55%, rgba(255, 190, 80, 0) 72%);
+      border: 2px solid rgba(255, 244, 210, 0.96);
+      box-shadow: 0 0 24px rgba(255, 200, 90, 0.8);
+      animation: tip-swipe 2.2s ease-in-out infinite;
+    }
+    .tip-finger::after {
+      content: '';
+      position: absolute;
+      inset: -14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 226, 150, 0.75);
+      animation: tip-ripple 2.2s ease-out infinite;
+    }
+    @keyframes tip-swipe {
+      0%   { transform: translateY(0) scale(0.7); opacity: 0; }
+      12%  { transform: translateY(0) scale(1); opacity: 1; }
+      55%  { transform: translateY(-74px) scale(1); opacity: 1; }
+      68%  { transform: translateY(-74px) scale(1.4); opacity: 0; }
+      100% { transform: translateY(-74px) scale(1.4); opacity: 0; }
+    }
+    @keyframes tip-ripple {
+      0%, 10% { transform: scale(0.7); opacity: 0; }
+      22% { transform: scale(1); opacity: 0.9; }
+      42% { transform: scale(1.5); opacity: 0; }
+      100% { transform: scale(1.5); opacity: 0; }
+    }
+    .tip-text {
+      padding: 9px 16px;
+      border-radius: 14px;
+      background: rgba(8, 16, 30, 0.9);
+      border: 1px solid rgba(255, 203, 92, 0.8);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+      font-size: 15px;
+      line-height: 1.55;
+      color: #f4f7ff;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .tip-text b { color: #ffd98a; }
+
+    /* 钩爪教学：跟随教学晶石的点击标记 */
+    #crystal-mark {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+      z-index: 15;
+    }
+    #crystal-mark .cm-ring {
+      position: absolute;
+      left: -36px;
+      top: -36px;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 232, 160, 0.96);
+      box-shadow: 0 0 20px rgba(255, 190, 80, 0.85);
+      animation: cm-pulse 1.1s ease-in-out infinite;
+    }
+    #crystal-mark .cm-finger {
+      position: absolute;
+      left: -17px;
+      top: 4px;
+      font-size: 34px;
       line-height: 1;
-      color: #ffd98a;
-      animation: tip-drag 1.6s ease-in-out infinite;
+      animation: cm-tap 1.1s ease-in-out infinite;
     }
-    #tutorial-tip .tip-text {
-      font-size: 13px;
-      line-height: 1.35;
-      color: #e8f1ff;
+    #crystal-mark .cm-label {
+      position: absolute;
+      left: 0;
+      top: -84px;
+      transform: translateX(-50%);
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: #ffd98a;
+      color: #1c1205;
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
     }
-    #tutorial-tip .tip-text b { color: #ffd98a; }
-    #tutorial-tip .tip-text span { font-size: 12px; color: #9fb6d4; }
-    @keyframes tip-drag {
-      0%, 100% { transform: translateY(6px); }
-      50% { transform: translateY(-6px); }
+    @keyframes cm-pulse {
+      0%, 100% { transform: scale(0.82); opacity: 0.85; }
+      50% { transform: scale(1.12); opacity: 1; }
+    }
+    @keyframes cm-tap {
+      0%, 100% { transform: translateY(5px) scale(1); }
+      50% { transform: translateY(-5px) scale(0.9); }
     }
 
     /* 命中飘字 */
@@ -803,8 +893,17 @@
   </div>
 
   <div id="tutorial-tip" class="hidden">
-    <div class="tip-hand">☝</div>
-    <div class="tip-text"><b>按住屏幕</b>并滑动瞄准<br /><span>松开手指即投掷</span></div>
+    <div class="tip-stage">
+      <div class="tip-track"></div>
+      <div class="tip-finger"></div>
+    </div>
+    <div class="tip-text"><b>按住屏幕</b>上下滑动瞄准<br />把<b>光的末端</b>套到狼身上，<b>松手</b>投掷</div>
+  </div>
+
+  <div id="crystal-mark" class="hidden">
+    <div class="cm-ring"></div>
+    <div class="cm-finger">👆</div>
+    <div class="cm-label">轻点这颗晶石</div>
   </div>
 
   <div id="popup-layer"></div>
