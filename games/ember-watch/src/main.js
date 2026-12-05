@@ -387,6 +387,8 @@ let tutorialKillBase = 0;
 let tutorialTipTimer = 0;
 let tutorialTipShown = false;
 let tutorialRespawnTimer = 0;
+// 首只教学狼的死亡位置：毕业晶石就掉在它倒下的地方，避免狼在左、晶石在中间
+let tutorialKillPos = null;
 // 钩爪教学：毕业时掉一颗必现的教学晶石；没抓到会再补，最多 3 颗
 let hookTutorialLeft = 0;
 let hookTutorialTimer = 0;
@@ -422,7 +424,9 @@ const loot = createLootSystem(scene);
 
 // 钩爪教学晶石：放大 + 竖直光柱 + 14 秒寿命，屏幕上有点击标记
 function spawnTutorialCrystal() {
-  loot.spawnCrystal(0, -6.5, 8, { scale: 1.8, beam: true, life: 14, tutorial: true });
+  const px = tutorialKillPos ? tutorialKillPos.x : 0;
+  const pz = tutorialKillPos ? tutorialKillPos.z : -6.5;
+  loot.spawnCrystal(px, pz, 8, { scale: 1.8, beam: true, life: 14, tutorial: true });
 }
 // 教学晶石自然过期（没被抓）：1.6 秒后再补一颗；补完 3 颗都没抓就放行，不再卡住出怪
 loot.setOnExpire(() => {
@@ -809,6 +813,7 @@ function advanceToNextWave() {
   waveClearDelay = 0;
   tutorialStage = 0;
   tutorialRespawnTimer = 0;
+  tutorialKillPos = null;
   hookTutorialLeft = 0;
   hookTutorialTimer = 0;
   hookTutorialDone = true;
@@ -975,8 +980,10 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
   const gain = stats.reward + (isHeadshot ? HEADSHOT_BONUS : 0) + (isAir ? AIR_KILL_BONUS : 0);
   embers += gain;
   embersEarned += gain;
-  // 教学期不掉随机晶石：钩爪教学只认毕业时那颗必出现的
-  if (tutorialStage !== 1 && Math.random() < stats.crystalChance) {
+  // 教学期不掉随机晶石：记下首只狼倒下的位置，毕业晶石就掉在这里
+  if (tutorialStage === 1) {
+    tutorialKillPos = { x: w.x, z: w.z };
+  } else if (Math.random() < stats.crystalChance) {
     loot.spawnCrystal(w.x, w.z, stats.crystalValue);
   }
   if (w.type === 'boss') {
@@ -1250,6 +1257,7 @@ function startRun() {
   tutorialTipTimer = 0;
   tutorialTipShown = false;
   tutorialRespawnTimer = 0;
+  tutorialKillPos = null;
   hookTutorialLeft = 0;
   hookTutorialTimer = 0;
   hookTutorialDone = false;
@@ -1283,6 +1291,7 @@ function endRun(won) {
   gameState = won ? 'victory' : 'gameover';
   tutorialStage = 0;
   tutorialRespawnTimer = 0;
+  tutorialKillPos = null;
   hookTutorialLeft = 0;
   hookTutorialTimer = 0;
   hookTutorialDone = true;
