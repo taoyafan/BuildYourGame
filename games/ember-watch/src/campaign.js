@@ -26,7 +26,8 @@ const strongPack = t => [...pack(t,0,3), elite(t+1)];
 export const OUTPOSTS = [
   ['雪原哨站','火把掷手',[
     night('套住影狼，松手投矛；轻点晶石拾取',tutorial),
-    night('连续守住两拨近狼',[wolf(0.5,0), ...pack(3,-1,2), ...pack(6,1,2)]),
+    { ...night('守住两拨近狼',[wolf(0.5,-1), ...pack(3,1,2)]),
+      piercingPair: [wolf(0,-0.48,'straight',0,{startZ:-8.4}), wolf(0,0.32,'straight',0,{startZ:-10.4})] },
     night('赤眸影狼可用蓄力或爆头击破',[elite(0.5), ...pack(4,1,2), elite(7)])]],
   ['林缘营地','拒马蓝图 · 防线位',[
     night('火把落在最前的影狼身边',[...pack(0.5,0,3,5).map(w=>({...w,startZ:-17})),wolf(4,-3),wolf(6,3)]),

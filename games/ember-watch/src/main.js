@@ -403,6 +403,7 @@ let runsPlayed = 0;
 
 // 第一关教学：1 = 投矛教学未毕业，2 = 已毕业（钩爪 + 正常战斗），0 = 非教学关
 let tutorialStage = 0;
+let piercingLesson = null;
 let tutorialTipTimer = 0;
 let tutorialTipShown = false;
 // 首只教学狼的死亡位置：毕业晶石就掉在它倒下的地方，避免狼在左、晶石在中间
@@ -599,7 +600,10 @@ const enemyIntel = document.getElementById('enemy-intel');
 let lastIntel = '';
 function updateEnemyIntel() {
   let hint = '';
-  if (gameState === 'playing') {
+  if (gameState === 'playing' && piercingLesson) {
+    hint = chargeReady ? '已蓄满　·　对准两狼重叠处，松手投矛'
+      : isCharging ? '保持按住　·　等矛尖发亮再松手' : piercingLesson.hint;
+  } else if (gameState === 'playing') {
     for (const w of activeWolves) {
       if (w.state === 'howl') { hint = '嚎叫中　·　命中蓝鬃狼，打断增援'; break; }
       if (w.state === 'exposed') { hint = '侧腹暴露　·　趁披甲兽侧身投矛'; break; }
@@ -669,7 +673,7 @@ function styleWeapon(mesh,id) {
 }
 function spawnSingleSpear(origin, velocity, isCharged) {
   const mesh = createSpearMesh({ charged: isCharged });
-  styleWeapon(mesh, profile.weapon);
+  styleWeapon(mesh, piercingLesson ? 'spear' : profile.weapon);
   mesh.position.copy(origin);
   const lookTarget = origin.clone().add(velocity);
   mesh.lookAt(lookTarget);
@@ -685,7 +689,7 @@ function spawnSingleSpear(origin, velocity, isCharged) {
     prevPos: origin.clone(),
     vel: velocity.clone(),
     isCharged,
-    isFlaming: profile.weapon==='blast',
+    isFlaming: !piercingLesson && profile.weapon==='blast',
     pierceLeft: isCharged ? runMods.chargedPierce : 1,
     hitWolves: new Set(),
     age: 0,
@@ -882,7 +886,16 @@ function advanceToNextWave() {
   quiverRegen = 0;
   updateQuiverHud();
   updateHud();
-  showWaveBanner(WAVES[waveIndex].name, WAVES[waveIndex].subtitle);
+  const night = WAVES[waveIndex];
+  if (night.piercingPair) {
+    if (!profile.seen.includes('piercing-pair')) {
+      piercingLesson = {targets:night.piercingPair.map(spawnWolf), retryDelay:0, hint:'按住瞄准两狼重叠处，蓄满后一矛穿两只'};
+      styleWeapon(heldSpearMesh,'spear');
+    } else {
+      for (const wolf of night.piercingPair) spawnWolf({...wolf, speed:5.5, startZ:NORMAL_SPAWN_Z});
+    }
+  }
+  showWaveBanner(night.name, piercingLesson ? '两狼一线 · 满蓄贯穿' : night.subtitle);
   sound.playWaveHorn();
 }
 
@@ -1247,6 +1260,34 @@ function spawnWolf(cfg) {
     elBossFill.style.width = '100%';
     elBossBar.classList.remove('hidden');
   }
+  return wolf;
+}
+
+function updatePiercingLesson(dt) {
+  const lesson = piercingLesson;
+  if (!lesson.targets.some(w => w.hp <= 0)) return;
+  // 让已经击中第一只狼的矛先飞过后狼，再补回缺失的目标。
+  const backZ = Math.min(...lesson.targets.map(w => w.z));
+  if (activeSpears.some(s => s.isCharged && s.hitWolves.size && s.pos.z > backZ - 2)) return;
+  lesson.retryDelay += dt;
+  if (lesson.retryDelay < 0.45) return;
+  const pair = WAVES[waveIndex].piercingPair;
+  lesson.targets = lesson.targets.map((w,i) => w.hp > 0 ? w : spawnWolf(pair[i]));
+  lesson.retryDelay = 0;
+  lesson.hint = '再试一次　·　让同一支满蓄标枪穿过两只狼';
+}
+
+function finishPiercingLesson() {
+  for (const wolf of piercingLesson.targets) {
+    kills++;
+    rewardKill(wolf);
+  }
+  piercingLesson = null;
+  profile.seen.push('piercing-pair');
+  saveExpedition(profile);
+  styleWeapon(heldSpearMesh,profile.weapon);
+  unlockAchievement('multi_pierce');
+  showWaveBanner('一矛穿双狼！','下一拨影狼即将抵达');
 }
 
 function clearEntities() {
@@ -1331,6 +1372,7 @@ function updateHud() {
 function startRun() {
   sound.unlock();
   clearEntities();
+  piercingLesson=null;
   queuedCrystal=null;
   offeredBlueprints.clear();
 
@@ -1663,7 +1705,7 @@ document.getElementById('reward-next').onclick=()=>{
   elOverlay.classList.remove('hidden');
 };
 const bestiary={
-  elite:['赤眸狼','按住瞄准，等矛尖蓄满发亮再松手。基础标枪蓄满一击就能击倒赤眸狼。'],
+  elite:['赤眸狼','赤眸狼能扛住普通一矛。瞄准头部或用满蓄标枪击破它。'],
   breaker:['啃障狼','它会压低肩膀咬拒马。每咬一口木桩都会开裂，第三口就会拆毁。'],
   howler:['蓝鬃嚎叫狼','看到它仰头就投矛。命中可以打断嚎叫，放任它叫完会引来两只狼。'],
   armor:['披甲兽','正面的肩甲会抵挡伤害。等它冲近并转过侧身，命中侧腹可造成额外伤害。'],
@@ -1904,7 +1946,7 @@ function animate(now) {
 
   // 教学期：光锥末端高亮圈 + 钩爪晶石屏幕标记
   const spec = aimGuide.spec;
-  if (gameState === 'playing' && tutorialStage === 1 && activeAiming && spec.endRadius > 0) {
+  if (gameState === 'playing' && (tutorialStage === 1 || piercingLesson) && activeAiming && spec.endRadius > 0) {
     const pulse = 1 + 0.18 * Math.sin(elapsed * 9);
     const baseR = Math.max(0.55, spec.endRadius * 2.4);
     tutorialEndRing.visible = true;
@@ -2041,7 +2083,9 @@ function animate(now) {
   // ==========================================
   if (gameState === 'playing') {
     const curWave = WAVES[waveIndex];
-    if (curWave) {
+    if (piercingLesson) {
+      updatePiercingLesson(dt);
+    } else if (curWave) {
       waveTimer += dt;
       while (waveSpawnCursor < curWave.spawns.length && waveTimer >= curWave.spawns[waveSpawnCursor].delay) {
         const next = curWave.spawns[waveSpawnCursor];
@@ -2356,9 +2400,14 @@ function animate(now) {
         if(armored) showPopup(tmpBody,'甲板减伤','normal');
 
         if (w.hp <= 0) {
-          kills++;
-          rewardKill(w, isHeadshot, isAir);
-          if (isHeadshot) {
+          const practice = piercingLesson && piercingLesson.targets.includes(w);
+          if (practice) {
+            if (s.isCharged && piercingLesson.targets.every(target=>s.hitWolves.has(target))) finishPiercingLesson();
+          } else {
+            kills++;
+            rewardKill(w, isHeadshot, isAir);
+          }
+          if (isHeadshot && !practice) {
             headshots++;
             if (headshots >= 5) unlockAchievement('headshot_5');
           }
