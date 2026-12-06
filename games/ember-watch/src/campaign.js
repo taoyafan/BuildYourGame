@@ -51,9 +51,9 @@ export const OUTPOSTS = [
     night('远处呼援，近处冲锋',[howl(0.5),...pack(1,-1,4),elite(5)]),
     night('守住峡口',[howl(0.4),...runners(2),howl(5),...pack(6,0,3)])]],
   ['旧矿道','贯甲矛 / 重弩手 · 自选',[
-    night('甲兽冲撞后会露出侧腹',[armor(0.5),wolf(6,-3)]),
-    night('让过正面甲板',[armor(0.5),...runners(3),elite(6)]),
-    night('矿道突围',[armor(0.5),howl(2),...strongPack(5)])]],
+    night('认准银色肩甲，侧身时命中有额外伤害',[{...armor(0.5),hp:3}]),
+    night('先守住快狼，再迎击披甲兽',[wolf(0.5,-2,'strafe',7.4),{...armor(3.5),hp:4},wolf(11,2)]),
+    night('打断嚎叫，再守住矿道出口',[howl(0.5),{...armor(7),hp:4,needClear:true},...pack(14,-1,2,6)])]],
   ['内谷关隘','余烬采集员',[
     night('甲板掩护后排',[armor(0.5),...pack(1.8,0,4)]),
     night('留意越过前排的快狼',[armor(0.5),...runners(2),...runners(5)]),

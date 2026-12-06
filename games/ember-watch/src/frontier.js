@@ -59,19 +59,26 @@ export function buildBattleRoute(scene) {
   scene.add(root);
   return function setPost(id) {
     root.clear();
-    const feature=landmark(id);
-    feature.scale.setScalar(id<=2?2:2.5);
-    feature.position.set(0,id>=3&&id<=5?-0.76:0,id===4?-6:id===5?3:-17);
-    if(id===1 || id===2) feature.position.x=-6;
-    root.add(feature);
-    if(id===3 || id===4) {
-      // Bridge deck stays above water; the snow ground is the bank.
-      part(root,'box',0x42667a,0,0.012,feature.position.z,42,0.03,13);
-      feature.position.y=-0.18;
+    if (id >= 3 && id <= 5) {
+      const deck = new THREE.Group();
+      bridge(deck);
+      deck.scale.set(3.3, 1, 4);
+      // Wolves walk at y=0 and crystal halos sit at .05. Keep stone between them.
+      deck.position.set(0, -.30, id === 3 ? -40 : id === 4 ? -10 : 21);
+      root.add(deck);
+      for (const side of [-1, 1]) {
+        part(root, 'box', 0x42667a, side * 15, .012, deck.position.z, 18, .018, 30);
+        if (id === 5) tower(root, side * 8, 2);
+      }
+    } else {
+      const feature = landmark(id);
+      feature.scale.setScalar(id <= 2 ? 1.15 : 1.5);
+      feature.position.set(id <= 2 ? -11 : -14, 0, -21);
+      root.add(feature);
     }
     if(id===2) {
       part(root,'cone',0xffa548,-9,1.1,-16,1.1,2.2,1.1);
-      for(let i=0;i<7;i++) pine(root,7+i%2,-6-i*3,3+i%3);
+      for(let i=0;i<7;i++) pine(root,11+i%2,-6-i*3,2+i%3);
     }
     if(id>=6) {
       for(let i=0;i<12;i++) for(const side of [-1,1])
@@ -82,13 +89,40 @@ export function buildBattleRoute(scene) {
       scene.fog.color.setHex(0x101e36);
       scene.background.setHex(0x0d1729);
     }
-    if(id<10) {
+    if(id<10 && id!==3 && id!==4) {
       const next=landmark(id+1);
-      next.position.set(-3,0,-40);
-      next.scale.setScalar(2);
+      next.position.set(12,0,-43);
+      next.scale.setScalar(1.2);
       root.add(next);
     }
   };
+}
+
+function stationMarker(index) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 144;
+  const ctx = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({map:texture, depthTest:false, depthWrite:false, fog:false}));
+  sprite.userData.index = index;
+  sprite.renderOrder = 4;
+  function paint(cleared, selected) {
+    const done = index < cleared, locked = index > cleared;
+    const ink = selected ? '#ffdc92' : done ? '#a5f1d4' : locked ? '#acb8c5' : '#ffcb7a';
+    ctx.clearRect(0, 0, 128, 144);
+    ctx.fillStyle = locked ? '#344454' : done ? '#184743' : '#543821';
+    ctx.strokeStyle = ink; ctx.lineWidth = selected ? 7 : 3;
+    ctx.beginPath(); ctx.moveTo(64,7); ctx.lineTo(109,31); ctx.lineTo(109,84);
+    ctx.lineTo(64,119); ctx.lineTo(19,84); ctx.lineTo(19,31); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = 'bold 46px sans-serif';
+    ctx.fillText(String(index+1),64,68);
+    ctx.font = 'bold 22px sans-serif'; ctx.fillText(done ? '已亮' : locked ? '锁定' : '可守',64,94);
+    sprite.scale.set(selected ? 2.45 : 2.1, selected ? 2.76 : 2.36, 1);
+    texture.needsUpdate = true;
+  }
+  return {sprite, paint};
 }
 
 export function createSandTable(renderer,posts,onSelect) {
@@ -99,22 +133,39 @@ export function createSandTable(renderer,posts,onSelect) {
   const sun=new THREE.DirectionalLight(0xffd6aa,2.3);
   sun.position.set(-9,15,7); world.add(sun);
   const camera=new THREE.OrthographicCamera(-7,7,10,-10,0.1,120);
-  const positions=[], lights=[], targets=[];
+  const positions=[], lights=[], targets=[], markers=[];
+  // The road crosses one river. The central station stands on its span.
+  const span = new THREE.Group();
+  bridge(span);
+  span.scale.set(0.86,1.2,1.58);
+  span.position.set(0,.36,-17.4);
+  world.add(span);
+  part(world,'box',0x38576b,0,-.4,-17.4,33,.4,9);
   for(let i=0;i<posts.length;i++) {
-    const z=-i*5.8, x=Math.sin(i*1.1)*2.4;
+    const z=-i*5.8, x=i>=2 && i<=4 ? 0 : Math.sin(i*1.1)*2.4;
     const pos=new THREE.Vector3(x,0,z);
     positions.push(pos);
-    part(world,'rock',i<5?0x91a9a9:0x657282,x,-1.3,z,13,3.3,9);
-    const g=landmark(i+1);
-    g.position.copy(pos); g.scale.setScalar(0.66); world.add(g);
-    if(i<5) for(let j=0;j<4;j++) pine(world,x+(j%2?4.2:-4),z+j-2,1.6+j*0.24);
+    const crossing = i >= 2 && i <= 4;
+    if(i!==3) part(world,'rock',i<5?0x91a9a9:0x657282,x,-1.3,z,13,3.3,9);
+    if (!crossing) {
+      const g=landmark(i+1);
+      g.position.copy(pos); g.scale.setScalar(0.66); world.add(g);
+    } else if (i===2) {
+      pine(world,-2.8,z+1,1.6);
+    } else if (i===4) {
+      tower(world,-2.4,z); tower(world,2.4,z);
+    }
+    if(i<5 && i!==3) for(let j=0;j<4;j++) pine(world,x+(j%2?4.2:-4),z+j-2,1.6+j*0.24);
+    const marker = stationMarker(i);
+    marker.sprite.position.set(x,2.85,z);
+    markers.push(marker); targets.push(marker.sprite); world.add(marker.sprite);
     const beacon=part(world,'cone',0xffb450,x,1.4,z,0.48,1.6,0.48);
     lights.push(beacon);
     const target=part(world,'log',stone,x,0,z,3.8,3.4,3.8);
     target.visible=false; target.userData.index=i; targets.push(target);
-    if(i>0) {
+    if(i>0 && i!==3 && i!==4) {
       const prev=positions[i-1], length=pos.distanceTo(prev);
-      const trail=part(world,'box',0xb1976d,(x+prev.x)/2,0.16,(z+prev.z)/2,0.48,0.13,length);
+      const trail=part(world,'box',0xb1976d,(x+prev.x)/2,0.64,(z+prev.z)/2,0.48,0.13,length);
       trail.rotation.y=Math.atan2(x-prev.x,z-prev.z);
     }
   }
@@ -123,18 +174,22 @@ export function createSandTable(renderer,posts,onSelect) {
   const ray=new THREE.Raycaster();
   let current=0, focus=0, selected=0, active=false, press=null, zoom=1, departure=null;
   const canvas=renderer.domElement;
+  let completed=0;
   function pick(i) {
-    selected=i; focus=i; ring.position.copy(positions[i]); ring.position.y=0.37; onSelect(i);
+    selected=THREE.MathUtils.clamp(i,0,posts.length-1);
+    focus=selected; ring.position.copy(positions[selected]); ring.position.y=.83;
+    markers.forEach((m,index)=>m.paint(completed,index===selected));
+    onSelect(selected);
   }
   canvas.addEventListener('pointerdown',e=>{
-    if(!active || departure) return;
+    if(!active || departure || e.isPrimary===false || e.button!==0) return;
     press={id:e.pointerId,x:e.clientX,y:e.clientY,focus};
-    canvas.setPointerCapture(e.pointerId);
+    try {canvas.setPointerCapture(e.pointerId);} catch {}
   });
   canvas.addEventListener('pointermove',e=>{
     if(press && press.id===e.pointerId) focus=THREE.MathUtils.clamp(press.focus+(e.clientY-press.y)/80,0,posts.length-1);
   });
-  canvas.addEventListener('pointerup',e=>{
+  window.addEventListener('pointerup',e=>{
     if(!press || e.pointerId!==press.id) return;
     if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<10) {
       const rect=canvas.getBoundingClientRect();
@@ -144,19 +199,25 @@ export function createSandTable(renderer,posts,onSelect) {
     }
     press=null;
   });
-  canvas.addEventListener('pointercancel',()=>{press=null;});
+  function cancelPress(e) {
+    if (press && (e.pointerId === undefined || press.id === e.pointerId)) press=null;
+  }
+  window.addEventListener('pointercancel',cancelPress);
+  canvas.addEventListener('lostpointercapture',cancelPress);
+  window.addEventListener('blur',cancelPress);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) press=null;});
   canvas.addEventListener('wheel',e=>{
     if(active && !departure) focus=THREE.MathUtils.clamp(focus+Math.sign(e.deltaY)*0.6,0,posts.length-1);
   });
   return {
     get active(){return active;},
     show(index,cleared,from=index) {
-      active=true; zoom=1; departure=null; current=from;
+      active=true; completed=cleared; press=null; zoom=1; departure=null; current=from;
       lights.forEach((b,i)=>{b.visible=i<cleared;});
       pick(index);
     },
     select:pick,
-    depart(callback){ if(!departure) { focus=selected; departure=callback; } },
+    depart(callback){ if(!departure) { press=null; focus=selected; departure=callback; } },
     render(dt) {
       current=THREE.MathUtils.lerp(current,focus,1-Math.exp(-7*dt));
       const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);
@@ -164,7 +225,8 @@ export function createSandTable(renderer,posts,onSelect) {
       const half=Math.max(5,4.8/aspect)/zoom;
       camera.top=half; camera.bottom=-half; camera.left=-half*aspect; camera.right=half*aspect;
       camera.updateProjectionMatrix();
-      const z=-current*5.8, x=Math.sin(current*1.1)*2.4;
+      const z=-current*5.8, lower=Math.floor(current);
+      const x=THREE.MathUtils.lerp(positions[lower].x,positions[Math.min(lower+1,posts.length-1)].x,current-lower);
       camera.position.set(x+5,16,z+13); camera.lookAt(x,0,z+1.5);
       renderer.render(world,camera);
       if(departure && zoom>=1.65) { const go=departure; active=false; press=null; departure=null; go(); }

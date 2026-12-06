@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
 import { loadExpedition, settleExpedition } from './expedition.js';
-import { routePanel } from './route-panel.js';
+import { routePanel, rewardGuide } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
 import {
@@ -594,12 +594,35 @@ function showPopup(worldPos, text, kind = 'normal') {
 }
 
 let bannerTimeout = null;
+const enemyIntel = document.getElementById('enemy-intel');
+let lastIntel = '';
+function updateEnemyIntel() {
+  let hint = '';
+  if (gameState === 'playing') {
+    for (const w of activeWolves) {
+      if (w.state === 'howl') { hint = '嚎叫中　·　命中蓝鬃狼，打断增援'; break; }
+      if (w.state === 'exposed') { hint = '侧腹暴露　·　趁披甲兽侧身投矛'; break; }
+      if (w.type === 'breaker' && w.state === 'blocked' && w.blockSource === 'barricade') {
+        hint = '木桩受袭　·　啃障狼累计咬中三口就会拆毁拒马'; break;
+      }
+      if (hint) continue;
+      if (w.type === 'armor' && !w.specialUsed) hint = '披甲兽　·　正面减伤，冲近后会停步侧身';
+      else if (w.type === 'howler' && !w.specialUsed) hint = '蓝鬃狼　·　仰头嚎叫时，命中可打断增援';
+      else if (w.type === 'breaker' && runMods.hasBarricade) hint = '啃障狼　·　留意正在啃咬拒马的狼';
+      else if (w.type === 'boss' && !w.summoned) hint = '暗影狼王　·　半血时会召来小狼';
+    }
+  }
+  if (hint === lastIntel) return;
+  lastIntel = hint;
+  enemyIntel.textContent = hint;
+  enemyIntel.hidden = !hint;
+}
 function showWaveBanner(title, sub) {
   elBannerTitle.textContent = title;
   elBannerSub.textContent = sub;
   elBanner.classList.add('show');
   if (bannerTimeout) clearTimeout(bannerTimeout);
-  bannerTimeout = setTimeout(() => elBanner.classList.remove('show'), 2200);
+  bannerTimeout = setTimeout(() => elBanner.classList.remove('show'), 3200);
 }
 
 // ==========================================
@@ -793,10 +816,7 @@ function openUpgradeModal() {
   }
 
   gameState = 'upgrade';
-  isCharging = false;
-  chargeVal = 0;
-  chargeReady = false;
-  activeTouchId = null;
+  resetAimGesture();
   aimGuide.update(camera.position, tmpDir, false, 0, false);
 
   elUpgradeTitle.textContent = `第 ${waveIndex + 1} 关精英奖励 · 免费三选一`;
@@ -895,15 +915,15 @@ function rollShopOffers() {
     offers=[weapon,support];
     if(activePost.id>=8) offers.push(pick(pool.filter(id=>id!==support)));
   }
-  shopOffers=offers.filter(Boolean).map(id=>({card:UPGRADE_CARDS.find(c=>c.id===id),sold:false}));
+  shopOffers = offers.filter(Boolean).map(id => {
+    const card = UPGRADE_CARDS.find(c => c.id === id);
+    return {card, price:getCardPrice(card, ownedUpgrades), level:ownedUpgrades[id] || 0, sold:false};
+  });
 }
 
 function openShop() {
   gameState = 'shop';
-  isCharging = false;
-  chargeVal = 0;
-  chargeReady = false;
-  activeTouchId = null;
+  resetAimGesture();
   aimGuide.update(camera.position, tmpDir, false, 0, false);
   if(ownedUpgrades.collector) { embers+=8; embersEarned+=8; }
   // The first bridge camp and the first two-ally camp include a deployment allowance.
@@ -923,6 +943,7 @@ function makeShopRow(icon, name, tag, desc, cost, sold) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'u-card' + (sold ? ' sold' : embers < cost ? ' poor' : '');
+  btn.disabled = sold || embers < cost;
   btn.innerHTML = `
     <div class="u-icon">${icon}</div>
     <div class="u-body">
@@ -939,12 +960,19 @@ function makeShopRow(icon, name, tag, desc, cost, sold) {
 
 function renderShop() {
   elShopSub.textContent = `🔥 余烬 ${embers} · 点击购买，可以多买`;
+  const campHint = document.getElementById('camp-hint');
+  campHint.textContent = !daily && waveIndex === 0 ? ({
+    1: '花余烬选一件趁手的强化。买好后点「迎战下一夜」，效果保留到这个据点结束。',
+    3: '点拒马即可在中路架设。普通狼会被拦停片刻，再从旁边绕过。',
+    5: '后援已随队。点带有同伴名字的货品，让他从下一夜开始参战。',
+  }[activePost.id] || '') : '';
+  campHint.hidden = !campHint.textContent;
   elShopItems.innerHTML = '';
   for (const offer of shopOffers) {
     const card = offer.card;
-    const curLv = ownedUpgrades[card.id] || 0;
-    const lvlBadge = card.maxStacks > 1 ? ` Lv.${curLv + 1}` : '';
-    const price = getCardPrice(card, ownedUpgrades);
+    const curLv = offer.level;
+    const lvlBadge = card.maxStacks > 1 ? ' Lv.' + (curLv + 1) : '';
+    const price = offer.price;
     const btn = makeShopRow(card.icon, card.name + lvlBadge, card.tag, card.desc(curLv), price, offer.sold);
     btn.addEventListener('click', () => {
       if (offer.sold || embers < price) return;
@@ -1174,12 +1202,13 @@ function spawnWolf(cfg) {
   scene.add(visual.root);
 
   const laneX = cfg.type === 'boss' ? 0 : Math.max(-2.4, Math.min(2.4, cfg.x * 0.7));
+  const health = cfg.hp ?? stats.hp;
   const wolf = {
     visual,
     type: cfg.type,
     isElite,
-    hp: stats.hp,
-    maxHp: stats.hp,
+    hp: health,
+    maxHp: health,
     hitScale: stats.hitScale,
     feintsLeft: cfg.type === 'alpha' ? 1 : 0,
     feintTimer: 0,
@@ -1347,13 +1376,12 @@ function startRun() {
     elTutorialTip.classList.remove('done');
   }
 
-  isCharging = false;
-  chargeReady = false;
-  chargeVal = 0;
+  resetAimGesture();
   reloadTimer = 0;
   hitstopTimer = 0;
   shakeIntensity = 0;
   damageFlash = 0;
+  elDamageFlash.style.opacity = '0';
 
   elOverlay.classList.add('hidden');
   if (elFollowTip) elFollowTip.classList.add('hidden');
@@ -1385,10 +1413,7 @@ function endRun(won) {
   tutorialEndRing.visible = false;
   hideTutorialTip();
   setKeepScreenOn(false);
-  isCharging = false;
-  chargeVal = 0;
-  chargeReady = false;
-  activeTouchId = null;
+  resetAimGesture();
   aimGuide.update(camera.position, tmpDir, false, 0, false);
   elUpgradeOverlay.classList.add('hidden');
   elShopOverlay.classList.add('hidden');
@@ -1396,7 +1421,17 @@ function endRun(won) {
 
   const acc = spearsThrown > 0 ? Math.round((spearsHit / spearsThrown) * 100) : 0;
   elOverlayTitle.textContent = won ? (daily?'挑战完成':'烽火已点亮') : '守夜结束';
-  elOverlayDesc.textContent = (daily?'每日挑战':activePost.name)+' · 第 '+(waveIndex+1)+' 夜'+(first?'　首通解锁 '+activePost.reward:'');
+  elOverlayDesc.textContent = (daily?'每日挑战':activePost.name)+' · 第 '+(waveIndex+1)+' 夜';
+  const reward = document.getElementById('unlock-reward');
+  reward.hidden = !first;
+  const inspectReward = document.getElementById('inspect-reward');
+  const rewardGroup = ['allies','blueprints','blueprints','allies','weapons','tools',null,'allies','blueprints','allies'][activePost.id - 1];
+  inspectReward.hidden = !first || !rewardGroup;
+  inspectReward.onclick = first && rewardGroup ? () => openMap(rewardGroup) : null;
+  if (first) {
+    document.getElementById('unlock-title').textContent = activePost.reward;
+    document.getElementById('unlock-guide').textContent = rewardGuide[activePost.id - 1];
+  }
   elOverlayStats.innerHTML = `
     <div><span>结算金币</span><b>+${income}</b></div>
     <div><span>击退影狼</span><b>${kills}</b></div>
@@ -1413,7 +1448,7 @@ function endRun(won) {
     elFollowTip.classList.add('hidden');
   }
   elOverlayStats.classList.remove('hidden');
-  elStartBtn.textContent = '返回据点沙盘';
+  elStartBtn.textContent = first && activePost.id === 7 ? '回沙盘领取军备' : '返回据点沙盘';
   elOverlay.classList.remove('hidden');
 
   if (won) {
@@ -1453,7 +1488,18 @@ function distPointToSegmentSq(p, a, b) {
 // ==========================================
 // 10. 输入控制（桌面鼠标指哪打哪；手机触屏用底部相对滑动，100% 不挡弹道）
 // ==========================================
-let activeTouchId = null;
+let aimPointerId = null;
+function resetAimGesture() {
+  const id = aimPointerId;
+  aimPointerId = null;
+  isCharging = false;
+  chargeVal = 0;
+  chargeReady = false;
+  const canvas = renderer.domElement;
+  if (id !== null && canvas.hasPointerCapture && canvas.hasPointerCapture(id)) {
+    try { canvas.releasePointerCapture(id); } catch {}
+  }
+}
 let lastTouchX = 0;
 let lastTouchY = 0;
 
@@ -1514,12 +1560,12 @@ function tryHook(sx, sy) {
 }
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (gameState !== 'playing') return;
+  if (gameState !== 'playing' || e.isPrimary === false || e.button !== 0) return;
+  resetAimGesture();
+  aimPointerId = e.pointerId;
   sound.unlock();
 
   if (e.pointerType === 'touch') {
-    if (activeTouchId !== null) return;
-    activeTouchId = e.pointerId;
     lastTouchX = e.clientX;
     lastTouchY = e.clientY;
   } else {
@@ -1541,12 +1587,12 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
-  if (gameState !== 'playing') return;
+  if (gameState !== 'playing' || (isCharging && e.pointerId !== aimPointerId)) return;
   if (isCharging && Math.abs(e.clientX - tapStartX) + Math.abs(e.clientY - tapStartY) > TAP_MAX_MOVE) {
     tapMoved = true;
   }
   if (e.pointerType === 'touch') {
-    if (!isCharging || e.pointerId !== activeTouchId) return;
+    if (!isCharging) return;
     const dx = e.clientX - lastTouchX;
     const dy = e.clientY - lastTouchY;
     lastTouchX = e.clientX;
@@ -1561,9 +1607,8 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('pointerup', (e) => {
-  if (!isCharging) return;
-  if (e.pointerType === 'touch' && e.pointerId !== activeTouchId) return;
-  activeTouchId = null;
+  if (!isCharging || e.pointerId !== aimPointerId || gameState !== 'playing') return;
+  aimPointerId = null;
   isCharging = false;
 
   // 教学晶石：按在它身上松手就算钩爪，不受「轻点」时长/位移限制（新手常按得慢、手指会抖）
@@ -1580,13 +1625,12 @@ window.addEventListener('pointerup', (e) => {
   chargeReady = false;
 });
 
-window.addEventListener('pointercancel', (e) => {
-  if (e.pointerType === 'touch' && e.pointerId !== activeTouchId) return;
-  activeTouchId = null;
-  isCharging = false;
-  chargeVal = 0;
-  chargeReady = false;
-});
+function cancelAim(e) {
+  if (e.pointerId === aimPointerId) resetAimGesture();
+}
+window.addEventListener('pointercancel', cancelAim);
+renderer.domElement.addEventListener('lostpointercapture', cancelAim);
+window.addEventListener('blur', resetAimGesture);
 
 const ready=loadExpedition().then(data=>{
   profile=data;
@@ -1603,17 +1647,21 @@ const ready=loadExpedition().then(data=>{
   });
   nextFocus=Math.min(9,profile.cleared);
 });
-async function openMap() {
+async function openMap(rewardGroup) {
   await ready;
   if(table.active || gameState==='playing') return;
   gameState='map';
+  resetAimGesture();
+  damageFlash=0;
+  shakeIntensity=0;
+  elDamageFlash.style.opacity='0';
   elOverlay.classList.add('hidden');
   document.body.classList.add('view-map');
-  panel.show();
+  panel.show(rewardGroup);
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus);
   freshBeacon=false;
 }
-elStartBtn.addEventListener('click', openMap);
+elStartBtn.addEventListener('click', () => openMap());
 window.addEventListener('keydown', (e) => {
   if ((e.code === 'Space' || e.code === 'KeyR') && (gameState === 'gameover' || gameState === 'victory' || gameState === 'title')) {
     e.preventDefault();
@@ -1658,10 +1706,7 @@ function startLoop() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     isPaused = true;
-    isCharging = false;
-    activeTouchId = null;
-    chargeVal = 0;
-    chargeReady = false;
+    resetAimGesture();
     stopLoop();
   } else {
     isPaused = false;
@@ -1671,6 +1716,7 @@ document.addEventListener('visibilitychange', () => {
 
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
+  resetAimGesture();
   isPaused = true;
   stopLoop();
 });
@@ -1689,6 +1735,7 @@ function animate(now) {
   const rawDt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   const elapsed = now * 0.001;
+  updateEnemyIntel();
   if(table.active) { table.render(rawDt); return; }
 
   // 连续掉帧时自动降档（关闭阴影 + 限制像素预算），保障移动端流畅交互
@@ -2026,7 +2073,7 @@ function animate(now) {
         shockwaves.push(createFlameShockwave(scene,w.visual.root.position.clone(),2.6));
         showPopup(w.visual.root.position,'正在呼援','elite');
       } else if(w.type==='armor' && !w.specialUsed && w.z>=-9.3) {
-        w.specialUsed=true; w.z+=1.4; w.state='exposed'; w.actionTime=1.8;
+        w.specialUsed=true; w.z+=1.4; w.state='exposed'; w.actionTime=activePost.id===7 ? 3.2 : 1.8;
         showPopup(w.visual.root.position,'侧腹暴露','normal');
       } else if (runMods.hasBarricade && !w.passedBarricade && Math.abs(w.x)<1.95 && w.z>=BARRICADE_CONFIG.z-0.85 && w.z<BARRICADE_CONFIG.z+0.5) {
         w.state = 'blocked';
