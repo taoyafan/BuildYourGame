@@ -894,6 +894,11 @@ function advanceToNextWave() {
       piercingLesson = {formation, targets:formation.map(spawnWolf), retryDelay:0, aligned:false,
         hint:'按住瞄准，让右手的光线穿过前狼，指向左后方的狼'};
       styleWeapon(heldSpearMesh,'spear');
+      // 和介绍新狼同一套暂停卡片：先停下来讲清「满蓄一矛穿两只」，再开打
+      fieldCard('满蓄贯穿',
+        '前面这两只狼一前一后。先按住屏幕蓄力，等矛尖发亮，再让光线依次穿过它们——一支满蓄标枪可以同时贯穿两只。',
+        '明白了，开打',
+        () => { profile.seen.push('piercing-pair'); saveExpedition(profile); });
     } else {
       for (const wolf of formation) spawnWolf({...wolf, speed:5.5, startZ:NORMAL_SPAWN_Z});
     }
@@ -1266,10 +1271,12 @@ function spawnWolf(cfg) {
   return wolf;
 }
 
-function piercingFormation({frontX, frontZ, backZ}) {
-  // 重力只改变高度。两只狼的水平位置沿矛尖经过前狼向左延伸的射线排布。
+function piercingFormation({frontX, frontZ, backZ, backSpread=0}) {
+  // 重力只改变高度。先按矛尖射线求出共线点，再把后狼向左错开一段：
+  // 完全共线时两狼屏幕中心只差 2px（看着像一只），错开 0.7m 后差约 30px，
+  // 同时仍在同一支矛的贯穿窗口内（判定用宽容命中球）。
   const tip = handTipAnchor.getWorldPosition(new THREE.Vector3());
-  const backX = tip.x + (frontX - tip.x) * (backZ - tip.z) / (frontZ - tip.z);
+  const backX = tip.x + (frontX - tip.x) * (backZ - tip.z) / (frontZ - tip.z) - backSpread;
   return [[frontX,frontZ],[backX,backZ]].map(([x,z])=>({
     type:'straight', speed:0, x, fixedX:x, startZ:z,
   }));
