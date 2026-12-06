@@ -533,10 +533,11 @@ function writeGuideBlocker(b, from, to, r) {
 }
 
 // 只在瞄准时调用：把弹道走廊内的狼整理成胶囊列表，供光锥做末端截断
-function buildGuideBlockers(origin) {
+function buildGuideBlockers(origin, piercedTarget) {
   let n = 0;
   for (let i = 0; i < activeWolves.length; i++) {
     const w = activeWolves[i];
+    if (w === piercedTarget) continue;
     const dx = w.x - origin.x;
     const dz = w.z - origin.z;
     if (dz > 3) continue;
@@ -601,7 +602,7 @@ let lastIntel = '';
 function updateEnemyIntel() {
   let hint = '';
   if (gameState === 'playing' && piercingLesson) {
-    hint = chargeReady ? '已蓄满　·　对准两狼重叠处，松手投矛'
+    hint = chargeReady ? (piercingLesson.aligned ? '双狼已对齐　·　松手贯穿' : '已蓄满　·　移动光线，穿过前狼再对准左后狼')
       : isCharging ? '保持按住　·　等矛尖发亮再松手' : piercingLesson.hint;
   } else if (gameState === 'playing') {
     for (const w of activeWolves) {
@@ -888,11 +889,13 @@ function advanceToNextWave() {
   updateHud();
   const night = WAVES[waveIndex];
   if (night.piercingPair) {
+    const formation = piercingFormation(night.piercingPair);
     if (!profile.seen.includes('piercing-pair')) {
-      piercingLesson = {targets:night.piercingPair.map(spawnWolf), retryDelay:0, hint:'按住瞄准两狼重叠处，蓄满后一矛穿两只'};
+      piercingLesson = {formation, targets:formation.map(spawnWolf), retryDelay:0, aligned:false,
+        hint:'按住瞄准，让右手的光线穿过前狼，指向左后方的狼'};
       styleWeapon(heldSpearMesh,'spear');
     } else {
-      for (const wolf of night.piercingPair) spawnWolf({...wolf, speed:5.5, startZ:NORMAL_SPAWN_Z});
+      for (const wolf of formation) spawnWolf({...wolf, speed:5.5, startZ:NORMAL_SPAWN_Z});
     }
   }
   showWaveBanner(night.name, piercingLesson ? '两狼一线 · 满蓄贯穿' : night.subtitle);
@@ -1222,7 +1225,7 @@ function spawnWolf(cfg) {
   spawnBurst(new THREE.Vector3(cfg.x, 0.9, startZ), 0x6f9fd8, 14);
   scene.add(visual.root);
 
-  const laneX = cfg.type === 'boss' ? 0 : Math.max(-2.4, Math.min(2.4, cfg.x * 0.7));
+  const laneX = cfg.fixedX ?? (cfg.type === 'boss' ? 0 : Math.max(-2.4, Math.min(2.4, cfg.x * 0.7)));
   const health = cfg.hp ?? stats.hp;
   const wolf = {
     visual,
@@ -1263,6 +1266,33 @@ function spawnWolf(cfg) {
   return wolf;
 }
 
+function piercingFormation({frontX, frontZ, backZ}) {
+  // 重力只改变高度。两只狼的水平位置沿矛尖经过前狼向左延伸的射线排布。
+  const tip = handTipAnchor.getWorldPosition(new THREE.Vector3());
+  const backX = tip.x + (frontX - tip.x) * (backZ - tip.z) / (frontZ - tip.z);
+  return [[frontX,frontZ],[backX,backZ]].map(([x,z])=>({
+    type:'straight', speed:0, x, fixedX:x, startZ:z,
+  }));
+}
+
+const headHitRadius = 0.58;
+const bodyHitRadius = 0.86;
+function aimsThroughPair(origin, velocity) {
+  // 在命中球所在的深度取抛物线高度，留出散布、逐帧积分和呼吸动作的余量。
+  function crosses(center, radius) {
+    const t=(center.z-origin.z)/velocity.z;
+    if (t<=0) return false;
+    const dx=origin.x+velocity.x*t-center.x;
+    const dy=origin.y+velocity.y*t+0.5*SPEAR_GRAVITY*t*t-center.y;
+    return dx*dx+dy*dy < (radius-0.24)**2;
+  }
+  return piercingLesson.targets.every(w=>{
+    if (w.hp<=0) return false;
+    w.visual.getHitCenters(tmpHead,tmpBody);
+    return crosses(tmpHead,headHitRadius) || crosses(tmpBody,bodyHitRadius);
+  });
+}
+
 function updatePiercingLesson(dt) {
   const lesson = piercingLesson;
   if (!lesson.targets.some(w => w.hp <= 0)) return;
@@ -1271,7 +1301,7 @@ function updatePiercingLesson(dt) {
   if (activeSpears.some(s => s.isCharged && s.hitWolves.size && s.pos.z > backZ - 2)) return;
   lesson.retryDelay += dt;
   if (lesson.retryDelay < 0.45) return;
-  const pair = WAVES[waveIndex].piercingPair;
+  const pair = lesson.formation;
   lesson.targets = lesson.targets.map((w,i) => w.hp > 0 ? w : spawnWolf(pair[i]));
   lesson.retryDelay = 0;
   lesson.hint = '再试一次　·　让同一支满蓄标枪穿过两只狼';
@@ -1477,7 +1507,7 @@ function endRun(won, withdrawn=false) {
   elOverlayDesc.textContent = (daily?'每日挑战':activePost.name)+' · 第 '+(waveIndex+1)+' 夜';
   if (withdrawn) elOverlayTitle.textContent='守军撤回';
   elOverlayStats.textContent='';
-  for (const [name,value] of [['守住夜数',cleared+' / '+WAVES.length],['击退影狼',kills],['命中率',acc+'%']]) {
+  for (const [name,value] of [['守住夜数',cleared+' / '+WAVES.length],['击退影狼',kills],['精准爆头',headshots],['命中率',acc+'%']]) {
     const cell=document.createElement('div');
     const label=document.createElement('span'), count=document.createElement('b');
     label.textContent=name; count.textContent=value; cell.appendChild(label); cell.appendChild(count);
@@ -1939,7 +1969,9 @@ function animate(now) {
   // 在右手姿态更新完毕后再刷新 3D 弧形光锥，使光锥尖端严丝合缝从右手矛尖延展
   if (activeAiming) {
     const { origin, velocity } = computeLaunch(false, chargeVal, chargeReady);
-    aimGuide.update(origin, velocity, true, chargeVal, chargeReady, buildGuideBlockers(origin));
+    if (piercingLesson) piercingLesson.aligned = chargeReady && aimsThroughPair(origin,velocity);
+    const piercedTarget = piercingLesson && chargeReady ? piercingLesson.targets[0] : null;
+    aimGuide.update(origin, velocity, true, chargeVal, chargeReady, buildGuideBlockers(origin,piercedTarget));
   } else {
     aimGuide.update(camera.position, tmpDir, false, 0, false);
   }
@@ -1955,7 +1987,7 @@ function animate(now) {
     if (spec.endBlocked) {
       // 打在狼身上：面向玩家、亮白，表示「松手就中」
       tutorialEndRing.quaternion.copy(camera.quaternion);
-      tutorialEndRing.material.color.setHex(0xffffff);
+      tutorialEndRing.material.color.setHex(piercingLesson && chargeReady && !piercingLesson.aligned ? 0xffc860 : 0xffffff);
       tutorialEndRing.material.opacity = 0.95;
     } else {
       // 落在地面：贴地金环，表示「光会落在这里」
@@ -2366,8 +2398,8 @@ function animate(now) {
       w.visual.getHitCenters(tmpHead, tmpBody);
       const sc = w.visual.scaleFactor * w.hitScale;
 
-      const headR = 0.58 * sc;
-      const bodyR = 0.86 * sc;
+      const headR = headHitRadius * sc;
+      const bodyR = bodyHitRadius * sc;
 
       const dHeadSq = distPointToSegmentSq(tmpHead, s.prevPos, s.pos);
       const dBodySq = distPointToSegmentSq(tmpBody, s.prevPos, s.pos);
