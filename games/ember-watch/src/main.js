@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
-import { loadExpedition, settleExpedition } from './expedition.js';
-import { routePanel, rewardGuide } from './route-panel.js';
+import { loadExpedition, saveExpedition, settleExpedition } from './expedition.js';
+import { routePanel, rewardGuide, paintReward } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
 import {
@@ -70,7 +70,7 @@ function updateFollowTipText(mode) {
 }
 
 applySafeAreaLayout().then(updateFollowTipText);
-initProfile();
+const historyReady = initProfile();
 
 // 固定抛物线速度（自然明显弧线，瞄多久弹道都不飘）
 const FIXED_SPEAR_SPEED = 28.0;
@@ -173,7 +173,7 @@ const { updateEnvironment } = buildSnowOutpostScene(scene);
 
 const setBattleRoute=buildBattleRoute(scene);
 let panel;
-const table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index));
+let table;
 const camera = new THREE.PerspectiveCamera(getBaseFov(), window.innerWidth / window.innerHeight, 0.1, 130);
 const camBasePos = OUTPOST_SLOTS.playerEye.clone();
 camera.position.copy(camBasePos);
@@ -433,6 +433,7 @@ let embers = 0;
 let embersEarned = 0;
 let crystalsHooked = 0;
 let shopOffers = [];
+const offeredBlueprints = new Set();
 let shopRefreshCost = SHOP_REFRESH_BASE;
 
 let torchThrower = null;
@@ -742,6 +743,10 @@ function renderBuildChips() {
   }
 }
 
+function companionPosition(id) {
+  const slot=profile.party.indexOf(id);
+  return OUTPOST_SLOTS.allies[[1,0,2,3][Math.max(0,slot)]];
+}
 function applyUpgradeCard(cardId) {
   const nextLv = (ownedUpgrades[cardId] || 0) + 1;
   ownedUpgrades[cardId] = nextLv;
@@ -750,7 +755,7 @@ function applyUpgradeCard(cardId) {
     runMods.hasFrostHunter = true;
     if (!frostHunter) {
       frostHunter = createFrostHunterVisual();
-      frostHunter.root.position.copy(OUTPOST_SLOTS.allies[0]);
+      frostHunter.root.position.copy(companionPosition(cardId));
       scene.add(frostHunter.root);
       frostCooldown = 1.0;
     }
@@ -781,16 +786,13 @@ function applyUpgradeCard(cardId) {
     runMods.hasTorchThrower = true;
     if (!torchThrower) {
       torchThrower = createTorchThrowerVisual();
-      torchThrower.root.position.copy(OUTPOST_SLOTS.allies[1]);
+      torchThrower.root.position.copy(companionPosition(cardId));
       scene.add(torchThrower.root);
       torchCooldown = 1.2;
     }
   } else if (['arbalest','collector','drummer'].includes(cardId)) {
     const ally=createSupportAlly(cardId);
-    // Occupy an unused shoulder of the outpost for any deployment order.
-    const occupied=[frostHunter,torchThrower,...supports.values()].filter(Boolean);
-    const slot=[...OUTPOST_SLOTS.allies.slice(2),...OUTPOST_SLOTS.allies.slice(0,2)].find(pos=>!occupied.some(a=>a.root.position.equals(pos)));
-    ally.root.position.copy(slot || OUTPOST_SLOTS.allies[3]);
+    ally.root.position.copy(companionPosition(cardId));
     supports.set(cardId,ally); scene.add(ally.root);
   } else if(cardId==='frost_pool') {
     icePool=new THREE.Mesh(new THREE.CircleGeometry(1,24),new THREE.MeshBasicMaterial({color:0x78d7f7,transparent:true,opacity:0.45,depthWrite:false}));
@@ -900,20 +902,24 @@ function rollShopOffers() {
   let offers;
   if(activePost.id===1 && !daily) {
     offers=first?['swift_throw','spear_pouch']:['rapid_pierce',pick(eligible(['swift_throw','spear_pouch']))];
-  } else if(activePost.id===2 && !daily) {
+  } else if(activePost.id===2 && !daily && deployed('torch_thrower')) {
     offers=[weapon,pick(eligible(['torch_radius','torch_haste']))];
   } else {
-    const supportPool=[...profile.party];
-    if(profile.cleared>=2) supportPool.push('spike_barricade');
-    if(profile.cleared>=3) supportPool.push('knockback');
-    if(profile.cleared>=9) supportPool.push('frost_pool');
-    if(deployed('torch_thrower')) supportPool.push('torch_radius','torch_haste');
-    const pool=eligible(supportPool);
-    let support=pick(pool);
-    if(first && activePost.id===3 && pool.includes('spike_barricade')) support='spike_barricade';
-    if(first && activePost.id===5) support=profile.party.find(id=>pool.includes(id)) || support;
-    offers=[weapon,support];
-    if(activePost.id>=8) offers.push(pick(pool.filter(id=>id!==support)));
+    const companions=eligible(profile.party);
+    const supportPool=[...companions];
+    if (deployed('torch_thrower')) supportPool.push(...eligible(['torch_radius','torch_haste']));
+    const plans=eligible(profile.blueprints);
+    const fresh=plans.filter(id=>!offeredBlueprints.has(id));
+    const blueprint=pick(fresh.length ? fresh : plans);
+    if (activePost.id===3 && !daily) {
+      offers=[weapon, first && plans.includes('spike_barricade') ? 'spike_barricade' : pick([...plans,...supportPool])];
+    } else {
+      if (blueprint) offeredBlueprints.add(blueprint);
+      const ally=(first && activePost.id===5 ? companions[0] : null) || pick(supportPool);
+      offers=[weapon,ally,blueprint];
+      // A late four-member formation has only two camps in some outposts.
+      if (profile.party.length===4 && activePost.id>=8) offers.push(pick(companions.filter(id=>id!==ally)));
+    }
   }
   shopOffers = offers.filter(Boolean).map(id => {
     const card = UPGRADE_CARDS.find(c => c.id === id);
@@ -966,6 +972,8 @@ function renderShop() {
     3: '点拒马即可在中路架设。普通狼会被拦停片刻，再从旁边绕过。',
     5: '后援已随队。点带有同伴名字的货品，让他从下一夜开始参战。',
   }[activePost.id] || '') : '';
+  if (activePost.id===3 && !shopOffers.some(o=>o.card.id==='spike_barricade')) campHint.textContent='';
+  if (activePost.id===5 && !shopOffers.some(o=>profile.party.includes(o.card.id))) campHint.textContent='';
   campHint.hidden = !campHint.textContent;
   elShopItems.innerHTML = '';
   for (const offer of shopOffers) {
@@ -1140,13 +1148,13 @@ function damageFence(wolfIndex) {
   const w = activeWolves[wolfIndex];
 
   if (w && w.type === 'boss') {
-    // 狼王扑中后退回远处继续压迫
+    // 狼王落地后可持续被攻击，短退蓄势再扑。
     spawnBurst(new THREE.Vector3(0, 2.2, 3.8), 0xff5a45, 30);
-    w.state = 'run';
-    w.z = -24;
+    w.state = 'recover';
+    w.actionTime = 3;
+    w.pounceZ = -3.8;
     w.pounceProgress = 0;
     w.pounceSoundPlayed = false;
-    w.visual.root.position.set(w.x, 0, w.z);
     w.visual.root.rotation.y = 0;
   } else if (w) {
     spawnBurst(new THREE.Vector3(w.x, 2.0, 3.8), 0xff5a45, 22);
@@ -1168,7 +1176,7 @@ function damageFence(wolfIndex) {
   if (fenceHp <= 0) {
     endRun(false);
   } else {
-    showWaveBanner(`被扑中！剩余 ${fenceHp} 颗心`, '小心近身扑击的影狼');
+    showWaveBanner('被扑中！剩余 '+fenceHp+' 颗心', w && w.type==='boss' ? '狼王正在回身蓄势，继续攻击' : '小心近身扑击的影狼');
   }
 }
 
@@ -1323,6 +1331,8 @@ function updateHud() {
 function startRun() {
   sound.unlock();
   clearEntities();
+  queuedCrystal=null;
+  offeredBlueprints.clear();
 
   Object.assign(AIM_GUIDE_SPEC, BASE_AIM_SPEC);
   aimGuide.setSpec(AIM_GUIDE_SPEC);
@@ -1388,6 +1398,7 @@ function startRun() {
   elUpgradeOverlay.classList.add('hidden');
   elShopOverlay.classList.add('hidden');
   resetAimCenter();
+  document.getElementById('pause-btn').hidden=false;
   updateHud();
   styleWeapon(heldSpearMesh,profile.weapon);
   if(!tutorialStage && profile.party[0]) applyUpgradeCard(profile.party[0]);
@@ -1396,9 +1407,9 @@ function startRun() {
   setKeepScreenOn(true);
 }
 
-function endRun(won) {
-  if(gameState!=='playing') return;
-  const cleared=won?WAVES.length:waveIndex;
+function endRun(won, withdrawn=false) {
+  if(gameState!=='playing' && !(withdrawn && gameState==='shop')) return;
+  const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
   const {income,first}=settleExpedition(profile,activePost.id,won,kills,cleared,daily);
   returnFrom=activePost.id-1;
   nextFocus=first?Math.min(9,activePost.id):returnFrom;
@@ -1422,47 +1433,39 @@ function endRun(won) {
   const acc = spearsThrown > 0 ? Math.round((spearsHit / spearsThrown) * 100) : 0;
   elOverlayTitle.textContent = won ? (daily?'挑战完成':'烽火已点亮') : '守夜结束';
   elOverlayDesc.textContent = (daily?'每日挑战':activePost.name)+' · 第 '+(waveIndex+1)+' 夜';
-  const reward = document.getElementById('unlock-reward');
-  reward.hidden = !first;
-  const inspectReward = document.getElementById('inspect-reward');
-  const rewardGroup = ['allies','blueprints','blueprints','allies','weapons','tools',null,'allies','blueprints','allies'][activePost.id - 1];
-  inspectReward.hidden = !first || !rewardGroup;
-  inspectReward.onclick = first && rewardGroup ? () => openMap(rewardGroup) : null;
-  if (first) {
-    document.getElementById('unlock-title').textContent = activePost.reward;
-    document.getElementById('unlock-guide').textContent = rewardGuide[activePost.id - 1];
+  if (withdrawn) elOverlayTitle.textContent='守军撤回';
+  elOverlayStats.textContent='';
+  for (const [name,value] of [['守住夜数',cleared+' / '+WAVES.length],['击退影狼',kills],['命中率',acc+'%']]) {
+    const cell=document.createElement('div');
+    const label=document.createElement('span'), count=document.createElement('b');
+    label.textContent=name; count.textContent=value; cell.appendChild(label); cell.appendChild(count);
+    elOverlayStats.appendChild(cell);
   }
-  elOverlayStats.innerHTML = `
-    <div><span>结算金币</span><b>+${income}</b></div>
-    <div><span>击退影狼</span><b>${kills}</b></div>
-    <div><span>精准爆头</span><b>${headshots}</b></div>
-    <div><span>空中绝杀</span><b>${airKills}</b></div>
-    <div><span>命中率</span><b>${acc}%</b></div>
-    <div><span>钩回晶石</span><b>${crystalsHooked}</b></div>
-    <div><span>获得余烬</span><b>${embersEarned}</b></div>
-  `;
-  if (won) {
-    updateFollowTipText(getFollowUiMode());
-    if (elFollowTip) elFollowTip.classList.remove('hidden');
-  } else if (elFollowTip) {
-    elFollowTip.classList.add('hidden');
-  }
+  paintReward(document.querySelector('.reward-medal'),first ? activePost.id : 0);
+  document.getElementById('reward-caption').textContent=first ? '首次点亮据点' : '守夜所得';
+  document.getElementById('unlock-title').textContent=first ? activePost.reward : '远征补给';
+  document.getElementById('unlock-guide').textContent=first ? rewardGuide[activePost.id-1] : '';
+  document.getElementById('reward-gold').textContent='◈　金币 +'+income;
+  document.getElementById('reward-screen').hidden=false;
+  document.getElementById('pause-btn').hidden=true;
+  elFollowTip.classList.toggle('hidden', !(won && !daily && activePost.id===10));
   elOverlayStats.classList.remove('hidden');
+  elOverlay.querySelector('.hint').hidden=true;
   elStartBtn.textContent = first && activePost.id === 7 ? '回沙盘领取军备' : '返回据点沙盘';
-  elOverlay.classList.remove('hidden');
+  elOverlay.classList.add('hidden');
 
   if (won) {
     if(!daily) recordWaveCleared(progressNight(WAVES.length));
     if (fenceHp >= MAX_FENCE_HP) unlockAchievement('perfect_fence');
     sound.playVictory();
-  } else {
+  } else if (!withdrawn) {
     damageFlash = 1.0;
     shakeIntensity = 0.42;
     sound.playGameOver();
   }
 
   // 上报平台双榜（榜 1：最高通关关数；榜 2：成就达成数）
-  const clearedWaves = won ? WAVES.length : waveIndex;
+  const clearedWaves = cleared;
   const snap = getProfileSnapshot();
   if (!daily && clearedWaves > 0) {
     submitRankScore(1, progressNight(clearedWaves));
@@ -1489,9 +1492,11 @@ function distPointToSegmentSq(p, a, b) {
 // 10. 输入控制（桌面鼠标指哪打哪；手机触屏用底部相对滑动，100% 不挡弹道）
 // ==========================================
 let aimPointerId = null;
+let pressedCrystal = null, queuedCrystal = null;
 function resetAimGesture() {
   const id = aimPointerId;
   aimPointerId = null;
+  pressedCrystal = null;
   isCharging = false;
   chargeVal = 0;
   chargeReady = false;
@@ -1530,23 +1535,24 @@ let tapMoved = false;
 function progressNight(night) {
   return OUTPOSTS.slice(0,activePost.id-1).reduce((sum,post)=>sum+post.nights.length,night);
 }
-function tryHook(sx, sy) {
+function tryHook(target) {
   if (gameState !== 'playing') return false;
   if(profile.tool==='magnet' && !loot.tutorialCrystal()) {
-    if(reloadTimer>0) return false;
+    if(reloadTimer>0) {queuedCrystal=target; return Boolean(target);}
     const count=loot.magnet(hookHandWorld,(value,pos)=>{
       embers+=value; embersEarned+=value; crystalsHooked++;
       spawnBurst(pos,0x8ef2ff,12);
       showPopup(pos,'+'+value+' 余烬','headshot');
     });
     if(count) {reloadTimer=runMods.throwCooldown; sound.playUpgradePick(); updateHud();}
-    return count>0;
+    if (!count && target) showPopup(target.mesh.position,'超出磁吸范围','normal');
+    return count>0 || Boolean(target);
   }
-  const target = loot.findTapTarget(camera, sx, sy, IS_TOUCH_DEVICE ? 56 : 40, true);
   if (!target) return false;
   // 教学晶石不占投矛冷却，避免「刚投完矛点不动」
-  if (!target.tutorial && reloadTimer > 0) return false;
-  if (!loot.startHook(target, hookHandWorld)) return false;
+  if (!loot.available(target)) return true;
+  if (!target.tutorial && (reloadTimer > 0 || loot.hookBusy())) {queuedCrystal=target; return true;}
+  if (!loot.startHook(target, hookHandWorld)) return true;
   if (target.tutorial) {
     // 钩爪教学完成：不再补晶石，放行第 2 只狼
     hookTutorialDone = true;
@@ -1563,6 +1569,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (gameState !== 'playing' || e.isPrimary === false || e.button !== 0) return;
   resetAimGesture();
   aimPointerId = e.pointerId;
+  pressedCrystal=loot.findTapTarget(camera,e.clientX,e.clientY,IS_TOUCH_DEVICE ? 40 : 24,true);
   sound.unlock();
 
   if (e.pointerType === 'touch') {
@@ -1611,16 +1618,10 @@ window.addEventListener('pointerup', (e) => {
   aimPointerId = null;
   isCharging = false;
 
-  // 教学晶石：按在它身上松手就算钩爪，不受「轻点」时长/位移限制（新手常按得慢、手指会抖）
-  let hooked = false;
-  if (gameState === 'playing' && loot.tutorialCrystal()) {
-    const near = loot.findTapTarget(camera, e.clientX, e.clientY, IS_TOUCH_DEVICE ? 56 : 40, true);
-    if (near && near.tutorial) hooked = tryHook(e.clientX, e.clientY);
-  }
-  if (!hooked) {
-    const isTap = !tapMoved && performance.now() - tapStartTime <= TAP_MAX_MS;
-    if (!(isTap && tryHook(e.clientX, e.clientY))) throwSpear();
-  }
+  const target = pressedCrystal || loot.findTapTarget(camera,e.clientX,e.clientY,IS_TOUCH_DEVICE ? 40 : 24,true);
+  const tap = !tapMoved && performance.now()-tapStartTime <= (target ? 450 : TAP_MAX_MS);
+  if (!((tap || (target && target.tutorial && !tapMoved)) && tryHook(target))) throwSpear();
+  pressedCrystal=null;
   chargeVal = 0;
   chargeReady = false;
 });
@@ -1632,7 +1633,49 @@ window.addEventListener('pointercancel', cancelAim);
 renderer.domElement.addEventListener('lostpointercapture', cancelAim);
 window.addEventListener('blur', resetAimGesture);
 
-const ready=loadExpedition().then(data=>{
+const fieldOverlay = document.getElementById('field-overlay');
+let fieldOrigin='playing';
+function fieldCard(title, body, action, accept, cancel=false) {
+  fieldOrigin=gameState;
+  gameState='reading';
+  resetAimGesture();
+  fieldOverlay.hidden=false;
+  document.getElementById('field-title').textContent=title;
+  document.getElementById('field-body').textContent=body;
+  const close=()=>{
+    fieldOverlay.hidden=true;
+    gameState=fieldOrigin;
+  };
+  const ok=document.getElementById('field-ok');
+  ok.textContent=action;
+  ok.onclick=()=>{ close(); if(accept) accept(); };
+  const back=document.getElementById('field-back');
+  back.hidden=!cancel; back.onclick=close;
+}
+document.getElementById('pause-btn').onclick=()=>{
+  if (gameState==='playing') fieldCard('守夜暂停','狼群、晶石和营地计时均已暂停。','继续守夜');
+};
+document.getElementById('withdraw').onclick=()=>{
+  if (gameState==='shop') fieldCard('撤回守军？','已获得的金币照常结算。再次出征会从第一夜开始。','撤回并结算',()=>endRun(false,true),true);
+};
+document.getElementById('reward-next').onclick=()=>{
+  document.getElementById('reward-screen').hidden=true;
+  elOverlay.classList.remove('hidden');
+};
+const bestiary={
+  elite:['赤眸狼','按住瞄准，等矛尖蓄满发亮再松手。基础标枪蓄满一击就能击倒赤眸狼。'],
+  breaker:['啃障狼','它会压低肩膀咬拒马。每咬一口木桩都会开裂，第三口就会拆毁。'],
+  howler:['蓝鬃嚎叫狼','看到它仰头就投矛。命中可以打断嚎叫，放任它叫完会引来两只狼。'],
+  armor:['披甲兽','正面的肩甲会抵挡伤害。等它冲近并转过侧身，命中侧腹可造成额外伤害。'],
+  boss:['暗影狼王','半血时它会呼唤狼群。扑中后会近距离退步蓄势，这时仍可攻击它。'],
+};
+function readEncounter() {
+  const wolf=activeWolves.find(w=>bestiary[w.type] && !profile.seen.includes(w.type));
+  if (!wolf) return;
+  const [title,body]=bestiary[wolf.type];
+  fieldCard(title,body,'迎战',()=>{profile.seen.push(wolf.type); saveExpedition(profile);});
+}
+const ready=Promise.all([loadExpedition(), historyReady]).then(([data, history])=>{
   profile=data;
   panel=routePanel(profile,index=>table.select(index),(index,isDaily)=>{
     activePost=OUTPOSTS[index];
@@ -1646,10 +1689,15 @@ const ready=loadExpedition().then(data=>{
     });
   });
   nextFocus=Math.min(9,profile.cleared);
+  if (!profile.updated && !profile.cleared && !history.bestWave && !Object.keys(history.unlocked).length) {
+    saveExpedition(profile);
+    setBattleRoute(1);
+    startRun();
+  } else elOverlay.classList.remove('hidden');
 });
-async function openMap(rewardGroup) {
+async function openMap() {
   await ready;
-  if(table.active || gameState==='playing') return;
+  if(table?.active || gameState==='playing' || !document.getElementById('reward-screen').hidden) return;
   gameState='map';
   resetAimGesture();
   damageFlash=0;
@@ -1657,12 +1705,14 @@ async function openMap(rewardGroup) {
   elDamageFlash.style.opacity='0';
   elOverlay.classList.add('hidden');
   document.body.classList.add('view-map');
-  panel.show(rewardGroup);
+  if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index));
+  panel.show();
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus);
   freshBeacon=false;
 }
 elStartBtn.addEventListener('click', () => openMap());
 window.addEventListener('keydown', (e) => {
+  if (!document.getElementById('reward-screen').hidden || !elRankModal.classList.contains('hidden')) return;
   if ((e.code === 'Space' || e.code === 'KeyR') && (gameState === 'gameover' || gameState === 'victory' || gameState === 'title')) {
     e.preventDefault();
     openMap();
@@ -1735,8 +1785,11 @@ function animate(now) {
   const rawDt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   const elapsed = now * 0.001;
+  if (gameState==='playing') readEncounter();
+  if (gameState==='reading') return;
   updateEnemyIntel();
-  if(table.active) { table.render(rawDt); return; }
+  if(table?.active) { table.render(rawDt); return; }
+  if (gameState==='victory' || gameState==='gameover') return;
 
   // 连续掉帧时自动降档（关闭阴影 + 限制像素预算），保障移动端流畅交互
   if (qualityTier === 'default' && rawDt > 0.042) {
@@ -1772,6 +1825,11 @@ function animate(now) {
   }
 
   // 蓄力与装填计时
+  if (queuedCrystal && gameState === 'playing' && reloadTimer <= 0 && !loot.hookBusy()) {
+    const target=queuedCrystal;
+    queuedCrystal=null;
+    if (loot.available(target)) tryHook(target);
+  }
   if (reloadTimer > 0) reloadTimer = Math.max(0, reloadTimer - dt);
   if (throwKick > 0) throwKick = Math.max(0, throwKick - rawDt * 5.2);
 
@@ -2033,6 +2091,15 @@ function animate(now) {
     const slowMul = w.slowTimer > 0 || onIce ? 0.48 : 1.0;
     if (w.slowTimer > 0) w.slowTimer = Math.max(0, w.slowTimer - dt);
 
+    if (w.state === 'recover') {
+      w.actionTime=Math.max(0,w.actionTime-dt);
+      const t=Math.min(1,(3-w.actionTime)/1.15);
+      w.z=THREE.MathUtils.lerp(POUNCE_HIT_Z,w.pounceZ,t);
+      w.visual.root.position.set(w.x,Math.sin(t*Math.PI)*.6,w.z);
+      w.visual.update(dt,'idle');
+      if (w.actionTime===0) w.state='run';
+      continue;
+    }
     if (w.state === 'howl' || w.state === 'exposed') {
       w.actionTime-=dt;
       const howling=w.state==='howl';

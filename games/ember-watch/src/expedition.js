@@ -2,6 +2,8 @@ import { loadContainerData, saveContainerData } from './xhs-bridge.js';
 
 const KEY = 'ember_watch_expedition_1';
 export const THIRD_SLOT_PRICE = 90;
+export const FOURTH_SLOT_PRICE = 150;
+export const BLUEPRINT_SLOT_PRICE = 60;
 export const ARMORY_PRICE = 65;
 export const ITEM_NAMES = {
   spear:'微光标枪', blast:'范围标枪', lance:'贯甲矛', hook:'拾取钩爪', magnet:'磁吸器',
@@ -18,16 +20,30 @@ export function availableItems(p) {
     defenses:[...(c>=2?['spike_barricade']:[]), ...(c>=9?['frost_pool']:[])],
   };
 }
-export function slotCount(p) { return p.thirdSlot ? 3 : p.cleared>=4 ? 2 : 1; }
+export function slotCount(p) { return p.fourthSlot ? 4 : p.thirdSlot ? 3 : p.cleared>=4 ? 2 : 1; }
+
+export function blueprintCapacity(p) {
+  return Number(p.cleared >= 2) + Number(p.cleared >= 9) + Number(p.extraBlueprint);
+}
+export function knownBlueprints(p) {
+  return [...availableItems(p).defenses, ...(p.cleared >= 3 ? ['knockback'] : [])];
+}
 
 function normalize(data = {}) {
   const p = {
     cleared: Math.min(10,Math.max(0,Math.floor(Number(data.cleared)||0))),
     gold: Math.max(0,Math.floor(Number(data.gold)||0)), thirdSlot:Boolean(data.thirdSlot),
     armory:['lance','arbalest'].filter(id=>Array.isArray(data.armory)&&data.armory.includes(id)),
+    fourthSlot:Boolean(data.thirdSlot && data.fourthSlot),
+    extraBlueprint:data.extraBlueprint === true || (!Array.isArray(data.blueprints) && data.cleared >= 3),
+    blueprints:[], seen:Array.isArray(data.seen) ? [...new Set(data.seen.filter(id=>typeof id==='string'))] : [],
+    guide:typeof data.guide === 'string' ? data.guide : '',
     weapon:data.weapon, tool:data.tool, party:[], updated:Number(data.updated)||0,
     lastDraw:typeof data.lastDraw==='string'?data.lastDraw:'',
   };
+  const known = knownBlueprints(p);
+  p.blueprints = [...new Set(Array.isArray(data.blueprints) ? data.blueprints : known)]
+    .filter(id => known.includes(id)).slice(0,blueprintCapacity(p));
   const items = availableItems(p);
   if (!items.weapons.includes(p.weapon)) p.weapon='spear';
   if (!items.tools.includes(p.tool)) p.tool='hook';
@@ -56,6 +72,10 @@ export function settleExpedition(p,post,won,kills,nights,daily) {
   if(first) {
     p.cleared=post;
     p.party=normalize(p).party;
+    const newlyUnlocked = {2:'spike_barricade',3:'knockback',9:'frost_pool'}[post];
+    if (newlyUnlocked && p.blueprints.length < blueprintCapacity(p)) p.blueprints.push(newlyUnlocked);
+    const guide = {1:'leader',2:'blueprints',4:'reserve'}[post];
+    if (guide) p.guide = guide;
   }
   saveExpedition(p);
   return {income,first};

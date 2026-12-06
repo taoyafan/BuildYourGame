@@ -917,17 +917,6 @@
     #route-panel .kit-empty { padding:12px 0; }
     #route-panel .return-map { margin-top:12px; width:100%; }
     #route-panel .kit-message { color:#ffdc90; }
-    #unlock-reward {
-      border:1px solid #b79a58; border-left:4px solid #edbf68; padding:12px; margin-top:12px;
-      text-align:left; background:linear-gradient(120deg,#433c29,#26352f); border-radius:3px;
-    }
-    #inspect-reward { margin-top:8px; padding:6px 10px; color:#ffdd94; background:#243730; border:1px solid #998255; border-radius:3px; cursor:pointer; }
-    [data-item=frost_hunter] .gear-sigil,[data-item=frost_pool] .gear-sigil { color:#afecfa; background:#243f50; border-color:#79b3bd; }
-    [data-item=blast] .gear-sigil,[data-item=torch_thrower] .gear-sigil { color:#ffd096; background:#553726; border-color:#b47f4b; }
-    [data-item=magnet] .gear-sigil,[data-item=knockback] .gear-sigil { color:#aedbd2; background:#234240; border-color:#69998b; }
-    #unlock-reward small { color:#e7c98f; font-size:12px; letter-spacing:2px; }
-    #unlock-reward strong { display:block; margin:4px 0; color:#ffe6a9; font-size:18px; }
-    #unlock-reward p { margin:0; font-size:13px; color:#e2e5d7; }
     #overlay { overflow-y:auto; touch-action:pan-y; }
     #overlay .card { margin:auto; flex-shrink:0; }
     #camp-hint { margin:8px auto; color:#f6d89e; font-size:13px; line-height:1.5; }
@@ -946,6 +935,42 @@
       #route-panel { width:40%; max-width:360px; left:auto; right:10px; transform:none; max-height:78vh; }
       #route-panel[data-page=pack],#route-panel[data-page=store] { max-height:88vh; }
     }
+    .field-layer { position:fixed; inset:0; top:0; right:0; bottom:0; left:0; z-index:34; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; color:#efe7d2; }
+    #field-overlay { justify-content:flex-end; padding-bottom:12vh; background:linear-gradient(transparent 20%,#08131a99 60%,#071016dc); }
+    .field-card { max-width:400px; padding:18px; border:1px solid #9a845b; border-radius:4px 15px; background:linear-gradient(120deg,#243d40,#1b292b); box-shadow:0 8px 40px #05101688; }
+    .field-card h2,#reward-screen h1 { font-family:Georgia,"Songti SC",serif; letter-spacing:2px; color:#ffe2a4; }
+    .field-card p,#unlock-guide { line-height:1.6; font-size:15px; margin:12px 0; }
+    .field-layer button { border:1px solid #c7ae70; border-radius:4px; background:#e9cc91; padding:10px 20px; color:#33281b; font-weight:bold; cursor:pointer; margin-right:8px; }
+    #field-back { background:#24383a; color:#dfd6bd; }
+    #reward-screen { text-align:center; background:radial-gradient(ellipse at 50% 40%,#4e4934,#162e33 48%,#0c1c26 90%); }
+    .reward-medal,.recruit-seal { width:76px; height:76px; line-height:72px; border:2px solid #ccb47b; border-radius:50%; color:#ffe6a6; font-size:44px; text-align:center; background:radial-gradient(#5e5530,#26383a); box-shadow:0 0 38px #e0b85e66,inset 0 0 0 5px #344043; animation:award-in .55s ease-out both; }
+    .reward-medal canvas { width:64px; height:52px; vertical-align:middle; }
+    #reward-caption { margin:20px 0 6px; color:#d1c494; letter-spacing:3px; }
+    #unlock-guide { max-width:360px; color:#d3d9cb; }
+    #reward-gold { padding:8px 18px; color:#ffe0a4; border-top:1px solid #7e764e; margin-bottom:14px; }
+    @keyframes award-in { from {opacity:.15;transform:scale(.72) rotate(-18deg);} to {opacity:1;transform:scale(1) rotate(0);} }
+    #pause-btn {pointer-events:auto;color:#ffeacd;cursor:pointer;}
+    #withdraw { display:block; margin:5px 0 0 auto; padding:6px 10px; color:#cfcebc; background:transparent; border:1px solid #68675a; border-radius:4px; }
+    #route-panel[data-page=pack],#route-panel[data-page=recruit] { top:var(--content-top,12px); bottom:12px; max-height:none; max-width:540px; padding:18px; }
+    .formation { display:flex; margin:12px 0; }
+    #route-panel .formation button { flex:1; min-width:0; margin-right:3px; padding:9px 2px; border-top:2px solid #819a9b; }
+    #route-panel .formation button:first-child { border-top-color:#edbd65; }
+    .formation small,.formation strong { display:block; }
+    .formation small { color:#b3c2bf; font-size:11px; }
+    .formation strong { margin-top:5px; font-size:13px; }
+    .pack-caption { font-size:14px; color:#e5d6aa; }
+    .pack-guide { margin-top:8px; font-size:13px; color:#ffe0a3; line-height:1.55; }
+    #route-panel .pack-guide button { margin-left:8px; padding:5px 8px; }
+    #route-panel .guide-glow { border-color:#e8c683; color:#ffe1a4; }
+    .gear-sigil { height:46px; line-height:29px; }
+    .gear-sigil canvas { display:block; width:36px; height:30px; margin:0 auto; }
+    .gear-sigil small { display:block; font-size:10px; line-height:12px; }
+    .gear-sigil[data-kind="同伴"] { border-radius:45% 45% 5px 5px; color:#d5d8ab; }
+    .gear-sigil[data-kind="蓝图"] { border-radius:2px; background:repeating-linear-gradient(0deg,#304850,#304850 7px,#425d63 8px); color:#c8eee7; }
+    .gear-copy .gear-values { font-size:11px; color:#ddc392; }
+    #route-panel .recruit-seal { margin:20px auto; }
+    #route-panel .post-intel { border-left:2px solid #b29a64; padding-left:8px; }
+    @media(prefers-reduced-motion:reduce) { .reward-medal,.recruit-seal { animation:none; } }
   </style>
 </head>
 <body>
@@ -956,7 +981,7 @@
       <div class="pill" id="hud-wave">第 1 夜</div>
       <div class="pill" id="hud-kills">击退 0</div>
     </div>
-    <button class="pill" id="mute-btn">🔊 音效</button>
+    <div><button class="pill" type="button" id="pause-btn" aria-label="暂停守夜" hidden>Ⅱ</button> <button class="pill" id="mute-btn">🔊 音效</button></div>
   </div>
 
   <div id="hud-builds"></div>
@@ -1006,6 +1031,7 @@
     <div class="upgrade-panel">
       <div class="upgrade-title" id="shop-title">营地篝火</div>
       <div class="upgrade-sub" id="shop-sub">🔥 余烬 0 · 点击购买，可以多买</div>
+      <button type="button" id="withdraw">撤回守军</button>
       <p id="camp-hint" hidden></p>
       <div id="shop-items"></div>
       <div class="shop-actions">
@@ -1017,11 +1043,17 @@
 
   <aside id="atlas-header"><strong>烽火沙盘</strong><small id="atlas-progress"></small><small>上下拖动巡线 · 点旗选据点</small></aside>
   <section id="route-panel" aria-label="烽火沙盘" hidden></section>
-  <div id="overlay">
+  <section id="field-overlay" class="field-layer" role="dialog" aria-modal="true" aria-labelledby="field-title" hidden>
+    <div class="field-card"><h2 id="field-title"></h2><p id="field-body"></p><button id="field-ok" type="button"></button><button id="field-back" type="button" hidden>留在营地</button></div>
+  </section>
+  <section id="reward-screen" class="field-layer" role="dialog" aria-labelledby="unlock-title" hidden>
+    <div class="reward-medal" aria-hidden="true">✧</div><small id="reward-caption"></small><h1 id="unlock-title"></h1>
+    <p id="unlock-guide"></p><strong id="reward-gold"></strong><button id="reward-next" type="button">查看战报　›</button>
+  </section>
+  <div id="overlay" class="hidden">
     <div class="card">
       <h1 id="overlay-title">微光守望</h1>
       <p id="overlay-desc">沿烽火前线守住十个据点。<br />按住瞄准，松手投矛；每夜在营地部署和强化。</p>
-      <section id="unlock-reward" hidden><small>✧　首通永久奖励</small><strong id="unlock-title"></strong><p id="unlock-guide"></p><button id="inspect-reward" type="button">在背包中查看 ›</button></section>
       <div class="stats hidden" id="overlay-stats"></div>
       <div class="follow-tip hidden" id="follow-tip">点右上角人物图标关注作者，第一时间获取新据点与更新！</div>
       <button id="start-btn">查看据点</button>

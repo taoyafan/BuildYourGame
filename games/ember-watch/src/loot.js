@@ -100,10 +100,21 @@ export function createLootSystem(scene) {
     for (const c of crystals) {
       if (c.hooked) continue;
       tmp.copy(c.mesh.position).project(camera);
-      if (tmp.z > 1) continue;
+      if (tmp.z > 1 || tmp.z < -1) continue;
       const px = (tmp.x * 0.5 + 0.5) * window.innerWidth;
       const py = (-tmp.y * 0.5 + 0.5) * window.innerHeight;
-      const d = (px - sx) * (px - sx) + (py - sy) * (py - sy);
+      // 光柱也是可点击目标；远处玩家往往点中发亮的柱身，而不是雪地上的根部。
+      let dx=px-sx, dy=py-sy;
+      if (c.beam) {
+        tmp.copy(c.beam.position);
+        tmp.y+=3.4;
+        tmp.project(camera);
+        const vx=(tmp.x*.5+.5)*window.innerWidth-px;
+        const vy=(.5-tmp.y*.5)*window.innerHeight-py;
+        const t=THREE.MathUtils.clamp(-(dx*vx+dy*vy)/(vx*vx+vy*vy || 1),0,1);
+        dx+=t*vx; dy+=t*vy;
+      }
+      const d = dx*dx+dy*dy;
       const limit = tutorialBoost && c.tutorial ? maxPx * 2.2 : maxPx;
       if (d <= limit * limit && d < bestD) {
         bestD = d;
@@ -211,5 +222,5 @@ export function createLootSystem(scene) {
     hookLine.visible = false;
   }
 
-  return { magnet, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
+  return { available:c=>crystals.includes(c) && !c.hooked, magnet, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
 }
