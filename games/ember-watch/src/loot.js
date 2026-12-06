@@ -175,6 +175,16 @@ export function createLootSystem(scene) {
     }
   }
 
+  function magnet(origin,onCollect) {
+    let collected=0;
+    for(const c of crystals.slice()) {
+      if(c.hooked || c.tutorial || c.mesh.position.distanceTo(origin)>22) continue;
+      onCollect(c.value,c.mesh.position.clone());
+      removeCrystal(c);
+      collected++;
+    }
+    return collected;
+  }
   function count() {
     return crystals.length;
   }
@@ -201,5 +211,5 @@ export function createLootSystem(scene) {
     hookLine.visible = false;
   }
 
-  return { spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
+  return { magnet, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
 }

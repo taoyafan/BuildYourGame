@@ -862,6 +862,15 @@
       line-height: 1.6;
       color: #93b0d4;
     }
+    #route-panel { position:fixed; z-index:16; bottom:4%; left:50%; transform:translateX(-50%); width:calc(100% - 28px); max-width:410px; max-height:58vh; overflow:auto; touch-action:pan-y; padding:14px 18px; color:#eee5cb; background:rgba(16,29,37,.95); border:1px solid #937c50; border-radius:12px; text-align:center; }
+    #route-panel p, #route-panel small { margin:5px 0; font-size:13px; color:#c0ced1; }
+    #route-panel h2 { font-size:22px; margin:0 12px; }
+    #route-panel .route-row { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; }
+    #route-panel button, #route-panel select { background:#263c47; color:#e5edf0; border:1px solid #51646b; padding:7px 11px; margin:3px; border-radius:5px; }
+    #route-panel button:disabled { opacity:.52; }
+    #route-panel .route-primary { background:#e9b75f; color:#332716; font-weight:bold; }
+    #route-panel label { display:inline-block; font-size:12px; }
+    body.view-map .topbar, body.view-map #hud-quiver, body.view-map #hud-builds, body.view-map #wave-banner { display:none; }
   </style>
 </head>
 <body>
@@ -869,7 +878,7 @@
 
   <div class="topbar">
     <div class="pill-group">
-      <div class="pill" id="hud-wave">第 1 关</div>
+      <div class="pill" id="hud-wave">第 1 夜</div>
       <div class="pill" id="hud-kills">击退 0</div>
     </div>
     <button class="pill" id="mute-btn">🔊 音效</button>
@@ -887,7 +896,7 @@
   </div>
 
   <div id="wave-banner">
-    <div id="banner-title">第 1 关 · 远雾异动</div>
+    <div id="banner-title">第 1 夜 · 远雾异动</div>
     <div id="banner-sub">按住屏幕拖动瞄准，松手投掷</div>
   </div>
 
@@ -929,13 +938,14 @@
     </div>
   </div>
 
+  <section id="route-panel" aria-label="烽火沙盘" hidden></section>
   <div id="overlay">
     <div class="card">
       <h1 id="overlay-title">微光守望</h1>
-      <p id="overlay-desc">守住雪原前哨 10 关，击败暗影狼王！<br />击杀得余烬，轻点雪地晶石甩钩爪抢宝，关间在营地篝火购买强化。</p>
+      <p id="overlay-desc">沿烽火前线守住十个据点。<br />按住瞄准，松手投矛；每夜在营地部署和强化。</p>
       <div class="stats hidden" id="overlay-stats"></div>
       <div class="follow-tip hidden" id="follow-tip">点右上角人物图标关注作者，第一时间获取新据点与更新！</div>
-      <button id="start-btn">开始守夜</button>
+      <button id="start-btn">查看据点</button>
       <button id="rank-btn" class="secondary-btn" type="button">🏆 排行榜 · 成就</button>
       <div class="hint">爆头一击必杀 · 蓄满激发微光贯穿矛 · 轻点晶石甩钩爪</div>
     </div>
@@ -957,7 +967,7 @@
           <button class="chip-btn" data-period="all" type="button">总榜</button>
         </div>
         <div class="filter-row" id="board-row">
-          <button class="chip-btn active" data-board="1" type="button">最高关数</button>
+          <button class="chip-btn active" data-board="1" type="button">最高守夜进度</button>
           <button class="chip-btn" data-board="2" type="button">成就达成数</button>
         </div>
         <div class="my-rank-bar" id="my-rank-bar">

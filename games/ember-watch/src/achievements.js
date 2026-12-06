@@ -5,20 +5,20 @@ const PROFILE_SCHEMA = 2;
 
 // 已发布的成就 ID 只增不删
 export const ACHIEVEMENTS = [
-  { id: 'wave_1', icon: '🔥', name: '初燃微光', desc: '成功守住第 1 关' },
-  { id: 'wave_3', icon: '⚔️', name: '中流砥柱', desc: '通过第 3 关赤眸突袭' },
-  { id: 'clear_5', icon: '👑', name: '永夜守望者', desc: '通过第 5 关' },
+  { id: 'wave_1', icon: '🔥', name: '初燃微光', desc: '成功守住第 1 夜' },
+  { id: 'wave_3', icon: '⚔️', name: '中流砥柱', desc: '通过第 3 夜赤眸突袭' },
+  { id: 'clear_5', icon: '👑', name: '永夜守望者', desc: '通过第 5 夜' },
   { id: 'perfect_fence', icon: '🛡️', name: '铜墙铁壁', desc: '生命满格（3/3）通关' },
   { id: 'headshot_5', icon: '🎯', name: '穿云神射', desc: '单局精准爆头达到 5 次' },
   { id: 'air_kill', icon: '🦅', name: '凌空截杀', desc: '空中拦截扑击影狼触发绝杀' },
   { id: 'multi_pierce', icon: '⚡', name: '一矛多杀', desc: '1 根贯穿矛同时击碎 ≥ 2 只影狼' },
   { id: 'flame_boom', icon: '💥', name: '烈焰附魔师', desc: '穿过附魔烈焰门引爆范围火海' },
-  { id: 'clear_10', icon: '🏔️', name: '雪原前哨之主', desc: '通关雪原前哨全部 10 关' },
+  { id: 'clear_10', icon: '🏔️', name: '雪原前哨之主', desc: '主线推进至第 10 夜' },
   { id: 'boss_kill', icon: '🐺', name: '狼王终结者', desc: '击败暗影狼王' },
 ];
 
 export const RANK_BOARDS = [
-  { id: 1, name: '最高关数', unit: '关' },
+  { id: 1, name: '最高守夜进度', unit: '夜' },
   { id: 2, name: '成就达成数', unit: '项' },
 ];
 

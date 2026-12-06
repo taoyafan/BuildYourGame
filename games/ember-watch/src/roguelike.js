@@ -3,7 +3,17 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 /**
  * 肉鸽机制卡（cost：篝火商店余烬价格，可叠加卡每级同价）
  */
+function campCard(id,name,icon,tag,cost,maxStacks,description) {
+  return {id,name,icon,tag,cost,maxStacks,desc:()=>description};
+}
 export const UPGRADE_CARDS = [
+  campCard('torch_radius','扩散火把','☄','火把强化',8,5,'爆炸半径扩大，波及相邻目标。'),
+  campCard('torch_haste','迅投火把','☄','火把强化',8,5,'缩短投火间隔。'),
+  campCard('knockback','震退','✴','强化蓝图',12,1,'蓄满命中时震退附近小怪。'),
+  campCard('frost_pool','霜池','❄','防线',16,1,'雪道中段的池面持续减缓过境敌人。'),
+  campCard('arbalest','重弩手','➶','同伴',16,1,'优先射击甲兽，弩箭可击穿甲板。'),
+  campCard('collector','余烬采集员','✦','同伴',14,1,'每守完一夜，额外带回 8 余烬。'),
+  campCard('drummer','战鼓手','♫','同伴',15,1,'周期性擂鼓，加快全体同伴出手。'),
   {
     id: 'frost_hunter',
     tag: '可见同伴',
@@ -118,6 +128,21 @@ export function createTorchThrowerVisual() {
   });
 }
 
+export function createSupportAlly(id) {
+  const colors={arbalest:0x315143,collector:0x805932,drummer:0x71354a};
+  const kit=()=> {
+    const item=new THREE.Group();
+    const mat=new THREE.MeshStandardMaterial({color:id==='collector'?0xd7a54e:0x966844,flatShading:true});
+    const body=new THREE.Mesh(id==='arbalest'?new THREE.BoxGeometry(0.13,0.12,0.8):new THREE.CylinderGeometry(0.3,0.24,0.42,8),mat);
+    item.add(body);
+    if(id==='arbalest'){
+      const bow=new THREE.Mesh(new THREE.BoxGeometry(0.65,0.07,0.12),mat);
+      bow.position.z=-0.22; item.add(bow);
+    }
+    return item;
+  };
+  return createCompanionVisual({cloak:colors[id], trim:0xe2bd7c,trimGlow:0xa87639,hood:0x292535,aura:0xf4c470,weapon:kit});
+}
 function createCompanionVisual(palette) {
   const root = new THREE.Group();
 
@@ -426,7 +451,22 @@ export function createSpikeBarricadeVisual() {
     }
   }
 
-  return { root, triggerRattle, update };
+  root.scale.x=0.48;
+  const crack=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.4,0.25),new THREE.MeshBasicMaterial({color:0x211c20}));
+  crack.position.set(0.25,0.56,0.08);
+  crack.rotation.z=-0.38;
+  crack.visible=false;
+  root.add(crack);
+  let bites=0;
+  function bite() {
+    bites++;
+    triggerRattle();
+    crack.visible=true;
+    if(bites>=2) {mainLog.rotation.z=1.41; root.rotation.z=0.12;}
+    if(bites>=3) {root.rotation.x=1.43; root.scale.y=0.42;}
+    return bites;
+  }
+  return { root, triggerRattle, update, bite };
 }
 
 /**
