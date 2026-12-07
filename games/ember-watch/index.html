@@ -942,13 +942,20 @@
     .field-card p,#unlock-guide { line-height:1.6; font-size:15px; margin:12px 0; }
     .field-layer button { border:1px solid #c7ae70; border-radius:4px; background:#e9cc91; padding:10px 20px; color:#33281b; font-weight:bold; cursor:pointer; margin-right:8px; }
     #field-back { background:#24383a; color:#dfd6bd; }
-    #reward-screen { text-align:center; background:radial-gradient(ellipse at 50% 40%,#4e4934,#162e33 48%,#0c1c26 90%); }
-    .reward-medal,.recruit-seal { width:76px; height:76px; line-height:72px; border:2px solid #ccb47b; border-radius:50%; color:#ffe6a6; font-size:44px; text-align:center; background:radial-gradient(#5e5530,#26383a); box-shadow:0 0 38px #e0b85e66,inset 0 0 0 5px #344043; animation:award-in .55s ease-out both; }
-    .reward-medal canvas { width:64px; height:52px; vertical-align:middle; }
-    #reward-caption { margin:20px 0 6px; color:#d1c494; letter-spacing:3px; }
-    #unlock-guide { max-width:360px; color:#d3d9cb; }
-    #reward-gold { padding:8px 18px; color:#ffe0a4; border-top:1px solid #7e764e; margin-bottom:14px; }
-    @keyframes award-in { from {opacity:.15;transform:scale(.72) rotate(-18deg);} to {opacity:1;transform:scale(1) rotate(0);} }
+    #reward-screen { text-align:center; background:radial-gradient(ellipse at 50% 38%,#4e4934,#162e33 50%,#0c1c26 92%); }
+    .reward-card { width:100%; max-width:340px; padding:26px 22px 22px; border:1px solid #c7ae70; border-radius:14px; background:linear-gradient(165deg,rgba(44,62,64,0.92),rgba(20,33,38,0.96)); box-shadow:0 16px 48px rgba(4,12,18,0.72),0 0 40px rgba(232,190,104,0.2),inset 0 1px 0 rgba(255,236,184,0.28); display:flex; flex-direction:column; align-items:center; animation:award-in .48s ease-out both; }
+    #reward-tag { display:inline-block; padding:4px 12px; border-radius:999px; background:rgba(233,204,145,0.16); border:1px solid rgba(233,204,145,0.5); color:#ffe3a4; font-size:12px; font-weight:700; letter-spacing:1.6px; margin-bottom:16px; }
+    .reward-medal,.recruit-seal { width:92px; height:92px; display:flex; align-items:center; justify-content:center; line-height:1; border:2px solid #d9bf82; border-radius:50%; color:#ffe6a6; font-size:42px; text-align:center; background:radial-gradient(#6a5e32,#25393c 72%); box-shadow:0 0 36px rgba(232,188,96,0.55),inset 0 0 0 5px #2e3e41; animation:award-in .55s ease-out both; }
+    .recruit-seal { width:76px; height:76px; margin:8px auto; }
+    .reward-medal canvas { width:68px; height:54px; display:block; }
+    #reward-caption { margin:14px 0 4px; color:#c8be96; font-size:12px; letter-spacing:2.4px; }
+    #unlock-title { margin:0; font-size:24px; }
+    #unlock-guide { max-width:280px; color:#e6ece0; font-size:14px; margin:10px 0 6px; }
+    #unlock-where { font-size:12px; color:#9ec2be; letter-spacing:0.6px; margin-bottom:14px; }
+    #unlock-guide:empty,#unlock-where:empty { display:none; }
+    #reward-gold { display:inline-block; padding:7px 18px; border-radius:999px; background:rgba(255,204,112,0.12); border:1px solid rgba(220,185,112,0.42); color:#ffe0a4; font-size:15px; letter-spacing:1px; margin:4px 0 18px; }
+    #reward-next { width:100%; margin-right:0; }
+    @keyframes award-in { from {opacity:.15;transform:scale(.86) translateY(10px);} to {opacity:1;transform:scale(1) translateY(0);} }
     #pause-btn {pointer-events:auto;color:#ffeacd;cursor:pointer;}
     #withdraw { display:block; margin:14px auto 0; padding:4px 10px; color:#9fa69c; background:transparent; border:none; font-size:13px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
     #withdraw[hidden] { display:none; }
@@ -1048,8 +1055,16 @@
     <div class="field-card"><h2 id="field-title"></h2><p id="field-body"></p><button id="field-ok" type="button"></button><button id="field-back" type="button" hidden>留在营地</button></div>
   </section>
   <section id="reward-screen" class="field-layer" role="dialog" aria-labelledby="unlock-title" hidden>
-    <div class="reward-medal" aria-hidden="true">✧</div><small id="reward-caption"></small><h1 id="unlock-title"></h1>
-    <p id="unlock-guide"></p><strong id="reward-gold"></strong><button id="reward-next" type="button">查看战报　›</button>
+    <div class="reward-card">
+      <span id="reward-tag"></span>
+      <div class="reward-medal" aria-hidden="true">✧</div>
+      <small id="reward-caption"></small>
+      <h1 id="unlock-title"></h1>
+      <p id="unlock-guide"></p>
+      <small id="unlock-where"></small>
+      <strong id="reward-gold"></strong>
+      <button id="reward-next" type="button">查看战报　›</button>
+    </div>
   </section>
   <div id="overlay" class="hidden">
     <div class="card">

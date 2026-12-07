@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition } from './expedition.js';
-import { routePanel, rewardGuide, paintReward } from './route-panel.js';
+import { routePanel, rewardInfo, paintReward } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
 import {
@@ -1521,9 +1521,12 @@ function endRun(won, withdrawn=false) {
     elOverlayStats.appendChild(cell);
   }
   paintReward(document.querySelector('.reward-medal'),first ? activePost.id : 0);
-  document.getElementById('reward-caption').textContent=first ? '首次点亮据点' : '守夜所得';
+  const info = first ? rewardInfo(activePost.id) : { tag: '守夜补给', desc: '', where: '' };
+  document.getElementById('reward-tag').textContent = info.tag;
+  document.getElementById('reward-caption').textContent=first ? '首次点亮 · ' + activePost.name : activePost.name;
   document.getElementById('unlock-title').textContent=first ? activePost.reward : '远征补给';
-  document.getElementById('unlock-guide').textContent=first ? rewardGuide[activePost.id-1] : '';
+  document.getElementById('unlock-guide').textContent=info.desc;
+  document.getElementById('unlock-where').textContent=info.where;
   document.getElementById('reward-gold').textContent='◈　金币 +'+income;
   document.getElementById('reward-screen').hidden=false;
   document.getElementById('pause-btn').hidden=true;
@@ -1735,7 +1738,8 @@ function fieldCard(title, body, action, accept, backLabel='', backAction=null) {
 // 新玩家在第一个据点还不知道沙盘存在，不提供放弃，避免误触
 const canAbandon=()=>daily || activePost.id>1;
 function confirmAbandon() {
-  fieldCard('放弃驻守？','已守住的夜数和金币照常结算，下次从第一夜开始。','放弃驻守',()=>endRun(false,true),gameState==='shop'?'留在营地':'继续守夜');
+  // 高亮主按钮默认继续留守，暗色次按钮才是放弃，防止误触
+  fieldCard('放弃驻守？','已守住的夜数和金币照常结算，下次从第一夜开始。',gameState==='shop'?'留在营地':'继续留守',null,'放弃驻守',()=>endRun(false,true));
 }
 document.getElementById('pause-btn').onclick=()=>{
   if (gameState==='playing') fieldCard('守夜暂停','狼群与晶石均已暂停。','继续守夜',null,canAbandon()?'放弃驻守':'',confirmAbandon);
