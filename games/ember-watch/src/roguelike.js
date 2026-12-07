@@ -296,7 +296,7 @@ export function createTorchMesh() {
 export const FLAME_GATE_CONFIG = {
   z: -15.0,       // 离玩家约 21.2 米，在捕兽夹（z=-11.5）后方 3.5 米，确保「门比夹子远」
   halfWidth: 4.0, // 门洞总宽 8 米（原 6.3 米）
-  height: 10.5,   // 抬满准星 45° 时矛在门处高约 9.2 米，门高必须盖住才穿得过
+  height: 10.5,   // 射程内的弹道过门时都低于门高；只有超射程 45° 高抛会从门顶飞过
 };
 
 export function createFlameGateVisual() {

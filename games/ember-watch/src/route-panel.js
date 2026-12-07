@@ -102,10 +102,14 @@ export function routePanel(p, select, launch) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
   let selected = 0, page = 'map', group = 'all', partySlot = 0, busy = false, message = '';
+  // 两种顺序都行：先点格子再点同伴，或先点同伴再点格子
+  let slotArmed = false, pickedAlly = '';
 
   function changePage(next) {
     page = next;
     message = '';
+    slotArmed = false;
+    pickedAlly = '';
     render();
     panel.scrollTop = 0;
   }
@@ -130,6 +134,7 @@ export function routePanel(p, select, launch) {
     element(body, 'small', desc);
     if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸 1 伤 · 半径 3.2 米' : '普通 1 伤 · 满蓄 2 伤') + ' · 间隔 0.6 秒 · 满蓄 1.25 秒', 'gear-values');
     element(card, 'b', note, 'gear-state');
+    return card;
   }
   function begin(daily) {
     if (busy || (!daily && selected > p.cleared)) return;
@@ -168,18 +173,35 @@ export function routePanel(p, select, launch) {
     heading('远征行装', '守夜人背包', true);
     const items = availableItems(p);
     if (p.guide) {
-      const guides = {leader:'火把掷手已经站在首发位，下次开战会自动攻击。',reserve:'首发开场参战。后援随队，在营地花余烬招入战斗。点选位置，再从收藏里选同伴。',blueprints:'拒马已放进蓝图袋。只有携带的蓝图才会在营地出售。'};
+      const guides = {leader:'火把掷手已经站在首发位，下次开战会自动攻击。',reserve:'首发开场参战。后援随队，在营地花余烬招入战斗。点选位置再选同伴，或先选同伴再点位置。',blueprints:'拒马已放进蓝图袋。只有携带的蓝图才会在营地出售。'};
       const guide = element(panel,'div','','pack-guide');
       element(guide,'span',guides[p.guide]);
       button(guide,'知道了',()=>{p.guide=''; saveExpedition(p); render();});
     }
-    const formation = element(panel,'div','','formation');
-    for (let i=0; i<slotCount(p); i++) {
-      const slot=button(formation,'',()=>{partySlot=i; group='allies'; render();},i===partySlot && (group==='allies' || group==='all')?'chosen':'');
-      element(slot,'small',i ? '后援 '+i : '首发');
-      element(slot,'strong',ITEM_NAMES[p.party[i]] || '待编入');
+    function assign(id, slot) {
+      const at=p.party.indexOf(id);
+      if (slot>=p.party.length && at>=0) {message='该同伴已经在阵中，请选一位尚未上阵的同伴。'; return;}
+      if (at>=0) p.party[at]=p.party[slot];
+      p.party[Math.min(slot,p.party.length)]=id;
+      message=''; saveExpedition(p);
     }
-    element(panel,'h3','我的收藏','pack-caption');
+    function partyRow(label, from, to) {
+      if (from>=to) return;
+      element(panel,'h3',label,'pack-caption');
+      const row = element(panel,'div','','formation');
+      for (let i=from; i<to; i++) {
+        const slot=button(row,'',()=>{
+          if (pickedAlly) { assign(pickedAlly,i); pickedAlly=''; slotArmed=false; }
+          else { partySlot=i; slotArmed=!(slotArmed && partySlot===i); group='allies'; message=slotArmed?'再从下方背包选一位同伴放入':''; }
+          render();
+        },slotArmed && i===partySlot?'chosen':'');
+        element(slot,'small',i ? '后援 '+i : '首发');
+        element(slot,'strong',ITEM_NAMES[p.party[i]] || '待编入');
+      }
+    }
+    partyRow('首发 · 开场参战',0,Math.min(1,slotCount(p)));
+    partyRow('后援 · 在营地招入',1,slotCount(p));
+    element(panel,'h3','背包','pack-caption');
     const tabs = element(panel, 'div', '', 'kit-tabs');
     for (const [key,label] of Object.entries(groups)) button(tabs,label,()=>{group=key; render();},group===key?'chosen':'');
     const lists = {weapons:items.weapons, tools:items.tools, allies:items.allies, blueprints:knownBlueprints(p)};
@@ -198,12 +220,12 @@ export function routePanel(p, select, launch) {
           });
         } else if (kind==='allies') {
           const at=p.party.indexOf(id);
-          itemCard(panel,id,at===0?'首发':at>0?'后援 '+at:'编入',()=>{
-            if (partySlot>=p.party.length && at>=0) {message='该同伴已经在阵中，请从收藏中选一位尚未上阵的同伴。'; render(); return;}
-            if (at>=0) p.party[at]=p.party[partySlot];
-            p.party[Math.min(partySlot,p.party.length)]=id;
-            message=''; saveExpedition(p); render();
+          const card=itemCard(panel,id,at===0?'首发':at>0?'后援 '+at:'编入',()=>{
+            if (slotArmed) { assign(id,partySlot); slotArmed=false; }
+            else { pickedAlly=pickedAlly===id?'':id; message=pickedAlly?'已选中 '+ITEM_NAMES[id]+'，点首发或后援格放入':''; }
+            render();
           });
+          if (pickedAlly===id) card.classList.add('chosen');
         } else {
           const field=kind==='weapons'?'weapon':'tool';
           itemCard(panel,id,p[field]===id?'已装备':'装备',()=>{p[field]=id; saveExpedition(p); render();});
