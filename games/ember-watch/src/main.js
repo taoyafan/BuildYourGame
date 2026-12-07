@@ -602,8 +602,8 @@ let lastIntel = '';
 function updateEnemyIntel() {
   let hint = '';
   if (gameState === 'playing' && piercingLesson) {
-    hint = chargeReady ? (piercingLesson.aligned ? '双狼已对齐　·　松手贯穿' : '已蓄满　·　移动光线，穿过前狼再对准左后狼')
-      : isCharging ? '保持按住　·　等矛尖发亮再松手' : piercingLesson.hint;
+    hint = chargeReady ? (piercingLesson.aligned ? '对准了，松手！' : '让光线穿过两只狼')
+      : isCharging ? '继续按住，矛尖发亮即蓄满' : piercingLesson.hint;
   } else if (gameState === 'playing') {
     for (const w of activeWolves) {
       if (w.state === 'howl') { hint = '嚎叫中　·　命中蓝鬃狼，打断增援'; break; }
@@ -891,19 +891,15 @@ function advanceToNextWave() {
   if (night.piercingPair) {
     const formation = piercingFormation(night.piercingPair);
     if (!profile.seen.includes('piercing-pair')) {
+      // 先让两只狼出现在画面里，再弹暂停卡
       piercingLesson = {formation, targets:formation.map(spawnWolf), retryDelay:0, aligned:false,
-        hint:'按住瞄准，让右手的光线穿过前狼，指向左后方的狼'};
+        cardDelay:1.1, hint:'长按蓄力，可一穿二'};
       styleWeapon(heldSpearMesh,'spear');
-      // 和介绍新狼同一套暂停卡片：先停下来讲清「满蓄一矛穿两只」，再开打
-      fieldCard('满蓄贯穿',
-        '前面这两只狼一前一后。先按住屏幕蓄力，等矛尖发亮，再让光线依次穿过它们——一支满蓄标枪可以同时贯穿两只。',
-        '明白了，开打',
-        () => { profile.seen.push('piercing-pair'); saveExpedition(profile); });
     } else {
       for (const wolf of formation) spawnWolf({...wolf, speed:5.5, startZ:NORMAL_SPAWN_Z});
     }
   }
-  showWaveBanner(night.name, piercingLesson ? '两狼一线 · 满蓄贯穿' : night.subtitle);
+  showWaveBanner(night.name, piercingLesson ? '' : night.subtitle);
   sound.playWaveHorn();
 }
 
@@ -1273,8 +1269,7 @@ function spawnWolf(cfg) {
 
 function piercingFormation({frontX, frontZ, backZ, backSpread=0}) {
   // 重力只改变高度。先按矛尖射线求出共线点，再把后狼向左错开一段：
-  // 完全共线时两狼屏幕中心只差 2px（看着像一只），错开 0.7m 后差约 30px，
-  // 同时仍在同一支矛的贯穿窗口内（判定用宽容命中球）。
+  // 完全共线时两狼在屏幕上重叠成一只；错开 0.5m 约差 25px，贯穿窗口仍是旧站位的 5 倍多。
   const tip = handTipAnchor.getWorldPosition(new THREE.Vector3());
   const backX = tip.x + (frontX - tip.x) * (backZ - tip.z) / (frontZ - tip.z) - backSpread;
   return [[frontX,frontZ],[backX,backZ]].map(([x,z])=>({
@@ -1284,6 +1279,8 @@ function piercingFormation({frontX, frontZ, backZ, backSpread=0}) {
 
 const headHitRadius = 0.58;
 const bodyHitRadius = 0.86;
+// 满蓄微光矛更粗更亮，命中半径放大，让一穿二不必对得像素级精准
+const CHARGED_HIT_SCALE = 1.3;
 function aimsThroughPair(origin, velocity) {
   // 在命中球所在的深度取抛物线高度，留出散布、逐帧积分和呼吸动作的余量。
   function crosses(center, radius) {
@@ -1291,7 +1288,7 @@ function aimsThroughPair(origin, velocity) {
     if (t<=0) return false;
     const dx=origin.x+velocity.x*t-center.x;
     const dy=origin.y+velocity.y*t+0.5*SPEAR_GRAVITY*t*t-center.y;
-    return dx*dx+dy*dy < (radius-0.24)**2;
+    return dx*dx+dy*dy < (radius*CHARGED_HIT_SCALE-0.24)**2;
   }
   return piercingLesson.targets.every(w=>{
     if (w.hp<=0) return false;
@@ -1302,6 +1299,11 @@ function aimsThroughPair(origin, velocity) {
 
 function updatePiercingLesson(dt) {
   const lesson = piercingLesson;
+  if (lesson.cardDelay > 0) {
+    lesson.cardDelay -= dt;
+    if (lesson.cardDelay <= 0) fieldCard('一穿二', '长按蓄满，一矛能穿透两只狼。', '开打');
+    return;
+  }
   if (!lesson.targets.some(w => w.hp <= 0)) return;
   // 让已经击中第一只狼的矛先飞过后狼，再补回缺失的目标。
   const backZ = Math.min(...lesson.targets.map(w => w.z));
@@ -1311,7 +1313,7 @@ function updatePiercingLesson(dt) {
   const pair = lesson.formation;
   lesson.targets = lesson.targets.map((w,i) => w.hp > 0 ? w : spawnWolf(pair[i]));
   lesson.retryDelay = 0;
-  lesson.hint = '再试一次　·　让同一支满蓄标枪穿过两只狼';
+  lesson.hint = '再试一次：蓄满后一穿二';
 }
 
 function finishPiercingLesson() {
@@ -2403,7 +2405,7 @@ function animate(now) {
       if (s.hitWolves.has(w)) continue;
 
       w.visual.getHitCenters(tmpHead, tmpBody);
-      const sc = w.visual.scaleFactor * w.hitScale;
+      const sc = w.visual.scaleFactor * w.hitScale * (s.isCharged ? CHARGED_HIT_SCALE : 1);
 
       const headR = headHitRadius * sc;
       const bodyR = bodyHitRadius * sc;
