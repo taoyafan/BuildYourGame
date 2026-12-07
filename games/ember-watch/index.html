@@ -950,7 +950,8 @@
     #reward-gold { padding:8px 18px; color:#ffe0a4; border-top:1px solid #7e764e; margin-bottom:14px; }
     @keyframes award-in { from {opacity:.15;transform:scale(.72) rotate(-18deg);} to {opacity:1;transform:scale(1) rotate(0);} }
     #pause-btn {pointer-events:auto;color:#ffeacd;cursor:pointer;}
-    #withdraw { display:block; margin:5px 0 0 auto; padding:6px 10px; color:#cfcebc; background:transparent; border:1px solid #68675a; border-radius:4px; }
+    #withdraw { display:block; margin:14px auto 0; padding:4px 10px; color:#9fa69c; background:transparent; border:none; font-size:13px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+    #withdraw[hidden] { display:none; }
     #route-panel[data-page=pack],#route-panel[data-page=recruit] { top:var(--content-top,12px); bottom:12px; max-height:none; max-width:540px; padding:18px; }
     .formation { display:flex; margin:12px 0; }
     #route-panel .formation button { flex:1; min-width:0; margin-right:3px; padding:9px 2px; border-top:2px solid #819a9b; }
@@ -1031,13 +1032,13 @@
     <div class="upgrade-panel">
       <div class="upgrade-title" id="shop-title">营地篝火</div>
       <div class="upgrade-sub" id="shop-sub">🔥 余烬 0 · 点击购买，可以多买</div>
-      <button type="button" id="withdraw">撤回守军</button>
       <p id="camp-hint" hidden></p>
       <div id="shop-items"></div>
       <div class="shop-actions">
         <button id="shop-refresh" type="button">刷新</button>
         <button id="shop-go" type="button">出发</button>
       </div>
+      <button type="button" id="withdraw" hidden>放弃驻守</button>
     </div>
   </div>
 

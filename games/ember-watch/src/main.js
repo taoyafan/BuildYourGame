@@ -606,16 +606,15 @@ function updateEnemyIntel() {
       : isCharging ? '继续按住，矛尖发亮即蓄满' : piercingLesson.hint;
   } else if (gameState === 'playing') {
     for (const w of activeWolves) {
-      if (w.state === 'howl') { hint = '嚎叫中　·　命中蓝鬃狼，打断增援'; break; }
-      if (w.state === 'exposed') { hint = '侧腹暴露　·　趁披甲兽侧身投矛'; break; }
+      if (w.state === 'howl') { hint = '打断嚎叫！'; break; }
+      if (w.state === 'exposed') { hint = '侧腹暴露，快投！'; break; }
       if (w.type === 'breaker' && w.state === 'blocked' && w.blockSource === 'barricade') {
-        hint = '木桩受袭　·　啃障狼累计咬中三口就会拆毁拒马'; break;
+        hint = '拒马被啃，先打啃障狼'; break;
       }
       if (hint) continue;
-      if (w.type === 'armor' && !w.specialUsed) hint = '披甲兽　·　正面减伤，冲近后会停步侧身';
-      else if (w.type === 'howler' && !w.specialUsed) hint = '蓝鬃狼　·　仰头嚎叫时，命中可打断增援';
-      else if (w.type === 'breaker' && runMods.hasBarricade) hint = '啃障狼　·　留意正在啃咬拒马的狼';
-      else if (w.type === 'boss' && !w.summoned) hint = '暗影狼王　·　半血时会召来小狼';
+      if (w.type === 'armor' && !w.specialUsed) hint = '等披甲兽侧身';
+      else if (w.type === 'howler' && !w.specialUsed) hint = '蓝鬃狼仰头时打断它';
+      else if (w.type === 'boss' && !w.summoned) hint = '瞄准狼王头部';
     }
   }
   if (hint === lastIntel) return;
@@ -899,7 +898,7 @@ function advanceToNextWave() {
       for (const wolf of formation) spawnWolf({...wolf, speed:5.5, startZ:NORMAL_SPAWN_Z});
     }
   }
-  showWaveBanner(night.name, piercingLesson ? '' : night.subtitle);
+  showWaveBanner(night.name, '');
   sound.playWaveHorn();
 }
 
@@ -958,6 +957,7 @@ function openShop() {
   rollShopOffers();
   elShopTitle.textContent = `第 ${waveIndex + 1} 夜守住了 · 营地`;
   elShopGo.textContent = `迎战下一夜 · 第 ${waveIndex + 2} 夜`;
+  document.getElementById('withdraw').hidden = !canAbandon();
   renderShop();
   elShopOverlay.classList.remove('hidden');
 }
@@ -1154,7 +1154,7 @@ function onWolfHurt(w) {
   elBossFill.style.width = `${Math.max(0, (w.hp / w.maxHp) * 100)}%`;
   if (!w.summoned && w.hp <= w.maxHp / 2) {
     w.summoned = true;
-    showWaveBanner('狼王召唤狼群！', '优先处理靠近的小狼');
+    showWaveBanner('狼王召唤狼群！', '');
     for (let k = 0; k < BOSS_SUMMON_COUNT; k++) {
       spawnWolf({ x: k % 2 === 0 ? -3.0 + k * 0.4 : 3.0 - k * 0.4, type: 'straight', speed: 8.6 + k * 0.3 });
     }
@@ -1193,7 +1193,7 @@ function damageFence(wolfIndex) {
   if (fenceHp <= 0) {
     endRun(false);
   } else {
-    showWaveBanner('被扑中！剩余 '+fenceHp+' 颗心', w && w.type==='boss' ? '狼王正在回身蓄势，继续攻击' : '小心近身扑击的影狼');
+    showWaveBanner('被扑中！剩余 '+fenceHp+' 颗心', '');
   }
 }
 
@@ -1269,7 +1269,7 @@ function spawnWolf(cfg) {
 
 function piercingFormation({frontX, frontZ, backZ, backSpread=0}) {
   // 重力只改变高度。先按矛尖射线求出共线点，再把后狼向左错开一段：
-  // 完全共线时两狼在屏幕上重叠成一只；错开 0.5m 约差 25px，贯穿窗口仍是旧站位的 5 倍多。
+  // 完全共线时两狼在屏幕上重叠成一只；错开 0.5m 约差 25px，贯穿窗口比旧站位更宽。
   const tip = handTipAnchor.getWorldPosition(new THREE.Vector3());
   const backX = tip.x + (frontX - tip.x) * (backZ - tip.z) / (frontZ - tip.z) - backSpread;
   return [[frontX,frontZ],[backX,backZ]].map(([x,z])=>({
@@ -1279,8 +1279,6 @@ function piercingFormation({frontX, frontZ, backZ, backSpread=0}) {
 
 const headHitRadius = 0.58;
 const bodyHitRadius = 0.86;
-// 满蓄微光矛更粗更亮，命中半径放大，让一穿二不必对得像素级精准
-const CHARGED_HIT_SCALE = 1.3;
 function aimsThroughPair(origin, velocity) {
   // 在命中球所在的深度取抛物线高度，留出散布、逐帧积分和呼吸动作的余量。
   function crosses(center, radius) {
@@ -1288,7 +1286,7 @@ function aimsThroughPair(origin, velocity) {
     if (t<=0) return false;
     const dx=origin.x+velocity.x*t-center.x;
     const dy=origin.y+velocity.y*t+0.5*SPEAR_GRAVITY*t*t-center.y;
-    return dx*dx+dy*dy < (radius*CHARGED_HIT_SCALE-0.24)**2;
+    return dx*dx+dy*dy < (radius-0.24)**2;
   }
   return piercingLesson.targets.every(w=>{
     if (w.hp<=0) return false;
@@ -1326,7 +1324,7 @@ function finishPiercingLesson() {
   saveExpedition(profile);
   styleWeapon(heldSpearMesh,profile.weapon);
   unlockAchievement('multi_pierce');
-  showWaveBanner('一矛穿双狼！','下一拨影狼即将抵达');
+  showWaveBanner('一矛穿双狼！','');
 }
 
 function clearEntities() {
@@ -1483,7 +1481,7 @@ function startRun() {
   updateHud();
   styleWeapon(heldSpearMesh,profile.weapon);
   if(!tutorialStage && profile.party[0]) applyUpgradeCard(profile.party[0]);
-  showWaveBanner(WAVES[0].name, WAVES[0].subtitle);
+  showWaveBanner(WAVES[0].name, '');
   sound.playWaveHorn();
   setKeepScreenOn(true);
 }
@@ -1514,7 +1512,7 @@ function endRun(won, withdrawn=false) {
   const acc = spearsThrown > 0 ? Math.round((spearsHit / spearsThrown) * 100) : 0;
   elOverlayTitle.textContent = won ? (daily?'挑战完成':'烽火已点亮') : '守夜结束';
   elOverlayDesc.textContent = (daily?'每日挑战':activePost.name)+' · 第 '+(waveIndex+1)+' 夜';
-  if (withdrawn) elOverlayTitle.textContent='守军撤回';
+  if (withdrawn) elOverlayTitle.textContent='放弃驻守';
   elOverlayStats.textContent='';
   for (const [name,value] of [['守住夜数',cleared+' / '+WAVES.length],['击退影狼',kills],['精准爆头',headshots],['命中率',acc+'%']]) {
     const cell=document.createElement('div');
@@ -1716,7 +1714,7 @@ window.addEventListener('blur', resetAimGesture);
 
 const fieldOverlay = document.getElementById('field-overlay');
 let fieldOrigin='playing';
-function fieldCard(title, body, action, accept, cancel=false) {
+function fieldCard(title, body, action, accept, backLabel='', backAction=null) {
   fieldOrigin=gameState;
   gameState='reading';
   resetAimGesture();
@@ -1731,24 +1729,30 @@ function fieldCard(title, body, action, accept, cancel=false) {
   ok.textContent=action;
   ok.onclick=()=>{ close(); if(accept) accept(); };
   const back=document.getElementById('field-back');
-  back.hidden=!cancel; back.onclick=close;
+  back.hidden=!backLabel; back.textContent=backLabel;
+  back.onclick=()=>{ close(); if(backAction) backAction(); };
+}
+// 新玩家在第一个据点还不知道沙盘存在，不提供放弃，避免误触
+const canAbandon=()=>daily || activePost.id>1;
+function confirmAbandon() {
+  fieldCard('放弃驻守？','已守住的夜数和金币照常结算，下次从第一夜开始。','放弃驻守',()=>endRun(false,true),gameState==='shop'?'留在营地':'继续守夜');
 }
 document.getElementById('pause-btn').onclick=()=>{
-  if (gameState==='playing') fieldCard('守夜暂停','狼群、晶石和营地计时均已暂停。','继续守夜');
+  if (gameState==='playing') fieldCard('守夜暂停','狼群与晶石均已暂停。','继续守夜',null,canAbandon()?'放弃驻守':'',confirmAbandon);
 };
 document.getElementById('withdraw').onclick=()=>{
-  if (gameState==='shop') fieldCard('撤回守军？','已获得的金币照常结算。再次出征会从第一夜开始。','撤回并结算',()=>endRun(false,true),true);
+  if (gameState==='shop') confirmAbandon();
 };
 document.getElementById('reward-next').onclick=()=>{
   document.getElementById('reward-screen').hidden=true;
   elOverlay.classList.remove('hidden');
 };
 const bestiary={
-  elite:['赤眸狼','赤眸狼能扛住普通一矛。瞄准头部或用满蓄标枪击破它。'],
-  breaker:['啃障狼','它会压低肩膀咬拒马。每咬一口木桩都会开裂，第三口就会拆毁。'],
-  howler:['蓝鬃嚎叫狼','看到它仰头就投矛。命中可以打断嚎叫，放任它叫完会引来两只狼。'],
-  armor:['披甲兽','正面的肩甲会抵挡伤害。等它冲近并转过侧身，命中侧腹可造成额外伤害。'],
-  boss:['暗影狼王','半血时它会呼唤狼群。扑中后会近距离退步蓄势，这时仍可攻击它。'],
+  elite:['赤眸狼','能扛普通一矛，爆头或蓄满可一击击破。'],
+  breaker:['啃障狼','会啃拒马，第三口就拆毁。'],
+  howler:['蓝鬃嚎叫狼','仰头时命中可打断，叫完会引来两只狼。'],
+  armor:['披甲兽','正面减伤，侧身时打侧腹伤害更高。'],
+  boss:['暗影狼王','半血召唤狼群，扑中后退步蓄势，可以继续打。'],
 };
 function readEncounter() {
   const wolf=activeWolves.find(w=>bestiary[w.type] && !profile.seen.includes(w.type));
@@ -2107,7 +2111,7 @@ function animate(now) {
       spawnTutorialCrystal();
       hookTutorialLeft = 2;
       hookTutorialDone = false;
-      showWaveBanner('干得漂亮！', '轻点发光的那根光柱，把晶石钩回来');
+      showWaveBanner('干得漂亮！', '轻点光柱，钩回晶石');
     }
   }
 
@@ -2405,7 +2409,7 @@ function animate(now) {
       if (s.hitWolves.has(w)) continue;
 
       w.visual.getHitCenters(tmpHead, tmpBody);
-      const sc = w.visual.scaleFactor * w.hitScale * (s.isCharged ? CHARGED_HIT_SCALE : 1);
+      const sc = w.visual.scaleFactor * w.hitScale;
 
       const headR = headHitRadius * sc;
       const bodyR = bodyHitRadius * sc;
