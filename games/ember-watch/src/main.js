@@ -889,8 +889,8 @@ function advanceToNextWave() {
   const night = WAVES[waveIndex];
   if (night.piercingPair) {
     const formation = piercingFormation(night.piercingPair);
-    if (!profile.seen.includes('piercing-pair')) {
-      // 先让两只狼出现在画面里，再弹暂停卡
+    if (!daily && activePost.id === 1) {
+      // 和第一夜一致：重进雪原哨站时保留一穿二教学，先见狼再弹暂停卡
       piercingLesson = {formation, targets:formation.map(spawnWolf), retryDelay:0, aligned:false,
         cardDelay:1.1, hint:'长按蓄力，可一穿二'};
       styleWeapon(heldSpearMesh,'spear');
@@ -1521,10 +1521,10 @@ function endRun(won, withdrawn=false) {
     elOverlayStats.appendChild(cell);
   }
   paintReward(document.querySelector('.reward-medal'),first ? activePost.id : 0);
-  const info = first ? rewardInfo(activePost.id) : { tag: '守夜补给', desc: '', where: '' };
+  const info = first ? rewardInfo(activePost.id) : { tag: '', desc: '', where: '' };
   document.getElementById('reward-tag').textContent = info.tag;
-  document.getElementById('reward-caption').textContent=first ? '首次点亮 · ' + activePost.name : activePost.name;
-  document.getElementById('unlock-title').textContent=first ? activePost.reward : '远征补给';
+  document.getElementById('reward-caption').textContent='';
+  document.getElementById('unlock-title').textContent=first ? activePost.reward : '';
   document.getElementById('unlock-guide').textContent=info.desc;
   document.getElementById('unlock-where').textContent=info.where;
   document.getElementById('reward-gold').textContent='◈　金币 +'+income;
