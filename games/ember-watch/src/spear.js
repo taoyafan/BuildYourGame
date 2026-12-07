@@ -1,6 +1,6 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
-export const SPEAR_GRAVITY = -16.0;
+export const SPEAR_GRAVITY = -26.0;
 
 const shaftMat = new THREE.MeshStandardMaterial({
   color: 0x6f4a2e,

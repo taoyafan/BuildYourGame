@@ -72,10 +72,9 @@ function updateFollowTipText(mode) {
 applySafeAreaLayout().then(updateFollowTipText);
 const historyReady = initProfile();
 
-// 固定初速；按准星指向的落点反算低仰角：近处接近直线，越远弧线越高
-const FIXED_SPEAR_SPEED = 24.0;
-// 落点取在狼身中心高度的平面上
-const AIM_PLANE_Y = 0.9;
+// 固定抛物线速度（自然明显弧线，瞄多久弹道都不飘）
+const FIXED_SPEAR_SPEED = 28.0;
+const FIXED_SPEAR_LOFT = 0.26;
 // 普通怪统一从「抬满准星刚好能打中」的最远距离出场（玩家眼前约 32 米），不再 48 米外空等
 const NORMAL_SPAWN_Z = -25.8;
 const BASE_CHARGE_DURATION = 1.25;
@@ -638,7 +637,6 @@ const spreadUpRef = new THREE.Vector3(0, 1, 0);
 const spreadAltRef = new THREE.Vector3(1, 0, 0);
 const spreadRight = new THREE.Vector3();
 const spreadUp = new THREE.Vector3();
-const aimPoint = new THREE.Vector3();
 
 function computeLaunch(applySpread = false, chargeProgress = 0, isCharged = false) {
   camera.updateMatrixWorld(true);
@@ -646,23 +644,9 @@ function computeLaunch(applySpread = false, chargeProgress = 0, isCharged = fals
   handTipAnchor.getWorldPosition(origin);
 
   raycaster.setFromCamera(pointerNDC, camera);
-  const ray = raycaster.ray;
-  const rise = AIM_PLANE_Y - origin.y;
-  let dist = Infinity;
-  tmpDir.set(ray.direction.x, 0, ray.direction.z);
-  if (ray.direction.y < -1e-4) {
-    aimPoint.copy(ray.origin).addScaledVector(ray.direction, (AIM_PLANE_Y - ray.origin.y) / ray.direction.y);
-    tmpDir.set(aimPoint.x - origin.x, 0, aimPoint.z - origin.z);
-    dist = tmpDir.length();
-  }
+  tmpDir.copy(raycaster.ray.direction).normalize();
+  tmpDir.y += FIXED_SPEAR_LOFT;
   tmpDir.normalize();
-  const g = -SPEAR_GRAVITY;
-  const v2 = FIXED_SPEAR_SPEED * FIXED_SPEAR_SPEED;
-  const disc = v2 * v2 - g * (g * dist * dist + 2 * rise * v2);
-  // 超出射程（或准星高于地平线）时按 45° 最远抛射
-  const angle = Number.isFinite(dist) && disc >= 0 ? Math.atan2(v2 - Math.sqrt(disc), g * dist) : Math.PI / 4;
-  tmpDir.multiplyScalar(Math.cos(angle));
-  tmpDir.y = Math.sin(angle);
 
   if (applySpread && AIM_GUIDE_SPEC.spreadAngle > 0) {
     const effSpread = getEffectiveSpread(AIM_GUIDE_SPEC.spreadAngle, chargeProgress, isCharged);
