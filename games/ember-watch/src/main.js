@@ -895,7 +895,7 @@ function advanceToNextWave() {
         cardDelay:1.1, hint:'长按蓄力，可一穿二'};
       styleWeapon(heldSpearMesh,'spear');
     } else {
-      for (const wolf of formation) spawnWolf({...wolf, speed:5.5, startZ:NORMAL_SPAWN_Z});
+      for (const wolf of formation) spawnWolf({...wolf, hoverLeap:false, speed:5.5, startZ:NORMAL_SPAWN_Z});
     }
   }
   showWaveBanner(night.name, '');
@@ -1247,7 +1247,8 @@ function spawnWolf(cfg) {
     speed: cfg.speed,
     strafePhase: Math.random() * Math.PI * 2,
     strafeAmp: cfg.type === 'strafe' ? 1.4 + Math.random() * 0.5 : 0,
-    state: 'run', // 'run' | 'blocked' | 'feint' | 'pounce'
+    state: cfg.hoverLeap ? 'hover' : 'run', // 'run' | 'blocked' | 'feint' | 'pounce' | 'hover'
+    hoverProgress: 0,
     blockTimer: 0,
     passedBarricade: false,
     pounceProgress: 0,
@@ -1268,12 +1269,11 @@ function spawnWolf(cfg) {
 }
 
 function piercingFormation({frontX, frontZ, backZ, backSpread=0}) {
-  // 重力只改变高度。先按矛尖射线求出共线点，再把后狼向左错开一段：
-  // 完全共线时两狼在屏幕上重叠成一只；错开 0.5m 约差 25px，贯穿窗口比旧站位更宽。
+  // 前狼跃起悬停在空中，后狼沿矛尖射线共线站在后方地面；前高后低顺着抛物线下坠，画面上也自然分开。
   const tip = handTipAnchor.getWorldPosition(new THREE.Vector3());
   const backX = tip.x + (frontX - tip.x) * (backZ - tip.z) / (frontZ - tip.z) - backSpread;
-  return [[frontX,frontZ],[backX,backZ]].map(([x,z])=>({
-    type:'straight', speed:0, x, fixedX:x, startZ:z,
+  return [[frontX,frontZ,true],[backX,backZ,false]].map(([x,z,hoverLeap])=>({
+    type:'straight', speed:0, x, fixedX:x, startZ:z, hoverLeap,
   }));
 }
 
@@ -2180,6 +2180,13 @@ function animate(now) {
     const slowMul = w.slowTimer > 0 || onIce ? 0.48 : 1.0;
     if (w.slowTimer > 0) w.slowTimer = Math.max(0, w.slowTimer - dt);
 
+    if (w.state === 'hover') {
+      w.hoverProgress = Math.min(0.62, w.hoverProgress + dt * 0.95);
+      const bob = w.hoverProgress >= 0.62 ? Math.sin(elapsed * 2.4) * 0.02 : 0;
+      w.visual.root.position.set(w.x, 0, w.z);
+      w.visual.update(dt, 'pounce', { progress: w.hoverProgress + bob });
+      continue;
+    }
     if (w.state === 'recover') {
       w.actionTime=Math.max(0,w.actionTime-dt);
       const t=Math.min(1,(3-w.actionTime)/1.15);
