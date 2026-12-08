@@ -5,8 +5,8 @@ const RUN_CHECKPOINT_KEY = 'ember_watch_run_checkpoint_1';
 export const THIRD_SLOT_PRICE = 90;
 export const FOURTH_SLOT_PRICE = 150;
 export const BLUEPRINT_SLOT_PRICE = 60;
-export const ARMORY_PRICE = 65;
-export const SUPPLY_PRICES = { crow_scout: 220, triple_volley: 180 };
+export const ARMORY_PRICE = 90;
+export const SUPPLY_PRICES = { crow_scout: 420, triple_volley: 360 };
 export const RECRUIT_PITY = 10;
 export const ITEM_RARITY = {
   spear: 'common', hook: 'common', torch_thrower: 'common', frost_hunter: 'common', spike_barricade: 'common',
@@ -68,6 +68,7 @@ function normalize(data = {}) {
     guide:typeof data.guide === 'string' ? data.guide : '',
     guideQueue:Array.isArray(data.guideQueue) ? data.guideQueue.filter(g=>typeof g==='string') : [],
     armorySeen:Boolean(data.armorySeen),
+    interestSeen:Boolean(data.interestSeen),
     weapon:data.weapon, tool:data.tool, party:[], updated:Number(data.updated)||0,
     lastDraw:typeof data.lastDraw==='string'?data.lastDraw:'',
     recruitPity:Math.max(0,Math.floor(Number(data.recruitPity)||0)),
@@ -131,6 +132,7 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
     const guidesByPost = {
       1: ['leader'],
       2: ['blueprints'],
+      3: ['bp_unlock'],
       4: ['reserve', 'supply'],
       5: ['weapon', 'endless'],
     }[post];

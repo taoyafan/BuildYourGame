@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint } from './expedition.js';
-import { routePanel, rewardInfo, paintReward, paintCoinBadge, insignia } from './route-panel.js';
+import { routePanel, rewardInfo, rewardGroup, paintReward, paintCoinBadge, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
 import {
@@ -139,6 +139,9 @@ let runBattleSec=0;
 let nightPickedCrystals=0;
 let healBuys=0;
 let lastCampBreakdown=null;
+let showInterestTip=false;
+let rewardTargetGroup='all';
+let autoCollectTriggered=false;
 
 // ==========================================
 // 3. 渲染器、场景与相机（含像素预算与 WebGL 兜底）
@@ -932,6 +935,7 @@ function advanceToNextWave() {
   waveSpawnCursor = 0;
   waveClearDelay = 0;
   nightPickedCrystals = 0;
+  autoCollectTriggered = false;
   tutorialStage = 0;
   tutorialKillPos = null;
   hookTutorialLeft = 0;
@@ -1044,20 +1048,24 @@ function openShop(fromResume = false) {
   clearStuckSpears();
   loot.clear();
   aimGuide.update(camera.position, tmpDir, false, 0, false);
+  showInterestTip = false;
   if (!fromResume) {
     const interest = Math.min(INTEREST_MAX, Math.floor(embers / INTEREST_STEP) * INTEREST_PER_STEP);
     const salary = NIGHT_SALARY;
     const collectorBonus = ownedUpgrades.collector ? 8 : 0;
-    const allowance = (!daily && waveIndex === 0 && [3, 5].includes(activePost.id)) ? 6 : 0;
-    const bonusTotal = salary + interest + collectorBonus + allowance;
+    const bonusTotal = salary + interest + collectorBonus;
     embers += bonusTotal;
     embersEarned += bonusTotal;
+    if (interest > 0 && !profile.interestSeen) {
+      showInterestTip = true;
+      profile.interestSeen = true;
+      saveExpedition(profile);
+    }
     lastCampBreakdown = {
       picked: nightPickedCrystals,
       salary,
       interest,
       collector: collectorBonus,
-      allowance,
     };
   }
   shopRefreshCost = SHOP_REFRESH_BASE;
@@ -1108,31 +1116,22 @@ function makeShopRow(cardId, name, tag, desc, cost, sold) {
 }
 
 function renderShop() {
-  elShopSub.textContent = `💎 晶石 ${embers} · 点击购买，可以多买`;
+  elShopSub.textContent = `💎 ${embers}`;
   const incomeEl = document.getElementById('shop-income');
   if (incomeEl) {
     if (lastCampBreakdown) {
       const parts = [];
       if (lastCampBreakdown.picked > 0) parts.push(`拾取 +${lastCampBreakdown.picked}`);
-      if (lastCampBreakdown.salary > 0) parts.push(`夜薪 +${lastCampBreakdown.salary}`);
+      if (lastCampBreakdown.salary > 0) parts.push(`固定 +${lastCampBreakdown.salary}`);
       if (lastCampBreakdown.interest > 0) parts.push(`利息 +${lastCampBreakdown.interest}`);
       if (lastCampBreakdown.collector > 0) parts.push(`采集员 +${lastCampBreakdown.collector}`);
-      if (lastCampBreakdown.allowance > 0) parts.push(`据点补给 +${lastCampBreakdown.allowance}`);
-      const nextInt = Math.min(INTEREST_MAX, Math.floor(embers / INTEREST_STEP) * INTEREST_PER_STEP);
-      const hint = `（下夜预计利息 +${nextInt}，每存10得2）`;
-      incomeEl.textContent = parts.length ? `本夜入账：${parts.join(' · ')} ${hint}` : '';
+      incomeEl.textContent = parts.join(' · ');
     } else {
       incomeEl.textContent = '';
     }
   }
   const campHint = document.getElementById('camp-hint');
-  campHint.textContent = !daily && waveIndex === 0 ? ({
-    1: '花晶石选一件趁手的强化。买好后点「迎战第 2 夜」，效果保留到这个据点结束。',
-    3: '点拒马即可在中路架设。普通狼会被拦停片刻，再从旁边绕过。',
-    5: '后援已随队。点带有同伴名字的货品，让他从下一夜开始参战。',
-  }[activePost.id] || '') : '';
-  if (activePost.id===3 && !shopOffers.some(o=>o.card.id==='spike_barricade')) campHint.textContent='';
-  if (activePost.id===5 && !shopOffers.some(o=>profile.party.includes(o.card.id))) campHint.textContent='';
+  campHint.textContent = showInterestTip ? '每存 10 晶石过夜 +2 利息（上限 +6）' : '';
   campHint.hidden = !campHint.textContent;
   elShopItems.innerHTML = '';
   for (const offer of shopOffers) {
@@ -1599,6 +1598,8 @@ function startRun() {
   nightPickedCrystals = 0;
   healBuys = 0;
   lastCampBreakdown = null;
+  showInterestTip = false;
+  autoCollectTriggered = false;
   updateQuiverHud();
   renderBuildChips();
 
@@ -1657,9 +1658,15 @@ function endRun(won, withdrawn=false) {
   const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
   const {income,first,endlessBonus,earnedStars,firstPerfect,perfectBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily,fenceHp);
   const totalBattleSec = recordBattleTime(profile, runBattleSec);
-  returnFrom=activePost.id-1;
-  nextFocus=first?Math.min(9,activePost.id):returnFrom;
-  freshBeacon=first;
+  if (daily) {
+    nextFocus = Math.min(9, profile.cleared);
+    returnFrom = nextFocus;
+    freshBeacon = false;
+  } else {
+    returnFrom = activePost.id - 1;
+    nextFocus = first ? Math.min(9, activePost.id) : returnFrom;
+    freshBeacon = first;
+  }
   gameState = won ? 'victory' : 'gameover';
   tutorialStage = 0;
   tutorialKillPos = null;
@@ -1695,7 +1702,10 @@ function endRun(won, withdrawn=false) {
   }
 
   const needArmoryPick = first && activePost.id === 7 && !profile.armory.length;
-  paintReward(document.querySelector('.reward-medal'), first ? activePost.id : 0);
+  rewardTargetGroup = first ? rewardGroup(activePost.id) : 'all';
+  const medalEl = document.querySelector('.reward-medal');
+  medalEl.hidden = needArmoryPick;
+  if (!needArmoryPick) paintReward(medalEl, first ? activePost.id : 0);
   const info = first ? rewardInfo(activePost.id) : { tag: '', unlocks: [], desc: '', where: '' };
   document.getElementById('reward-tag').textContent = info.tag;
   document.getElementById('reward-caption').textContent = '';
@@ -1744,6 +1754,7 @@ function endRun(won, withdrawn=false) {
       btn.onclick = () => {
         if (!claimArmory(profile, id, 0)) return;
         const other = id === 'lance' ? 'arbalest' : 'lance';
+        rewardTargetGroup = id === 'lance' ? 'weapons' : 'allies';
         choiceBox.textContent = '';
         unlockList.textContent = '';
         const chosen = document.createElement('div');
@@ -1751,7 +1762,7 @@ function endRun(won, withdrawn=false) {
         chosen.textContent = '已收入配队 · ' + ITEM_NAMES[id];
         unlockList.appendChild(chosen);
         document.getElementById('unlock-where').textContent = ITEM_NAMES[other] + '已上架补给 → 军需';
-        const medalEl = document.querySelector('.reward-medal');
+        medalEl.hidden = false;
         medalEl.textContent = '';
         insignia(medalEl, id);
         packBtn.disabled = false;
@@ -2029,7 +2040,7 @@ document.getElementById('withdraw').onclick=()=>{
 };
 document.getElementById('reward-pack').onclick=()=>{
   document.getElementById('reward-screen').hidden=true;
-  openMap('pack');
+  openMap('pack', rewardTargetGroup);
 };
 document.getElementById('reward-next').onclick=()=>{
   document.getElementById('reward-screen').hidden=true;
@@ -2165,7 +2176,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data, history])
     startRun();
   } else elOverlay.classList.remove('hidden');
 });
-async function openMap(initialPage = 'map') {
+async function openMap(initialPage = 'map', initialGroup = 'all') {
   await ready;
   if(table?.active || gameState==='playing' || !document.getElementById('reward-screen').hidden) return;
   gameState='map';
@@ -2177,7 +2188,7 @@ async function openMap(initialPage = 'map') {
   document.body.classList.add('view-map');
   if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index));
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars);
-  panel.show(initialPage);
+  panel.show(initialPage, initialGroup);
   freshBeacon=false;
 }
 elStartBtn.addEventListener('click', () => openMap());
@@ -2625,11 +2636,18 @@ function animateFrame(now) {
         if (typeof next.needKills === 'number') break;
       }
 
-      // 清怪后：无晶石 0.95 秒进营地；有普通晶石最多宽限 1.8 秒抢最后一颗，不再干等 6 秒（教学晶石除外）
+      // 清怪后：剩余普通晶石自动飞回手边并飘字，全部收完后进入营地（第 1 关教学晶石除外）
       if (waveSpawnCursor >= curWave.spawns.length && activeWolves.length === 0 && !loot.tutorialCrystal()) {
-        waveClearDelay += dt;
-        const needWait = loot.count() > 0 ? 1.8 : 0.95;
-        if (waveClearDelay >= needWait) {
+        if (loot.count() > 0) {
+          waveClearDelay += dt;
+          if (!autoCollectTriggered && waveClearDelay >= 0.25) {
+            autoCollectTriggered = true;
+            loot.startAutoCollect();
+            waveClearDelay = 0;
+          }
+        } else {
+          waveClearDelay += dt;
+          if (waveClearDelay >= 0.75) {
           if (!daily) {
             recordWaveCleared(progressNight(waveIndex + 1));
           } else {
@@ -2648,6 +2666,7 @@ function animateFrame(now) {
               embersEarned += 12;
             }
             openShop();
+          }
           }
         }
       }
