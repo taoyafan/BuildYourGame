@@ -7,9 +7,35 @@ const HOOK_BACK_TIME = 0.32;
 
 const crystalGeo = new THREE.OctahedronGeometry(0.26, 0);
 const glowGeo = new THREE.RingGeometry(0.3, 0.5, 18);
-// 教学晶石专用：竖直光柱，远处也能一眼看到
+// 教学晶石专用：醒目竖直光柱；普通晶石用更细通透光柱，防拒马遮挡且不盖狼轮廓
 const beamGeo = new THREE.CylinderGeometry(0.05, 0.16, 3.4, 12, 1, true);
 beamGeo.translate(0, 1.7, 0);
+const thinBeamGeo = new THREE.CylinderGeometry(0.025, 0.08, 2.2, 8, 1, true);
+thinBeamGeo.translate(0, 1.1, 0);
+
+const sharedCrystalMat = new THREE.MeshStandardMaterial({
+  color: 0xffb347,
+  emissive: 0xff7a1a,
+  emissiveIntensity: 1.7,
+  roughness: 0.25,
+  flatShading: true,
+});
+const sharedGlowMat = new THREE.MeshBasicMaterial({
+  color: 0xffa040,
+  transparent: true,
+  opacity: 0.52,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const sharedThinBeamMat = new THREE.MeshBasicMaterial({
+  color: 0xffc478,
+  transparent: true,
+  opacity: 0.30,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
 
 export function createLootSystem(scene) {
   const crystals = [];
@@ -30,30 +56,44 @@ export function createLootSystem(scene) {
   const tmp = new THREE.Vector3();
 
   function spawnCrystal(x, z, value, opts = {}) {
+    const cx = Math.max(-2.6, Math.min(2.6, x));
+    const cz = Math.min(-1.0, z);
+    // 同屏超过 20 颗普通晶石时，合并面值到最近一颗，兼顾满屏爽感与清晰度
+    if (!opts.tutorial && crystals.length >= 20) {
+      let nearest = null, bestD = Infinity;
+      for (const c of crystals) {
+        if (c.hooked || c.tutorial) continue;
+        const d = (c.mesh.position.x - cx) ** 2 + (c.mesh.position.z - cz) ** 2;
+        if (d < bestD) { bestD = d; nearest = c; }
+      }
+      if (nearest) {
+        nearest.value += value;
+        nearest.life = Math.max(nearest.life, CRYSTAL_LIFE);
+        const nextScale = Math.min(1.38, nearest.mesh.scale.x + 0.08);
+        nearest.mesh.scale.setScalar(nextScale);
+        nearest.glow.scale.setScalar(nextScale);
+        return;
+      }
+    }
     const scale = opts.scale ?? 1;
     const life = opts.life ?? CRYSTAL_LIFE;
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xffb347,
-      emissive: 0xff7a1a,
-      emissiveIntensity: 1.7,
-      roughness: 0.25,
-      flatShading: true,
-      transparent: true,
-    });
+    const isTut = !!opts.tutorial;
+    const mat = isTut
+      ? new THREE.MeshStandardMaterial({
+          color: 0xffb347, emissive: 0xff7a1a, emissiveIntensity: 1.7,
+          roughness: 0.25, flatShading: true, transparent: true,
+        })
+      : sharedCrystalMat;
     const mesh = new THREE.Mesh(crystalGeo, mat);
-    mesh.position.set(Math.max(-2.6, Math.min(2.6, x)), 0.5, Math.min(-1.0, z));
+    mesh.position.set(cx, 0.5, cz);
     mesh.scale.setScalar(scale);
-    const glow = new THREE.Mesh(
-      glowGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xffa040,
-        transparent: true,
-        opacity: 0.55,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
+    const glowMat = isTut
+      ? new THREE.MeshBasicMaterial({
+          color: 0xffa040, transparent: true, opacity: 0.55,
+          side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+        })
+      : sharedGlowMat;
+    const glow = new THREE.Mesh(glowGeo, glowMat);
     glow.rotation.x = -Math.PI / 2;
     glow.position.set(mesh.position.x, 0.05, mesh.position.z);
     glow.scale.setScalar(scale);
@@ -62,22 +102,19 @@ export function createLootSystem(scene) {
 
     let beam = null;
     if (opts.beam) {
-      beam = new THREE.Mesh(
-        beamGeo,
-        new THREE.MeshBasicMaterial({
-          color: 0xffc070,
-          transparent: true,
-          opacity: 0.5,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
+      const bGeo = isTut ? beamGeo : thinBeamGeo;
+      const bMat = isTut
+        ? new THREE.MeshBasicMaterial({
+            color: 0xffc070, transparent: true, opacity: 0.5,
+            side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+          })
+        : sharedThinBeamMat;
+      beam = new THREE.Mesh(bGeo, bMat);
       beam.position.set(mesh.position.x, 0.05, mesh.position.z);
       scene.add(beam);
     }
 
-    crystals.push({ mesh, glow, beam, mat, value, life, hooked: false, tutorial: !!opts.tutorial });
+    crystals.push({ mesh, glow, beam, mat, value, life, hooked: false, tutorial: isTut, shared: !isTut });
   }
 
   function removeCrystal(c) {
@@ -85,10 +122,12 @@ export function createLootSystem(scene) {
     scene.remove(c.glow);
     if (c.beam) {
       scene.remove(c.beam);
-      c.beam.material.dispose();
+      if (!c.shared) c.beam.material.dispose();
     }
-    c.mat.dispose();
-    c.glow.material.dispose();
+    if (!c.shared) {
+      c.mat.dispose();
+      c.glow.material.dispose();
+    }
     const idx = crystals.indexOf(c);
     if (idx >= 0) crystals.splice(idx, 1);
   }
@@ -149,13 +188,20 @@ export function createLootSystem(scene) {
       }
       c.life -= dt;
       c.mesh.position.y = c.mesh.scale.x * (0.5 + Math.sin(elapsed * 3 + i) * 0.08);
-      // 最后 1.5 秒闪烁提示即将消失
-      const blink = c.life < 1.5 ? (Math.sin(elapsed * 22) > 0 ? 1 : 0.25) : 1;
-      c.mat.opacity = blink;
-      c.glow.material.opacity = 0.55 * blink;
-      if (c.beam) {
-        c.beam.material.opacity = (0.34 + 0.16 * Math.sin(elapsed * 5)) * blink;
-        c.beam.rotation.y += dt * 0.6;
+      // 最后 1.5 秒闪烁提示即将消失（共享材质用 visible 闪烁，避免互相干扰）
+      const blinkOn = c.life >= 1.5 || Math.sin(elapsed * 22) > 0;
+      if (c.shared) {
+        c.mesh.visible = blinkOn;
+        c.glow.visible = blinkOn;
+        if (c.beam) c.beam.visible = blinkOn;
+      } else {
+        const blink = blinkOn ? 1 : 0.25;
+        c.mat.opacity = blink;
+        c.glow.material.opacity = 0.55 * blink;
+        if (c.beam) {
+          c.beam.material.opacity = (0.34 + 0.16 * Math.sin(elapsed * 5)) * blink;
+          c.beam.rotation.y += dt * 0.6;
+        }
       }
       if (c.life <= 0) {
         const wasTutorial = c.tutorial;

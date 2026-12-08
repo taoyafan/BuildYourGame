@@ -149,31 +149,52 @@ export function createEndlessNight(nightNum, mod = getDailyEndlessMod()) {
   };
 }
 
-// reward：击杀直接获得的余烬；crystalChance/crystalValue：雪地掉落的余烬晶石
+// 直接击杀不给晶石（reward: 0），战场晶石 100% 通过地面随机晶石拾取飘字获得
 export const ENEMY_STATS = {
-  straight: { hp: 1, reward: 2, crystalChance: 0.3, crystalValue: 4, hitScale: 1 },
-  strafe: { hp: 1, reward: 2, crystalChance: 0.3, crystalValue: 4, hitScale: 1 },
-  elite: { hp: 2, reward: 3, crystalChance: 0.5, crystalValue: 6, hitScale: 1 },
-  breaker: { hp: 4, reward: 5, crystalChance: 0.6, crystalValue: 5, hitScale: 1.18 },
-  howler: { hp: 3, reward: 4, crystalChance: 0.5, crystalValue: 5, hitScale: 1 },
-  armor: { hp: 5, reward: 6, crystalChance: 0.7, crystalValue: 5, hitScale: 1.25 },
-  alpha: { hp: 5, reward: 6, crystalChance: 1, crystalValue: 10, hitScale: 1.3 },
-  boss: { hp: 18, reward: 15, crystalChance: 1, crystalValue: 15, hitScale: 1.75 },
+  straight: { hp: 1, reward: 0, crystalChance: 0.42, crystalValue: 3, hitScale: 1 },
+  strafe: { hp: 1, reward: 0, crystalChance: 0.42, crystalValue: 3, hitScale: 1 },
+  elite: { hp: 2, reward: 0, crystalChance: 0.6, crystalValue: 4, hitScale: 1 },
+  breaker: { hp: 4, reward: 0, crystalChance: 0.65, crystalValue: 4, hitScale: 1.18 },
+  howler: { hp: 3, reward: 0, crystalChance: 0.6, crystalValue: 4, hitScale: 1 },
+  armor: { hp: 5, reward: 0, crystalChance: 0.75, crystalValue: 4, hitScale: 1.25 },
+  alpha: { hp: 5, reward: 0, crystalChance: 1, crystalValue: 5, hitScale: 1.3 },
+  boss: { hp: 18, reward: 0, crystalChance: 1, crystalValue: 5, hitScale: 1.75 },
 };
 
+export const NIGHT_SALARY = 8;
+export const INTEREST_STEP = 10;
+export const INTEREST_PER_STEP = 2;
+export const INTEREST_MAX = 6;
+
 export const HEADSHOT_BONUS = 1;
-export const AIR_KILL_BONUS = 2;
+export const AIR_KILL_BONUS = 1;
 export const BOSS_SUMMON_COUNT = 4;
 
 export const SHOP_OFFER_COUNT = 4;
-export const SHOP_REFRESH_BASE = 5;
-export const SHOP_REFRESH_STEP = 3;
-// 每拥有 1 级强化，卡牌价格上涨 25%，保证一局买不齐、需要取舍
-export const PRICE_GROWTH = 0.25;
+export const SHOP_REFRESH_BASE = 2;
+export const SHOP_REFRESH_STEP = 2;
+export const HEAL_PRICE_STEP = 5;
 
-export function getCardPrice(card, ownedCounts) {
-  let owned = 0;
-  for (const k in ownedCounts) owned += ownedCounts[k];
-  return Math.round(card.cost * (1 + PRICE_GROWTH * owned));
+// 取消全场隐性通胀，按清晰固定 3 档定价（8 / 12 / 16）
+export function getCardPrice(card) {
+  return card.cost;
+}
+export function getHealPrice(healBuys = 0) {
+  return HEAL_ITEM.cost + Math.max(0, healBuys) * HEAL_PRICE_STEP;
+}
+export function rollCrystalValue(isEndless, nightNum, isRichMod = false, bonus = 0) {
+  const r = Math.random();
+  let v;
+  if (!isEndless || nightNum <= 4) {
+    // 主线 / 无尽前期：随机 2–5（期望 3.3）
+    v = r < 0.25 ? 2 : r < 0.60 ? 3 : r < 0.85 ? 4 : 5;
+  } else if (nightNum >= 10) {
+    // 无尽第 10 夜起：随机 1–3，小概率暴击 4–5（期望 ~1.58）
+    v = r < 0.64 ? 1 : r < 0.86 ? 2 : r < 0.94 ? 3 : r < 0.98 ? 4 : 5;
+  } else {
+    // 无尽第 5–9 夜：随机 1–3，小概率暴击 4–5（期望 ~1.79）
+    v = r < 0.52 ? 1 : r < 0.80 ? 2 : r < 0.92 ? 3 : r < 0.97 ? 4 : 5;
+  }
+  return v + (isRichMod ? 1 : 0) + bonus;
 }
 export const HEAL_ITEM = { id: 'campfire_heal', icon: '❤️', name: '篝火疗伤', tag: '恢复', cost: 10, desc: '恢复 1 颗心（上限 3）。' };

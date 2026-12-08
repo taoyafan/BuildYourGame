@@ -29,7 +29,7 @@ function itemKind(id) {
   if (['spear','blast','lance'].includes(id)) return '武器';
   if (['hook','magnet'].includes(id)) return '副具';
   if (['spike_barricade','knockback','frost_pool','triple_volley','flame_gate','snare_traps'].includes(id)) return '蓝图';
-  if (['torch_radius','torch_haste','rapid_pierce','swift_throw','spear_pouch','campfire_heal'].includes(id)) return '营地';
+  if (['torch_radius','torch_haste','rapid_pierce','swift_throw','spear_pouch','campfire_heal','sharp_spear','war_rally'].includes(id)) return '营地';
   return '同伴';
 }
 function itemTag(id) {
@@ -212,6 +212,14 @@ export function insignia(parent, id, category=itemKind(id)) {
       line([[34,24],[30,10]],'#ffe6b0',3); line([[40,24],[40,8]],'#ffe6b0',3); line([[46,24],[50,10]],'#ffe6b0',3);
     } else if (id === 'campfire_heal') {
       polygon([[40,52],[22,34],[22,24],[31,18],[40,26],[49,18],[58,24],[58,34]],'#ff5e6c');
+    } else if (id === 'sharp_spear') {
+      line([[18,52],[56,14]],'#ffe39c',4.5);
+      polygon([[44,24],[54,9],[66,8],[60,22]],'#fff6d1');
+      line([[22,22],[34,22]],'#ffad42',2.5); line([[28,16],[28,28]],'#ffad42',2.5);
+    } else if (id === 'war_rally') {
+      line([[26,54],[26,12]],'#e6c88a',4);
+      polygon([[28,14],[60,22],[28,34]],'#ff7b47');
+      line([[36,24],[48,24]],'#fff0b8',2.5);
     }
   } else if (id==='hook') {
     line([[29,10],[48,23],[48,40],[40,49],[28,50],[20,42],[22,30]],'#9ef5d8',5.5);

@@ -31,6 +31,10 @@ import {
 import {
   OUTPOSTS, ENDLESS_MODIFIERS, createEndlessNight, getDailyEndlessMod,
   ENEMY_STATS,
+  NIGHT_SALARY,
+  INTEREST_STEP,
+  INTEREST_PER_STEP,
+  INTEREST_MAX,
   HEADSHOT_BONUS,
   AIR_KILL_BONUS,
   BOSS_SUMMON_COUNT,
@@ -39,6 +43,8 @@ import {
   SHOP_REFRESH_STEP,
   HEAL_ITEM,
   getCardPrice,
+  getHealPrice,
+  rollCrystalValue,
 } from './campaign.js';
 import { createLootSystem } from './loot.js';
 import { sound } from './audio.js';
@@ -130,6 +136,9 @@ let drumBuff=0;
 let bowTime=0;
 let crowTime=0;
 let runBattleSec=0;
+let nightPickedCrystals=0;
+let healBuys=0;
+let lastCampBreakdown=null;
 
 // ==========================================
 // 3. 渲染器、场景与相机（含像素预算与 WebGL 兜底）
@@ -919,6 +928,7 @@ function advanceToNextWave() {
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
+  nightPickedCrystals = 0;
   tutorialStage = 0;
   tutorialKillPos = null;
   hookTutorialLeft = 0;
@@ -989,7 +999,14 @@ function rollShopOffers() {
       if (profile.party.length===4 && activePost.id>=8) offers.push(pick(companions.filter(id=>id!==ally)));
     }
   }
-  shopOffers = offers.filter(Boolean).map(id => {
+  const uniqueOffers = [...new Set(offers.filter(Boolean))];
+  // 常规卡池买空时（主要在无尽后期），自动补出可无限叠加的进阶强化
+  if (uniqueOffers.length < 2) {
+    for (const fb of ['sharp_spear', 'war_rally']) {
+      if (!uniqueOffers.includes(fb)) uniqueOffers.push(fb);
+    }
+  }
+  shopOffers = uniqueOffers.map(id => {
     const card = UPGRADE_CARDS.find(c => c.id === id);
     return {card, price:getCardPrice(card, ownedUpgrades), level:ownedUpgrades[id] || 0, sold:false};
   });
@@ -1005,6 +1022,8 @@ function persistRunCheckpoint() {
     fenceHp,
     embers,
     embersEarned,
+    healBuys,
+    lastCampBreakdown,
     kills,
     headshots,
     airKills,
@@ -1020,14 +1039,23 @@ function openShop(fromResume = false) {
   gameState = 'shop';
   resetAimGesture();
   clearStuckSpears();
+  loot.clear();
   aimGuide.update(camera.position, tmpDir, false, 0, false);
   if (!fromResume) {
-    if (ownedUpgrades.collector) { embers += 8; embersEarned += 8; }
-    // The first bridge camp and the first two-ally camp include a deployment allowance.
-    if (!daily && waveIndex === 0 && [3, 5].includes(activePost.id)) {
-      const allowance = 18;
-      embers += allowance; embersEarned += allowance;
-    }
+    const interest = Math.min(INTEREST_MAX, Math.floor(embers / INTEREST_STEP) * INTEREST_PER_STEP);
+    const salary = NIGHT_SALARY;
+    const collectorBonus = ownedUpgrades.collector ? 8 : 0;
+    const allowance = (!daily && waveIndex === 0 && [3, 5].includes(activePost.id)) ? 6 : 0;
+    const bonusTotal = salary + interest + collectorBonus + allowance;
+    embers += bonusTotal;
+    embersEarned += bonusTotal;
+    lastCampBreakdown = {
+      picked: nightPickedCrystals,
+      salary,
+      interest,
+      collector: collectorBonus,
+      allowance,
+    };
   }
   shopRefreshCost = SHOP_REFRESH_BASE;
   rollShopOffers();
@@ -1078,6 +1106,22 @@ function makeShopRow(cardId, name, tag, desc, cost, sold) {
 
 function renderShop() {
   elShopSub.textContent = `💎 晶石 ${embers} · 点击购买，可以多买`;
+  const incomeEl = document.getElementById('shop-income');
+  if (incomeEl) {
+    if (lastCampBreakdown) {
+      const parts = [];
+      if (lastCampBreakdown.picked > 0) parts.push(`拾取 +${lastCampBreakdown.picked}`);
+      if (lastCampBreakdown.salary > 0) parts.push(`夜薪 +${lastCampBreakdown.salary}`);
+      if (lastCampBreakdown.interest > 0) parts.push(`利息 +${lastCampBreakdown.interest}`);
+      if (lastCampBreakdown.collector > 0) parts.push(`采集员 +${lastCampBreakdown.collector}`);
+      if (lastCampBreakdown.allowance > 0) parts.push(`据点补给 +${lastCampBreakdown.allowance}`);
+      const nextInt = Math.min(INTEREST_MAX, Math.floor(embers / INTEREST_STEP) * INTEREST_PER_STEP);
+      const hint = `（下夜预计利息 +${nextInt}，每存10得2）`;
+      incomeEl.textContent = parts.length ? `本夜入账：${parts.join(' · ')} ${hint}` : '';
+    } else {
+      incomeEl.textContent = '';
+    }
+  }
   const campHint = document.getElementById('camp-hint');
   campHint.textContent = !daily && waveIndex === 0 ? ({
     1: '花晶石选一件趁手的强化。买好后点「迎战第 2 夜」，效果保留到这个据点结束。',
@@ -1106,10 +1150,12 @@ function renderShop() {
     elShopItems.appendChild(btn);
   }
   if (fenceHp < MAX_FENCE_HP) {
-    const healBtn = makeShopRow(HEAL_ITEM.id, HEAL_ITEM.name, HEAL_ITEM.tag, HEAL_ITEM.desc, HEAL_ITEM.cost, false);
+    const healCost = getHealPrice(healBuys);
+    const healBtn = makeShopRow(HEAL_ITEM.id, HEAL_ITEM.name, HEAL_ITEM.tag, HEAL_ITEM.desc, healCost, false);
     healBtn.addEventListener('click', () => {
-      if (embers < HEAL_ITEM.cost || fenceHp >= MAX_FENCE_HP) return;
-      embers -= HEAL_ITEM.cost;
+      if (embers < healCost || fenceHp >= MAX_FENCE_HP) return;
+      embers -= healCost;
+      healBuys++;
       fenceHp++;
       sound.playUpgradePick();
       updateHud();
@@ -1192,19 +1238,27 @@ function fireTorch(targetWolf) {
   allyBolts.push({ kind: 'torch', mesh, pos: origin.clone(), prevPos: origin.clone(), vel, age: 0 });
 }
 
-// 统一结算击杀：晶石奖励、晶石掉落、狼王成就
+// 统一结算击杀：直接击杀不给晶石，战场晶石 100% 通过地面随机晶石拾取飘字获得
 function rewardKill(w, isHeadshot = false, isAir = false) {
   const stats = ENEMY_STATS[w.type] || ENEMY_STATS.straight;
-  const gain = stats.reward + (isHeadshot ? HEADSHOT_BONUS : 0) + (isAir ? AIR_KILL_BONUS : 0);
-  embers += gain;
-  embersEarned += gain;
+  const isRich = Boolean(daily && endlessMod && endlessMod.id === 'rich');
   // 教学期不掉随机晶石：记下首只狼倒下的位置，毕业晶石就掉在这里
   if (tutorialStage === 1) {
     tutorialKillPos = { x: w.x, z: w.z };
-  } else if (Math.random() < stats.crystalChance) {
-    // 普通晶石也带向上光柱，避免被拒马挡住时看不到
-    const cMul = daily && endlessMod ? (endlessMod.crystalMul || 1) : 1;
-    loot.spawnCrystal(w.x, w.z, stats.crystalValue * cMul, { beam: true });
+  } else if (w.type === 'boss') {
+    // 暗影狼王击杀固定爆出 3 颗大晶石
+    for (let k = -1; k <= 1; k++) {
+      const val = rollCrystalValue(false, 1, isRich, 1);
+      loot.spawnCrystal(w.x + k * 0.9, w.z - Math.abs(k) * 0.5, val, { beam: true, scale: 1.25 });
+    }
+  } else {
+    const baseChance = daily && waveIndex >= 5 ? Math.min(stats.crystalChance, 0.38) : stats.crystalChance;
+    const chance = Math.min(1, baseChance + (isHeadshot || isAir ? 0.2 : 0));
+    if (Math.random() < chance) {
+      const bonus = (isHeadshot ? HEADSHOT_BONUS : 0) + (isAir ? AIR_KILL_BONUS : 0);
+      const val = rollCrystalValue(daily, waveIndex + 1, isRich, bonus);
+      loot.spawnCrystal(w.x, w.z, val, { beam: true });
+    }
   }
   if (w.type === 'boss') {
     unlockAchievement('boss_kill');
@@ -1538,6 +1592,9 @@ function startRun() {
   torchCooldown = 1.6;
   crowTime = 1.8;
   runBattleSec = 0;
+  nightPickedCrystals = 0;
+  healBuys = 0;
+  lastCampBreakdown = null;
   updateQuiverHud();
   renderBuildChips();
 
@@ -1822,7 +1879,7 @@ function tryHook(target, clientX, clientY) {
     let burstShown = 0;
     let lastPos = null;
     const count=loot.magnet(center,(value,pos)=>{
-      embers+=value; embersEarned+=value; crystalsHooked++;
+      embers+=value; embersEarned+=value; nightPickedCrystals+=value; crystalsHooked++;
       totalGain += value;
       lastPos = pos;
       // 节流粒子：一次磁吸多颗晶石最多触发 2 个粒子爆裂、合并 1 条飘字，防移动端 WebView 峰值卡顿/闪退
@@ -2019,6 +2076,9 @@ function resumeFromCheckpoint(cp) {
   fenceHp = Math.max(1, Math.min(MAX_FENCE_HP, Number(cp.fenceHp) || MAX_FENCE_HP));
   embers = Math.max(0, Math.floor(Number(cp.embers) || 0));
   embersEarned = Math.max(embers, Math.floor(Number(cp.embersEarned) || embers));
+  healBuys = Math.max(0, Math.floor(Number(cp.healBuys) || 0));
+  nightPickedCrystals = 0;
+  lastCampBreakdown = cp.lastCampBreakdown && typeof cp.lastCampBreakdown === 'object' ? cp.lastCampBreakdown : null;
   kills = Math.max(0, Math.floor(Number(cp.kills) || 0));
   headshots = Math.max(0, Math.floor(Number(cp.headshots) || 0));
   airKills = Math.max(0, Math.floor(Number(cp.airKills) || 0));
@@ -2399,7 +2459,8 @@ function animateFrame(now) {
         }
         if (frontWolf) {
           fireFrostBolt(frontWolf);
-          frostCooldown = drumBuff?1.4:2.35;
+          const rallyMul = 1 + 0.1 * (ownedUpgrades.war_rally || 0);
+          frostCooldown = (drumBuff ? 1.4 : 2.35) / rallyMul;
         }
       }
     }
@@ -2413,15 +2474,17 @@ function animateFrame(now) {
       const drummer=supports.get('drummer'); drummer.triggerThrow();
       spawnBurst(drummer.root.position,0xf8b85a,14); drumBuff=2.8; drumTime=5;
     }
+    const rallyMul = 1 + 0.1 * (ownedUpgrades.war_rally || 0);
     if(supports.has('arbalest') && activeWolves.length && (bowTime-=dt)<=0) {
       const target=activeWolves.find(w=>w.type==='armor') || activeWolves.reduce((a,b)=>a.z>b.z?a:b);
-      fireFrostBolt(target,supports.get('arbalest'),'arbalest'); bowTime=drumBuff?1.05:1.65;
+      fireFrostBolt(target,supports.get('arbalest'),'arbalest'); bowTime=(drumBuff?1.05:1.65)/rallyMul;
     }
     if(supports.has('crow_scout') && (crowTime-=dt)<=0) {
       const crow = supports.get('crow_scout');
       const pickedPos = loot.pickOneCrystal((value, pos) => {
         embers += value;
         embersEarned += value;
+        nightPickedCrystals += value;
         crystalsHooked++;
         spawnBurst(pos, 0x7ff5e0, 14);
         showPopup(pos, `+${value} 晶石`, 'headshot');
@@ -2454,7 +2517,7 @@ function animateFrame(now) {
             showPopup(hitPos, '啄伤!', 'normal');
           }
         }
-        crowTime = drumBuff ? 2.1 : 3.2;
+        crowTime = (drumBuff ? 2.1 : 3.2) / rallyMul;
       } else {
         crowTime = 0.6;
       }
@@ -2474,7 +2537,8 @@ function animateFrame(now) {
         }
         if (target) {
           fireTorch(target);
-          torchCooldown = (drumBuff?2:3)/(1+0.32*(ownedUpgrades.torch_haste || 0));
+          const rallyMul = 1 + 0.1 * (ownedUpgrades.war_rally || 0);
+          torchCooldown = (drumBuff?2:3)/((1+0.32*(ownedUpgrades.torch_haste || 0)) * rallyMul);
         }
       }
     }
@@ -2485,6 +2549,7 @@ function animateFrame(now) {
   loot.update(dt, elapsed, hookHandWorld, (value, pos) => {
     embers += value;
     embersEarned += value;
+    nightPickedCrystals += value;
     crystalsHooked++;
     showPopup(pos, `+${value} 晶石`, 'headshot');
     sound.playUpgradePick();
@@ -2544,10 +2609,11 @@ function animateFrame(now) {
         if (typeof next.needKills === 'number') break;
       }
 
-      // 等场上晶石被钩回或消失后再进营地，给玩家抢最后一颗的机会
-      if (waveSpawnCursor >= curWave.spawns.length && activeWolves.length === 0 && loot.count() === 0) {
+      // 清怪后：无晶石 0.95 秒进营地；有普通晶石最多宽限 1.8 秒抢最后一颗，不再干等 6 秒（教学晶石除外）
+      if (waveSpawnCursor >= curWave.spawns.length && activeWolves.length === 0 && !loot.tutorialCrystal()) {
         waveClearDelay += dt;
-        if (waveClearDelay >= 0.95) {
+        const needWait = loot.count() > 0 ? 1.8 : 0.95;
+        if (waveClearDelay >= needWait) {
           if (!daily) {
             recordWaveCleared(progressNight(waveIndex + 1));
           } else {
@@ -2871,8 +2937,9 @@ function animateFrame(now) {
 
         const isHeadshot = dHeadSq <= headR * headR;
         const isAir = w.state === 'pounce' && w.pounceProgress > 0.35;
-        // 狼王头部弱点伤害更高
-        const dmg = isHeadshot ? (w.type === 'boss' ? 3 : 2) : (s.isCharged ? 2 : 1);
+        // 狼王头部弱点伤害更高；锋锐磨矛每级 +15% 伤害
+        const sharpMul = 1 + 0.15 * (ownedUpgrades.sharp_spear || 0);
+        const dmg = (isHeadshot ? (w.type === 'boss' ? 3 : 2) : (s.isCharged ? 2 : 1)) * sharpMul;
         const armored=w.type==='armor' && w.state!=='exposed' && profile.weapon!=='lance';
         w.hp -= armored ? dmg*0.35 : dmg+(w.type==='armor' && w.state==='exposed'?2:0);
         if(armored) showPopup(tmpBody,'甲板减伤','normal');

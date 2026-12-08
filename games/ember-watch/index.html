@@ -977,6 +977,12 @@
     #route-panel .kit-message { color:#ffdc90; }
     #overlay { overflow-y:auto; touch-action:pan-y; }
     #overlay .card { margin:auto; flex-shrink:0; }
+    #shop-income {
+      margin:6px auto 0; padding:5px 10px; border-radius:8px;
+      background:rgba(16,28,36,0.72); border:1px solid rgba(226,184,104,0.28);
+      color:#cfe4ec; font-size:12px; line-height:1.45;
+    }
+    #shop-income:empty { display:none; }
     #camp-hint { margin:8px auto; color:#f6d89e; font-size:13px; line-height:1.5; }
     #shop-overlay .upgrade-panel {
       padding:18px 14px; border:1px solid #977746; border-radius:5px 17px;
@@ -1222,6 +1228,7 @@
     <div class="upgrade-panel">
       <div class="upgrade-title" id="shop-title">营地</div>
       <div class="upgrade-sub" id="shop-sub">💎 晶石 0 · 点击购买，可以多买</div>
+      <div id="shop-income"></div>
       <p id="camp-hint" hidden></p>
       <div id="shop-items"></div>
       <div class="shop-actions">
