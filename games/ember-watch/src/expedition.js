@@ -7,6 +7,12 @@ export const BLUEPRINT_SLOT_PRICE = 60;
 export const ARMORY_PRICE = 65;
 export const SUPPLY_PRICES = { crow_scout: 220, triple_volley: 180 };
 export const RECRUIT_PITY = 10;
+export const ITEM_RARITY = {
+  spear: 'common', hook: 'common', torch_thrower: 'common', frost_hunter: 'common', spike_barricade: 'common',
+  blast: 'rare', lance: 'rare', magnet: 'rare', arbalest: 'rare', collector: 'rare', drummer: 'rare',
+  frost_pool: 'rare', knockback: 'rare',
+  crow_scout: 'epic', triple_volley: 'epic',
+};
 export const ITEM_NAMES = {
   spear:'微光标枪', blast:'范围标枪', lance:'贯甲矛', hook:'拾取钩爪', magnet:'磁吸器',
   torch_thrower:'火把掷手', frost_hunter:'霜晶猎手', arbalest:'重弩手', collector:'晶石采集员', drummer:'战鼓手',
@@ -55,6 +61,8 @@ function normalize(data = {}) {
     extraBlueprint:data.extraBlueprint === true || (!Array.isArray(data.blueprints) && data.cleared >= 3),
     blueprints:[], seen:Array.isArray(data.seen) ? [...new Set(data.seen.filter(id=>typeof id==='string'))] : [],
     guide:typeof data.guide === 'string' ? data.guide : '',
+    guideQueue:Array.isArray(data.guideQueue) ? data.guideQueue.filter(g=>typeof g==='string') : [],
+    armorySeen:Boolean(data.armorySeen),
     weapon:data.weapon, tool:data.tool, party:[], updated:Number(data.updated)||0,
     lastDraw:typeof data.lastDraw==='string'?data.lastDraw:'',
     recruitPity:Math.max(0,Math.floor(Number(data.recruitPity)||0)),
@@ -99,24 +107,45 @@ export function settleExpedition(p,post,won,kills,nights,daily) {
     return { income, first: false, endlessBonus: bonus };
   }
   const first=won && post===p.cleared+1;
-  const income=kills+2*nights+(won?5:0)+(first?5:0);
+  const postBonus = Math.max(0, post - 1) * (won ? 3 : 1);
+  const firstBonus = first ? 5 + Math.max(0, post - 1) * 2 : 0;
+  const income = kills + 2 * nights + (won ? 5 : 0) + postBonus + firstBonus;
   p.gold+=income;
   if(first) {
     p.cleared=post;
     p.party=normalize(p).party;
     const newlyUnlocked = {2:'spike_barricade',3:'knockback',9:'frost_pool'}[post];
     if (newlyUnlocked && p.blueprints.length < blueprintCapacity(p)) p.blueprints.push(newlyUnlocked);
-    const guide = {1:'leader',2:'blueprints',3:'supply',4:'reserve'}[post];
-    if (guide) p.guide = guide;
+    const guidesByPost = {
+      1: ['leader'],
+      2: ['blueprints'],
+      4: ['reserve', 'supply'],
+      5: ['weapon', 'endless'],
+    }[post];
+    if (guidesByPost && guidesByPost.length) {
+      p.guide = guidesByPost[0];
+      p.guideQueue = guidesByPost.slice(1);
+    }
   }
   saveExpedition(p);
   return {income,first,endlessBonus:0};
+}
+
+export function advanceGuide(p) {
+  if (Array.isArray(p.guideQueue) && p.guideQueue.length) {
+    p.guide = p.guideQueue.shift();
+  } else {
+    p.guide = '';
+  }
+  saveExpedition(p);
+  return p.guide;
 }
 
 export function claimArmory(p,id,price) {
   if(p.cleared<7 || !['lance','arbalest'].includes(id) || p.armory.includes(id) || p.gold<price) return false;
   p.armory.push(id);
   p.gold-=price;
+  if (p.armory.length === 1) p.armorySeen = false;
   p.party=normalize(p).party;
   saveExpedition(p);
   return true;

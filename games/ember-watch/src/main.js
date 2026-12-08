@@ -755,7 +755,10 @@ function renderBuildChips() {
     if (lv <= 0) continue;
     const chip = document.createElement('div');
     chip.className = 'build-chip';
-    chip.textContent = lv > 1 ? `${card.icon} ${card.name} Lv.${lv}` : `${card.icon} ${card.name}`;
+    insignia(chip, card.id);
+    const label = document.createElement('span');
+    label.textContent = lv > 1 ? `${card.name} Lv.${lv}` : card.name;
+    chip.appendChild(label);
     elBuilds.appendChild(chip);
   }
 }
@@ -972,20 +975,37 @@ function openShop() {
   }
   shopRefreshCost = SHOP_REFRESH_BASE;
   rollShopOffers();
-  elShopTitle.textContent = `第 ${waveIndex + 1} 夜守住了 · 营地`;
-  elShopGo.textContent = `迎战下一夜 · 第 ${waveIndex + 2} 夜`;
+  elShopTitle.textContent = '营地';
+  elShopGo.textContent = `迎战第 ${waveIndex + 2} 夜`;
+  const shopProg = document.getElementById('shop-progress');
+  if (shopProg) {
+    if (daily) {
+      shopProg.innerHTML = '';
+    } else {
+      let nodes = '';
+      for (let i = 0; i < WAVES.length; i++) {
+        const kind = WAVES[i].kind;
+        const cls = ['lv-node'];
+        if (kind === 'elite' || kind === 'boss') cls.push(kind);
+        if (i <= waveIndex) cls.push('done');
+        else if (i === waveIndex + 1) cls.push('cur');
+        nodes += `<span class="${cls.join(' ')}"></span>`;
+      }
+      shopProg.innerHTML = `<span>${activePost.name} ${waveIndex + 1}/${WAVES.length}</span>${nodes}`;
+    }
+  }
   document.getElementById('withdraw').hidden = !canAbandon();
   renderShop();
   elShopOverlay.classList.remove('hidden');
 }
 
-function makeShopRow(icon, name, tag, desc, cost, sold) {
+function makeShopRow(cardId, name, tag, desc, cost, sold) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'u-card' + (sold ? ' sold' : embers < cost ? ' poor' : '');
   btn.disabled = sold || embers < cost;
   btn.innerHTML = `
-    <div class="u-icon">${icon}</div>
+    <div class="u-icon"></div>
     <div class="u-body">
       <div class="u-head">
         <span class="u-name">${name}</span>
@@ -995,6 +1015,7 @@ function makeShopRow(icon, name, tag, desc, cost, sold) {
     </div>
     <div class="u-price">${sold ? '已购' : `${cost} 💎`}</div>
   `;
+  insignia(btn.querySelector('.u-icon'), cardId);
   return btn;
 }
 
@@ -1002,7 +1023,7 @@ function renderShop() {
   elShopSub.textContent = `💎 晶石 ${embers} · 点击购买，可以多买`;
   const campHint = document.getElementById('camp-hint');
   campHint.textContent = !daily && waveIndex === 0 ? ({
-    1: '花晶石选一件趁手的强化。买好后点「迎战下一夜」，效果保留到这个据点结束。',
+    1: '花晶石选一件趁手的强化。买好后点「迎战第 2 夜」，效果保留到这个据点结束。',
     3: '点拒马即可在中路架设。普通狼会被拦停片刻，再从旁边绕过。',
     5: '后援已随队。点带有同伴名字的货品，让他从下一夜开始参战。',
   }[activePost.id] || '') : '';
@@ -1015,7 +1036,7 @@ function renderShop() {
     const curLv = offer.level;
     const lvlBadge = card.maxStacks > 1 ? ' Lv.' + (curLv + 1) : '';
     const price = offer.price;
-    const btn = makeShopRow(card.icon, card.name + lvlBadge, card.tag, card.desc(curLv), price, offer.sold);
+    const btn = makeShopRow(card.id, card.name + lvlBadge, card.tag, card.desc(curLv), price, offer.sold);
     btn.addEventListener('click', () => {
       if (offer.sold || embers < price) return;
       embers -= price;
@@ -1027,7 +1048,7 @@ function renderShop() {
     elShopItems.appendChild(btn);
   }
   if (fenceHp < MAX_FENCE_HP) {
-    const healBtn = makeShopRow(HEAL_ITEM.icon, HEAL_ITEM.name, HEAL_ITEM.tag, HEAL_ITEM.desc, HEAL_ITEM.cost, false);
+    const healBtn = makeShopRow(HEAL_ITEM.id, HEAL_ITEM.name, HEAL_ITEM.tag, HEAL_ITEM.desc, HEAL_ITEM.cost, false);
     healBtn.addEventListener('click', () => {
       if (embers < HEAL_ITEM.cost || fenceHp >= MAX_FENCE_HP) return;
       embers -= HEAL_ITEM.cost;
@@ -1534,18 +1555,18 @@ function endRun(won, withdrawn=false) {
   elShopOverlay.classList.add('hidden');
   elBossBar.classList.add('hidden');
 
-  const acc = spearsThrown > 0 ? Math.round((spearsHit / spearsThrown) * 100) : 0;
-  elOverlayTitle.textContent = won ? (daily?'无尽结束':'烽火已点亮') : (daily?'无尽守夜结束':'守夜结束');
-  elOverlayDesc.textContent = (daily ? `无尽守夜（${endlessMod ? endlessMod.name : ''}）` : activePost.name) + ' · 第 ' + (waveIndex + 1) + ' 夜';
-  if (withdrawn) elOverlayTitle.textContent='放弃驻守';
-  elOverlayStats.textContent='';
+  const headline = withdrawn ? '放弃驻守' : won ? (daily ? '无尽结束' : '烽火已点亮') : (daily ? '无尽守夜结束' : '守夜结束');
+  document.getElementById('reward-headline').textContent = headline;
+  const rewardStats = document.getElementById('reward-stats');
+  rewardStats.textContent = '';
   const waveStatLabel = daily ? `${cleared} 夜` : `${cleared} / ${WAVES.length}`;
-  for (const [name,value] of [['守住夜数',waveStatLabel],['击退影狼',kills],['精准爆头',headshots],['命中率',acc+'%']]) {
-    const cell=document.createElement('div');
-    const label=document.createElement('span'), count=document.createElement('b');
-    label.textContent=name; count.textContent=value; cell.appendChild(label); cell.appendChild(count);
-    elOverlayStats.appendChild(cell);
+  for (const [name, value] of [['守住夜数', waveStatLabel], ['击退影狼', kills]]) {
+    const cell = document.createElement('div');
+    const label = document.createElement('span'), count = document.createElement('b');
+    label.textContent = name; count.textContent = value; cell.appendChild(label); cell.appendChild(count);
+    rewardStats.appendChild(cell);
   }
+
   const needArmoryPick = first && activePost.id === 7 && !profile.armory.length;
   paintReward(document.querySelector('.reward-medal'), first ? activePost.id : 0);
   const info = first ? rewardInfo(activePost.id) : { tag: '', unlocks: [], desc: '', where: '' };
@@ -1567,10 +1588,13 @@ function endRun(won, withdrawn=false) {
 
   const choiceBox = document.getElementById('reward-choice');
   choiceBox.textContent = '';
+  const packBtn = document.getElementById('reward-pack');
   const nextBtn = document.getElementById('reward-next');
-  nextBtn.disabled = false;
+  packBtn.hidden = !first;
+  packBtn.disabled = needArmoryPick;
+  nextBtn.disabled = needArmoryPick;
+  nextBtn.classList.toggle('secondary', first);
   if (needArmoryPick) {
-    nextBtn.disabled = true;
     nextBtn.textContent = '请先选择一件军备';
     const pickDesc = {
       lance: '贯穿正面甲板，直伤披甲兽',
@@ -1600,16 +1624,17 @@ function endRun(won, withdrawn=false) {
         chosen.textContent = '已收入配队 · ' + ITEM_NAMES[id];
         unlockList.appendChild(chosen);
         document.getElementById('unlock-where').textContent = ITEM_NAMES[other] + '已上架补给 → 军需';
-        paintReward(document.querySelector('.reward-medal'), 0);
-        document.querySelector('.reward-medal').textContent = '';
-        insignia(document.querySelector('.reward-medal'), id);
+        const medalEl = document.querySelector('.reward-medal');
+        medalEl.textContent = '';
+        insignia(medalEl, id);
+        packBtn.disabled = false;
         nextBtn.disabled = false;
-        nextBtn.textContent = '查看战报　›';
+        nextBtn.textContent = '返回沙盘';
       };
       choiceBox.appendChild(btn);
     }
   } else {
-    nextBtn.textContent = '查看战报　›';
+    nextBtn.textContent = '返回沙盘';
   }
 
   const goldEl = document.getElementById('reward-gold');
@@ -1621,10 +1646,6 @@ function endRun(won, withdrawn=false) {
 
   document.getElementById('reward-screen').hidden=false;
   document.getElementById('pause-btn').hidden=true;
-  elFollowTip.classList.toggle('hidden', !(won && !daily && activePost.id===10));
-  elOverlayStats.classList.remove('hidden');
-  elOverlay.querySelector('.hint').hidden=true;
-  elStartBtn.textContent = '返回据点沙盘';
   elOverlay.classList.add('hidden');
 
   if (daily) {
@@ -1862,9 +1883,13 @@ document.getElementById('pause-btn').onclick=()=>{
 document.getElementById('withdraw').onclick=()=>{
   if (gameState==='shop') confirmAbandon();
 };
+document.getElementById('reward-pack').onclick=()=>{
+  document.getElementById('reward-screen').hidden=true;
+  openMap('pack');
+};
 document.getElementById('reward-next').onclick=()=>{
   document.getElementById('reward-screen').hidden=true;
-  elOverlay.classList.remove('hidden');
+  openMap('map');
 };
 const bestiary={
   elite:['赤眸狼','能扛普通一矛，爆头或蓄满可一击击破。'],
@@ -1905,7 +1930,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data, history])
     startRun();
   } else elOverlay.classList.remove('hidden');
 });
-async function openMap() {
+async function openMap(initialPage = 'map') {
   await ready;
   if(table?.active || gameState==='playing' || !document.getElementById('reward-screen').hidden) return;
   gameState='map';
@@ -1916,11 +1941,22 @@ async function openMap() {
   elOverlay.classList.add('hidden');
   document.body.classList.add('view-map');
   if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index));
-  panel.show();
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus);
+  panel.show(initialPage);
   freshBeacon=false;
 }
 elStartBtn.addEventListener('click', () => openMap());
+document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal('rank'));
+function syncMuteButtons() {
+  const icon = sound.muted ? '🔇' : '🔊';
+  elMuteBtn.textContent = icon;
+  const atlasMute = document.getElementById('atlas-mute-btn');
+  if (atlasMute) atlasMute.textContent = icon;
+}
+document.getElementById('atlas-mute-btn').addEventListener('click', () => {
+  sound.muted = !sound.muted;
+  syncMuteButtons();
+});
 window.addEventListener('keydown', (e) => {
   if (!document.getElementById('reward-screen').hidden || !elRankModal.classList.contains('hidden')) return;
   if ((e.code === 'Space' || e.code === 'KeyR') && (gameState === 'gameover' || gameState === 'victory' || gameState === 'title')) {
@@ -1931,7 +1967,7 @@ window.addEventListener('keydown', (e) => {
 
 elMuteBtn.addEventListener('click', () => {
   sound.muted = !sound.muted;
-  elMuteBtn.textContent = sound.muted ? '🔇' : '🔊';
+  syncMuteButtons();
 });
 
 window.addEventListener('resize', () => {

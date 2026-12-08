@@ -1,8 +1,8 @@
 import { OUTPOSTS, getDailyEndlessMod } from './campaign.js';
 import {
-  ITEM_NAMES, availableItems, slotCount, knownBlueprints, blueprintCapacity,
+  ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   BLUEPRINT_SLOT_PRICE, FOURTH_SLOT_PRICE, THIRD_SLOT_PRICE, ARMORY_PRICE,
-  SUPPLY_PRICES, RECRUIT_PITY, saveExpedition, claimArmory, buySupplyItem, buySlot, doDailyRecruit,
+  SUPPLY_PRICES, RECRUIT_PITY, saveExpedition, advanceGuide, claimArmory, buySupplyItem, buySlot, doDailyRecruit,
 } from './expedition.js';
 
 const kit = {
@@ -22,15 +22,16 @@ const kit = {
   knockback: '满蓄命中时震退附近敌人，打断啃障与嚎叫。',
   triple_volley: '满蓄松手额外甩出 2 支伴随标枪。',
 };
-// 同一套程序绘制的纹章用于配队、补给与奖励，按品类先用主色与轮廓区分。
+// 同一套程序绘制的纹章用于配队、补给、营地商店与战斗 HUD；品类由外框形状与剪影区分，颜色留给稀有度。
 function itemKind(id) {
   if (['spear','blast','lance'].includes(id)) return '武器';
   if (['hook','magnet'].includes(id)) return '副具';
-  if (['spike_barricade','knockback','frost_pool','triple_volley'].includes(id)) return '蓝图';
+  if (['spike_barricade','knockback','frost_pool','triple_volley','flame_gate','snare_traps'].includes(id)) return '蓝图';
+  if (['torch_radius','torch_haste','rapid_pierce','swift_throw','spear_pouch','campfire_heal'].includes(id)) return '营地';
   return '同伴';
 }
 function itemTag(id) {
-  if (id === 'spike_barricade' || id === 'frost_pool') return '防线';
+  if (id === 'spike_barricade' || id === 'frost_pool' || id === 'flame_gate' || id === 'snare_traps') return '防线';
   if (id === 'knockback' || id === 'triple_volley') return '强化';
   return itemKind(id);
 }
@@ -71,6 +72,16 @@ export function insignia(parent, id, category=itemKind(id)) {
     ctx.beginPath(); ctx.arc(40,32,16,0,Math.PI*2); ctx.strokeStyle='#9b6f26'; ctx.lineWidth=2; ctx.stroke();
     polygon([[40,19],[50,32],[40,45],[30,32]],'#fff0bd');
     polygon([[40,24],[45,32],[40,40],[35,32]],'#c98d32');
+  } else if (category==='二选一') {
+    // 双军备选择纹章（左长矛 / 右重弩剪影，避免未选前误显示单品矛）
+    ctx.strokeStyle='#e8cf8e'; ctx.lineWidth=2.5;
+    ctx.strokeRect(12,12,24,40);
+    ctx.strokeRect(44,12,24,40);
+    line([[18,46],[30,18]],'#9ce0ff',3.5);
+    polygon([[25,24],[31,15],[32,26]],'#e6f7ff');
+    line([[49,28],[63,28]],'#9ed4b3',3.5);
+    line([[56,18],[56,44]],'#d8b982',3);
+    ctx.fillStyle='#ffe29c'; ctx.beginPath(); ctx.arc(40,32,6,0,Math.PI*2); ctx.fill();
   } else if (category==='锁') {
     ctx.strokeStyle='#7a8b8b'; ctx.lineWidth=4; ctx.lineCap='round';
     ctx.beginPath(); ctx.arc(40,26,9,Math.PI,0); ctx.stroke();
@@ -88,75 +99,139 @@ export function insignia(parent, id, category=itemKind(id)) {
       line([[40,25],[40,39]],'#6d817d',3);
     }
   } else if (category==='武器') {
-    // 暖金武器轮廓：斜向长矛 + 武器特征
-    polygon([[8,54],[22,58],[72,10],[60,4]],'rgba(255,176,84,0.16)');
-    line([[16,56],[54,18]],'#d49752',6);
+    line([[15,55],[53,17]],'#b8824c',5.5);
     if (id === 'blast') {
-      ctx.beginPath(); ctx.arc(54,18,14,0,Math.PI*2); ctx.fillStyle='rgba(255,134,56,0.35)'; ctx.fill();
-      polygon([[36,28],[49,10],[69,5],[62,25],[46,35]],'#ff9447');
+      ctx.beginPath(); ctx.arc(54,18,15,0,Math.PI*2); ctx.fillStyle='rgba(255,126,52,0.34)'; ctx.fill();
+      polygon([[38,28],[48,11],[69,5],[61,25],[46,34]],'#ff9a4d');
+      polygon([[46,23],[54,13],[64,9],[58,21]],'#fff0b8');
     } else if (id === 'lance') {
-      polygon([[38,34],[48,14],[71,4],[60,26],[46,38]],'#9ce0ff');
-      line([[46,24],[66,8]],'#ffffff',2.5);
+      // 贯甲矛：宽护手 + 银蓝破甲长棱尖
+      polygon([[36,34],[47,12],[72,4],[60,26],[46,38]],'#9ce0ff');
+      line([[44,25],[67,7]],'#ffffff',2.5);
+      line([[32,26],[49,43]],'#e5c687',5);
     } else {
-      polygon([[41,32],[49,13],[68,4],[59,26],[50,31]],'#ffe5ad');
+      polygon([[41,32],[49,13],[68,4],[59,26],[50,31]],'#ffe6b0');
     }
-    line([[38,28],[51,40]],'#f5cf82',4);
+    line([[38,28],[51,40]],'#f2cc80',3.5);
   } else if (category==='同伴') {
-    // 人物/鸦剪影 + 鲜明职业色
-    const colors={torch_thrower:'#e08642',frost_hunter:'#58c4e8',arbalest:'#7eb894',collector:'#e0b852',drummer:'#d96b7c',crow_scout:'#46d8c5'};
-    const cloth=colors[id] || '#b5c2c7';
+    // 贴合局内 3D 造型的同伴图标（披风 + 对应手持装备）
     if (id === 'crow_scout') {
-      polygon([[12,34],[32,16],[48,18],[68,14],[54,32],[64,44],[42,40],[24,52],[28,36]],cloth);
-      polygon([[44,20],[55,18],[48,26]],'#1b2a34');
-      ctx.beginPath(); ctx.arc(46,23,2.5,0,Math.PI*2); ctx.fillStyle='#ffe28a'; ctx.fill();
-      polygon([[26,48],[34,42],[38,52]],'#ffd06b');
+      polygon([[10,33],[30,15],[48,18],[69,13],[54,31],[64,45],[42,39],[23,51],[27,36]],'#4ad8c4');
+      polygon([[44,19],[56,17],[48,26]],'#182730');
+      ctx.beginPath(); ctx.arc(46,22,2.5,0,Math.PI*2); ctx.fillStyle='#ffe28a'; ctx.fill();
+      polygon([[24,48],[33,41],[37,52],[29,56]],'#ffbe55');
     } else {
-      polygon([[16,58],[22,42],[30,36],[24,25],[31,12],[42,6],[56,16],[58,31],[50,38],[62,45],[67,58]],cloth);
-      polygon([[31,26],[46,17],[52,27],[48,37],[36,37]],'#213138');
-      line([[37,28],[43,28]],'#ffe4a1',3);
-      polygon([[20,57],[33,43],[41,49],[50,41],[61,56]],'#2f3f46');
+      const cloak={torch_thrower:'#9e4c28',frost_hunter:'#2f6394',arbalest:'#34634f',collector:'#9e7434',drummer:'#8f3b54'}[id] || '#5a6b73';
+      const trim={torch_thrower:'#ffb35c',frost_hunter:'#8ee8ff',arbalest:'#a6e0c2',collector:'#ffd470',drummer:'#ff9eb2'}[id] || '#d5d8ab';
+      polygon([[16,58],[24,36],[46,36],[54,58]],cloak);
+      ctx.beginPath(); ctx.arc(35,23,11,0,Math.PI*2); ctx.fillStyle=cloak; ctx.fill();
+      polygon([[26,21],[44,21],[41,29],[29,29]],'#1a262c');
+      line([[31,24],[39,24]],trim,2.8);
+      line([[23,36],[47,36]],trim,3.5);
+      // 右手专属武器/道具
+      if (id === 'torch_thrower') {
+        line([[55,48],[61,24]],'#8c5a32',4.5);
+        polygon([[54,25],[62,9],[69,24],[62,28]],'#ff8f36');
+        polygon([[58,24],[62,14],[65,24]],'#fff0a8');
+      } else if (id === 'frost_hunter') {
+        line([[58,54],[62,14]],'#6bc8f0',3.5);
+        polygon([[56,20],[62,7],[68,20]],'#d6f8ff');
+      } else if (id === 'arbalest') {
+        line([[48,38],[70,30]],'#a67c52',4.5);
+        line([[54,22],[66,42]],'#d8e8e2',3.5);
+      } else if (id === 'collector') {
+        polygon([[52,42],[61,26],[70,42],[61,52]],'#ffb84d');
+        polygon([[56,41],[61,32],[66,41],[61,47]],'#fff0b5');
+      } else if (id === 'drummer') {
+        ctx.fillStyle='#b86b42'; ctx.fillRect(50,34,20,16);
+        ctx.strokeStyle='#ffe2a8'; ctx.lineWidth=2; ctx.strokeRect(50,34,20,16);
+        line([[48,26],[59,34]],'#ffe8b8',2.5);
+        line([[72,26],[61,34]],'#ffe8b8',2.5);
+      }
     }
   } else if (category==='蓝图') {
-    // 冰蓝图纸方框 + 高对比图案
-    polygon([[14,10],[66,10],[62,54],[14,54]],'#2e6a82');
-    ctx.strokeStyle='#8ce3ff'; ctx.lineWidth=2.5; ctx.strokeRect(15,11,49,42);
+    // 统一蓝图风格：深蓝制图网格底 + 对应局内 3D 造型线稿
+    ctx.fillStyle='rgba(20,56,78,0.88)'; ctx.fillRect(10,8,60,48);
+    ctx.strokeStyle='rgba(124,218,255,0.22)'; ctx.lineWidth=1;
+    for (let x=20;x<70;x+=10) { ctx.beginPath(); ctx.moveTo(x,8); ctx.lineTo(x,56); ctx.stroke(); }
+    for (let y=18;y<56;y+=10) { ctx.beginPath(); ctx.moveTo(10,y); ctx.lineTo(70,y); ctx.stroke(); }
+    ctx.strokeStyle='#8ce3ff'; ctx.lineWidth=2; ctx.strokeRect(10,8,60,48);
     if (id==='spike_barricade') {
-      line([[22,44],[30,20],[40,44],[50,20],[58,44]],'#fff2c4',3.5);
-      line([[20,35],[60,35]],'#ffd380',3);
+      // 3D 交叉尖刺木拒马造型
+      line([[18,48],[30,18]],'#fff0c8',3.5);
+      line([[30,48],[18,22]],'#d4efff',3);
+      line([[38,48],[48,18]],'#fff0c8',3.5);
+      line([[48,48],[38,22]],'#d4efff',3);
+      line([[56,48],[64,18]],'#fff0c8',3.5);
+      line([[15,36],[65,36]],'#ffd584',3.5);
     } else if (id==='frost_pool') {
-      ctx.beginPath(); ctx.ellipse(40,33,18,10,0,0,Math.PI*2); ctx.fillStyle='#8ef0ff'; ctx.fill();
-      ctx.beginPath(); ctx.ellipse(40,33,11,5,0,0,Math.PI*2); ctx.strokeStyle='#e8ffff'; ctx.lineWidth=2; ctx.stroke();
+      // 3D 雪道冰霜水池造型
+      ctx.beginPath(); ctx.ellipse(40,33,22,12,0,0,Math.PI*2); ctx.fillStyle='rgba(128,232,255,0.38)'; ctx.fill();
+      ctx.strokeStyle='#b8f6ff'; ctx.lineWidth=2.5; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(40,33,12,6,0,0,Math.PI*2); ctx.strokeStyle='#ffffff'; ctx.lineWidth=1.8; ctx.stroke();
+      line([[34,33],[46,33]],'#ffffff',1.8); line([[40,28],[40,38]],'#ffffff',1.8);
     } else if (id==='triple_volley') {
-      line([[22,44],[36,20]],'#ffe49e',3);
-      line([[34,46],[48,18]],'#fff6d6',3.5);
-      line([[46,44],[60,22]],'#ffe49e',3);
+      // 扇形三连标枪线稿
+      line([[20,46],[34,18]],'#ffe59e',2.8);
+      line([[34,48],[46,15]],'#ffffff',3.4);
+      line([[48,46],[60,18]],'#ffe59e',2.8);
+      polygon([[42,20],[46,12],[50,20]],'#ffffff');
+    } else if (id==='flame_gate') {
+      line([[20,48],[20,18],[60,18],[60,48]],'#ffb366',4);
+      polygon([[32,46],[40,22],[48,46]],'rgba(255,146,64,0.75)');
+    } else if (id==='snare_traps') {
+      ctx.beginPath(); ctx.ellipse(40,36,20,10,0,0,Math.PI*2); ctx.strokeStyle='#e8f4ff'; ctx.lineWidth=3; ctx.stroke();
+      line([[26,30],[32,36],[40,28],[48,36],[54,30]],'#ffd480',2.5);
     } else {
-      line([[22,38],[38,22],[36,33],[56,20]],'#ffd87a',3.5);
-      line([[46,38],[58,38]],'#9ef2ff',3);
+      // 震退：矛尖命中 + 向外震退波纹弧
+      line([[16,44],[36,26]],'#ffe49e',3.5);
+      ctx.strokeStyle='#a8f0ff'; ctx.lineWidth=2.5;
+      ctx.beginPath(); ctx.arc(38,28,10,-0.7,1.1); ctx.stroke();
+      ctx.beginPath(); ctx.arc(38,28,17,-0.7,1.1); ctx.stroke();
+      ctx.beginPath(); ctx.arc(38,28,24,-0.6,1.0); ctx.stroke();
+    }
+  } else if (category==='营地') {
+    if (id === 'torch_radius' || id === 'torch_haste') {
+      line([[26,52],[40,26]],'#9c6438',5);
+      polygon([[32,27],[41,8],[50,27],[41,31]],'#ff8f36');
+      polygon([[36,25],[41,14],[46,25]],'#fff0a8');
+      if (id === 'torch_radius') {
+        ctx.beginPath(); ctx.arc(41,22,20,0,Math.PI*2); ctx.strokeStyle='rgba(255,180,96,0.75)'; ctx.lineWidth=2; ctx.stroke();
+      } else {
+        line([[52,18],[66,18]],'#ffd88a',2.5); line([[54,28],[68,28]],'#ffd88a',2.5);
+      }
+    } else if (id === 'rapid_pierce') {
+      polygon([[44,8],[26,34],[40,34],[32,56],[56,28],[42,28]],'#ffe27a');
+    } else if (id === 'swift_throw') {
+      line([[16,46],[58,18]],'#ffe5ad',4);
+      line([[16,24],[34,24]],'#8ee8ff',2.5); line([[12,34],[30,34]],'#8ee8ff',2.5);
+    } else if (id === 'spear_pouch') {
+      polygon([[28,24],[52,24],[46,54],[34,54]],'#9e6b3f');
+      line([[34,24],[30,10]],'#ffe6b0',3); line([[40,24],[40,8]],'#ffe6b0',3); line([[46,24],[50,10]],'#ffe6b0',3);
+    } else if (id === 'campfire_heal') {
+      polygon([[40,52],[22,34],[22,24],[31,18],[40,26],[49,18],[58,24],[58,34]],'#ff5e6c');
     }
   } else if (id==='hook') {
-    // 翡翠副具轮廓
-    ctx.beginPath(); ctx.arc(40,32,24,0,Math.PI*2); ctx.fillStyle='rgba(82,214,168,0.16)'; ctx.fill();
     line([[29,10],[48,23],[48,40],[40,49],[28,50],[20,42],[22,30]],'#9ef5d8',5.5);
     polygon([[17,34],[22,20],[29,33]],'#ffe094');
   } else {
-    ctx.beginPath(); ctx.arc(40,32,24,0,Math.PI*2); ctx.fillStyle='rgba(82,214,168,0.16)'; ctx.fill();
     line([[24,14],[24,40],[30,48],[44,50],[54,42],[56,15]],'#8ef0d4',9);
     line([[24,14],[24,24]],'#ff8f6b',9); line([[56,15],[56,25]],'#7ec5ff',9);
   }
   parent.appendChild(canvas);
 }
 export function paintReward(medal, postId) {
-  const rewards=['torch_thrower','spike_barricade','knockback','frost_hunter','blast','magnet','lance','collector','frost_pool','drummer'];
+  const rewards=['torch_thrower','spike_barricade','knockback','frost_hunter','blast','magnet','armory_choice','collector','frost_pool','drummer'];
   medal.textContent='';
-  if (postId) insignia(medal,rewards[postId-1]);
-  else insignia(medal,'coin','金币');
+  if (!postId) insignia(medal,'coin','金币');
+  else if (postId === 7) insignia(medal,'armory_choice','二选一');
+  else insignia(medal,rewards[postId-1]);
 }
 const REWARD_INFO = [
   ['新同伴 · 永久解锁', ['火把掷手'], '自动向领头狼投火把，灼伤周围狼群', '已自动加入首发'],
   ['新蓝图 · 永久解锁', ['拒马蓝图', '开放后援蓝图格'], '营地可架设拒马，拦住中路冲锋', '已自动携带'],
-  ['新蓝图 · 永久解锁', ['震退蓝图', '开放补给（招募 / 军需）'], '满蓄命中震退附近敌人，打断啃障与嚎叫', '可在配队后援蓝图格携带'],
-  ['新同伴 · 永久解锁', ['霜晶猎手', '开放后援同伴格'], '自动投出霜晶，减速领头影狼', '点灰锁格可花金币继续扩容'],
+  ['新蓝图 · 永久解锁', ['震退蓝图'], '满蓄命中震退附近敌人，打断啃障与嚎叫', '可在配队后援蓝图格携带'],
+  ['新同伴 · 永久解锁', ['霜晶猎手', '开放后援同伴格', '开放补给（军需 / 招募）'], '自动投出霜晶，减速领头影狼', '点灰锁格可花金币继续扩容'],
   ['新武器 · 永久解锁', ['范围标枪', '开放无尽守夜'], '命中爆开火焰，灼伤周围狼群', '可在配队页装备'],
   ['新副具 · 永久解锁', ['磁吸器'], '轻点战场，一次吸回落点周围一片晶石', '可在配队页装备'],
   ['永久军备 · 二选一', ['贯甲矛 / 重弩手'], '选择一件立刻收入配队，另一件将上架军需', '直接点选领取'],
@@ -187,33 +262,7 @@ function button(parent, label, action, cls, disabled = false) {
 export function routePanel(p, select, launch) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
-  const GUIDE_FLOW = {
-    leader: {
-      entry: 'open-pack', entryTip: '点「配队」查看刚加入的火把掷手。',
-      page: 'pack', group: 'allies', tabTip: '点「同伴」查看火把掷手。',
-      targetSel: '[data-item="torch_thrower"]',
-      finalTip: '火把掷手已放入上方首发格，开场就会自动投火把。',
-    },
-    blueprints: {
-      entry: 'open-pack', entryTip: '点「配队」查看新解锁的拒马蓝图与后援格。',
-      page: 'pack', group: 'blueprints', tabTip: '点「蓝图」查看拒马蓝图。',
-      targetSel: '[data-guide="reserve-bp"]',
-      finalTip: '上方是后援蓝图格：携带的蓝图会进入营地商店，花晶石即可架设或生效。',
-    },
-    supply: {
-      entry: 'open-supply', entryTip: '补给已开放！点这里查看每日免费招募与军需。',
-      page: 'supply',
-      targetSel: '[data-guide="supply-tabs"]',
-      finalTip: '每天可免费招募一次（10 次保底出稀有同伴/蓝图），也能在军需里用金币直接兑换「拾晶鸦」和「三连齐射蓝图」。',
-    },
-    reserve: {
-      entry: 'open-pack', entryTip: '点「配队」查看新解锁的霜晶猎手与后援同伴格。',
-      page: 'pack', group: 'allies', tabTip: '点「同伴」查看霜晶猎手。',
-      targetSel: '[data-guide="reserve-ally"]',
-      finalTip: '上方是后援同伴格：首发开场参战，后援在营地花晶石招入。点灰锁格可直接花金币扩容。',
-    },
-  };
-  let selected = 0, page = 'map', group = 'all', supplyTab = 'recruit', busy = false, message = '';
+  let selected = 0, page = 'map', group = 'all', supplyTab = 'armory', supplyStep = 0, busy = false, message = '';
   // slotPopup: { text: string, buyKind?: 'third'|'fourth'|'blueprint', price?: number, canBuy?: boolean } | null
   let slotPopup = null;
   let recruitResult = null;
@@ -224,15 +273,28 @@ export function routePanel(p, select, launch) {
     for (const n of guideNodes) n.remove();
     guideNodes = [];
   }
-  function showSpotlight(target, text, withDone) {
+  function finishCurrentGuide() {
+    const next = advanceGuide(p);
+    supplyStep = 0;
+    clearSpotlight();
+    // 串联的下一个引导如果入口在沙盘（补给 / 无尽守夜），自动切回沙盘立刻衔接
+    if (next === 'supply' || next === 'endless') {
+      page = 'map';
+      armedSlot = null;
+      pickedAlly = '';
+      slotPopup = null;
+    }
+    render();
+  }
+  function showSpotlight(target, text, actionBtn) {
     clearSpotlight();
     if (!target) {
-      if (p.guide) { p.guide = ''; saveExpedition(p); }
+      if (p.guide) { finishCurrentGuide(); }
       return;
     }
     const r = target.getBoundingClientRect();
     if (!r.width || !r.height) {
-      if (p.guide) { p.guide = ''; saveExpedition(p); }
+      if (p.guide) { finishCurrentGuide(); }
       return;
     }
     const pad = 4, vw = window.innerWidth, vh = window.innerHeight;
@@ -261,12 +323,12 @@ export function routePanel(p, select, launch) {
     const msg = document.createElement('div');
     msg.textContent = text;
     tip.appendChild(msg);
-    if (withDone) {
-      const done = document.createElement('button');
-      done.type = 'button';
-      done.textContent = '知道了';
-      done.onclick = () => { p.guide = ''; saveExpedition(p); clearSpotlight(); render(); };
-      tip.appendChild(done);
+    if (actionBtn) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = actionBtn.label || '知道了';
+      btn.onclick = actionBtn.onClick || finishCurrentGuide;
+      tip.appendChild(btn);
     }
     document.body.appendChild(tip);
     guideNodes.push(tip);
@@ -290,25 +352,64 @@ export function routePanel(p, select, launch) {
   }
   function syncSpotlight() {
     clearSpotlight();
-    if (panel.hidden || !p.guide || !GUIDE_FLOW[p.guide]) return;
-    const cfg = GUIDE_FLOW[p.guide];
+    if (panel.hidden || !p.guide) return;
+    const g = p.guide;
     requestAnimationFrame(() => {
       if (panel.hidden || !p.guide) return;
-      if (page === 'map') {
-        const btn = panel.querySelector(`[data-guide="${cfg.entry}"]`);
-        showSpotlight(btn, cfg.entryTip, false);
-      } else if (page === cfg.page) {
-        if (cfg.group && group !== cfg.group) {
-          const tab = panel.querySelector(`[data-guide="tab-${cfg.group}"]`);
-          showSpotlight(tab, cfg.tabTip, false);
-        } else {
-          const target = panel.querySelector(cfg.targetSel);
-          if (target && target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });
-          requestAnimationFrame(() => {
-            if (panel.hidden || !p.guide) return;
-            showSpotlight(panel.querySelector(cfg.targetSel), cfg.finalTip, true);
-          });
+      if (g === 'leader') {
+        if (page === 'map') {
+          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '点「配队」查看刚加入的首发同伴。');
+        } else if (page === 'pack') {
+          showSpotlight(panel.querySelector('[data-guide="starter-section"]'), '这是「首发」区：主武器、副具和首发同伴开场就会直接参战。火把掷手已放入首发格。', { label: '知道了' });
         }
+      } else if (g === 'blueprints') {
+        if (page === 'map') {
+          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '点「配队」查看新解锁的后援蓝图格。');
+        } else if (page === 'pack') {
+          showSpotlight(panel.querySelector('[data-guide="reserve-section"]'), '这是「后援」蓝图区：携带的蓝图会进入营地商店，每夜花晶石即可架设或生效。拒马蓝图已自动携带。', { label: '知道了' });
+        }
+      } else if (g === 'reserve') {
+        if (page === 'map') {
+          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '点「配队」查看新解锁的霜晶猎手与后援同伴格。');
+        } else if (page === 'pack') {
+          showSpotlight(panel.querySelector('[data-guide="reserve-section"]'), '上方是「后援」区：首发开场参战，后援同伴在营地花晶石招入。点灰锁格可直接花金币扩容。', { label: '知道了' });
+        }
+      } else if (g === 'supply') {
+        if (page === 'map') {
+          showSpotlight(panel.querySelector('[data-guide="open-supply"]'), '补给已开放！点这里先看看军需里的稀有同伴与蓝图。');
+        } else if (page === 'supply') {
+          if (supplyStep === 0) {
+            if (supplyTab !== 'armory') { supplyTab = 'armory'; render(); return; }
+            showSpotlight(panel.querySelector('[data-guide="supply-list"]'), '「军需」里可用金币直接兑换稀有同伴「拾晶鸦」和「三连齐射蓝图」。', {
+              label: '下一步 · 看招募',
+              onClick: () => { supplyStep = 1; supplyTab = 'recruit'; render(); },
+            });
+          } else {
+            if (supplyTab !== 'recruit') { supplyTab = 'recruit'; render(); return; }
+            showSpotlight(panel.querySelector('[data-guide="supply-recruit"]'), '「每日招募」每天免费拆一次：保底 20–40 金币，累计 10 次必得未拥有的「拾晶鸦」或「三连齐射蓝图」。', { label: '知道了' });
+          }
+        }
+      } else if (g === 'weapon') {
+        if (page === 'map') {
+          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '解锁了新主武器「范围标枪」！点「配队」去装备。');
+        } else if (page === 'pack') {
+          if (p.weapon === 'blast') {
+            showSpotlight(panel.querySelector('[data-guide="slot-weapon"]'), '已装备「范围标枪」，命中落点会爆开火焰灼伤周围狼群！', { label: '知道了' });
+          } else if (!(armedSlot && armedSlot.kind === 'weapon')) {
+            showSpotlight(panel.querySelector('[data-guide="slot-weapon"]'), '点一下首发区的「主武器」格子，筛选可更换的标枪。');
+          } else {
+            const card = panel.querySelector('[data-item="blast"]');
+            if (card && card.scrollIntoView) card.scrollIntoView({ block: 'nearest' });
+            requestAnimationFrame(() => {
+              if (panel.hidden || p.guide !== 'weapon') return;
+              showSpotlight(panel.querySelector('[data-item="blast"]'), '点「范围标枪」装备，命中可爆开火焰灼伤周围狼群。');
+            });
+          }
+        }
+      } else if (g === 'endless') {
+        if (page !== 'map') { page = 'map'; render(); return; }
+        const mod = getDailyEndlessMod();
+        showSpotlight(panel.querySelector('[data-guide="open-endless"]'), `「无尽守夜」已开放！今日主题「${mod.name}」，无限夜数挑战、每日首战额外 +15 金币，成绩计入无尽榜。`, { label: '知道了' });
       }
     });
   }
@@ -321,8 +422,19 @@ export function routePanel(p, select, launch) {
     recruitResult = null;
     armedSlot = null;
     pickedAlly = '';
+    if (next === 'supply' && p.guide === 'supply') {
+      supplyStep = 0;
+      supplyTab = 'armory';
+    }
     render();
     panel.scrollTop = 0;
+  }
+  function syncGlobalGold() {
+    const el = document.getElementById('atlas-gold');
+    if (!el) return;
+    el.textContent = '';
+    paintCoinBadge(el, 15);
+    element(el, 'span', String(p.gold));
   }
   function heading(parent, label, title, balance) {
     const bar = element(parent, 'div', '', 'kit-heading');
@@ -343,6 +455,7 @@ export function routePanel(p, select, launch) {
     const sigil = element(card, 'span', '', 'gear-sigil');
     insignia(sigil,id,category);
     sigil.dataset.kind = category;
+    sigil.dataset.rarity = ITEM_RARITY[id] || 'common';
     element(sigil, 'small', itemTag(id));
     const body = element(card, 'span', '', 'gear-copy');
     element(body, 'strong', ITEM_NAMES[id]);
@@ -360,13 +473,13 @@ export function routePanel(p, select, launch) {
   }
   function hasSupplyHint() {
     const today = new Date().toLocaleDateString('en-CA');
-    if (p.cleared >= 3 && p.lastDraw !== today) return true;
-    if (p.cleared >= 7 && p.armory.length === 1) return true;
+    if (p.cleared >= 4 && p.lastDraw !== today) return true;
+    if (p.cleared >= 7 && p.armory.length === 1 && !p.armorySeen) return true;
     return false;
   }
   function mapPage(post) {
     const open = selected <= p.cleared;
-    heading(panel, ['雪原','石桥','峡谷'][post.id <= 2 ? 0 : post.id <= 5 ? 1 : 2] + ' · 据点 ' + post.id + ' · 共 ' + post.nights.length + ' 夜', post.name, true);
+    heading(panel, ['雪原','石桥','峡谷'][post.id <= 2 ? 0 : post.id <= 5 ? 1 : 2] + ' · 据点 ' + post.id + ' · 共 ' + post.nights.length + ' 夜', post.name, false);
     const intel = [
       '独狼近扑，末夜出现赤眸狼。',
       '成群影狼入林，首发同伴支援中路。',
@@ -394,15 +507,18 @@ export function routePanel(p, select, launch) {
     }
     const tabs = element(panel, 'div', '', 'kit-tabs');
     const pack = button(tabs, '配队', () => {
-      if (p.guide && GUIDE_FLOW[p.guide]?.page === 'pack') group = 'all';
+      if (p.guide && ['leader','blueprints','reserve','weapon'].includes(p.guide)) group = 'all';
       changePage('pack');
     });
     pack.dataset.guide = 'open-pack';
-    if (p.guide && GUIDE_FLOW[p.guide]?.entry === 'open-pack') pack.classList.add('guide-glow');
+    if (['leader','blueprints','reserve','weapon'].includes(p.guide)) pack.classList.add('guide-glow');
 
-    if (p.cleared >= 3) {
+    if (p.cleared >= 4) {
       const sup = button(tabs, hasSupplyHint() ? '补给 · 新' : '补给', () => {
-        supplyTab = 'recruit';
+        supplyTab = (p.guide === 'supply' || (p.cleared >= 7 && p.armory.length === 1 && !p.armorySeen)) ? 'armory' : 'recruit';
+        if (supplyTab === 'armory' && p.cleared >= 7 && p.armory.length === 1 && !p.armorySeen) {
+          p.armorySeen = true; saveExpedition(p);
+        }
         changePage('supply');
       });
       sup.dataset.guide = 'open-supply';
@@ -411,7 +527,9 @@ export function routePanel(p, select, launch) {
     if (p.cleared >= 5) {
       const mod = getDailyEndlessMod();
       const btn = button(tabs, '无尽守夜', () => begin(true), '', !p.armory.length && p.cleared >= 7);
+      btn.dataset.guide = 'open-endless';
       btn.title = '今日主题：' + mod.name;
+      if (p.guide === 'endless') btn.classList.add('guide-glow');
     }
   }
   function packPage() {
@@ -445,18 +563,23 @@ export function routePanel(p, select, launch) {
       if (opts.chosen) cls.push('chosen');
       const b = button(parent, '', opts.onClick, cls.join(' '));
       b.setAttribute('aria-label', opts.aria);
+      if (opts.guideId) b.dataset.guide = opts.guideId;
       if (opts.locked) insignia(b, 'lock', '锁');
-      else if (opts.itemId) insignia(b, opts.itemId);
-      else insignia(b, opts.emptyKind || 'blueprints', '空');
+      else if (opts.itemId) {
+        b.dataset.rarity = ITEM_RARITY[opts.itemId] || 'common';
+        insignia(b, opts.itemId);
+      } else insignia(b, opts.emptyKind || 'blueprints', '空');
       return b;
     }
 
     // 首发区：主武器 + 副具 +（解锁后）首发同伴
     const startSec = element(fixed, 'div', '', 'slot-section');
+    startSec.dataset.guide = 'starter-section';
     element(startSec, 'div', '首发', 'slot-label');
     const startRow = element(startSec, 'div', '', 'slot-row');
     slotBox(startRow, {
       starter: true, itemId: p.weapon, aria: '主武器：' + ITEM_NAMES[p.weapon],
+      guideId: 'slot-weapon',
       chosen: armedSlot && armedSlot.kind === 'weapon',
       onClick: () => armSlot('weapon', 0, 'weapons'),
     });
@@ -482,6 +605,7 @@ export function routePanel(p, select, launch) {
     const hasReserveBp = knownBp.length > 0;
     if (hasReserveAlly || hasReserveBp) {
       const resSec = element(fixed, 'div', '', 'slot-section');
+      resSec.dataset.guide = 'reserve-section';
       element(resSec, 'div', '后援', 'slot-label');
       const groupsWrap = element(resSec, 'div', '', 'slot-groups-stack');
       if (hasReserveAlly) {
@@ -609,6 +733,10 @@ export function routePanel(p, select, launch) {
             armedSlot = null;
             slotPopup = null;
             saveExpedition(p);
+            if (p.guide === 'weapon' && id === 'blast') {
+              finishCurrentGuide();
+              return;
+            }
             render();
           });
         }
@@ -619,41 +747,51 @@ export function routePanel(p, select, launch) {
     heading(panel, '前线补给站', '补给', true);
     const tabs = element(panel, 'div', '', 'kit-tabs');
     tabs.dataset.guide = 'supply-tabs';
-    button(tabs, '每日招募', () => { supplyTab = 'recruit'; message = ''; render(); }, supplyTab === 'recruit' ? 'chosen' : '');
     const missingArmory = p.cleared >= 7 && p.armory.length === 1 ? ['lance', 'arbalest'].find(id => !p.armory.includes(id)) : '';
-    button(tabs, missingArmory ? '军需 · 新' : '军需', () => { supplyTab = 'armory'; message = ''; render(); }, supplyTab === 'armory' ? 'chosen' : '');
+    const showArmoryNew = Boolean(missingArmory && !p.armorySeen);
+    button(tabs, showArmoryNew ? '军需 · 新' : '军需', () => {
+      supplyTab = 'armory';
+      message = '';
+      if (missingArmory && !p.armorySeen) { p.armorySeen = true; saveExpedition(p); }
+      render();
+    }, supplyTab === 'armory' ? 'chosen' : '');
+    button(tabs, '每日招募', () => { supplyTab = 'recruit'; message = ''; render(); }, supplyTab === 'recruit' ? 'chosen' : '');
 
     if (supplyTab === 'recruit') {
+      const recBox = element(panel, 'div', '', 'supply-box');
+      recBox.dataset.guide = 'supply-recruit';
       const today = new Date().toLocaleDateString('en-CA');
       const drawn = p.lastDraw === today;
-      const seal = element(panel, 'div', '', 'recruit-seal');
+      const seal = element(recBox, 'div', '', 'recruit-seal');
       if (recruitResult) {
         if (recruitResult.type === 'item') {
           insignia(seal, recruitResult.id);
-          element(panel, 'h3', '招募获得 · ' + ITEM_NAMES[recruitResult.id], 'pack-caption center-text');
+          element(recBox, 'h3', '招募获得 · ' + ITEM_NAMES[recruitResult.id], 'pack-caption center-text');
         } else {
           insignia(seal, 'coin', '金币');
-          element(panel, 'h3', '招募获得 · ' + recruitResult.amount + ' 金币', 'pack-caption center-text');
+          element(recBox, 'h3', '招募获得 · ' + recruitResult.amount + ' 金币', 'pack-caption center-text');
         }
       } else {
         insignia(seal, 'coin', '金币');
-        element(panel, 'p', '每日免费拆一次征召令：保底 20–40 金币，有机会直接获得「拾晶鸦」或「三连齐射蓝图」。', 'center-text');
+        element(recBox, 'p', '每日免费拆一次征召令：保底 20–40 金币，有机会直接获得「拾晶鸦」或「三连齐射蓝图」。', 'center-text');
       }
       const left = Math.max(1, RECRUIT_PITY - (p.recruitPity || 0));
       const poolLeft = ['crow_scout', 'triple_volley'].filter(id => !p.supplyOwned.includes(id)).length + (missingArmory ? 1 : 0);
       if (poolLeft > 0) {
-        element(panel, 'p', `保底进度：再抽 ${left} 次必得未拥有稀有物品`, 'recruit-pity');
+        element(recBox, 'p', `保底进度：再抽 ${left} 次必得未拥有稀有物品`, 'recruit-pity');
       }
-      button(panel, drawn ? '今日已招募（明日刷新）' : '拆开今日征召令', () => {
+      button(recBox, drawn ? '今日已招募（明日刷新）' : '拆开今日征召令', () => {
         const res = doDailyRecruit(p);
         if (!res) return;
         recruitResult = res;
         render();
       }, 'march recruit-btn', drawn);
     } else {
-      element(panel, 'p', '用守夜积攒的金币直接兑换稀有同伴与蓝图。');
+      const listBox = element(panel, 'div', '', 'supply-box');
+      listBox.dataset.guide = 'supply-list';
+      element(listBox, 'p', '用守夜积攒的金币直接兑换稀有同伴与蓝图。');
       if (missingArmory) {
-        itemCard(panel, missingArmory, ARMORY_PRICE + ' 金币', () => {
+        itemCard(listBox, missingArmory, ARMORY_PRICE + ' 金币', () => {
           if (claimArmory(p, missingArmory, ARMORY_PRICE)) {
             message = '已兑换 · ' + ITEM_NAMES[missingArmory];
             render();
@@ -663,7 +801,7 @@ export function routePanel(p, select, launch) {
       for (const id of ['crow_scout', 'triple_volley']) {
         const owned = p.supplyOwned.includes(id);
         const price = SUPPLY_PRICES[id];
-        itemCard(panel, id, owned ? '已拥有' : price + ' 金币', () => {
+        itemCard(listBox, id, owned ? '已拥有' : price + ' 金币', () => {
           if (owned || p.gold < price) return;
           if (buySupplyItem(p, id)) {
             message = '已兑换 · ' + ITEM_NAMES[id];
@@ -679,6 +817,7 @@ export function routePanel(p, select, launch) {
     panel.textContent = '';
     panel.dataset.page = page;
     document.getElementById('atlas-progress').textContent = p.cleared + ' / ' + OUTPOSTS.length + ' 已点亮';
+    syncGlobalGold();
     if (page === 'map') mapPage(OUTPOSTS[selected]);
     else {
       if (page === 'pack') packPage(); else supplyPage();
@@ -688,17 +827,19 @@ export function routePanel(p, select, launch) {
     syncSpotlight();
   }
   return {
-    show() {
+    show(initialPage = 'map') {
       busy = false;
-      page = 'map';
+      page = initialPage;
+      group = 'all';
+      supplyStep = 0;
       message = '';
       slotPopup = null;
       recruitResult = null;
       armedSlot = null;
       pickedAlly = '';
       panel.hidden = false;
+      render(selected);
       panel.scrollTop = 0;
-      syncSpotlight();
     },
     render,
   };

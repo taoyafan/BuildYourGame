@@ -395,15 +395,24 @@
       z-index: 10;
     }
     .build-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       margin-right: 6px;
       margin-bottom: 6px;
-      padding: 3px 9px;
+      padding: 3px 8px 3px 5px;
       border-radius: 999px;
-      background: rgba(15, 28, 48, 0.72);
+      background: rgba(15, 28, 48, 0.78);
       border: 1px solid rgba(255, 198, 110, 0.35);
       font-size: 11px;
       font-weight: 600;
       color: #ffe3ab;
+    }
+    .build-chip canvas {
+      width: 18px;
+      height: 14px;
+      display: block;
+      flex: 0 0 auto;
     }
 
     /* 左下角：箭袋小矛图标 + 余烬 */
@@ -641,17 +650,22 @@
     }
     .u-card:active { transform: scale(0.98); }
     .u-icon {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      background: rgba(255, 186, 82, 0.14);
-      border: 1px solid rgba(255, 198, 110, 0.35);
+      width: 46px;
+      height: 46px;
+      border-radius: 10px;
+      background: rgba(24, 42, 54, 0.85);
+      border: 1px solid rgba(170, 196, 212, 0.38);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 22px;
       flex-shrink: 0;
-      margin-right: 13px;
+      margin-right: 12px;
+    }
+    .u-icon canvas {
+      width: 38px;
+      height: 30px;
+      display: block;
     }
     .u-body { flex: 1; min-width: 0; }
     .u-head {
@@ -890,12 +904,34 @@
     body.view-map #popup-layer, body.view-map #boss-bar, body.view-map #crystal-mark,
     body.view-map #tutorial-tip { display:none !important; }
     #atlas-header {
-      position:fixed; z-index:10; top:var(--content-top,16px); left:18px;
+      position:fixed; z-index:10; top:var(--content-top,12px); left:14px;
       pointer-events:none; display:none; color:#ffdda0; text-shadow:0 2px 6px #071419;
     }
     body.view-map #atlas-header { display:block; }
-    #atlas-header strong { display:block; font:700 21px Georgia,"Songti SC",serif; letter-spacing:3px; }
-    #atlas-header small { display:block; margin-top:4px; color:#ecf1e2; font-size:12px; }
+    #atlas-header strong { display:block; font:700 20px Georgia,"Songti SC",serif; letter-spacing:2px; }
+    #atlas-header small { display:block; margin-top:3px; color:#ecf1e2; font-size:12px; }
+    #atlas-bar {
+      position:fixed; z-index:18; top:var(--content-top,12px); right:12px;
+      display:none; align-items:center; gap:6px;
+    }
+    body.view-map #atlas-bar { display:flex; }
+    #atlas-gold {
+      display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:999px;
+      background:rgba(12, 24, 34, 0.84); border:1px solid rgba(226, 180, 88, 0.45);
+      color:#ffdf94; font-size:12px; font-weight:700; white-space:nowrap;
+    }
+    .atlas-icon-btn {
+      width:32px; height:32px; padding:0; border-radius:999px;
+      background:rgba(12, 24, 34, 0.84); border:1px solid rgba(135, 192, 255, 0.3);
+      color:#eef5ff; font-size:15px; display:inline-flex; align-items:center; justify-content:center;
+      cursor:pointer;
+    }
+    .atlas-icon-btn:active { transform:scale(0.95); }
+    #shop-progress {
+      margin-top:12px; display:flex; align-items:center; justify-content:center; gap:4px;
+      font-size:12px; color:#b8d0e4;
+    }
+    #shop-progress:empty { display:none; }
     #route-panel {
       position:fixed; z-index:16; left:50%; bottom:12px; bottom:calc(12px + env(safe-area-inset-bottom,0px));
       transform:translateX(-50%); width:calc(100% - 26px); max-width:430px; max-height:49vh;
@@ -986,8 +1022,15 @@
     .reward-pick-btn .rp-copy strong { display:block; font-size:15px; color:#ffe3a4; }
     .reward-pick-btn .rp-copy small { display:block; font-size:12px; color:#c6d4ce; font-weight:400; margin-top:2px; }
     #reward-tag:empty,#reward-caption:empty,#unlock-title:empty,#unlock-guide:empty,#unlock-where:empty { display:none; }
-    #reward-gold { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:7px 18px; border-radius:999px; background:rgba(255,204,112,0.12); border:1px solid rgba(220,185,112,0.42); color:#ffe0a4; font-size:15px; letter-spacing:1px; margin:12px 0 16px; }
-    #reward-next { width:100%; margin-right:0; }
+    #reward-headline { margin:0 0 10px; font-size:22px; font-weight:800; letter-spacing:2px; color:#ffe3ab; }
+    #reward-stats { width:100%; display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:14px; }
+    #reward-stats > div { background:rgba(14,26,34,0.75); border:1px solid rgba(170,196,214,0.22); border-radius:8px; padding:7px 8px; display:flex; flex-direction:column; gap:2px; }
+    #reward-stats span { font-size:11px; color:#9eb8c9; }
+    #reward-stats b { font-size:18px; color:#ffffff; }
+    #reward-gold { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:6px 16px; border-radius:999px; background:rgba(255,204,112,0.12); border:1px solid rgba(220,185,112,0.42); color:#ffe0a4; font-size:15px; letter-spacing:1px; margin:10px 0 14px; }
+    #reward-actions { width:100%; display:flex; flex-direction:column; gap:8px; }
+    #reward-actions button { width:100%; margin:0; }
+    #reward-next.secondary { background:#24383a; color:#dfd6bd; border-color:#5a706c; }
     @keyframes award-in { from {opacity:.15;transform:scale(.86) translateY(10px);} to {opacity:1;transform:scale(1) translateY(0);} }
     #pause-btn {
       width: 32px;
@@ -1078,13 +1121,19 @@
       display:block; margin:10px 0 0 auto; padding:6px 16px; border:1px solid #c7ae70;
       border-radius:6px; background:#e9cc91; color:#2f2212; font-weight:700; font-size:13px; cursor:pointer;
     }
-    .gear-sigil { flex:0 0 46px; height:48px; line-height:29px; padding-top:2px; text-align:center; background:#182d32; border:1px solid #988356; border-radius:8px; margin-right:10px; }
+    #route-panel .slot-box[data-rarity="rare"] { border-color:#58b8e8; background:linear-gradient(155deg,#1d3d54,#142838); }
+    #route-panel .slot-box[data-rarity="epic"] { border-color:#d896ff; background:linear-gradient(155deg,#422657,#21162e); box-shadow:inset 0 0 8px rgba(216,150,255,0.28); }
+    .gear-sigil { flex:0 0 46px; height:48px; line-height:29px; padding-top:2px; text-align:center; background:linear-gradient(160deg,#2a3b40,#182428); border:1.5px solid #7d8f8b; border-radius:8px; margin-right:10px; color:#d7e3df; }
     .gear-sigil canvas { display:block; width:36px; height:30px; margin:0 auto; }
     .gear-sigil small { display:block; font-size:10px; line-height:12px; }
-    .gear-sigil[data-kind="武器"] { background:linear-gradient(160deg,#47331d,#241b14); border-color:#e0a458; border-radius:10px 3px 10px 3px; color:#ffd79a; }
-    .gear-sigil[data-kind="副具"] { background:linear-gradient(160deg,#1d453b,#122624); border-color:#5ec9a8; border-radius:50% 50% 10px 10px; color:#9ef5d8; }
-    .gear-sigil[data-kind="同伴"] { background:linear-gradient(160deg,#3b2b4a,#1f1c2e); border-color:#c99ae8; border-radius:46% 46% 6px 6px; color:#e9d0ff; }
-    .gear-sigil[data-kind="蓝图"] { border-radius:3px; border-color:#6bc6e6; background:repeating-linear-gradient(0deg,#1c3b4c,#1c3b4c 7px,#264d61 8px); color:#b2ecff; }
+    /* 外框形状区分品类，底色与边框色区分稀有度 */
+    .gear-sigil[data-kind="武器"] { border-radius:11px 3px 11px 3px; }
+    .gear-sigil[data-kind="副具"] { border-radius:50% 50% 10px 10px; }
+    .gear-sigil[data-kind="同伴"] { border-radius:46% 46% 6px 6px; }
+    .gear-sigil[data-kind="蓝图"] { border-radius:3px; }
+    .gear-sigil[data-rarity="common"] { background:linear-gradient(160deg,#2d3e42,#1a262b); border-color:#829490; color:#dce6e3; }
+    .gear-sigil[data-rarity="rare"] { background:linear-gradient(160deg,#1f455e,#14293a); border-color:#5cc0f0; color:#b8ebff; }
+    .gear-sigil[data-rarity="epic"] { background:linear-gradient(160deg,#492963,#241633); border-color:#e09cff; box-shadow:0 0 10px rgba(224,156,255,0.28); color:#f3d6ff; }
     .gear-copy .gear-values { font-size:11px; color:#ddc392; }
     #route-panel .post-intel { border-left:2px solid #b29a64; padding-left:8px; }
     @media(prefers-reduced-motion:reduce) { .reward-medal,.recruit-seal,.guide-arrow { animation:none; } }
@@ -1146,7 +1195,7 @@
 
   <div id="shop-overlay" class="hidden">
     <div class="upgrade-panel">
-      <div class="upgrade-title" id="shop-title">营地篝火</div>
+      <div class="upgrade-title" id="shop-title">营地</div>
       <div class="upgrade-sub" id="shop-sub">💎 晶石 0 · 点击购买，可以多买</div>
       <p id="camp-hint" hidden></p>
       <div id="shop-items"></div>
@@ -1154,17 +1203,25 @@
         <button id="shop-refresh" type="button">刷新</button>
         <button id="shop-go" type="button">出发</button>
       </div>
+      <div id="shop-progress"></div>
       <button type="button" id="withdraw" hidden>放弃驻守</button>
     </div>
   </div>
 
   <aside id="atlas-header"><strong>烽火沙盘</strong><small id="atlas-progress"></small><small>上下拖动巡线 · 点旗选据点</small></aside>
+  <div id="atlas-bar">
+    <div id="atlas-gold"></div>
+    <button class="atlas-icon-btn" id="atlas-rank-btn" type="button" aria-label="排行榜与成就">🏆</button>
+    <button class="atlas-icon-btn" id="atlas-mute-btn" type="button" aria-label="切换音效">🔊</button>
+  </div>
   <section id="route-panel" aria-label="烽火沙盘" hidden></section>
   <section id="field-overlay" class="field-layer" role="dialog" aria-modal="true" aria-labelledby="field-title" hidden>
     <div class="field-card"><h2 id="field-title"></h2><p id="field-body"></p><button id="field-ok" type="button"></button><button id="field-back" type="button" hidden>留在营地</button></div>
   </section>
-  <section id="reward-screen" class="field-layer" role="dialog" aria-labelledby="unlock-title" hidden>
+  <section id="reward-screen" class="field-layer" role="dialog" aria-labelledby="reward-headline" hidden>
     <div class="reward-card">
+      <h1 id="reward-headline"></h1>
+      <div id="reward-stats"></div>
       <span id="reward-tag"></span>
       <div class="reward-medal" aria-hidden="true"></div>
       <small id="reward-caption"></small>
@@ -1174,7 +1231,10 @@
       <small id="unlock-where"></small>
       <div id="reward-choice"></div>
       <strong id="reward-gold"></strong>
-      <button id="reward-next" type="button">查看战报　›</button>
+      <div id="reward-actions">
+        <button id="reward-pack" type="button" hidden>前往配队</button>
+        <button id="reward-next" type="button">返回沙盘</button>
+      </div>
     </div>
   </section>
   <div id="overlay" class="hidden">
