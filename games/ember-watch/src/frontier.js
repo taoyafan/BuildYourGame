@@ -108,7 +108,7 @@ function stationMarker(index) {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({map:texture, depthTest:false, depthWrite:false, fog:false}));
   sprite.userData.index = index;
   sprite.renderOrder = 4;
-  function paint(cleared, selected) {
+  function paint(cleared, selected, stars = 0) {
     const done = index < cleared, locked = index > cleared;
     const ink = selected ? '#ffdc92' : done ? '#a5f1d4' : locked ? '#acb8c5' : '#ffcb7a';
     ctx.clearRect(0, 0, 128, 144);
@@ -117,8 +117,14 @@ function stationMarker(index) {
     ctx.beginPath(); ctx.moveTo(64,7); ctx.lineTo(109,31); ctx.lineTo(109,84);
     ctx.lineTo(64,119); ctx.lineTo(19,84); ctx.lineTo(19,31); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = 'bold 46px sans-serif';
-    ctx.fillText(String(index+1),64,68);
-    ctx.font = 'bold 22px sans-serif'; ctx.fillText(done ? '已亮' : locked ? '锁定' : '可守',64,94);
+    ctx.fillText(String(index+1),64,66);
+    if (done && stars > 0) {
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillStyle = '#ffd666';
+      ctx.fillText('★'.repeat(stars) + '☆'.repeat(3 - stars), 64, 96);
+    } else {
+      ctx.font = 'bold 22px sans-serif'; ctx.fillText(done ? '已亮' : locked ? '锁定' : '可守',64,94);
+    }
     sprite.scale.set(selected ? 2.45 : 2.1, selected ? 2.76 : 2.36, 1);
     texture.needsUpdate = true;
   }
@@ -174,11 +180,11 @@ export function createSandTable(renderer,posts,onSelect) {
   const ray=new THREE.Raycaster();
   let current=0, focus=0, selected=0, active=false, press=null, zoom=1, departure=null;
   const canvas=renderer.domElement;
-  let completed=0;
+  let completed=0, starList=[];
   function pick(i) {
     selected=THREE.MathUtils.clamp(i,0,posts.length-1);
     focus=selected; ring.position.copy(positions[selected]); ring.position.y=.83;
-    markers.forEach((m,index)=>m.paint(completed,index===selected));
+    markers.forEach((m,index)=>m.paint(completed,index===selected,starList[index]||0));
     onSelect(selected);
   }
   canvas.addEventListener('pointerdown',e=>{
@@ -211,8 +217,8 @@ export function createSandTable(renderer,posts,onSelect) {
   });
   return {
     get active(){return active;},
-    show(index,cleared,from=index) {
-      active=true; completed=cleared; press=null; zoom=1; departure=null; current=from;
+    show(index,cleared,from=index,stars=[]) {
+      active=true; completed=cleared; starList=Array.isArray(stars)?stars:[]; press=null; zoom=1; departure=null; current=from;
       lights.forEach((b,i)=>{b.visible=i<cleared;});
       pick(index);
     },

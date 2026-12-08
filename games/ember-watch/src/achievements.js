@@ -17,6 +17,9 @@ export const ACHIEVEMENTS = [
   { id: 'boss_kill', icon: '🐺', name: '狼王终结者', desc: '击败暗影狼王' },
   { id: 'endless_5', icon: '🌙', name: '漫夜行者', desc: '无尽守夜撑过第 5 夜' },
   { id: 'endless_10', icon: '🔥', name: '永夜不灭', desc: '无尽守夜撑过第 10 夜' },
+  { id: 'first_kill', icon: '🗡️', name: '初试锋芒', desc: '首次击退暗影影狼' },
+  { id: 'first_recruit', icon: '✉️', name: '烽火征召', desc: '完成首次每日招募' },
+  { id: 'endless_15', icon: '🌌', name: '破晓守望', desc: '无尽守夜撑过第 15 夜' },
 ];
 
 export const RANK_BOARDS = [

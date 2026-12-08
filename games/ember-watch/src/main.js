@@ -281,6 +281,9 @@ const elAchList = document.getElementById('ach-list');
 // 成就解锁金色 Toast 队列
 let achToastTimer = null;
 setAchievementUnlockListener((meta) => {
+  // 新成就解锁瞬间即上报榜 2，便于观测首杀后中途退出等新手漏斗
+  const snap = getProfileSnapshot();
+  if (snap.unlockedCount > 0) submitRankScore(2, snap.unlockedCount);
   if (!elAchToast) return;
   elAchToast.textContent = `🏅 成就解锁：${meta.icon} ${meta.name}`;
   elAchToast.classList.add('show');
@@ -1240,6 +1243,7 @@ function fireTorch(targetWolf) {
 
 // 统一结算击杀：直接击杀不给晶石，战场晶石 100% 通过地面随机晶石拾取飘字获得
 function rewardKill(w, isHeadshot = false, isAir = false) {
+  unlockAchievement('first_kill');
   const stats = ENEMY_STATS[w.type] || ENEMY_STATS.straight;
   const isRich = Boolean(daily && endlessMod && endlessMod.id === 'rich');
   // 教学期不掉随机晶石：记下首只狼倒下的位置，毕业晶石就掉在这里
@@ -1651,7 +1655,7 @@ function endRun(won, withdrawn=false) {
   if(gameState!=='playing' && !(withdrawn && gameState==='shop')) return;
   clearRunCheckpoint();
   const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
-  const {income,first,endlessBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily);
+  const {income,first,endlessBonus,earnedStars,firstPerfect,perfectBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily,fenceHp);
   const totalBattleSec = recordBattleTime(profile, runBattleSec);
   returnFrom=activePost.id-1;
   nextFocus=first?Math.min(9,activePost.id):returnFrom;
@@ -1674,6 +1678,12 @@ function endRun(won, withdrawn=false) {
 
   const headline = withdrawn ? '放弃驻守' : won ? (daily ? '无尽结束' : '烽火已点亮') : (daily ? '无尽守夜结束' : '守夜结束');
   document.getElementById('reward-headline').textContent = headline;
+  const starsEl = document.getElementById('reward-stars');
+  if (starsEl) {
+    starsEl.textContent = won && !daily && earnedStars > 0
+      ? `剩 ${fenceHp} 颗心 · ${'★'.repeat(earnedStars)}${'☆'.repeat(3 - earnedStars)}`
+      : '';
+  }
   const rewardStats = document.getElementById('reward-stats');
   rewardStats.textContent = '';
   const waveStatLabel = daily ? `${cleared} 夜` : `${cleared} / ${WAVES.length}`;
@@ -1758,7 +1768,12 @@ function endRun(won, withdrawn=false) {
   goldEl.textContent = '';
   paintCoinBadge(goldEl, 18);
   const goldSpan = document.createElement('span');
-  goldSpan.textContent = endlessBonus > 0 ? `金币 +${income}（含首战 +${endlessBonus}）` : `金币 +${income}`;
+  const extraTag = endlessBonus > 0
+    ? `（含首战 +${endlessBonus}）`
+    : firstPerfect
+      ? `（含首次满星 +${perfectBonus}）`
+      : '';
+  goldSpan.textContent = `金币 +${income}${extraTag}`;
   goldEl.appendChild(goldSpan);
 
   document.getElementById('reward-screen').hidden=false;
@@ -1768,6 +1783,7 @@ function endRun(won, withdrawn=false) {
   if (daily) {
     if (cleared >= 5) unlockAchievement('endless_5');
     if (cleared >= 10) unlockAchievement('endless_10');
+    if (cleared >= 15) unlockAchievement('endless_15');
   }
   if (won) {
     if(!daily) recordWaveCleared(progressNight(WAVES.length));
@@ -2160,7 +2176,7 @@ async function openMap(initialPage = 'map') {
   elOverlay.classList.add('hidden');
   document.body.classList.add('view-map');
   if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index));
-  table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus);
+  table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars);
   panel.show(initialPage);
   freshBeacon=false;
 }
@@ -2620,6 +2636,7 @@ function animateFrame(now) {
             const passed = waveIndex + 1;
             if (passed >= 5) unlockAchievement('endless_5');
             if (passed >= 10) unlockAchievement('endless_10');
+            if (passed >= 15) unlockAchievement('endless_15');
           }
           if (!daily && waveIndex >= WAVES.length - 1) {
             endRun(true);

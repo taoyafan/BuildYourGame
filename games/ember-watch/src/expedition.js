@@ -55,6 +55,10 @@ export function knownBlueprints(p) {
 function normalize(data = {}) {
   const p = {
     cleared: Math.min(10,Math.max(0,Math.floor(Number(data.cleared)||0))),
+    stars: Array.from({ length: 10 }, (_, i) => {
+      const v = Array.isArray(data.stars) ? Math.floor(Number(data.stars[i]) || 0) : 0;
+      return Math.max(0, Math.min(3, v));
+    }),
     gold: Math.max(0,Math.floor(Number(data.gold)||0)), thirdSlot:Boolean(data.thirdSlot),
     armory:['lance','arbalest'].filter(id=>Array.isArray(data.armory)&&data.armory.includes(id)),
     supplyOwned:['crow_scout','triple_volley'].filter(id=>Array.isArray(data.supplyOwned)&&data.supplyOwned.includes(id)),
@@ -95,7 +99,7 @@ export function saveExpedition(p) {
   try { localStorage.setItem(KEY,JSON.stringify(snapshot)); } catch {}
   pending=pending.catch(()=>false).then(()=>saveContainerData(KEY,snapshot));
 }
-export function settleExpedition(p,post,won,kills,nights,daily) {
+export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
   const today = new Date().toLocaleDateString('en-CA');
   if (daily) {
     const firstToday = p.lastEndlessBonusDay !== today;
@@ -105,13 +109,20 @@ export function settleExpedition(p,post,won,kills,nights,daily) {
     if (firstToday) p.lastEndlessBonusDay = today;
     if (nights > p.bestEndlessNight) p.bestEndlessNight = nights;
     saveExpedition(p);
-    return { income, first: false, endlessBonus: bonus };
+    return { income, first: false, endlessBonus: bonus, earnedStars: 0, firstPerfect: false, perfectBonus: 0 };
   }
   const first=won && post===p.cleared+1;
+  const earnedStars = won ? Math.max(1, Math.min(3, Math.floor(Number(heartsLeft) || 1))) : 0;
+  const prevStars = (Array.isArray(p.stars) && p.stars[post - 1]) || 0;
+  const firstPerfect = won && earnedStars === 3 && prevStars < 3;
+  const perfectBonus = firstPerfect ? 15 : 0;
   const postBonus = Math.max(0, post - 1) * (won ? 3 : 1);
   const firstBonus = first ? 5 + Math.max(0, post - 1) * 2 : 0;
-  const income = kills + 2 * nights + (won ? 5 : 0) + postBonus + firstBonus;
+  const income = kills + 2 * nights + (won ? 5 : 0) + postBonus + firstBonus + perfectBonus;
   p.gold+=income;
+  if (won && Array.isArray(p.stars) && earnedStars > prevStars) {
+    p.stars[post - 1] = earnedStars;
+  }
   if(first) {
     p.cleared=post;
     p.party=normalize(p).party;
@@ -129,7 +140,7 @@ export function settleExpedition(p,post,won,kills,nights,daily) {
     }
   }
   saveExpedition(p);
-  return {income,first,endlessBonus:0};
+  return { income, first, endlessBonus: 0, earnedStars, firstPerfect, perfectBonus };
 }
 
 export function advanceGuide(p) {

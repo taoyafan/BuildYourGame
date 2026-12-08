@@ -1028,7 +1028,9 @@
     .reward-pick-btn .rp-copy strong { display:block; font-size:15px; color:#ffe3a4; }
     .reward-pick-btn .rp-copy small { display:block; font-size:12px; color:#c6d4ce; font-weight:400; margin-top:2px; }
     #reward-tag:empty,#reward-caption:empty,#unlock-title:empty,#unlock-guide:empty,#unlock-where:empty { display:none; }
-    #reward-headline { margin:0 0 10px; font-size:22px; font-weight:800; letter-spacing:2px; color:#ffe3ab; }
+    #reward-headline { margin:0 0 8px; font-size:22px; font-weight:800; letter-spacing:2px; color:#ffe3ab; }
+    #reward-stars { margin-bottom:10px; font-size:15px; font-weight:700; color:#ffd666; letter-spacing:1px; }
+    #reward-stars:empty { display:none; }
     #reward-stats { width:100%; display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:14px; }
     #reward-stats > div { background:rgba(14,26,34,0.75); border:1px solid rgba(170,196,214,0.22); border-radius:8px; padding:7px 8px; display:flex; flex-direction:column; gap:2px; }
     #reward-stats span { font-size:11px; color:#9eb8c9; }
@@ -1253,6 +1255,7 @@
   <section id="reward-screen" class="field-layer" role="dialog" aria-labelledby="reward-headline" hidden>
     <div class="reward-card">
       <h1 id="reward-headline"></h1>
+      <div id="reward-stars"></div>
       <div id="reward-stats"></div>
       <span id="reward-tag"></span>
       <div class="reward-medal" aria-hidden="true"></div>

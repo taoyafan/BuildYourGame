@@ -1,6 +1,7 @@
 import { OUTPOSTS, getDailyEndlessMod } from './campaign.js';
 import { sound } from './audio.js';
 import { triggerHaptic } from './xhs-bridge.js';
+import { unlockAchievement } from './achievements.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   BLUEPRINT_SLOT_PRICE, FOURTH_SLOT_PRICE, THIRD_SLOT_PRICE, ARMORY_PRICE,
@@ -511,7 +512,14 @@ export function routePanel(p, select, launch) {
       '狼王半血召唤狼群。',
     ];
     element(panel, 'p', intel[selected], 'post-intel');
-    element(panel, 'p', (selected < p.cleared ? '已点亮 · ' : '首通奖励 · ') + post.reward + '（共 ' + post.nights.length + ' 夜）', 'route-reward');
+    const postStars = (Array.isArray(p.stars) && p.stars[selected]) || 0;
+    if (selected < p.cleared) {
+      const starStr = postStars > 0 ? '★'.repeat(postStars) + '☆'.repeat(3 - postStars) : '☆☆☆';
+      const starHint = postStars >= 3 ? '已满星' : '首次满星（3 心通关）+15 金币';
+      element(panel, 'p', `最佳评价 · ${starStr} · ${starHint}`, 'route-reward');
+    } else {
+      element(panel, 'p', '首通奖励 · ' + post.reward + '（共 ' + post.nights.length + ' 夜）', 'route-reward');
+    }
     if (p.cleared >= 7 && !p.armory.length) {
       element(panel, 'p', '旧矿道首通 · 任选一件永久军备');
       for (const id of ['lance','arbalest']) itemCard(panel, id, '领取', () => {
@@ -934,6 +942,7 @@ export function routePanel(p, select, launch) {
       const drawBtn = button(recBox, drawn ? '今日已招募（明日刷新）' : '拆开今日征召令', () => {
         const res = doDailyRecruit(p);
         if (!res) return;
+        unlockAchievement('first_recruit');
         drawBtn.disabled = true;
         drawBtn.textContent = '开启中…';
         playGachaAnimation(res, () => render());
@@ -969,7 +978,10 @@ export function routePanel(p, select, launch) {
     selected = index;
     panel.textContent = '';
     panel.dataset.page = page;
-    document.getElementById('atlas-progress').textContent = p.cleared + ' / ' + OUTPOSTS.length + ' 已点亮';
+    const totalStars = Array.isArray(p.stars) ? p.stars.reduce((s, n) => s + (n || 0), 0) : 0;
+    document.getElementById('atlas-progress').textContent = totalStars > 0
+      ? `${p.cleared} / ${OUTPOSTS.length} 已点亮 · ★ ${totalStars} / ${OUTPOSTS.length * 3}`
+      : `${p.cleared} / ${OUTPOSTS.length} 已点亮`;
     syncGlobalGold();
     if (page === 'map') mapPage(OUTPOSTS[selected]);
     else {
