@@ -1793,18 +1793,18 @@ export class StudioApp extends Component {
       ? content.playerRankingMenu(route.id, route.dim || 'week', core.studioRecordScores(this.state), this.rankingSnapshot, this.rankingFailed)
       : route.menu === 'draft-assign' ? content.draftAssignMenu(this.state, this.draft)
       : content.menu(this.state, route, slotPage ? this.slotSummaries() : [], !!this.services?.rankings, !!this.services?.share);
-    const title = route.menu === 'setup' ? '成立工作室' : route.menu === 'new-project' ? '新作立项' : route.menu === 'history' ? '经营记录' : model.title;
+    const title = route.menu === 'setup' ? '' : route.menu === 'new-project' ? '新作立项' : route.menu === 'history' ? '经营记录' : model.title;
     const y = this.top;
     // Page-level explanations live behind one "?" button in the title bar; the text floats over the page.
     const helps = model ? model.blocks.filter((block: any) => block.type === 'help') : [];
     if (this.routes.length > 1) this.button(this.stage, '', 20, y, 40, 40, () => { this.marketModal = null; this.routes.pop(); this.render(); }, false, false, 'ArrowLeft');
-    this.text(this.stage, title, 70, y, this.width - 140 - (helps.length ? 50 : 0), 40, 19, colors.ink, true).horizontalAlign = HorizontalTextAlignment.CENTER;
+    if (title) this.text(this.stage, title, 70, y, this.width - 140 - (helps.length ? 50 : 0), 40, 19, colors.ink, true).horizontalAlign = HorizontalTextAlignment.CENTER;
     if (helps.length) this.button(this.stage, '', this.width - 108, y, 40, 40, () => this.showTip(helps.length === 1 ? helps[0].title : title, helps.map((block: any) => (helps.length === 1 ? '' : block.title + '\uff1a') + block.text).join('\n\n')), false, false, 'CircleHelp', 'page-help');
     // Event pages used to have no close button at all, so the release screen trapped the player in it.
     // A single-choice event (release, settlement) can be dismissed with ✕; a real decision still must be made.
     const singleChoiceEvent = route.menu === 'event' && (this.state.event?.choices?.length || 0) === 1;
     if (this.state.company && (route.menu !== 'event' || singleChoiceEvent)) this.button(this.stage, '', this.width - 60, y, 40, 40, () => this.closeMenu(), false, false, 'X');
-    this.box(this.stage, 'Divider', 20, y + 54, this.width - 40, 1, colors.line);
+    if (route.menu !== 'setup') this.box(this.stage, 'Divider', 20, y + 54, this.width - 40, 1, colors.line);
     const setupFooter = route.menu === 'setup' ? 64 : 0;
     const scroll = this.scroller(y + 68, this.height - y - 68 - this.bottom - setupFooter);
     // One Graphics for every static rectangle on this page. It is the first child of the scroll body,
