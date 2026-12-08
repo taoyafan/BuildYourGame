@@ -272,8 +272,8 @@ export function routePanel(p, select, launch) {
     guideNodes.push(tip);
 
     const tr = tip.getBoundingClientRect();
-    const placeAbove = bottom + tr.height + 34 > vh && top > tr.height + 34;
-    const ty = placeAbove ? Math.max(12, top - tr.height - 28) : Math.min(vh - tr.height - 12, bottom + 28);
+    const placeAbove = bottom + tr.height + 40 > vh && top > tr.height + 40;
+    const ty = placeAbove ? Math.max(12, top - tr.height - 34) : Math.min(vh - tr.height - 12, bottom + 34);
     const tx = Math.max(12, Math.min(vw - tr.width - 12, (left + right - tr.width) / 2));
     tip.style.top = `${ty}px`;
     tip.style.left = `${tx}px`;
@@ -282,7 +282,7 @@ export function routePanel(p, select, launch) {
     const arrow = document.createElement('div');
     arrow.className = 'guide-arrow ' + (placeAbove ? 'point-down' : 'point-up');
     const ax = Math.max(18, Math.min(vw - 18, (left + right) / 2));
-    const ay = placeAbove ? Math.max(8, top - 22) : Math.min(vh - 24, bottom + 4);
+    const ay = placeAbove ? Math.max(8, top - 24) : Math.min(vh - 24, bottom + 6);
     arrow.style.left = `${ax}px`;
     arrow.style.top = `${ay}px`;
     document.body.appendChild(arrow);

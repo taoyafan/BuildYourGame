@@ -1718,11 +1718,25 @@ let tapMoved = false;
 function progressNight(night) {
   return OUTPOSTS.slice(0,activePost.id-1).reduce((sum,post)=>sum+post.nights.length,night);
 }
-function tryHook(target) {
+const tapRaycaster = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const tmpTapWorld = new THREE.Vector3();
+
+function tapToGround(clientX, clientY) {
+  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+  const ndc = new THREE.Vector2(
+    (clientX / window.innerWidth) * 2 - 1,
+    -(clientY / window.innerHeight) * 2 + 1
+  );
+  tapRaycaster.setFromCamera(ndc, camera);
+  return tapRaycaster.ray.intersectPlane(groundPlane, tmpTapWorld) ? tmpTapWorld.clone() : null;
+}
+
+function tryHook(target, clientX, clientY) {
   if (gameState !== 'playing') return false;
   if(profile.tool==='magnet' && !loot.tutorialCrystal()) {
     if(reloadTimer>0) {queuedCrystal=target; return Boolean(target);}
-    const center = target ? target.mesh.position.clone() : null;
+    const center = target ? target.mesh.position.clone() : tapToGround(clientX, clientY);
     const count=loot.magnet(center,(value,pos)=>{
       embers+=value; embersEarned+=value; crystalsHooked++;
       spawnBurst(pos,0x8ef2ff,12);
@@ -1803,7 +1817,7 @@ window.addEventListener('pointerup', (e) => {
 
   const target = pressedCrystal || loot.findTapTarget(camera,e.clientX,e.clientY,IS_TOUCH_DEVICE ? 40 : 24,true);
   const tap = !tapMoved && performance.now()-tapStartTime <= (target ? 450 : TAP_MAX_MS);
-  if (!((tap || (target && target.tutorial && !tapMoved)) && tryHook(target))) throwSpear();
+  if (!((tap || (target && target.tutorial && !tapMoved)) && tryHook(target, e.clientX, e.clientY))) throwSpear();
   pressedCrystal=null;
   chargeVal = 0;
   chargeReady = false;
@@ -2312,9 +2326,13 @@ function animate(now) {
           }
           if (!daily && waveIndex >= WAVES.length - 1) {
             endRun(true);
-          } else if (curWave.kind === 'elite') {
+          } else if (!daily && curWave.kind === 'elite') {
             openUpgradeModal();
           } else {
+            if (daily && (waveIndex + 1) % 5 === 0) {
+              embers += 12;
+              embersEarned += 12;
+            }
             openShop();
           }
         }
