@@ -42,31 +42,43 @@ export const OUTPOSTS = [
   ['桥面','霜晶猎手 · 第二同伴位',[
     night('留意桥边的快狼',[...runners(0.5),...pack(4,0,3)]),
     night('啃障狼正在逼近',[breaker(0.5),...pack(3,0,3),elite(6)]),
-    night('侧路正绕过木桩',[breaker(0.5),...runners(2),...runners(5),elite(7)])]],
+    night('侧路正绕过木桩',[breaker(0.5),...runners(2),...runners(5),elite(7)]),
+    night('守住桥面最后一波',[breaker(0.5),...runners(2.5),...pack(4.5,0,4),elite(8)])]],
   ['北岸桥头堡','范围标枪 · 无尽守夜',[
     night('招募另一位携带的同伴',[...runners(0.5),...pack(3,0,4)]),
     night('借减速留住领头狼',[...pack(0.5,1,4),...runners(4),elite(6)]),
-    night('两路夹击',[...runners(0.5),breaker(2),...strongPack(5)])]],
+    night('两路夹击',[...runners(0.5),breaker(2),...strongPack(5)]),
+    night('桥头堡混战',[breaker(0.5),...runners(2),...pack(4,-1.5,3),elite(7)]),
+    night('守住北岸防线',[breaker(0.5),...runners(2),...strongPack(4.5),...runners(7.5),elite(9.5)])]],
   ['峡谷入口','磁吸器',[
     night('声圈收拢前打断嚎叫',[howl(0.5),wolf(3,-2)]),
     night('远处呼援，近处冲锋',[howl(0.5),...pack(1,-1,4),elite(5)]),
-    night('守住峡口',[howl(0.4),...runners(2),howl(5),...pack(6,0,3)])]],
+    night('守住峡口',[howl(0.4),...runners(2),howl(5),...pack(6,0,3)]),
+    night('峡谷回声',[howl(0.5),breaker(2),...runners(4),elite(7)]),
+    night('压制狼群呼援',[howl(0.4),...pack(1.5,0,4),howl(5),...runners(6.5),...strongPack(9)])]],
   ['旧矿道','贯甲矛 / 重弩手 · 自选',[
     night('认准银色肩甲，侧身时命中有额外伤害',[{...armor(0.5),hp:3}]),
     night('先守住快狼，再迎击披甲兽',[wolf(0.5,-2,'strafe',7.4),{...armor(3.5),hp:4},wolf(11,2)]),
-    night('打断嚎叫，再守住矿道出口',[howl(0.5),{...armor(7),hp:4,needClear:true},...pack(14,-1,2,6)])]],
+    night('打断嚎叫，迎击矿道披甲兽',[howl(0.5),{...armor(6),hp:4},...pack(11,-1,3,6)]),
+    night('矿道双翼突袭',[armor(0.5),...runners(2.5),howl(5),elite(8)]),
+    night('守住矿道出口',[armor(0.5),...pack(2,0,4),howl(5),armor(7.5),...runners(9.5)])]],
   ['内谷关隘','晶石采集员',[
     night('甲板掩护后排',[armor(0.5),...pack(1.8,0,4)]),
     night('留意越过前排的快狼',[armor(0.5),...runners(2),...runners(5)]),
-    night('守住两翼',[armor(0.4),breaker(2),howl(3),...strongPack(5)])]],
+    night('守住两翼',[armor(0.4),breaker(2),howl(3),...strongPack(5)]),
+    night('重甲冲阵',[armor(0.5),armor(3.5),...runners(5),elite(8)]),
+    night('关隘总攻',[armor(0.4),breaker(2),howl(4),...runners(6),...strongPack(8.5)])]],
   ['山口双塔','霜池蓝图 · 第二防线位',[
     night('为下一座营地积攒晶石',[...pack(0.5,-2,3),...pack(3,2,3)]),
     night('左塔来敌',[breaker(0.5),...runners(2),elite(5)]),
     night('分兵守住两塔',[howl(0.5),armor(2),...pack(5,1,3)]),
-    night('双塔最后一夜',[...runners(0.5),armor(2),howl(4),...strongPack(6)])]],
+    night('双塔合围',[armor(0.5),breaker(2.5),...runners(4.5),howl(6.5),elite(8.5)]),
+    night('双塔最后一夜',[...runners(0.5),armor(2),howl(4),...strongPack(6),armor(8.5)])]],
   ['狼王巢口','战鼓手',[
     night('部署防线',[...pack(0.4,0,4),...runners(3)]),
     night('巢口守卫',[armor(0.5),breaker(2),...strongPack(4)]),
+    night('啸谷前哨',[howl(0.5),armor(2.5),...runners(4.5),elite(7)]),
+    night('巢口精锐齐出',[armor(0.5),breaker(2),howl(4),...runners(6),...strongPack(8)]),
     night('狼王半血时召来援军',[wolf(0.5,0,'boss',3.4),...runners(6),elite(10)],'boss')]],
 ].map(([name,reward,nights],i)=>({ id:i+1,name,reward,nights:nights.map((n,j)=>({...n,name:name+' · 第 '+(j+1)+' 夜'})) }));
 

@@ -1,6 +1,7 @@
 import { loadContainerData, saveContainerData } from './xhs-bridge.js';
 
 const KEY = 'ember_watch_expedition_1';
+const RUN_CHECKPOINT_KEY = 'ember_watch_run_checkpoint_1';
 export const THIRD_SLOT_PRICE = 90;
 export const FOURTH_SLOT_PRICE = 150;
 export const BLUEPRINT_SLOT_PRICE = 60;
@@ -11,7 +12,7 @@ export const ITEM_RARITY = {
   spear: 'common', hook: 'common', torch_thrower: 'common', frost_hunter: 'common', spike_barricade: 'common',
   blast: 'rare', lance: 'rare', magnet: 'rare', arbalest: 'rare', collector: 'rare', drummer: 'rare',
   frost_pool: 'rare', knockback: 'rare',
-  crow_scout: 'epic', triple_volley: 'epic',
+  crow_scout: 'legendary', triple_volley: 'legendary',
 };
 export const ITEM_NAMES = {
   spear:'微光标枪', blast:'范围标枪', lance:'贯甲矛', hook:'拾取钩爪', magnet:'磁吸器',
@@ -230,4 +231,26 @@ export function recordBattleTime(p, seconds) {
     saveExpedition(p);
   }
   return p.battleSeconds;
+}
+
+export function saveRunCheckpoint(data) {
+  try {
+    localStorage.setItem(RUN_CHECKPOINT_KEY, JSON.stringify({ ...data, savedAt: Date.now() }));
+  } catch {}
+}
+
+export function loadRunCheckpoint() {
+  try {
+    const raw = localStorage.getItem(RUN_CHECKPOINT_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || typeof data.waveIndex !== 'number') return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export function clearRunCheckpoint() {
+  try { localStorage.removeItem(RUN_CHECKPOINT_KEY); } catch {}
 }

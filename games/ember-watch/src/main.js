@@ -1,6 +1,6 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
-import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES } from './expedition.js';
+import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint } from './expedition.js';
 import { routePanel, rewardInfo, paintReward, paintCoinBadge, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
@@ -29,7 +29,7 @@ import {
   createFlameShockwave,
 } from './roguelike.js';
 import {
-  OUTPOSTS, createEndlessNight, getDailyEndlessMod,
+  OUTPOSTS, ENDLESS_MODIFIERS, createEndlessNight, getDailyEndlessMod,
   ENEMY_STATS,
   HEADSHOT_BONUS,
   AIR_KILL_BONUS,
@@ -564,10 +564,40 @@ function buildGuideBlockers(origin, piercedTarget) {
   return GUIDE_BLOCKERS.slice(0, n);
 }
 
+function disposeObject3D(obj) {
+  if (!obj) return;
+  try {
+    obj.traverse((child) => {
+      if (child.geometry && typeof child.geometry.dispose === 'function') child.geometry.dispose();
+      const mat = child.material;
+      if (Array.isArray(mat)) mat.forEach((m) => m && typeof m.dispose === 'function' && m.dispose());
+      else if (mat && typeof mat.dispose === 'function') mat.dispose();
+    });
+  } catch {}
+}
+
+function removeAndDispose(obj) {
+  if (!obj) return;
+  scene.remove(obj);
+  disposeObject3D(obj);
+}
+
+function clearStuckSpears() {
+  for (const s of stuckSpears) removeAndDispose(s);
+  stuckSpears.length = 0;
+}
+
 // ==========================================
 // 6. 视觉反馈：碎光粒子、飘字、横幅
 // ==========================================
 function spawnBurst(pos, colorHex, count = 24) {
+  // 限制同时存在的粒子批次，防止无尽模式峰值爆内存
+  while (bursts.length >= 24) {
+    const old = bursts.shift();
+    scene.remove(old.pts);
+    old.geo.dispose();
+    old.mat.dispose();
+  }
   const geo = new THREE.BufferGeometry();
   const positions = new Float32Array(count * 3);
   const velocities = [];
@@ -767,7 +797,7 @@ function companionPosition(id) {
   const slot=profile.party.indexOf(id);
   return OUTPOST_SLOTS.allies[[1,0,2,3][Math.max(0,slot)]];
 }
-function applyUpgradeCard(cardId) {
+function applyUpgradeCard(cardId, silent = false) {
   const nextLv = (ownedUpgrades[cardId] || 0) + 1;
   ownedUpgrades[cardId] = nextLv;
 
@@ -827,8 +857,10 @@ function applyUpgradeCard(cardId) {
   }
 
   renderBuildChips();
-  sound.playUpgradePick();
-  triggerHaptic('medium');
+  if (!silent) {
+    sound.playUpgradePick();
+    triggerHaptic('medium');
+  }
 }
 
 function openUpgradeModal() {
@@ -963,15 +995,39 @@ function rollShopOffers() {
   });
 }
 
-function openShop() {
+function persistRunCheckpoint() {
+  if (!activePost) return;
+  saveRunCheckpoint({
+    postId: activePost.id,
+    daily,
+    endlessModId: endlessMod ? endlessMod.id : '',
+    waveIndex,
+    fenceHp,
+    embers,
+    embersEarned,
+    kills,
+    headshots,
+    airKills,
+    spearsThrown,
+    spearsHit,
+    ownedUpgrades: { ...ownedUpgrades },
+    offeredBlueprints: [...offeredBlueprints],
+    runBattleSec: Math.floor(runBattleSec),
+  });
+}
+
+function openShop(fromResume = false) {
   gameState = 'shop';
   resetAimGesture();
+  clearStuckSpears();
   aimGuide.update(camera.position, tmpDir, false, 0, false);
-  if(ownedUpgrades.collector) { embers+=8; embersEarned+=8; }
-  // The first bridge camp and the first two-ally camp include a deployment allowance.
-  if(!daily && waveIndex===0 && [3,5].includes(activePost.id)) {
-    const allowance=18;
-    embers+=allowance; embersEarned+=allowance;
+  if (!fromResume) {
+    if (ownedUpgrades.collector) { embers += 8; embersEarned += 8; }
+    // The first bridge camp and the first two-ally camp include a deployment allowance.
+    if (!daily && waveIndex === 0 && [3, 5].includes(activePost.id)) {
+      const allowance = 18;
+      embers += allowance; embersEarned += allowance;
+    }
   }
   shopRefreshCost = SHOP_REFRESH_BASE;
   rollShopOffers();
@@ -997,6 +1053,7 @@ function openShop() {
   document.getElementById('withdraw').hidden = !canAbandon();
   renderShop();
   elShopOverlay.classList.remove('hidden');
+  persistRunCheckpoint();
 }
 
 function makeShopRow(cardId, name, tag, desc, cost, sold) {
@@ -1044,6 +1101,7 @@ function renderShop() {
       applyUpgradeCard(card.id);
       updateHud();
       renderShop();
+      persistRunCheckpoint();
     });
     elShopItems.appendChild(btn);
   }
@@ -1056,6 +1114,7 @@ function renderShop() {
       sound.playUpgradePick();
       updateHud();
       renderShop();
+      persistRunCheckpoint();
     });
     elShopItems.appendChild(healBtn);
   }
@@ -1072,6 +1131,7 @@ elShopRefresh.addEventListener('click', () => {
   rollShopOffers();
   updateHud();
   renderShop();
+  persistRunCheckpoint();
 });
 
 elShopGo.addEventListener('click', () => {
@@ -1173,7 +1233,7 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
         boomKills++;
         rewardKill(w);
         spawnBurst(new THREE.Vector3(w.x, 0.95, w.z), 0xff9b42, 22);
-        scene.remove(w.visual.root);
+        removeAndDispose(w.visual.root);
         activeWolves.splice(j, 1);
       } else {
         onWolfHurt(w);
@@ -1214,7 +1274,7 @@ function damageFence(wolfIndex) {
     w.visual.root.rotation.y = 0;
   } else if (w) {
     spawnBurst(new THREE.Vector3(w.x, 2.0, 3.8), 0xff5a45, 22);
-    scene.remove(w.visual.root);
+    removeAndDispose(w.visual.root);
     activeWolves.splice(wolfIndex, 1);
   }
   fenceHp = Math.max(0, fenceHp - 1);
@@ -1367,24 +1427,23 @@ function finishPiercingLesson() {
 }
 
 function clearEntities() {
-  for(const ally of supports.values()) scene.remove(ally.root);
+  for(const ally of supports.values()) removeAndDispose(ally.root);
   supports.clear();
   if(icePool) { scene.remove(icePool); icePool.geometry.dispose(); icePool.material.dispose(); icePool=null; }
   rubbleTime=0; drumTime=0; drumBuff=0; bowTime=0;
-  for (const w of activeWolves) scene.remove(w.visual.root);
+  for (const w of activeWolves) removeAndDispose(w.visual.root);
   activeWolves.length = 0;
 
   for (const s of activeSpears) {
-    scene.remove(s.mesh);
+    removeAndDispose(s.mesh);
     s.trail.dispose();
   }
   activeSpears.length = 0;
 
-  for (const b of allyBolts) scene.remove(b.mesh);
+  for (const b of allyBolts) removeAndDispose(b.mesh);
   allyBolts.length = 0;
 
-  for (const s of stuckSpears) scene.remove(s);
-  stuckSpears.length = 0;
+  clearStuckSpears();
 
   for (const b of bursts) {
     scene.remove(b.pts);
@@ -1533,6 +1592,7 @@ function startRun() {
 
 function endRun(won, withdrawn=false) {
   if(gameState!=='playing' && !(withdrawn && gameState==='shop')) return;
+  clearRunCheckpoint();
   const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
   const {income,first,endlessBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily);
   const totalBattleSec = recordBattleTime(profile, runBattleSec);
@@ -1758,12 +1818,23 @@ function tryHook(target, clientX, clientY) {
   if(profile.tool==='magnet' && !loot.tutorialCrystal()) {
     if(reloadTimer>0) {queuedCrystal=target; return Boolean(target);}
     const center = target ? target.mesh.position.clone() : tapToGround(clientX, clientY);
+    let totalGain = 0;
+    let burstShown = 0;
+    let lastPos = null;
     const count=loot.magnet(center,(value,pos)=>{
       embers+=value; embersEarned+=value; crystalsHooked++;
-      spawnBurst(pos,0x8ef2ff,12);
-      showPopup(pos,'+'+value+' 晶石','headshot');
+      totalGain += value;
+      lastPos = pos;
+      // 节流粒子：一次磁吸多颗晶石最多触发 2 个粒子爆裂、合并 1 条飘字，防移动端 WebView 峰值卡顿/闪退
+      if (burstShown < 2) {
+        spawnBurst(pos, 0x8ef2ff, 12);
+        burstShown++;
+      }
     });
-    if(count) {reloadTimer=runMods.throwCooldown; sound.playUpgradePick(); updateHud();}
+    if(count) {
+      if (lastPos && totalGain > 0) showPopup(lastPos, '+' + totalGain + ' 晶石', 'headshot');
+      reloadTimer=runMods.throwCooldown; sound.playUpgradePick(); updateHud();
+    }
     return count>0 || Boolean(target);
   }
   if (!target) return false;
@@ -1904,6 +1975,77 @@ function readEncounter() {
   const [title,body]=bestiary[wolf.type];
   fieldCard(title,body,'迎战',()=>{profile.seen.push(wolf.type); saveExpedition(profile);});
 }
+function resumeFromCheckpoint(cp) {
+  const post = OUTPOSTS.find((o) => o.id === cp.postId) || OUTPOSTS[0];
+  activePost = post;
+  daily = Boolean(cp.daily);
+  if (daily) {
+    activePost = OUTPOSTS[2];
+    endlessMod = ENDLESS_MODIFIERS.find((m) => m.id === cp.endlessModId) || getDailyEndlessMod(new Date());
+    WAVES = Array.from({ length: Math.max(1, cp.waveIndex + 1) }, (_, idx) => createEndlessNight(idx + 1, endlessMod));
+  } else {
+    endlessMod = null;
+    WAVES = activePost.nights;
+  }
+  document.body.classList.remove('view-map');
+  setBattleRoute(activePost.id);
+  clearEntities();
+  piercingLesson = null;
+  queuedCrystal = null;
+  offeredBlueprints.clear();
+  if (Array.isArray(cp.offeredBlueprints)) cp.offeredBlueprints.forEach((id) => offeredBlueprints.add(id));
+
+  Object.assign(AIM_GUIDE_SPEC, BASE_AIM_SPEC);
+  aimGuide.setSpec(AIM_GUIDE_SPEC);
+  ownedUpgrades = {};
+  runMods = {
+    chargeDuration: BASE_CHARGE_DURATION,
+    chargedPierce: 2,
+    tripleVolley: false,
+    throwCooldown: BASE_THROW_COOLDOWN,
+    quiverMax: BASE_QUIVER_MAX,
+    hasFrostHunter: false,
+    hasFlameGate: false,
+    hasBarricade: false,
+    hasTorchThrower: false,
+    hasSnares: false,
+  };
+  quiver = BASE_QUIVER_MAX;
+  quiverRegen = 0;
+  waveIndex = Math.max(0, Math.min(daily ? cp.waveIndex : WAVES.length - 1, cp.waveIndex));
+  waveTimer = 0;
+  waveSpawnCursor = 0;
+  waveClearDelay = 0;
+  fenceHp = Math.max(1, Math.min(MAX_FENCE_HP, Number(cp.fenceHp) || MAX_FENCE_HP));
+  embers = Math.max(0, Math.floor(Number(cp.embers) || 0));
+  embersEarned = Math.max(embers, Math.floor(Number(cp.embersEarned) || embers));
+  kills = Math.max(0, Math.floor(Number(cp.kills) || 0));
+  headshots = Math.max(0, Math.floor(Number(cp.headshots) || 0));
+  airKills = Math.max(0, Math.floor(Number(cp.airKills) || 0));
+  spearsThrown = Math.max(0, Math.floor(Number(cp.spearsThrown) || 0));
+  spearsHit = Math.max(0, Math.floor(Number(cp.spearsHit) || 0));
+  runBattleSec = Math.max(0, Math.floor(Number(cp.runBattleSec) || 0));
+  tutorialStage = 0;
+  hookTutorialDone = true;
+  hookTutorialCleared = true;
+  elOverlay.classList.add('hidden');
+  elUpgradeOverlay.classList.add('hidden');
+  document.getElementById('pause-btn').hidden = false;
+  resetAimCenter();
+  styleWeapon(heldSpearMesh, profile.weapon);
+  if (cp.ownedUpgrades && typeof cp.ownedUpgrades === 'object') {
+    for (const [cardId, stacks] of Object.entries(cp.ownedUpgrades)) {
+      const count = Math.max(0, Math.floor(Number(stacks) || 0));
+      for (let i = 0; i < count; i++) applyUpgradeCard(cardId, true);
+    }
+  }
+  quiver = runMods.quiverMax;
+  updateQuiverHud();
+  updateHud();
+  setKeepScreenOn(true);
+  openShop(true);
+}
+
 const ready=Promise.all([loadExpedition(), historyReady]).then(([data, history])=>{
   profile=data;
   panel=routePanel(profile,index=>table.select(index),(index,isDaily)=>{
@@ -1924,7 +2066,24 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data, history])
     });
   });
   nextFocus=Math.min(9,profile.cleared);
-  if (!profile.updated && !profile.cleared && !history.bestWave && !Object.keys(history.unlocked).length) {
+  const cp = loadRunCheckpoint();
+  if (cp) {
+    const cpPost = OUTPOSTS.find((o) => o.id === cp.postId) || OUTPOSTS[0];
+    const cpName = cp.daily ? '无尽守夜' : cpPost.name;
+    fieldCard(
+      '继续上次守夜？',
+      `检测到未完成的进度：${cpName} · 第 ${cp.waveIndex + 1} 夜营地（生命 ${cp.fenceHp}/3 · 晶石 ${cp.embers}）`,
+      '继续守夜',
+      () => resumeFromCheckpoint(cp),
+      '放弃并结算',
+      () => {
+        clearRunCheckpoint();
+        settleExpedition(profile, cpPost.id, false, cp.kills || 0, (cp.waveIndex || 0) + 1, Boolean(cp.daily));
+        recordBattleTime(profile, cp.runBattleSec || 0);
+        openMap();
+      }
+    );
+  } else if (!profile.updated && !profile.cleared && !history.bestWave && !Object.keys(history.unlocked).length) {
     saveExpedition(profile);
     setBattleRoute(1);
     startRun();
@@ -2022,12 +2181,48 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   startLoop();
 });
 
+let runtimeErrorShown = false;
+function showRuntimeError(err) {
+  if (runtimeErrorShown) return;
+  runtimeErrorShown = true;
+  const bar = document.getElementById('error-banner');
+  const msg = document.getElementById('error-banner-msg');
+  if (!bar || !msg) return;
+  const text = (err && (err.message || String(err))) || '未知异常';
+  msg.textContent = `画面遇到异常（${text.slice(0, 60)}），已保护存档，可返回沙盘继续。`;
+  bar.hidden = false;
+}
+document.getElementById('error-banner-back')?.addEventListener('click', () => {
+  runtimeErrorShown = false;
+  const bar = document.getElementById('error-banner');
+  if (bar) bar.hidden = true;
+  gameState = 'gameover';
+  elShopOverlay.classList.add('hidden');
+  elUpgradeOverlay.classList.add('hidden');
+  document.getElementById('reward-screen').hidden = true;
+  openMap('map');
+});
+window.addEventListener('error', (e) => {
+  showRuntimeError(e.error || e.message);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  showRuntimeError(e.reason);
+});
+
 function animate(now) {
   if (isPaused) {
     rafId = null;
     return;
   }
   rafId = requestAnimationFrame(animate);
+  try {
+    animateFrame(now);
+  } catch (err) {
+    showRuntimeError(err);
+  }
+}
+
+function animateFrame(now) {
   const rawDt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   const elapsed = now * 0.001;
@@ -2249,7 +2444,7 @@ function animate(now) {
           if (near.hp <= 0) {
             kills++;
             rewardKill(near);
-            scene.remove(near.visual.root);
+            removeAndDispose(near.visual.root);
             const idx = activeWolves.indexOf(near);
             if (idx >= 0) activeWolves.splice(idx, 1);
             showPopup(hitPos, '拾晶鸦啄杀!', 'normal');
@@ -2563,7 +2758,7 @@ function animate(now) {
         if (w.hp <= 0) {
           kills++;
           rewardKill(w);
-          scene.remove(w.visual.root);
+          removeAndDispose(w.visual.root);
           activeWolves.splice(j, 1);
           showPopup(tmpBody, '冰霜击碎', 'normal');
           updateHud();
@@ -2579,7 +2774,7 @@ function animate(now) {
       if (b.kind === 'torch' && b.age <= 3.5) {
         triggerFlameExplosion(new THREE.Vector3(b.pos.x, 0.3, b.pos.z), 2.1+0.8*(ownedUpgrades.torch_radius||0), 1, true);
       }
-      scene.remove(b.mesh);
+      removeAndDispose(b.mesh);
       allyBolts.splice(i, 1);
     }
   }
@@ -2667,7 +2862,7 @@ function animate(now) {
         }
         if (s.isFlaming) {
           triggerFlameExplosion(tmpBody.clone(),profile.weapon==='blast'?3.2:3.85,profile.weapon==='blast'?1:2);
-          scene.remove(s.mesh);
+          removeAndDispose(s.mesh);
           s.trail.dispose();
           activeSpears.splice(i, 1);
           spearConsumed = true;
@@ -2704,7 +2899,7 @@ function animate(now) {
 
           const burstColor = s.isCharged ? 0xfff0b5 : (isHeadshot ? 0xffd275 : 0x5aefff);
           spawnBurst(isHeadshot ? tmpHead : tmpBody, burstColor, (isHeadshot || s.isCharged) ? 36 : 24);
-          scene.remove(w.visual.root);
+          removeAndDispose(w.visual.root);
           activeWolves.splice(j, 1);
 
           hitstopTimer = (isHeadshot || isAir || s.isCharged) ? 0.068 : 0.036;
@@ -2745,7 +2940,7 @@ function animate(now) {
 
         s.pierceLeft--;
         if (s.pierceLeft <= 0) {
-          scene.remove(s.mesh);
+          removeAndDispose(s.mesh);
           s.trail.dispose();
           activeSpears.splice(i, 1);
           spearConsumed = true;
@@ -2764,18 +2959,18 @@ function animate(now) {
         s.mesh.position.y = 0.12;
         if (s.isFlaming) {
           triggerFlameExplosion(s.mesh.position.clone(),profile.weapon==='blast'?3.2:3.85,profile.weapon==='blast'?1:2);
-          scene.remove(s.mesh);
+          removeAndDispose(s.mesh);
         } else {
           stuckSpears.push(s.mesh);
           spawnBurst(s.mesh.position, 0xd8ecff, 8);
           sound.playSnowStick();
           if (stuckSpears.length > 14) {
             const old = stuckSpears.shift();
-            scene.remove(old);
+            removeAndDispose(old);
           }
         }
       } else {
-        scene.remove(s.mesh);
+        removeAndDispose(s.mesh);
       }
     }
   }

@@ -261,6 +261,43 @@ class SoundEngine {
     osc.stop(now + 0.25);
   }
 
+  playGachaCharge() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(660, now + 0.62);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.15);
+    g.gain.linearRampToValueAtTime(0.2, now + 0.58);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.66);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.68);
+  }
+
+  playGachaReveal(isRare = false) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = isRare ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [587.33, 880];
+    notes.forEach((f, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = isRare ? 'triangle' : 'sine';
+      const t = now + i * (isRare ? 0.065 : 0.07);
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(isRare ? 0.18 : 0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (isRare ? 0.55 : 0.28));
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + (isRare ? 0.58 : 0.3));
+    });
+  }
+
   playUpgradePick() {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;

@@ -1,4 +1,6 @@
 import { OUTPOSTS, getDailyEndlessMod } from './campaign.js';
+import { sound } from './audio.js';
+import { triggerHaptic } from './xhs-bridge.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   BLUEPRINT_SLOT_PRICE, FOURTH_SLOT_PRICE, THIRD_SLOT_PRICE, ARMORY_PRICE,
@@ -266,8 +268,16 @@ export function routePanel(p, select, launch) {
   // slotPopup: { text: string, buyKind?: 'third'|'fourth'|'blueprint', price?: number, canBuy?: boolean } | null
   let slotPopup = null;
   let recruitResult = null;
+  let gachaRaf = null;
   // armedSlot: { kind: 'weapon'|'tool'|'ally'|'blueprint', index: number } | null
   let armedSlot = null, pickedAlly = '', guideNodes = [];
+
+  function stopGachaAnim() {
+    if (gachaRaf !== null) {
+      cancelAnimationFrame(gachaRaf);
+      gachaRaf = null;
+    }
+  }
 
   function clearSpotlight() {
     for (const n of guideNodes) n.remove();
@@ -630,6 +640,8 @@ export function routePanel(p, select, launch) {
             onClick: () => {
               if (locked) {
                 const showBuy = isThird ? (!p.thirdSlot && p.cleared >= 4) : (p.thirdSlot && !p.fourthSlot && items.allies.length >= 4);
+                group = 'allies';
+                armedSlot = null;
                 slotPopup = { text: unlockTip, buyKind: showBuy ? (isThird ? 'third' : 'fourth') : '', price, canBuy };
                 render();
                 return;
@@ -655,6 +667,8 @@ export function routePanel(p, select, launch) {
             chosen: !locked && armedSlot && armedSlot.kind === 'blueprint' && armedSlot.index === i,
             onClick: () => {
               if (locked) {
+                group = 'blueprints';
+                armedSlot = null;
                 slotPopup = { text: unlockTip, buyKind: canBuySlot ? 'blueprint' : '', price: BLUEPRINT_SLOT_PRICE, canBuy: canBuySlot && p.gold >= BLUEPRINT_SLOT_PRICE };
                 render();
                 return;
@@ -762,29 +776,159 @@ export function routePanel(p, select, launch) {
       recBox.dataset.guide = 'supply-recruit';
       const today = new Date().toLocaleDateString('en-CA');
       const drawn = p.lastDraw === today;
-      const seal = element(recBox, 'div', '', 'recruit-seal');
-      if (recruitResult) {
-        if (recruitResult.type === 'item') {
-          insignia(seal, recruitResult.id);
-          element(recBox, 'h3', '招募获得 · ' + ITEM_NAMES[recruitResult.id], 'pack-caption center-text');
+      const stage = element(recBox, 'div', '', 'gacha-stage');
+      const fxCanvas = document.createElement('canvas');
+      fxCanvas.width = 240; fxCanvas.height = 140;
+      fxCanvas.className = 'gacha-fx';
+      fxCanvas.setAttribute('aria-hidden', 'true');
+      stage.appendChild(fxCanvas);
+      const seal = element(stage, 'div', '', 'recruit-seal');
+      const caption = element(recBox, 'h3', '', 'pack-caption center-text');
+      const subText = element(recBox, 'p', '', 'center-text');
+
+      function paintRecruitState(res) {
+        seal.textContent = '';
+        seal.classList.remove('gacha-charge', 'gacha-reveal', 'gacha-legendary');
+        if (res) {
+          if (res.type === 'item') {
+            insignia(seal, res.id);
+            seal.classList.add('gacha-reveal', 'gacha-legendary');
+            caption.textContent = '★ 传说出货 · ' + ITEM_NAMES[res.id] + ' ★';
+            subText.textContent = '已收入配队，可直接上阵！';
+          } else {
+            insignia(seal, 'coin', '金币');
+            seal.classList.add('gacha-reveal');
+            caption.textContent = '招募获得 · ' + res.amount + ' 金币';
+            subText.textContent = '';
+          }
         } else {
           insignia(seal, 'coin', '金币');
-          element(recBox, 'h3', '招募获得 · ' + recruitResult.amount + ' 金币', 'pack-caption center-text');
+          caption.textContent = '';
+          subText.textContent = '每日免费拆一次征召令：保底 20–40 金币，有机会直接获得「拾晶鸦」或「三连齐射蓝图」。';
         }
-      } else {
-        insignia(seal, 'coin', '金币');
-        element(recBox, 'p', '每日免费拆一次征召令：保底 20–40 金币，有机会直接获得「拾晶鸦」或「三连齐射蓝图」。', 'center-text');
       }
+      paintRecruitState(recruitResult);
+
+      function playGachaAnimation(res, onDone) {
+        stopGachaAnim();
+        const isRare = res.type === 'item';
+        const ctx = fxCanvas.getContext('2d');
+        const cx = 120, cy = 70;
+        const particles = Array.from({ length: isRare ? 44 : 26 }, () => {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 48 + Math.random() * 58;
+          return {
+            ang, dist,
+            speed: 0.9 + Math.random() * 1.4,
+            size: 2 + Math.random() * 2.6,
+            color: isRare ? (Math.random() < 0.55 ? '#ffaa38' : '#fff0b3') : (Math.random() < 0.6 ? '#ffd87a' : '#fff4cc'),
+          };
+        });
+        let revealed = false;
+        let finished = false;
+        const start = performance.now();
+        seal.classList.add('gacha-charge');
+        caption.textContent = '正在开启征召令…';
+        subText.textContent = '轻点可跳过动画';
+        sound.unlock();
+        sound.playGachaCharge();
+        triggerHaptic('light');
+
+        const finishNow = () => {
+          if (finished) return;
+          finished = true;
+          stopGachaAnim();
+          stage.onclick = null;
+          ctx.clearRect(0, 0, 240, 140);
+          recruitResult = res;
+          if (!revealed) {
+            sound.playGachaReveal(isRare);
+            triggerHaptic(isRare ? 'heavy' : 'medium');
+          }
+          onDone();
+        };
+        stage.onclick = finishNow;
+
+        const tick = (now) => {
+          if (finished) return;
+          const t = (now - start) / 1000;
+          ctx.clearRect(0, 0, 240, 140);
+          if (t < 0.65) {
+            // 蓄力汇聚阶段
+            const k = t / 0.65;
+            for (const pt of particles) {
+              const r = pt.dist * (1 - k * 0.82);
+              const a = pt.ang + k * 2.6 * pt.speed;
+              ctx.globalAlpha = 0.25 + k * 0.75;
+              ctx.fillStyle = pt.color;
+              ctx.beginPath();
+              ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, pt.size * (0.7 + k * 0.5), 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 0.2 + k * 0.5;
+            ctx.strokeStyle = isRare ? '#ff9d2e' : '#ffd87a';
+            ctx.lineWidth = 2 + k * 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 44 - k * 8, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            if (!revealed) {
+              revealed = true;
+              sound.playGachaReveal(isRare);
+              triggerHaptic(isRare ? 'heavy' : 'medium');
+              paintRecruitState(res);
+            }
+            const b = Math.min(1, (t - 0.65) / 0.75);
+            // 破封爆光 + 传说放射光束
+            if (isRare && b < 0.85) {
+              ctx.save();
+              ctx.translate(cx, cy);
+              ctx.rotate(b * 0.7);
+              ctx.globalAlpha = (1 - b / 0.85) * 0.55;
+              ctx.fillStyle = '#ffaa38';
+              for (let i = 0; i < 8; i++) {
+                ctx.rotate(Math.PI / 4);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(-7, -110);
+                ctx.lineTo(7, -110);
+                ctx.closePath();
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+            ctx.globalAlpha = Math.max(0, 1 - b);
+            ctx.strokeStyle = isRare ? '#ffae42' : '#ffe29c';
+            ctx.lineWidth = 4 * (1 - b) + 1;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 36 + b * 68, 0, Math.PI * 2);
+            ctx.stroke();
+            for (const pt of particles) {
+              const r = 18 + b * pt.dist * 1.45 * pt.speed;
+              ctx.fillStyle = pt.color;
+              ctx.beginPath();
+              ctx.arc(cx + Math.cos(pt.ang) * r, cy + Math.sin(pt.ang) * r, pt.size * (1 - b * 0.6), 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (b >= 1) { finishNow(); return; }
+          }
+          ctx.globalAlpha = 1;
+          gachaRaf = requestAnimationFrame(tick);
+        };
+        gachaRaf = requestAnimationFrame(tick);
+      }
+
       const left = Math.max(1, RECRUIT_PITY - (p.recruitPity || 0));
       const poolLeft = ['crow_scout', 'triple_volley'].filter(id => !p.supplyOwned.includes(id)).length + (missingArmory ? 1 : 0);
       if (poolLeft > 0) {
         element(recBox, 'p', `保底进度：再抽 ${left} 次必得未拥有稀有物品`, 'recruit-pity');
       }
-      button(recBox, drawn ? '今日已招募（明日刷新）' : '拆开今日征召令', () => {
+      const drawBtn = button(recBox, drawn ? '今日已招募（明日刷新）' : '拆开今日征召令', () => {
         const res = doDailyRecruit(p);
         if (!res) return;
-        recruitResult = res;
-        render();
+        drawBtn.disabled = true;
+        drawBtn.textContent = '开启中…';
+        playGachaAnimation(res, () => render());
       }, 'march recruit-btn', drawn);
     } else {
       const listBox = element(panel, 'div', '', 'supply-box');
@@ -813,6 +957,7 @@ export function routePanel(p, select, launch) {
   }
 
   function render(index = selected) {
+    stopGachaAnim();
     selected = index;
     panel.textContent = '';
     panel.dataset.page = page;

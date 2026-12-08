@@ -1063,7 +1063,9 @@
     #route-panel[data-page=pack],#route-panel[data-page=supply] { top:var(--content-top,12px); bottom:12px; max-height:none; max-width:540px; padding:14px 16px; }
     #route-panel[data-page=pack] { display:flex; flex-direction:column; overflow:hidden; }
     .pack-fixed { flex:0 0 auto; }
-    .pack-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; margin-top:8px; padding-right:2px; }
+    .pack-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; margin-top:8px; padding-right:2px; scrollbar-width:none; -ms-overflow-style:none; }
+    .pack-scroll::-webkit-scrollbar, #route-panel::-webkit-scrollbar, .modal-list::-webkit-scrollbar { display:none; }
+    #route-panel, .modal-list { scrollbar-width:none; -ms-overflow-style:none; }
     .slot-section { margin-top:8px; }
     .slot-label { font-size:12px; color:#c9b581; letter-spacing:1px; margin-bottom:6px; }
     .slot-groups-stack { display:flex; flex-direction:column; gap:10px; }
@@ -1122,18 +1124,40 @@
       border-radius:6px; background:#e9cc91; color:#2f2212; font-weight:700; font-size:13px; cursor:pointer;
     }
     #route-panel .slot-box[data-rarity="rare"] { border-color:#58b8e8; background:linear-gradient(155deg,#1d3d54,#142838); }
-    #route-panel .slot-box[data-rarity="epic"] { border-color:#d896ff; background:linear-gradient(155deg,#422657,#21162e); box-shadow:inset 0 0 8px rgba(216,150,255,0.28); }
+    #route-panel .slot-box[data-rarity="epic"] { border-color:#c888f0; background:linear-gradient(155deg,#3e2554,#21162e); }
+    #route-panel .slot-box[data-rarity="legendary"] { border-color:#ffaa38; background:linear-gradient(155deg,#573616,#2b1a0c); box-shadow:inset 0 0 10px rgba(255,170,56,0.34); }
     .gear-sigil { flex:0 0 46px; height:48px; line-height:29px; padding-top:2px; text-align:center; background:linear-gradient(160deg,#2a3b40,#182428); border:1.5px solid #7d8f8b; border-radius:8px; margin-right:10px; color:#d7e3df; }
     .gear-sigil canvas { display:block; width:36px; height:30px; margin:0 auto; }
     .gear-sigil small { display:block; font-size:10px; line-height:12px; }
-    /* 外框形状区分品类，底色与边框色区分稀有度 */
+    /* 外框形状区分品类，底色与边框色区分稀有度（普通灰绿 → 稀有冰蓝 → 史诗紫 → 传说橙金） */
     .gear-sigil[data-kind="武器"] { border-radius:11px 3px 11px 3px; }
     .gear-sigil[data-kind="副具"] { border-radius:50% 50% 10px 10px; }
     .gear-sigil[data-kind="同伴"] { border-radius:46% 46% 6px 6px; }
     .gear-sigil[data-kind="蓝图"] { border-radius:3px; }
     .gear-sigil[data-rarity="common"] { background:linear-gradient(160deg,#2d3e42,#1a262b); border-color:#829490; color:#dce6e3; }
     .gear-sigil[data-rarity="rare"] { background:linear-gradient(160deg,#1f455e,#14293a); border-color:#5cc0f0; color:#b8ebff; }
-    .gear-sigil[data-rarity="epic"] { background:linear-gradient(160deg,#492963,#241633); border-color:#e09cff; box-shadow:0 0 10px rgba(224,156,255,0.28); color:#f3d6ff; }
+    .gear-sigil[data-rarity="epic"] { background:linear-gradient(160deg,#492963,#241633); border-color:#d494ff; color:#f0d2ff; }
+    .gear-sigil[data-rarity="legendary"] { background:linear-gradient(160deg,#5e3914,#2d1a0b); border-color:#ffad3b; box-shadow:0 0 12px rgba(255,168,54,0.38); color:#ffe09c; }
+    /* 每日招募抽卡舞台与特效 */
+    .gacha-stage { position:relative; width:240px; height:140px; margin:6px auto 2px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+    .gacha-fx { position:absolute; inset:0; width:240px; height:140px; pointer-events:none; }
+    .gacha-stage .recruit-seal { position:relative; z-index:2; margin:0; transition:transform 0.2s ease; }
+    .recruit-seal.gacha-charge { animation:gacha-shake 0.14s linear infinite; box-shadow:0 0 42px rgba(255,196,86,0.85),inset 0 0 0 5px #3b4a42; }
+    .recruit-seal.gacha-reveal { animation:gacha-pop 0.42s cubic-bezier(0.22,1.4,0.36,1) both; }
+    .recruit-seal.gacha-legendary { border-color:#ffb03b; background:radial-gradient(#7d4b16,#2c190a 74%); box-shadow:0 0 46px rgba(255,168,48,0.85),inset 0 0 0 5px #573614; animation:gacha-pop 0.42s cubic-bezier(0.22,1.4,0.36,1) both, gacha-breathe 2s ease-in-out 0.45s infinite; }
+    @keyframes gacha-shake { 0%,100% { transform:translate(0,0) scale(1.02); } 25% { transform:translate(-3px,2px) scale(1.05); } 50% { transform:translate(3px,-2px) scale(1.03); } 75% { transform:translate(-2px,-2px) scale(1.06); } }
+    @keyframes gacha-pop { 0% { transform:scale(0.55); opacity:0.3; } 70% { transform:scale(1.14); opacity:1; } 100% { transform:scale(1); opacity:1; } }
+    @keyframes gacha-breathe { 0%,100% { box-shadow:0 0 34px rgba(255,168,48,0.7),inset 0 0 0 5px #573614; } 50% { box-shadow:0 0 56px rgba(255,198,92,0.95),inset 0 0 0 5px #6e451b; } }
+    /* 全局防御性异常兜底提示条 */
+    #error-banner {
+      position:fixed; left:12px; right:12px; bottom:18px; z-index:99;
+      padding:10px 12px; border-radius:10px; background:rgba(38,18,22,0.95);
+      border:1px solid #ff8c7a; color:#ffe6df; font-size:12px; line-height:1.45;
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      box-shadow:0 10px 28px rgba(0,0,0,0.65);
+    }
+    #error-banner[hidden] { display:none; }
+    #error-banner button { flex-shrink:0; padding:5px 10px; border-radius:6px; border:1px solid #e4c077; background:#e9cc91; color:#2b1e0e; font-weight:700; font-size:12px; cursor:pointer; }
     .gear-copy .gear-values { font-size:11px; color:#ddc392; }
     #route-panel .post-intel { border-left:2px solid #b29a64; padding-left:8px; }
     @media(prefers-reduced-motion:reduce) { .reward-medal,.recruit-seal,.guide-arrow { animation:none; } }
@@ -1184,6 +1208,7 @@
   <div id="popup-layer"></div>
   <div id="damage-flash"></div>
   <div id="ach-toast"></div>
+  <div id="error-banner" hidden><span id="error-banner-msg"></span><button id="error-banner-back" type="button">返回沙盘</button></div>
 
   <div id="upgrade-overlay" class="hidden">
     <div class="upgrade-panel">
