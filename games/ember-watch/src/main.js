@@ -29,7 +29,7 @@ import {
   createFlameShockwave,
 } from './roguelike.js';
 import {
-  OUTPOSTS, ENDLESS_MODIFIERS, createEndlessNight, getDailyEndlessMod,
+  OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_MODIFIERS, createChallengeStages, getDailyChallengeMod,
   ENEMY_STATS,
   NIGHT_SALARY,
   INTEREST_STEP,
@@ -38,6 +38,8 @@ import {
   HEADSHOT_BONUS,
   AIR_KILL_BONUS,
   BOSS_SUMMON_COUNT,
+  BOSS_CRYSTAL_COUNT,
+  BOSS_CRYSTAL_BONUS,
   SHOP_OFFER_COUNT,
   SHOP_REFRESH_BASE,
   SHOP_REFRESH_STEP,
@@ -45,6 +47,7 @@ import {
   getCardPrice,
   getHealPrice,
   rollCrystalValue,
+  rollChallengeCrystalValue,
 } from './campaign.js';
 import { createLootSystem } from './loot.js';
 import { sound } from './audio.js';
@@ -57,7 +60,6 @@ import {
   fetchRankBoard,
 } from './xhs-bridge.js';
 import {
-  ACHIEVEMENTS,
   RANK_BOARDS,
   initProfile,
   getProfileSnapshot,
@@ -302,7 +304,7 @@ function renderAchView() {
   const snap = getProfileSnapshot();
   elAchSummary.innerHTML = `<span>已达成成就</span><span>${snap.unlockedCount} / ${snap.totalCount}</span>`;
   elAchList.innerHTML = '';
-  for (const a of ACHIEVEMENTS) {
+  for (const a of snap.visibleAchievements) {
     const done = !!snap.unlocked[a.id];
     const row = document.createElement('div');
     row.className = done ? 'ach-row done' : 'ach-row';
@@ -319,6 +321,14 @@ function renderAchView() {
 }
 
 function formatRankVal(score, boardMeta) {
+  if (boardMeta.id === 1) {
+    let night = Number(score);
+    for (const post of OUTPOSTS) {
+      if (night >= 1 && night <= post.nights.length) return `${post.id}-${night} · ${post.name}`;
+      night -= post.nights.length;
+    }
+  }
+  if (boardMeta.id === 3 && Number(score) > CHALLENGE_STAGE_COUNT) return `${score} 夜（旧版）`;
   if (boardMeta.format === 'duration') {
     const s = Math.max(0, Math.floor(Number(score) || 0));
     const m = Math.floor(s / 60);
@@ -329,11 +339,14 @@ function formatRankVal(score, boardMeta) {
 }
 
 async function renderRankView() {
-  const boardMeta = RANK_BOARDS.find((b) => b.id === activeRankBoard) || RANK_BOARDS[0];
+  const board = activeRankBoard;
+  const period = activeRankPeriod;
+  const boardMeta = RANK_BOARDS.find((b) => b.id === board) || RANK_BOARDS[0];
   elRankList.innerHTML = '<div class="empty-msg">正在读取榜单…</div>';
   elMyRankBar.innerHTML = '<span>我的排名：--</span><span>最好成绩：--</span>';
 
-  const res = await fetchRankBoard(activeRankBoard, activeRankPeriod);
+  const res = await fetchRankBoard(board, period);
+  if (board !== activeRankBoard || period !== activeRankPeriod) return;
   if (res.status !== 'ok') {
     elRankList.innerHTML = `<div class="empty-msg">${res.message}</div>`;
     return;
@@ -943,9 +956,6 @@ function advanceToNextWave() {
   hookTutorialDone = true;
   hookTutorialCleared = true;
   hideTutorialTip();
-  if (daily && waveIndex >= WAVES.length) {
-    WAVES.push(createEndlessNight(waveIndex + 1, endlessMod));
-  }
   if (waveIndex >= WAVES.length) {
     endRun(true);
     return;
@@ -1071,7 +1081,7 @@ function openShop(fromResume = false) {
   shopRefreshCost = SHOP_REFRESH_BASE;
   rollShopOffers();
   elShopTitle.textContent = '营地';
-  elShopGo.textContent = `迎战第 ${waveIndex + 2} 夜`;
+  elShopGo.textContent = `迎战第 ${waveIndex + 2} ${daily ? '关' : '夜'}`;
   const shopProg = document.getElementById('shop-progress');
   if (shopProg) {
     if (daily) {
@@ -1243,23 +1253,27 @@ function fireTorch(targetWolf) {
 // 统一结算击杀：直接击杀不给晶石，战场晶石 100% 通过地面随机晶石拾取飘字获得
 function rewardKill(w, isHeadshot = false, isAir = false) {
   unlockAchievement('first_kill');
+  if (w.isReinforcement) return;
   const stats = ENEMY_STATS[w.type] || ENEMY_STATS.straight;
-  const isRich = Boolean(daily && endlessMod && endlessMod.id === 'rich');
   // 教学期不掉随机晶石：记下首只狼倒下的位置，毕业晶石就掉在这里
   if (tutorialStage === 1) {
     tutorialKillPos = { x: w.x, z: w.z };
   } else if (w.type === 'boss') {
     // 暗影狼王击杀固定爆出 3 颗大晶石
-    for (let k = -1; k <= 1; k++) {
-      const val = rollCrystalValue(false, 1, isRich, 1);
-      loot.spawnCrystal(w.x + k * 0.9, w.z - Math.abs(k) * 0.5, val, { beam: true, scale: 1.25 });
+    for (let i = 0; i < BOSS_CRYSTAL_COUNT; i++) {
+      const offset = i - (BOSS_CRYSTAL_COUNT - 1) / 2;
+      const val = rollCrystalValue(BOSS_CRYSTAL_BONUS);
+      loot.spawnCrystal(w.x + offset * 0.9, w.z - Math.abs(offset) * 0.5, val, { beam: true, scale: 1.25 });
     }
   } else {
-    const baseChance = daily && waveIndex >= 5 ? Math.min(stats.crystalChance, 0.38) : stats.crystalChance;
-    const chance = Math.min(1, baseChance + (isHeadshot || isAir ? 0.2 : 0));
+    const drop = daily ? WAVES[waveIndex].crystalDrop : null;
+    const precision = isHeadshot || isAir;
+    const chance = Math.min(1, drop
+      ? stats.crystalChance * drop.chanceScale * (precision ? 1.2 : 1)
+      : stats.crystalChance + (precision ? 0.2 : 0));
     if (Math.random() < chance) {
       const bonus = (isHeadshot ? HEADSHOT_BONUS : 0) + (isAir ? AIR_KILL_BONUS : 0);
-      const val = rollCrystalValue(daily, waveIndex + 1, isRich, bonus);
+      const val = drop ? rollChallengeCrystalValue(drop.meanValue) : rollCrystalValue(bonus);
       loot.spawnCrystal(w.x, w.z, val, { beam: true });
     }
   }
@@ -1312,7 +1326,7 @@ function onWolfHurt(w) {
     w.summoned = true;
     showWaveBanner('狼王召唤狼群！', '');
     for (let k = 0; k < BOSS_SUMMON_COUNT; k++) {
-      spawnWolf({ x: k % 2 === 0 ? -3.0 + k * 0.4 : 3.0 - k * 0.4, type: 'straight', speed: 8.6 + k * 0.3 });
+      spawnWolf({ x: k % 2 === 0 ? -3.0 + k * 0.4 : 3.0 - k * 0.4, type: 'straight', speed: 8.6 + k * 0.3, isReinforcement: true });
     }
   }
 }
@@ -1388,6 +1402,7 @@ function spawnWolf(cfg) {
     visual,
     type: cfg.type,
     isElite,
+    isReinforcement: Boolean(cfg.isReinforcement),
     hp: health,
     maxHp: health,
     hitScale: stats.hitScale,
@@ -1550,7 +1565,7 @@ function updateHud() {
     nodes += `<span class="${cls.join(' ')}"></span>`;
   }
   if (daily) {
-    elWave.textContent = `无尽 · 第 ${waveIndex + 1} 夜`;
+    elWave.textContent = `挑战 · 第 ${waveIndex + 1} 关 / 共 ${WAVES.length} 关`;
   } else {
     elWave.innerHTML = `${activePost.name} ${Math.min(waveIndex + 1, WAVES.length)}/${WAVES.length} ${nodes}`;
   }
@@ -1683,7 +1698,7 @@ function endRun(won, withdrawn=false) {
   elShopOverlay.classList.add('hidden');
   elBossBar.classList.add('hidden');
 
-  const headline = withdrawn ? '放弃驻守' : won ? (daily ? '无尽结束' : '烽火已点亮') : (daily ? '无尽守夜结束' : '守夜结束');
+  const headline = withdrawn ? '放弃驻守' : won ? (daily ? '挑战通关' : '烽火已点亮') : (daily ? '挑战结束' : '守夜结束');
   document.getElementById('reward-headline').textContent = headline;
   const starsEl = document.getElementById('reward-stars');
   if (starsEl) {
@@ -1693,8 +1708,8 @@ function endRun(won, withdrawn=false) {
   }
   const rewardStats = document.getElementById('reward-stats');
   rewardStats.textContent = '';
-  const waveStatLabel = daily ? `${cleared} 夜` : `${cleared} / ${WAVES.length}`;
-  for (const [name, value] of [['守住夜数', waveStatLabel], ['击退影狼', kills]]) {
+  const waveStatLabel = `${cleared} / ${WAVES.length}`;
+  for (const [name, value] of [[daily ? '守住关数' : '守住夜数', waveStatLabel], ['击退影狼', kills]]) {
     const cell = document.createElement('div');
     const label = document.createElement('span'), count = document.createElement('b');
     label.textContent = name; count.textContent = value; cell.appendChild(label); cell.appendChild(count);
@@ -1794,7 +1809,6 @@ function endRun(won, withdrawn=false) {
   if (daily) {
     if (cleared >= 5) unlockAchievement('endless_5');
     if (cleared >= 10) unlockAchievement('endless_10');
-    if (cleared >= 15) unlockAchievement('endless_15');
   }
   if (won) {
     if(!daily) recordWaveCleared(progressNight(WAVES.length));
@@ -1806,21 +1820,28 @@ function endRun(won, withdrawn=false) {
     sound.playGameOver();
   }
 
-  // 上报平台四榜：1 主线进度 / 2 成就数 / 3 无尽最高夜数 / 4 累计纯战斗时长(秒)
+  // 主线进度沿用累计夜数，挑战只上报当前关数上限以内的成绩。
   const clearedWaves = cleared;
   const snap = getProfileSnapshot();
   if (!daily && clearedWaves > 0) {
     submitRankScore(1, progressNight(clearedWaves));
+    if (won) submitMainlineStars();
   }
   if (snap.unlockedCount > 0) {
     submitRankScore(2, snap.unlockedCount);
   }
   if (daily && clearedWaves > 0) {
-    submitRankScore(3, Math.max(profile.bestEndlessNight, clearedWaves));
+    const best = profile.bestEndlessNight;
+    submitRankScore(3, best <= CHALLENGE_STAGE_COUNT ? best : clearedWaves);
   }
   if (totalBattleSec > 0) {
     submitRankScore(4, totalBattleSec);
   }
+}
+
+function submitMainlineStars() {
+  const stars = profile.stars.reduce((total, best) => total + best, 0);
+  if (stars > 0) submitRankScore(5, stars);
 }
 
 // ==========================================
@@ -2065,8 +2086,8 @@ function resumeFromCheckpoint(cp) {
   daily = Boolean(cp.daily);
   if (daily) {
     activePost = OUTPOSTS[2];
-    endlessMod = ENDLESS_MODIFIERS.find((m) => m.id === cp.endlessModId) || getDailyEndlessMod(new Date());
-    WAVES = Array.from({ length: Math.max(1, cp.waveIndex + 1) }, (_, idx) => createEndlessNight(idx + 1, endlessMod));
+    endlessMod = CHALLENGE_MODIFIERS.find((m) => m.id === cp.endlessModId) || getDailyChallengeMod(new Date(cp.savedAt || Date.now()));
+    WAVES = createChallengeStages(endlessMod);
   } else {
     endlessMod = null;
     WAVES = activePost.nights;
@@ -2096,7 +2117,7 @@ function resumeFromCheckpoint(cp) {
   };
   quiver = BASE_QUIVER_MAX;
   quiverRegen = 0;
-  waveIndex = Math.max(0, Math.min(daily ? cp.waveIndex : WAVES.length - 1, cp.waveIndex));
+  waveIndex = Math.max(0, Math.min(WAVES.length - 1, cp.waveIndex));
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
@@ -2122,26 +2143,33 @@ function resumeFromCheckpoint(cp) {
   styleWeapon(heldSpearMesh, profile.weapon);
   if (cp.ownedUpgrades && typeof cp.ownedUpgrades === 'object') {
     for (const [cardId, stacks] of Object.entries(cp.ownedUpgrades)) {
-      const count = Math.max(0, Math.floor(Number(stacks) || 0));
+      const maxStacks = cardId === 'torch_radius' ? UPGRADE_CARDS.find((card) => card.id === cardId).maxStacks : Infinity;
+      const count = Math.max(0, Math.min(maxStacks, Math.floor(Number(stacks) || 0)));
       for (let i = 0; i < count; i++) applyUpgradeCard(cardId, true);
     }
   }
   quiver = runMods.quiverMax;
   updateQuiverHud();
   updateHud();
+  if (daily && waveIndex === WAVES.length - 1) {
+    gameState = 'playing';
+    endRun(true);
+    return;
+  }
   setKeepScreenOn(true);
   openShop(true);
 }
 
-const ready=Promise.all([loadExpedition(), historyReady]).then(([data, history])=>{
+const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
   profile=data;
+  submitMainlineStars();
   panel=routePanel(profile,index=>table.select(index),(index,isDaily)=>{
     activePost=OUTPOSTS[index];
     daily=isDaily;
     if (daily) {
       activePost = OUTPOSTS[2];
-      endlessMod = getDailyEndlessMod(new Date());
-      WAVES = [createEndlessNight(1, endlessMod)];
+      endlessMod = getDailyChallengeMod();
+      WAVES = createChallengeStages(endlessMod);
     } else {
       endlessMod = null;
       WAVES = activePost.nights;
@@ -2154,26 +2182,31 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data, history])
   });
   nextFocus=Math.min(9,profile.cleared);
   const cp = loadRunCheckpoint();
-  if (cp) {
+  if (!profile.cleared) {
+    if (cp && !cp.daily && cp.postId === OUTPOSTS[0].id && cp.waveIndex < OUTPOSTS[0].nights.length - 1) {
+      resumeFromCheckpoint(cp);
+    } else {
+      if (!profile.updated) saveExpedition(profile);
+      setBattleRoute(activePost.id);
+      startRun();
+    }
+  } else if (cp) {
     const cpPost = OUTPOSTS.find((o) => o.id === cp.postId) || OUTPOSTS[0];
-    const cpName = cp.daily ? '无尽守夜' : cpPost.name;
+    const cpName = cp.daily ? '挑战模式' : cpPost.name;
+    const cpCleared = Math.min(cp.waveIndex + 1, cp.daily ? CHALLENGE_STAGE_COUNT : cpPost.nights.length);
     fieldCard(
-      '继续上次守夜？',
-      `检测到未完成的进度：${cpName} · 第 ${cp.waveIndex + 1} 夜营地（生命 ${cp.fenceHp}/3 · 晶石 ${cp.embers}）`,
-      '继续守夜',
+      '继续上次战斗？',
+      `上次进度：${cpName} · 已守住 ${cpCleared} ${cp.daily ? '关' : '夜'}（生命 ${cp.fenceHp}/3 · 晶石 ${cp.embers}）`,
+      cp.daily && cpCleared === CHALLENGE_STAGE_COUNT ? '完成结算' : '继续守夜',
       () => resumeFromCheckpoint(cp),
       '放弃并结算',
       () => {
         clearRunCheckpoint();
-        settleExpedition(profile, cpPost.id, false, cp.kills || 0, (cp.waveIndex || 0) + 1, Boolean(cp.daily));
+        settleExpedition(profile, cpPost.id, false, cp.kills || 0, cpCleared, Boolean(cp.daily));
         recordBattleTime(profile, cp.runBattleSec || 0);
         openMap();
       }
     );
-  } else if (!profile.updated && !profile.cleared && !history.bestWave && !Object.keys(history.unlocked).length) {
-    saveExpedition(profile);
-    setBattleRoute(1);
-    startRun();
   } else elOverlay.classList.remove('hidden');
 });
 async function openMap(initialPage = 'map', initialGroup = 'all') {
@@ -2636,11 +2669,11 @@ function animateFrame(now) {
         if (typeof next.needKills === 'number') break;
       }
 
-      // 清怪后：剩余普通晶石自动飞回手边并飘字，全部收完后进入营地（第 1 关教学晶石除外）
+      // 清怪 2 秒后收取仍在场的普通晶石；等晶石飞回再进营地或结算。
       if (waveSpawnCursor >= curWave.spawns.length && activeWolves.length === 0 && !loot.tutorialCrystal()) {
         if (loot.count() > 0) {
           waveClearDelay += dt;
-          if (!autoCollectTriggered && waveClearDelay >= 0.25) {
+          if (!autoCollectTriggered && waveClearDelay >= 2) {
             autoCollectTriggered = true;
             loot.startAutoCollect();
             waveClearDelay = 0;
@@ -2648,25 +2681,15 @@ function animateFrame(now) {
         } else {
           waveClearDelay += dt;
           if (waveClearDelay >= 0.75) {
-          if (!daily) {
-            recordWaveCleared(progressNight(waveIndex + 1));
-          } else {
-            const passed = waveIndex + 1;
-            if (passed >= 5) unlockAchievement('endless_5');
-            if (passed >= 10) unlockAchievement('endless_10');
-            if (passed >= 15) unlockAchievement('endless_15');
-          }
-          if (!daily && waveIndex >= WAVES.length - 1) {
-            endRun(true);
-          } else if (!daily && curWave.kind === 'elite') {
-            openUpgradeModal();
-          } else {
-            if (daily && (waveIndex + 1) % 5 === 0) {
-              embers += 12;
-              embersEarned += 12;
+            if (!daily) recordWaveCleared(progressNight(waveIndex + 1));
+            if (daily && waveIndex + 1 === 5) unlockAchievement('endless_5');
+            if (waveIndex >= WAVES.length - 1) {
+              endRun(true);
+            } else if (!daily && curWave.kind === 'elite') {
+              openUpgradeModal();
+            } else {
+              openShop();
             }
-            openShop();
-          }
           }
         }
       }
@@ -2715,8 +2738,8 @@ function animateFrame(now) {
       w.visual.update(dt,'idle');
       if(w.actionTime<=0) {
         if(howling) {
-          spawnWolf({type:'straight',x:-2.8,speed:7});
-          spawnWolf({type:'straight',x:2.8,speed:7});
+          spawnWolf({type:'straight',x:-2.8,speed:7,isReinforcement:true});
+          spawnWolf({type:'straight',x:2.8,speed:7,isReinforcement:true});
           showPopup(w.visual.root.position,'援军抵达','elite');
         }
         w.state='run'; w.visual.root.rotation.set(0,0,0);

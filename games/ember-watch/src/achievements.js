@@ -4,7 +4,7 @@ const STORAGE_KEY = 'ember_watch_profile_v1';
 const PROFILE_SCHEMA = 2;
 
 // 已发布的成就 ID 只增不删
-export const ACHIEVEMENTS = [
+const ACHIEVEMENTS = [
   { id: 'wave_1', icon: '🔥', name: '初燃微光', desc: '成功守住第 1 夜' },
   { id: 'wave_3', icon: '⚔️', name: '中流砥柱', desc: '通过第 3 夜赤眸突袭' },
   { id: 'clear_5', icon: '👑', name: '永夜守望者', desc: '通过第 5 夜' },
@@ -15,18 +15,19 @@ export const ACHIEVEMENTS = [
   { id: 'flame_boom', icon: '💥', name: '烈焰附魔师', desc: '穿过附魔烈焰门引爆范围火海' },
   { id: 'clear_10', icon: '🏔️', name: '雪原前哨之主', desc: '主线推进至第 10 夜' },
   { id: 'boss_kill', icon: '🐺', name: '狼王终结者', desc: '击败暗影狼王' },
-  { id: 'endless_5', icon: '🌙', name: '漫夜行者', desc: '无尽守夜撑过第 5 夜' },
-  { id: 'endless_10', icon: '🔥', name: '永夜不灭', desc: '无尽守夜撑过第 10 夜' },
+  { id: 'endless_5', icon: '🌙', name: '漫夜行者', desc: '守住挑战模式第 5 关' },
+  { id: 'endless_10', icon: '🔥', name: '永夜不灭', desc: '通关挑战模式' },
   { id: 'first_kill', icon: '🗡️', name: '初试锋芒', desc: '首次击退暗影影狼' },
   { id: 'first_recruit', icon: '✉️', name: '烽火征召', desc: '完成首次每日招募' },
-  { id: 'endless_15', icon: '🌌', name: '破晓守望', desc: '无尽守夜撑过第 15 夜' },
+  { id: 'endless_15', icon: '🌌', name: '破晓守望', desc: '旧版无尽守夜撑过第 15 夜', legacy: true },
 ];
 
 export const RANK_BOARDS = [
   { id: 1, name: '主线进度', unit: '夜' },
   { id: 2, name: '成就数', unit: '项' },
-  { id: 3, name: '无尽最高', unit: '夜' },
+  { id: 3, name: '挑战', unit: '关' },
   { id: 4, name: '守夜时长', unit: '秒', format: 'duration' },
+  { id: 5, name: '主线总星数', unit: '星' },
 ];
 
 // 读写保留不认识的字段，兼容新旧版本交替运行
@@ -59,11 +60,13 @@ export async function initProfile() {
 
 export function getProfileSnapshot() {
   const count = ACHIEVEMENTS.reduce((n, a) => n + (profile.unlocked[a.id] ? 1 : 0), 0);
+  const visibleAchievements = ACHIEVEMENTS.filter((a) => !a.legacy || profile.unlocked[a.id]);
   return {
     bestWave: profile.bestWave,
     unlocked: Object.assign({}, profile.unlocked),
     unlockedCount: count,
-    totalCount: ACHIEVEMENTS.length,
+    totalCount: visibleAchievements.length,
+    visibleAchievements,
   };
 }
 

@@ -816,6 +816,13 @@
       margin-right: 6px;
     }
     .chip-btn:last-child { margin-right: 0; }
+    #board-row .chip-btn {
+      min-width: 0;
+      padding-inline: 2px;
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+    #board-row .chip-btn:last-child { margin-right: 0; }
     .chip-btn.active {
       background: rgba(77, 178, 255, 0.25);
       border-color: #6bc8ff;
@@ -1307,10 +1314,11 @@
           <button class="chip-btn" data-period="all" type="button">总榜</button>
         </div>
         <div class="filter-row" id="board-row">
-          <button class="chip-btn active" data-board="1" type="button">主线进度</button>
+          <button class="chip-btn active" data-board="1" type="button">进度</button>
           <button class="chip-btn" data-board="2" type="button">成就数</button>
-          <button class="chip-btn" data-board="3" type="button">无尽最高</button>
-          <button class="chip-btn" data-board="4" type="button">守夜时长</button>
+          <button class="chip-btn" data-board="3" type="button">挑战</button>
+          <button class="chip-btn" data-board="4" type="button">时长</button>
+          <button class="chip-btn" data-board="5" type="button">星数</button>
         </div>
         <div class="my-rank-bar" id="my-rank-bar">
           <span>我的排名：--</span>

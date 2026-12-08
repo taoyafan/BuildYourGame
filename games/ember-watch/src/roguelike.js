@@ -7,7 +7,7 @@ function campCard(id,name,icon,tag,cost,maxStacks,description) {
   return {id,name,icon,tag,cost,maxStacks,desc:()=>description};
 }
 export const UPGRADE_CARDS = [
-  campCard('torch_radius','扩散火把','☄','火把强化',8,5,'爆炸半径扩大，波及相邻目标。'),
+  campCard('torch_radius','扩散火把','☄','火把强化',8,2,'爆炸半径扩大，波及相邻目标。'),
   campCard('torch_haste','迅投火把','☄','火把强化',8,5,'缩短投火间隔。'),
   campCard('knockback','震退','✴','强化蓝图',12,1,'满蓄命中时震退附近敌人，打断啃障与嚎叫。'),
   campCard('frost_pool','霜池','❄','防线',12,1,'雪道中段的池面持续减缓过境敌人。'),

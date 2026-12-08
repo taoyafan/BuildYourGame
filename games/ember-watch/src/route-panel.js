@@ -1,4 +1,4 @@
-import { OUTPOSTS, getDailyEndlessMod } from './campaign.js';
+import { OUTPOSTS, CHALLENGE_STAGE_COUNT, getDailyChallengeMod } from './campaign.js';
 import { sound } from './audio.js';
 import { triggerHaptic } from './xhs-bridge.js';
 import { unlockAchievement } from './achievements.js';
@@ -300,7 +300,7 @@ export function routePanel(p, select, launch) {
     const next = advanceGuide(p);
     supplyStep = 0;
     clearSpotlight();
-    // 串联的下一个引导如果入口在沙盘（补给 / 无尽守夜），自动切回沙盘立刻衔接
+    // 串联的下一个引导如果入口在沙盘（补给 / 挑战模式），自动切回沙盘立刻衔接
     if (next === 'supply' || next === 'endless') {
       page = 'map';
       armedSlot = null;
@@ -445,8 +445,8 @@ export function routePanel(p, select, launch) {
         }
       } else if (g === 'endless') {
         if (page !== 'map') { page = 'map'; render(); return; }
-        const mod = getDailyEndlessMod();
-        showSpotlight(panel.querySelector('[data-guide="open-endless"]'), `「无尽守夜」已开放！今日主题「${mod.name}」，无限夜数挑战、每日首战额外 +15 金币，成绩计入无尽榜。`, { label: '知道了' });
+        const mod = getDailyChallengeMod();
+        showSpotlight(panel.querySelector('[data-guide="open-endless"]'), `「挑战模式」已开放！共 ${CHALLENGE_STAGE_COUNT} 关，今日主题「${mod.name}」，每日首战额外 +15 金币，成绩计入挑战榜。`, { label: '知道了' });
       }
     });
   }
@@ -568,8 +568,8 @@ export function routePanel(p, select, launch) {
       if (p.guide === 'supply') sup.classList.add('guide-glow');
     }
     if (p.cleared >= 5) {
-      const mod = getDailyEndlessMod();
-      const btn = button(tabs, '无尽守夜', () => begin(true), '', !p.armory.length && p.cleared >= 7);
+      const mod = getDailyChallengeMod();
+      const btn = button(tabs, '挑战模式', () => begin(true), '', !p.armory.length && p.cleared >= 7);
       btn.dataset.guide = 'open-endless';
       btn.title = '今日主题：' + mod.name;
       if (p.guide === 'endless') btn.classList.add('guide-glow');

@@ -44,7 +44,7 @@ export const OUTPOSTS = [
     night('啃障狼正在逼近',[breaker(0.5),...pack(3,0,3),elite(6)]),
     night('侧路正绕过木桩',[breaker(0.5),...runners(2),...runners(5),elite(7)]),
     night('守住桥面最后一波',[breaker(0.5),...runners(2.5),...pack(4.5,0,4),elite(8)])]],
-  ['北岸桥头堡','范围标枪 · 无尽守夜',[
+  ['北岸桥头堡','范围标枪 · 挑战模式',[
     night('招募另一位携带的同伴',[...runners(0.5),...pack(3,0,4)]),
     night('借减速留住领头狼',[...pack(0.5,1,4),...runners(4),elite(6)]),
     night('两路夹击',[...runners(0.5),breaker(2),...strongPack(5)]),
@@ -82,19 +82,23 @@ export const OUTPOSTS = [
     night('狼王半血时召来援军',[wolf(0.5,0,'boss',3.4),...runners(6),elite(10)],'boss')]],
 ].map(([name,reward,nights],i)=>({ id:i+1,name,reward,nights:nights.map((n,j)=>({...n,name:name+' · 第 '+(j+1)+' 夜'})) }));
 
-export const ENDLESS_MODIFIERS = [
-  { id: 'swift', name: '疾风狼潮', desc: '快狼增多、整体移速略升', speedMul: 1.12, crystalMul: 1 },
-  { id: 'iron', name: '铁甲冲阵', desc: '披甲兽提前登场，考验破甲', speedMul: 1.0, crystalMul: 1 },
-  { id: 'rich', name: '双倍晶石', desc: '晶石掉落翻倍，但兽潮更密', speedMul: 1.04, crystalMul: 2 },
-  { id: 'elite', name: '精英狂潮', desc: '赤眸与嚎叫狼更频繁出没', speedMul: 1.0, crystalMul: 1 },
+export const CHALLENGE_STAGE_COUNT = 10;
+export const CHALLENGE_MODIFIERS = [
+  { id: 'swift', name: '疾风狼潮', desc: '快狼增多、整体移速略升', speedMul: 1.12 },
+  { id: 'iron', name: '铁甲冲阵', desc: '披甲兽提前登场，考验破甲', speedMul: 1.0 },
+  { id: 'elite', name: '精英狂潮', desc: '赤眸与嚎叫狼更频繁出没', speedMul: 1.0 },
 ];
 
-export function getDailyEndlessMod(date = new Date()) {
+export function getDailyChallengeMod(date = new Date()) {
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-  return ENDLESS_MODIFIERS[Math.abs(day) % ENDLESS_MODIFIERS.length];
+  return CHALLENGE_MODIFIERS[Math.abs(day) % CHALLENGE_MODIFIERS.length];
 }
 
-export function createEndlessNight(nightNum, mod = getDailyEndlessMod()) {
+export function createChallengeStages(mod = getDailyChallengeMod()) {
+  return Array.from({ length: CHALLENGE_STAGE_COUNT }, (_, index) => createChallengeStage(index + 1, mod));
+}
+
+function createChallengeStage(nightNum, mod) {
   const tier = Math.max(0, nightNum - 1);
   const speedScale = (1 + Math.min(0.45, tier * 0.025)) * (mod.speedMul || 1);
   const hpBonus = Math.floor(tier / 4);
@@ -116,7 +120,7 @@ export function createEndlessNight(nightNum, mod = getDailyEndlessMod()) {
     spawns.push(elite(7.5, -2.2), elite(9.5, 2.2));
     if (nightNum >= 15) spawns.push(howl(11));
   } else {
-    const groups = Math.min(5, 2 + Math.floor(nightNum / 2) + (mod.id === 'rich' ? 1 : 0));
+    const groups = Math.min(5, 2 + Math.floor(nightNum / 2));
     let t = 0.5;
     for (let g = 0; g < groups; g++) {
       const side = g % 2 === 0 ? -1.8 : 1.8;
@@ -141,11 +145,21 @@ export function createEndlessNight(nightNum, mod = getDailyEndlessMod()) {
     }
   }
   spawns.sort((a, b) => a.delay - b.delay);
+  const crystalBudget = Math.min(20, 8 + 4 * nightNum);
+  const bossValue = isBoss ? BOSS_CRYSTAL_COUNT * (STANDARD_CRYSTAL_MEAN + BOSS_CRYSTAL_BONUS) : 0;
+  const regularBudget = crystalBudget - bossValue;
+  const regularSpawns = spawns.filter((spawn) => spawn.type !== 'boss');
+  const chances = regularSpawns.map((spawn) => ENEMY_STATS[spawn.type].crystalChance);
+  const expectedDrops = chances.reduce((sum, chance) => sum + chance, 0);
+  // 稀疏关卡适当提高掉率，密集关卡优先降低面值。
+  const chanceScale = Math.min(1 / Math.max(...chances), regularBudget / expectedDrops,
+    Math.max(1, regularBudget / (5 * expectedDrops)));
   return {
-    name: `无尽守夜 · 第 ${nightNum} 夜`,
+    name: `挑战模式 · 第 ${nightNum} 关`,
     subtitle: `${mod.name} · ${mod.desc}`,
     spawns: spawns.map(scaleWolf),
     kind: isBoss ? 'boss' : nightNum % 5 === 0 ? 'elite' : 'normal',
+    crystalDrop: { chanceScale, meanValue: regularBudget / (expectedDrops * chanceScale) },
   };
 }
 
@@ -169,6 +183,9 @@ export const INTEREST_MAX = 6;
 export const HEADSHOT_BONUS = 1;
 export const AIR_KILL_BONUS = 1;
 export const BOSS_SUMMON_COUNT = 4;
+export const BOSS_CRYSTAL_COUNT = 3;
+export const BOSS_CRYSTAL_BONUS = 1;
+const STANDARD_CRYSTAL_MEAN = 3.3;
 
 export const SHOP_OFFER_COUNT = 4;
 export const SHOP_REFRESH_BASE = 2;
@@ -182,19 +199,15 @@ export function getCardPrice(card) {
 export function getHealPrice(healBuys = 0) {
   return HEAL_ITEM.cost + Math.max(0, healBuys) * HEAL_PRICE_STEP;
 }
-export function rollCrystalValue(isEndless, nightNum, isRichMod = false, bonus = 0) {
+export function rollCrystalValue(bonus = 0) {
   const r = Math.random();
-  let v;
-  if (!isEndless || nightNum <= 4) {
-    // 主线 / 无尽前期：随机 2–5（期望 3.3）
-    v = r < 0.25 ? 2 : r < 0.60 ? 3 : r < 0.85 ? 4 : 5;
-  } else if (nightNum >= 10) {
-    // 无尽第 10 夜起：随机 1–3，小概率暴击 4–5（期望 ~1.58）
-    v = r < 0.64 ? 1 : r < 0.86 ? 2 : r < 0.94 ? 3 : r < 0.98 ? 4 : 5;
-  } else {
-    // 无尽第 5–9 夜：随机 1–3，小概率暴击 4–5（期望 ~1.79）
-    v = r < 0.52 ? 1 : r < 0.80 ? 2 : r < 0.92 ? 3 : r < 0.97 ? 4 : 5;
-  }
-  return v + (isRichMod ? 1 : 0) + bonus;
+  return (r < 0.25 ? 2 : r < 0.60 ? 3 : r < 0.85 ? 4 : 5) + bonus;
+}
+
+export function rollChallengeCrystalValue(meanValue) {
+  const spread = Math.min(1.5, Math.max(0, meanValue - 1));
+  const value = Math.max(1, meanValue + (2 * Math.random() - 1) * spread);
+  const lower = Math.floor(value);
+  return lower + Number(Math.random() < value - lower);
 }
 export const HEAL_ITEM = { id: 'campfire_heal', icon: '❤️', name: '篝火疗伤', tag: '恢复', cost: 10, desc: '恢复 1 颗心（上限 3）。' };

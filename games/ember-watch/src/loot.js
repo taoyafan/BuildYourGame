@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 // 雪地余烬晶石 + 拾取钩爪：轻点晶石甩出钩爪，把晶石拽回手边
-const CRYSTAL_LIFE = 6.0;
+const CRYSTAL_LIFE = 5.0;
 const HOOK_OUT_TIME = 0.18;
 const HOOK_BACK_TIME = 0.32;
 
@@ -62,7 +62,7 @@ export function createLootSystem(scene) {
     if (!opts.tutorial && crystals.length >= 20) {
       let nearest = null, bestD = Infinity;
       for (const c of crystals) {
-        if (c.hooked || c.tutorial) continue;
+        if (c.hooked || c.tutorial || c.flying) continue;
         const d = (c.mesh.position.x - cx) ** 2 + (c.mesh.position.z - cz) ** 2;
         if (d < bestD) { bestD = d; nearest = c; }
       }
