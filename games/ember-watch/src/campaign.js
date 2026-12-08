@@ -43,7 +43,7 @@ export const OUTPOSTS = [
     night('留意桥边的快狼',[...runners(0.5),...pack(4,0,3)]),
     night('啃障狼正在逼近',[breaker(0.5),...pack(3,0,3),elite(6)]),
     night('侧路正绕过木桩',[breaker(0.5),...runners(2),...runners(5),elite(7)])]],
-  ['北岸桥头堡','范围标枪 · 每日挑战',[
+  ['北岸桥头堡','范围标枪 · 无尽守夜',[
     night('招募另一位携带的同伴',[...runners(0.5),...pack(3,0,4)]),
     night('借减速留住领头狼',[...pack(0.5,1,4),...runners(4),elite(6)]),
     night('两路夹击',[...runners(0.5),breaker(2),...strongPack(5)])]],
@@ -55,12 +55,12 @@ export const OUTPOSTS = [
     night('认准银色肩甲，侧身时命中有额外伤害',[{...armor(0.5),hp:3}]),
     night('先守住快狼，再迎击披甲兽',[wolf(0.5,-2,'strafe',7.4),{...armor(3.5),hp:4},wolf(11,2)]),
     night('打断嚎叫，再守住矿道出口',[howl(0.5),{...armor(7),hp:4,needClear:true},...pack(14,-1,2,6)])]],
-  ['内谷关隘','余烬采集员',[
+  ['内谷关隘','晶石采集员',[
     night('甲板掩护后排',[armor(0.5),...pack(1.8,0,4)]),
     night('留意越过前排的快狼',[armor(0.5),...runners(2),...runners(5)]),
     night('守住两翼',[armor(0.4),breaker(2),howl(3),...strongPack(5)])]],
   ['山口双塔','霜池蓝图 · 第二防线位',[
-    night('为下一座营地积攒余烬',[...pack(0.5,-2,3),...pack(3,2,3)]),
+    night('为下一座营地积攒晶石',[...pack(0.5,-2,3),...pack(3,2,3)]),
     night('左塔来敌',[breaker(0.5),...runners(2),elite(5)]),
     night('分兵守住两塔',[howl(0.5),armor(2),...pack(5,1,3)]),
     night('双塔最后一夜',[...runners(0.5),armor(2),howl(4),...strongPack(6)])]],
@@ -70,12 +70,71 @@ export const OUTPOSTS = [
     night('狼王半血时召来援军',[wolf(0.5,0,'boss',3.4),...runners(6),elite(10)],'boss')]],
 ].map(([name,reward,nights],i)=>({ id:i+1,name,reward,nights:nights.map((n,j)=>({...n,name:name+' · 第 '+(j+1)+' 夜'})) }));
 
-export function dailyNights(date) {
+export const ENDLESS_MODIFIERS = [
+  { id: 'swift', name: '疾风狼潮', desc: '快狼增多、整体移速略升', speedMul: 1.12, crystalMul: 1 },
+  { id: 'iron', name: '铁甲冲阵', desc: '披甲兽提前登场，考验破甲', speedMul: 1.0, crystalMul: 1 },
+  { id: 'rich', name: '双倍晶石', desc: '晶石掉落翻倍，但兽潮更密', speedMul: 1.04, crystalMul: 2 },
+  { id: 'elite', name: '精英狂潮', desc: '赤眸与嚎叫狼更频繁出没', speedMul: 1.0, crystalMul: 1 },
+];
+
+export function getDailyEndlessMod(date = new Date()) {
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-  return [0,1,2].map((offset) => {
-    const source = OUTPOSTS[1+(day+offset)%4].nights;
-    return {...source[(day+offset)%source.length], name:'每日挑战 · 第 '+(offset+1)+' 夜'};
-  });
+  return ENDLESS_MODIFIERS[Math.abs(day) % ENDLESS_MODIFIERS.length];
+}
+
+export function createEndlessNight(nightNum, mod = getDailyEndlessMod()) {
+  const tier = Math.max(0, nightNum - 1);
+  const speedScale = (1 + Math.min(0.45, tier * 0.025)) * (mod.speedMul || 1);
+  const hpBonus = Math.floor(tier / 4);
+  const isBoss = nightNum >= 10 && nightNum % 5 === 0;
+  const spawns = [];
+  const scaleWolf = (w) => {
+    const baseHp = ENEMY_STATS[w.type]?.hp ?? 1;
+    const extraHp = w.type === 'boss' ? Math.floor((nightNum / 5 - 2) * 8) : (w.type === 'straight' || w.type === 'strafe' ? Math.floor(tier / 7) : hpBonus);
+    return {
+      ...w,
+      speed: Number((w.speed * speedScale).toFixed(2)),
+      ...(extraHp > 0 ? { hp: (w.hp || baseHp) + extraHp } : {}),
+    };
+  };
+
+  if (isBoss) {
+    spawns.push(wolf(0.5, 0, 'boss', 3.4));
+    spawns.push(...runners(4.5));
+    spawns.push(elite(7.5, -2.2), elite(9.5, 2.2));
+    if (nightNum >= 15) spawns.push(howl(11));
+  } else {
+    const groups = Math.min(5, 2 + Math.floor(nightNum / 2) + (mod.id === 'rich' ? 1 : 0));
+    let t = 0.5;
+    for (let g = 0; g < groups; g++) {
+      const side = g % 2 === 0 ? -1.8 : 1.8;
+      const count = Math.min(5, 2 + Math.floor((nightNum + g) / 3));
+      spawns.push(...pack(t, side * 0.7, count, 6.6));
+      if (mod.id === 'swift' || nightNum >= 4) {
+        spawns.push(...runners(t + 1.4));
+      }
+      if (nightNum >= 3 && g === 0) {
+        spawns.push(breaker(t + 0.6));
+      }
+      if ((nightNum >= 4 || mod.id === 'elite') && g % 2 === 1) {
+        spawns.push(elite(t + 1.2, -side));
+      }
+      if ((nightNum >= 5 || mod.id === 'elite') && g === groups - 1) {
+        spawns.push(howl(t + 1.6));
+      }
+      if ((nightNum >= 7 || (mod.id === 'iron' && nightNum >= 3)) && g === Math.floor(groups / 2)) {
+        spawns.push(armor(t + 0.8));
+      }
+      t += Math.max(2.4, 3.8 - tier * 0.08);
+    }
+  }
+  spawns.sort((a, b) => a.delay - b.delay);
+  return {
+    name: `无尽守夜 · 第 ${nightNum} 夜`,
+    subtitle: `${mod.name} · ${mod.desc}`,
+    spawns: spawns.map(scaleWolf),
+    kind: isBoss ? 'boss' : nightNum % 5 === 0 ? 'elite' : 'normal',
+  };
 }
 
 // reward：击杀直接获得的余烬；crystalChance/crystalValue：雪地掉落的余烬晶石

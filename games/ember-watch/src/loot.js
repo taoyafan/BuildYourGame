@@ -177,7 +177,7 @@ export function createLootSystem(scene) {
       setLine(handWorld, c.mesh.position);
       if (k >= 1) {
         const value = c.value;
-        const pos = c.mesh.position.clone();
+        const pos = hook.start.clone();
         removeCrystal(c);
         hook = null;
         hookLine.visible = false;
@@ -186,15 +186,39 @@ export function createLootSystem(scene) {
     }
   }
 
-  function magnet(origin,onCollect) {
-    let collected=0;
-    for(const c of crystals.slice()) {
-      if(c.hooked || c.tutorial || c.mesh.position.distanceTo(origin)>22) continue;
-      onCollect(c.value,c.mesh.position.clone());
+  function magnet(centerWorld, onCollect, radius = 10) {
+    const candidates = crystals.filter((c) => !c.hooked && !c.tutorial);
+    if (!candidates.length) return 0;
+    let center = centerWorld;
+    if (!center) {
+      center = candidates[0].mesh.position;
+    } else if (!candidates.some((c) => c.mesh.position.distanceTo(center) <= radius)) {
+      let nearest = candidates[0];
+      let bestD = nearest.mesh.position.distanceToSquared(center);
+      for (const c of candidates) {
+        const d = c.mesh.position.distanceToSquared(center);
+        if (d < bestD) { bestD = d; nearest = c; }
+      }
+      center = nearest.mesh.position.clone();
+    }
+    let collected = 0;
+    for (const c of candidates) {
+      if (c.mesh.position.distanceTo(center) > radius) continue;
+      onCollect(c.value, c.mesh.position.clone());
       removeCrystal(c);
       collected++;
     }
     return collected;
+  }
+
+  function pickOneCrystal(onCollect) {
+    const c = crystals.find((item) => !item.hooked && !item.tutorial);
+    if (!c) return null;
+    const pos = c.mesh.position.clone();
+    const value = c.value;
+    removeCrystal(c);
+    onCollect(value, pos);
+    return pos;
   }
   function count() {
     return crystals.length;
@@ -222,5 +246,5 @@ export function createLootSystem(scene) {
     hookLine.visible = false;
   }
 
-  return { available:c=>crystals.includes(c) && !c.hooked, magnet, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
+  return { available:c=>crystals.includes(c) && !c.hooked, magnet, pickOneCrystal, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
 }

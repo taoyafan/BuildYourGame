@@ -33,31 +33,52 @@
     .topbar {
       position: fixed;
       top: 0;
-      left: 16px;
-      right: 16px;
-      padding-top: 14px;
-      padding-top: var(--content-top, 14px);
+      left: 12px;
+      right: 12px;
+      padding-top: 12px;
+      padding-top: var(--content-top, 12px);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
       pointer-events: none;
       z-index: 10;
     }
     .pill-group {
       display: flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      min-width: 0;
+      flex: 1 1 auto;
     }
     .pill-group .pill + .pill {
-      margin-left: 8px;
+      margin-left: 6px;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      gap: 6px;
     }
     .pill {
-      padding: 6px 12px;
+      padding: 5px 10px;
       border-radius: 999px;
-      background: rgba(11, 20, 36, 0.72);
+      background: rgba(11, 20, 36, 0.76);
       border: 1px solid rgba(135, 192, 255, 0.25);
       backdrop-filter: blur(6px);
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.4px;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      line-height: 1.3;
+    }
+    #hud-wave {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 58vw;
+    }
+    #hud-kills {
+      flex-shrink: 0;
     }
     #mute-btn {
       pointer-events: auto;
@@ -364,10 +385,10 @@
     /* 已选肉鸽强化轻量展示条 */
     #hud-builds {
       position: fixed;
-      top: 56px;
-      top: calc(var(--content-top, 14px) + 40px);
-      left: 16px;
-      right: 16px;
+      top: 58px;
+      top: calc(var(--content-top, 12px) + 42px);
+      left: 12px;
+      right: 12px;
       display: flex;
       flex-wrap: wrap;
       pointer-events: none;
@@ -887,7 +908,8 @@
     .kit-heading { display:flex; align-items:center; justify-content:space-between; }
     .kit-heading small { color:#c9b581; font-size:12px; letter-spacing:1px; }
     .kit-heading h2 { font:700 25px Georgia,"Songti SC","SimSun",serif; letter-spacing:2px; margin:4px 0; }
-    .balance { font-size:12px; color:#ffdb86; white-space:nowrap; }
+    .balance { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#ffdb86; white-space:nowrap; }
+    .coin-canvas { display:block; flex:0 0 auto; }
     #route-panel p { font-size:13px; line-height:1.5; margin:6px 0; color:#cad4c9; }
     #route-panel .route-reward { color:#f4dfad; }
     #route-panel button {
@@ -946,29 +968,39 @@
     .reward-card { width:100%; max-width:340px; padding:26px 22px 22px; border:1px solid #c7ae70; border-radius:14px; background:linear-gradient(165deg,rgba(44,62,64,0.92),rgba(20,33,38,0.96)); box-shadow:0 16px 48px rgba(4,12,18,0.72),0 0 40px rgba(232,190,104,0.2),inset 0 1px 0 rgba(255,236,184,0.28); display:flex; flex-direction:column; align-items:center; animation:award-in .48s ease-out both; }
     #reward-tag { display:inline-block; padding:4px 12px; border-radius:999px; background:rgba(233,204,145,0.16); border:1px solid rgba(233,204,145,0.5); color:#ffe3a4; font-size:12px; font-weight:700; letter-spacing:1.6px; margin-bottom:16px; }
     .reward-medal,.recruit-seal { width:92px; height:92px; display:flex; align-items:center; justify-content:center; line-height:1; border:2px solid #d9bf82; border-radius:50%; color:#ffe6a6; font-size:42px; text-align:center; background:radial-gradient(#6a5e32,#25393c 72%); box-shadow:0 0 36px rgba(232,188,96,0.55),inset 0 0 0 5px #2e3e41; animation:award-in .55s ease-out both; }
-    .recruit-seal { width:76px; height:76px; margin:8px auto; }
+    .recruit-seal { width:80px; height:80px; margin:16px auto 10px; }
     .reward-medal canvas { width:68px; height:54px; display:block; }
+    .recruit-seal canvas { width:60px; height:48px; display:block; }
     #reward-caption { margin:14px 0 4px; color:#c8be96; font-size:12px; letter-spacing:2.4px; }
-    #unlock-title { margin:0; font-size:24px; }
-    #unlock-guide { max-width:280px; color:#e6ece0; font-size:14px; margin:10px 0 6px; }
-    #unlock-where { font-size:12px; color:#9ec2be; letter-spacing:0.6px; margin-bottom:14px; }
+    #unlock-title { margin:0; font-size:22px; }
+    #unlock-list { display:flex; flex-direction:column; gap:6px; width:100%; margin:10px 0 4px; align-items:center; }
+    #unlock-list:empty { display:none; }
+    .unlock-line { padding:4px 12px; border-radius:8px; background:rgba(255,222,148,0.12); border:1px solid rgba(220,185,112,0.35); color:#ffe5ad; font-size:15px; font-weight:700; }
+    #unlock-guide { max-width:280px; color:#e6ece0; font-size:14px; margin:8px 0 6px; }
+    #unlock-where { font-size:12px; color:#9ec2be; letter-spacing:0.6px; margin-bottom:10px; }
+    #reward-choice { width:100%; display:flex; flex-direction:column; gap:8px; margin:8px 0 12px; }
+    #reward-choice:empty { display:none; }
+    .reward-pick-btn { width:100%; margin:0 !important; padding:10px 12px !important; text-align:left; display:flex; align-items:center; gap:10px; background:linear-gradient(115deg,#304548,#223438) !important; color:#f0ead8 !important; border:1px solid #c7ae70 !important; border-radius:8px !important; }
+    .reward-pick-btn canvas { width:44px; height:36px; flex:0 0 auto; display:block; }
+    .reward-pick-btn .rp-copy { flex:1; }
+    .reward-pick-btn .rp-copy strong { display:block; font-size:15px; color:#ffe3a4; }
+    .reward-pick-btn .rp-copy small { display:block; font-size:12px; color:#c6d4ce; font-weight:400; margin-top:2px; }
     #reward-tag:empty,#reward-caption:empty,#unlock-title:empty,#unlock-guide:empty,#unlock-where:empty { display:none; }
-    #reward-gold { display:inline-block; padding:7px 18px; border-radius:999px; background:rgba(255,204,112,0.12); border:1px solid rgba(220,185,112,0.42); color:#ffe0a4; font-size:15px; letter-spacing:1px; margin:14px 0 18px; }
+    #reward-gold { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:7px 18px; border-radius:999px; background:rgba(255,204,112,0.12); border:1px solid rgba(220,185,112,0.42); color:#ffe0a4; font-size:15px; letter-spacing:1px; margin:12px 0 16px; }
     #reward-next { width:100%; margin-right:0; }
     @keyframes award-in { from {opacity:.15;transform:scale(.86) translateY(10px);} to {opacity:1;transform:scale(1) translateY(0);} }
     #pause-btn {pointer-events:auto;color:#ffeacd;cursor:pointer;}
     #withdraw { display:block; margin:14px auto 0; padding:4px 10px; color:#9fa69c; background:transparent; border:none; font-size:13px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
     #withdraw[hidden] { display:none; }
-    #route-panel[data-page=pack],#route-panel[data-page=recruit] { top:var(--content-top,12px); bottom:12px; max-height:none; max-width:540px; padding:14px 16px; }
+    #route-panel[data-page=pack],#route-panel[data-page=supply] { top:var(--content-top,12px); bottom:12px; max-height:none; max-width:540px; padding:14px 16px; }
     #route-panel[data-page=pack] { display:flex; flex-direction:column; overflow:hidden; }
     .pack-fixed { flex:0 0 auto; }
     .pack-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; margin-top:8px; padding-right:2px; }
     .slot-section { margin-top:8px; }
     .slot-label { font-size:12px; color:#c9b581; letter-spacing:1px; margin-bottom:6px; }
-    .slot-groups { display:flex; align-items:center; flex-wrap:wrap; }
+    .slot-groups-stack { display:flex; flex-direction:column; gap:10px; }
     .slot-row { display:flex; align-items:center; }
-    .slot-row .slot-box + .slot-box { margin-left:6px; }
-    .slot-divider { width:1px; height:32px; background:rgba(170,141,85,0.45); margin:0 10px; }
+    .slot-row .slot-box + .slot-box { margin-left:8px; }
     #route-panel .slot-box {
       position:relative; width:48px; height:48px; padding:0; display:flex; align-items:center; justify-content:center;
       border:1px solid #6b7f78; border-radius:8px; background:linear-gradient(150deg,#253d42,#17282c);
@@ -979,16 +1011,39 @@
     #route-panel .slot-box.chosen { background:#374a3c; border-color:#f0cf82; box-shadow:0 0 12px rgba(240,207,130,0.45); }
     .slot-box canvas { width:38px; height:30px; display:block; }
     .slot-toast {
-      margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(26,42,46,0.94);
-      border:1px solid #c7ae70; color:#ffe3a7; font-size:12px; line-height:1.4;
+      margin-top:8px; padding:8px 10px; border-radius:6px; background:rgba(26,42,46,0.96);
+      border:1px solid #c7ae70; color:#ffe3a7; font-size:12px; line-height:1.45;
+      display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
     }
-    .pack-caption { font-size:14px; color:#e5d6aa; }
+    #route-panel .slot-buy-btn {
+      padding:5px 10px; font-size:12px; color:#2e1f0d; border-color:#e4c077;
+      background:linear-gradient(120deg,#efd49b,#dcad5b); flex-shrink:0;
+    }
+    .center-text { text-align:center; }
+    .recruit-pity { text-align:center; font-size:12px !important; color:#a9d2ce !important; }
+    #route-panel .recruit-btn { width:100%; margin-top:10px; }
+    .pack-caption { font-size:15px; color:#ffe3a7; margin:6px 0; }
     .pack-guide { margin-top:8px; font-size:13px; color:#ffe0a3; line-height:1.55; }
     #route-panel .pack-guide button { margin-left:8px; padding:5px 8px; }
     #route-panel .guide-glow { border-color:#e8c683; color:#ffe1a4; }
-    /* 聚光灯强引导：四边遮罩挖空目标，窗口外拦截点击 */
+    /* 聚光灯强引导：四边遮罩挖空目标，窗口外拦截点击 + 动态指向箭头 */
     .guide-shade { position:fixed; background:rgba(4,10,16,0.74); z-index:33; pointer-events:auto; }
     .guide-ring { position:fixed; z-index:34; pointer-events:none; border:2px solid #ffda85; border-radius:8px; box-shadow:0 0 18px rgba(255,210,112,0.75); }
+    .guide-arrow {
+      position:fixed; z-index:36; pointer-events:none; width:0; height:0;
+      transform:translateX(-50%);
+      filter:drop-shadow(0 0 8px rgba(255,215,120,0.95));
+    }
+    .guide-arrow.point-up {
+      border-left:10px solid transparent; border-right:10px solid transparent; border-bottom:14px solid #ffe08a;
+      animation:guide-bounce-up 0.9s ease-in-out infinite;
+    }
+    .guide-arrow.point-down {
+      border-left:10px solid transparent; border-right:10px solid transparent; border-top:14px solid #ffe08a;
+      animation:guide-bounce-down 0.9s ease-in-out infinite;
+    }
+    @keyframes guide-bounce-up { 0%,100% { transform:translate(-50%,0); } 50% { transform:translate(-50%,6px); } }
+    @keyframes guide-bounce-down { 0%,100% { transform:translate(-50%,0); } 50% { transform:translate(-50%,-6px); } }
     .guide-tip {
       position:fixed; z-index:35; max-width:300px; padding:12px 14px; border-radius:10px;
       border:1px solid #c7ae70; background:linear-gradient(150deg,#253e42,#172629);
@@ -998,15 +1053,16 @@
       display:block; margin:10px 0 0 auto; padding:6px 16px; border:1px solid #c7ae70;
       border-radius:6px; background:#e9cc91; color:#2f2212; font-weight:700; font-size:13px; cursor:pointer;
     }
-    .gear-sigil { height:46px; line-height:29px; }
+    .gear-sigil { flex:0 0 46px; height:48px; line-height:29px; padding-top:2px; text-align:center; background:#182d32; border:1px solid #988356; border-radius:8px; margin-right:10px; }
     .gear-sigil canvas { display:block; width:36px; height:30px; margin:0 auto; }
     .gear-sigil small { display:block; font-size:10px; line-height:12px; }
-    .gear-sigil[data-kind="同伴"] { border-radius:45% 45% 5px 5px; color:#d5d8ab; }
-    .gear-sigil[data-kind="蓝图"] { border-radius:2px; background:repeating-linear-gradient(0deg,#304850,#304850 7px,#425d63 8px); color:#c8eee7; }
+    .gear-sigil[data-kind="武器"] { background:linear-gradient(160deg,#47331d,#241b14); border-color:#e0a458; border-radius:10px 3px 10px 3px; color:#ffd79a; }
+    .gear-sigil[data-kind="副具"] { background:linear-gradient(160deg,#1d453b,#122624); border-color:#5ec9a8; border-radius:50% 50% 10px 10px; color:#9ef5d8; }
+    .gear-sigil[data-kind="同伴"] { background:linear-gradient(160deg,#3b2b4a,#1f1c2e); border-color:#c99ae8; border-radius:46% 46% 6px 6px; color:#e9d0ff; }
+    .gear-sigil[data-kind="蓝图"] { border-radius:3px; border-color:#6bc6e6; background:repeating-linear-gradient(0deg,#1c3b4c,#1c3b4c 7px,#264d61 8px); color:#b2ecff; }
     .gear-copy .gear-values { font-size:11px; color:#ddc392; }
-    #route-panel .recruit-seal { margin:20px auto; }
     #route-panel .post-intel { border-left:2px solid #b29a64; padding-left:8px; }
-    @media(prefers-reduced-motion:reduce) { .reward-medal,.recruit-seal { animation:none; } }
+    @media(prefers-reduced-motion:reduce) { .reward-medal,.recruit-seal,.guide-arrow { animation:none; } }
   </style>
 </head>
 <body>
@@ -1017,7 +1073,7 @@
       <div class="pill" id="hud-wave">第 1 夜</div>
       <div class="pill" id="hud-kills">击退 0</div>
     </div>
-    <div><button class="pill" type="button" id="pause-btn" aria-label="暂停守夜" hidden>Ⅱ</button> <button class="pill" id="mute-btn">🔊 音效</button></div>
+    <div class="topbar-actions"><button class="pill" type="button" id="pause-btn" aria-label="暂停守夜" hidden>Ⅱ</button><button class="pill" id="mute-btn">🔊</button></div>
   </div>
 
   <div id="hud-builds"></div>
@@ -1066,7 +1122,7 @@
   <div id="shop-overlay" class="hidden">
     <div class="upgrade-panel">
       <div class="upgrade-title" id="shop-title">营地篝火</div>
-      <div class="upgrade-sub" id="shop-sub">🔥 余烬 0 · 点击购买，可以多买</div>
+      <div class="upgrade-sub" id="shop-sub">💎 晶石 0 · 点击购买，可以多买</div>
       <p id="camp-hint" hidden></p>
       <div id="shop-items"></div>
       <div class="shop-actions">
@@ -1085,11 +1141,13 @@
   <section id="reward-screen" class="field-layer" role="dialog" aria-labelledby="unlock-title" hidden>
     <div class="reward-card">
       <span id="reward-tag"></span>
-      <div class="reward-medal" aria-hidden="true">✧</div>
+      <div class="reward-medal" aria-hidden="true"></div>
       <small id="reward-caption"></small>
       <h1 id="unlock-title"></h1>
+      <div id="unlock-list"></div>
       <p id="unlock-guide"></p>
       <small id="unlock-where"></small>
+      <div id="reward-choice"></div>
       <strong id="reward-gold"></strong>
       <button id="reward-next" type="button">查看战报　›</button>
     </div>
@@ -1122,8 +1180,10 @@
           <button class="chip-btn" data-period="all" type="button">总榜</button>
         </div>
         <div class="filter-row" id="board-row">
-          <button class="chip-btn active" data-board="1" type="button">最高守夜进度</button>
-          <button class="chip-btn" data-board="2" type="button">成就达成数</button>
+          <button class="chip-btn active" data-board="1" type="button">主线进度</button>
+          <button class="chip-btn" data-board="2" type="button">成就数</button>
+          <button class="chip-btn" data-board="3" type="button">无尽最高</button>
+          <button class="chip-btn" data-board="4" type="button">守夜时长</button>
         </div>
         <div class="my-rank-bar" id="my-rank-bar">
           <span>我的排名：--</span>

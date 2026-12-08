@@ -15,11 +15,15 @@ export const ACHIEVEMENTS = [
   { id: 'flame_boom', icon: '💥', name: '烈焰附魔师', desc: '穿过附魔烈焰门引爆范围火海' },
   { id: 'clear_10', icon: '🏔️', name: '雪原前哨之主', desc: '主线推进至第 10 夜' },
   { id: 'boss_kill', icon: '🐺', name: '狼王终结者', desc: '击败暗影狼王' },
+  { id: 'endless_5', icon: '🌙', name: '漫夜行者', desc: '无尽守夜撑过第 5 夜' },
+  { id: 'endless_10', icon: '🔥', name: '永夜不灭', desc: '无尽守夜撑过第 10 夜' },
 ];
 
 export const RANK_BOARDS = [
-  { id: 1, name: '最高守夜进度', unit: '夜' },
-  { id: 2, name: '成就达成数', unit: '项' },
+  { id: 1, name: '主线进度', unit: '夜' },
+  { id: 2, name: '成就数', unit: '项' },
+  { id: 3, name: '无尽最高', unit: '夜' },
+  { id: 4, name: '守夜时长', unit: '秒', format: 'duration' },
 ];
 
 // 读写保留不认识的字段，兼容新旧版本交替运行

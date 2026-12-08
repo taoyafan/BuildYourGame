@@ -5,18 +5,29 @@ export const THIRD_SLOT_PRICE = 90;
 export const FOURTH_SLOT_PRICE = 150;
 export const BLUEPRINT_SLOT_PRICE = 60;
 export const ARMORY_PRICE = 65;
+export const SUPPLY_PRICES = { crow_scout: 220, triple_volley: 180 };
+export const RECRUIT_PITY = 10;
 export const ITEM_NAMES = {
   spear:'微光标枪', blast:'范围标枪', lance:'贯甲矛', hook:'拾取钩爪', magnet:'磁吸器',
-  torch_thrower:'火把掷手', frost_hunter:'霜晶猎手', arbalest:'重弩手', collector:'余烬采集员', drummer:'战鼓手',
-  spike_barricade:'拒马', frost_pool:'霜池', knockback:'震退蓝图',
+  torch_thrower:'火把掷手', frost_hunter:'霜晶猎手', arbalest:'重弩手', collector:'晶石采集员', drummer:'战鼓手',
+  crow_scout:'拾晶鸦',
+  spike_barricade:'拒马', frost_pool:'霜池', knockback:'震退蓝图', triple_volley:'三连齐射蓝图',
 };
 
 export function availableItems(p) {
   const c = p.cleared;
+  const supply = Array.isArray(p.supplyOwned) ? p.supplyOwned : [];
   return {
     weapons:['spear', ...(c>=5?['blast']:[]), ...(p.armory.includes('lance')?['lance']:[])],
     tools:['hook', ...(c>=6?['magnet']:[])],
-    allies:[...(c>=1?['torch_thrower']:[]), ...(c>=4?['frost_hunter']:[]), ...p.armory.filter(id=>id==='arbalest'), ...(c>=8?['collector']:[]), ...(c>=10?['drummer']:[])],
+    allies:[
+      ...(c>=1?['torch_thrower']:[]),
+      ...(c>=4?['frost_hunter']:[]),
+      ...p.armory.filter(id=>id==='arbalest'),
+      ...(c>=8?['collector']:[]),
+      ...(c>=10?['drummer']:[]),
+      ...(supply.includes('crow_scout')?['crow_scout']:[]),
+    ],
     defenses:[...(c>=2?['spike_barricade']:[]), ...(c>=9?['frost_pool']:[])],
   };
 }
@@ -26,7 +37,12 @@ export function blueprintCapacity(p) {
   return Number(p.cleared >= 2) + Number(p.cleared >= 9) + Number(p.extraBlueprint);
 }
 export function knownBlueprints(p) {
-  return [...availableItems(p).defenses, ...(p.cleared >= 3 ? ['knockback'] : [])];
+  const supply = Array.isArray(p.supplyOwned) ? p.supplyOwned : [];
+  return [
+    ...availableItems(p).defenses,
+    ...(p.cleared >= 3 ? ['knockback'] : []),
+    ...(supply.includes('triple_volley') ? ['triple_volley'] : []),
+  ];
 }
 
 function normalize(data = {}) {
@@ -34,12 +50,17 @@ function normalize(data = {}) {
     cleared: Math.min(10,Math.max(0,Math.floor(Number(data.cleared)||0))),
     gold: Math.max(0,Math.floor(Number(data.gold)||0)), thirdSlot:Boolean(data.thirdSlot),
     armory:['lance','arbalest'].filter(id=>Array.isArray(data.armory)&&data.armory.includes(id)),
+    supplyOwned:['crow_scout','triple_volley'].filter(id=>Array.isArray(data.supplyOwned)&&data.supplyOwned.includes(id)),
     fourthSlot:Boolean(data.thirdSlot && data.fourthSlot),
     extraBlueprint:data.extraBlueprint === true || (!Array.isArray(data.blueprints) && data.cleared >= 3),
     blueprints:[], seen:Array.isArray(data.seen) ? [...new Set(data.seen.filter(id=>typeof id==='string'))] : [],
     guide:typeof data.guide === 'string' ? data.guide : '',
     weapon:data.weapon, tool:data.tool, party:[], updated:Number(data.updated)||0,
     lastDraw:typeof data.lastDraw==='string'?data.lastDraw:'',
+    recruitPity:Math.max(0,Math.floor(Number(data.recruitPity)||0)),
+    lastEndlessBonusDay:typeof data.lastEndlessBonusDay==='string'?data.lastEndlessBonusDay:'',
+    bestEndlessNight:Math.max(0,Math.floor(Number(data.bestEndlessNight)||0)),
+    battleSeconds:Math.max(0,Math.floor(Number(data.battleSeconds)||0)),
   };
   const known = knownBlueprints(p);
   p.blueprints = [...new Set(Array.isArray(data.blueprints) ? data.blueprints : known)]
@@ -66,7 +87,18 @@ export function saveExpedition(p) {
   pending=pending.catch(()=>false).then(()=>saveContainerData(KEY,snapshot));
 }
 export function settleExpedition(p,post,won,kills,nights,daily) {
-  const first=won && !daily && post===p.cleared+1;
+  const today = new Date().toLocaleDateString('en-CA');
+  if (daily) {
+    const firstToday = p.lastEndlessBonusDay !== today;
+    const bonus = firstToday ? 15 : 0;
+    const income = kills + 3 * nights + bonus;
+    p.gold += income;
+    if (firstToday) p.lastEndlessBonusDay = today;
+    if (nights > p.bestEndlessNight) p.bestEndlessNight = nights;
+    saveExpedition(p);
+    return { income, first: false, endlessBonus: bonus };
+  }
+  const first=won && post===p.cleared+1;
   const income=kills+2*nights+(won?5:0)+(first?5:0);
   p.gold+=income;
   if(first) {
@@ -74,11 +106,11 @@ export function settleExpedition(p,post,won,kills,nights,daily) {
     p.party=normalize(p).party;
     const newlyUnlocked = {2:'spike_barricade',3:'knockback',9:'frost_pool'}[post];
     if (newlyUnlocked && p.blueprints.length < blueprintCapacity(p)) p.blueprints.push(newlyUnlocked);
-    const guide = {1:'leader',2:'blueprints',4:'reserve'}[post];
+    const guide = {1:'leader',2:'blueprints',3:'supply',4:'reserve'}[post];
     if (guide) p.guide = guide;
   }
   saveExpedition(p);
-  return {income,first};
+  return {income,first,endlessBonus:0};
 }
 
 export function claimArmory(p,id,price) {
@@ -88,4 +120,85 @@ export function claimArmory(p,id,price) {
   p.party=normalize(p).party;
   saveExpedition(p);
   return true;
+}
+
+export function buySupplyItem(p, id) {
+  const price = SUPPLY_PRICES[id];
+  if (!price || p.supplyOwned.includes(id) || p.gold < price) return false;
+  p.gold -= price;
+  p.supplyOwned.push(id);
+  if (id === 'crow_scout') {
+    p.party = normalize(p).party;
+  } else if (id === 'triple_volley' && p.blueprints.length < blueprintCapacity(p)) {
+    p.blueprints.push(id);
+  }
+  saveExpedition(p);
+  return true;
+}
+
+export function buySlot(p, kind) {
+  if (kind === 'third') {
+    if (p.thirdSlot || p.cleared < 4 || p.gold < THIRD_SLOT_PRICE) return false;
+    p.gold -= THIRD_SLOT_PRICE;
+    p.thirdSlot = true;
+    p.party = [...new Set([...p.party, ...availableItems(p).allies])].slice(0, slotCount(p));
+    saveExpedition(p);
+    return true;
+  }
+  if (kind === 'fourth') {
+    if (!p.thirdSlot || p.fourthSlot || availableItems(p).allies.length < 4 || p.gold < FOURTH_SLOT_PRICE) return false;
+    p.gold -= FOURTH_SLOT_PRICE;
+    p.fourthSlot = true;
+    p.party = [...new Set([...p.party, ...availableItems(p).allies])].slice(0, 4);
+    saveExpedition(p);
+    return true;
+  }
+  if (kind === 'blueprint') {
+    if (p.extraBlueprint || p.gold < BLUEPRINT_SLOT_PRICE) return false;
+    p.gold -= BLUEPRINT_SLOT_PRICE;
+    p.extraBlueprint = true;
+    saveExpedition(p);
+    return true;
+  }
+  return false;
+}
+
+export function doDailyRecruit(p) {
+  const today = new Date().toLocaleDateString('en-CA');
+  if (p.lastDraw === today) return null;
+  p.lastDraw = today;
+  const pool = ['crow_scout', 'triple_volley'].filter(id => !p.supplyOwned.includes(id));
+  if (p.cleared >= 7 && p.armory.length === 1) {
+    const missingArmory = ['lance', 'arbalest'].find(id => !p.armory.includes(id));
+    if (missingArmory) pool.push(missingArmory);
+  }
+  const hitPity = pool.length > 0 && (p.recruitPity + 1 >= RECRUIT_PITY || Math.random() < 0.12);
+  if (hitPity) {
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    p.recruitPity = 0;
+    if (picked === 'lance' || picked === 'arbalest') {
+      p.armory.push(picked);
+      p.party = normalize(p).party;
+    } else {
+      p.supplyOwned.push(picked);
+      if (picked === 'crow_scout') p.party = normalize(p).party;
+      else if (picked === 'triple_volley' && p.blueprints.length < blueprintCapacity(p)) p.blueprints.push(picked);
+    }
+    saveExpedition(p);
+    return { type: 'item', id: picked };
+  }
+  if (pool.length > 0) p.recruitPity++;
+  const gold = pool.length > 0 ? 20 + Math.floor(Math.random() * 21) : 30;
+  p.gold += gold;
+  saveExpedition(p);
+  return { type: 'gold', amount: gold };
+}
+
+export function recordBattleTime(p, seconds) {
+  const add = Math.max(0, Math.floor(seconds));
+  if (add > 0) {
+    p.battleSeconds += add;
+    saveExpedition(p);
+  }
+  return p.battleSeconds;
 }

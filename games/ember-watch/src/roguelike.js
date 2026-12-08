@@ -9,11 +9,12 @@ function campCard(id,name,icon,tag,cost,maxStacks,description) {
 export const UPGRADE_CARDS = [
   campCard('torch_radius','扩散火把','☄','火把强化',8,5,'爆炸半径扩大，波及相邻目标。'),
   campCard('torch_haste','迅投火把','☄','火把强化',8,5,'缩短投火间隔。'),
-  campCard('knockback','震退','✴','强化蓝图',12,1,'蓄满命中时震退附近小怪。'),
+  campCard('knockback','震退','✴','强化蓝图',12,1,'满蓄命中时震退附近敌人，打断啃障与嚎叫。'),
   campCard('frost_pool','霜池','❄','防线',16,1,'雪道中段的池面持续减缓过境敌人。'),
   campCard('arbalest','重弩手','➶','同伴',16,1,'优先射击甲兽，弩箭可击穿甲板。'),
-  campCard('collector','余烬采集员','✦','同伴',14,1,'每守完一夜，额外带回 8 余烬。'),
+  campCard('collector','晶石采集员','✦','同伴',14,1,'每守完一夜，额外带回 8 晶石。'),
   campCard('drummer','战鼓手','♫','同伴',15,1,'周期性擂鼓，加快全体同伴出手。'),
+  campCard('crow_scout','拾晶鸦','🐦','同伴',16,1,'周期自动飞出拾取战场晶石，并啄伤附近小怪。'),
   {
     id: 'frost_hunter',
     tag: '可见同伴',
@@ -52,12 +53,12 @@ export const UPGRADE_CARDS = [
   },
   {
     id: 'triple_volley',
-    tag: '清潮质变',
+    tag: '强化蓝图',
     icon: '🔱',
     name: '三连齐射',
     cost: 22,
     maxStacks: 1,
-    desc: () => '满蓄力松手时同时甩出 3 根扇形展开的微光标枪，只消耗 1 支矛！',
+    desc: () => '满蓄松手时额外甩出 2 支伴随标枪，仅耗 1 支矛。',
   },
   {
     id: 'swift_throw',
@@ -129,19 +130,22 @@ export function createTorchThrowerVisual() {
 }
 
 export function createSupportAlly(id) {
-  const colors={arbalest:0x315143,collector:0x805932,drummer:0x71354a};
+  const colors={arbalest:0x315143,collector:0x805932,drummer:0x71354a,crow_scout:0x243b4d};
   const kit=()=> {
     const item=new THREE.Group();
-    const mat=new THREE.MeshStandardMaterial({color:id==='collector'?0xd7a54e:0x966844,flatShading:true});
-    const body=new THREE.Mesh(id==='arbalest'?new THREE.BoxGeometry(0.13,0.12,0.8):new THREE.CylinderGeometry(0.3,0.24,0.42,8),mat);
+    const mat=new THREE.MeshStandardMaterial({color:id==='collector'?0xd7a54e:id==='crow_scout'?0x66e0d0:0x966844,flatShading:true});
+    const body=new THREE.Mesh(id==='arbalest'?new THREE.BoxGeometry(0.13,0.12,0.8):id==='crow_scout'?new THREE.OctahedronGeometry(0.22,0):new THREE.CylinderGeometry(0.3,0.24,0.42,8),mat);
     item.add(body);
     if(id==='arbalest'){
       const bow=new THREE.Mesh(new THREE.BoxGeometry(0.65,0.07,0.12),mat);
       bow.position.z=-0.22; item.add(bow);
+    } else if (id==='crow_scout') {
+      const wing=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.05,0.18),mat);
+      wing.position.y=0.05; item.add(wing);
     }
     return item;
   };
-  return createCompanionVisual({cloak:colors[id], trim:0xe2bd7c,trimGlow:0xa87639,hood:0x292535,aura:0xf4c470,weapon:kit});
+  return createCompanionVisual({cloak:colors[id]||0x3b4d5a, trim:id==='crow_scout'?0x8ef5e4:0xe2bd7c,trimGlow:id==='crow_scout'?0x36b8a8:0xa87639,hood:0x292535,aura:id==='crow_scout'?0x7ff5e0:0xf4c470,weapon:kit});
 }
 function createCompanionVisual(palette) {
   const root = new THREE.Group();
