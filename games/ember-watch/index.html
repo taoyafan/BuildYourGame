@@ -989,7 +989,32 @@
     #reward-gold { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:7px 18px; border-radius:999px; background:rgba(255,204,112,0.12); border:1px solid rgba(220,185,112,0.42); color:#ffe0a4; font-size:15px; letter-spacing:1px; margin:12px 0 16px; }
     #reward-next { width:100%; margin-right:0; }
     @keyframes award-in { from {opacity:.15;transform:scale(.86) translateY(10px);} to {opacity:1;transform:scale(1) translateY(0);} }
-    #pause-btn {pointer-events:auto;color:#ffeacd;cursor:pointer;}
+    #pause-btn {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      pointer-events: auto;
+      color: #ffeacd;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pause-bars {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      width: 14px;
+      height: 16px;
+    }
+    .pause-bars i {
+      display: block;
+      width: 3px;
+      height: 14px;
+      border-radius: 1px;
+      background: currentColor;
+    }
     #withdraw { display:block; margin:14px auto 0; padding:4px 10px; color:#9fa69c; background:transparent; border:none; font-size:13px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
     #withdraw[hidden] { display:none; }
     #route-panel[data-page=pack],#route-panel[data-page=supply] { top:var(--content-top,12px); bottom:12px; max-height:none; max-width:540px; padding:14px 16px; }
@@ -1073,7 +1098,7 @@
       <div class="pill" id="hud-wave">第 1 夜</div>
       <div class="pill" id="hud-kills">击退 0</div>
     </div>
-    <div class="topbar-actions"><button class="pill" type="button" id="pause-btn" aria-label="暂停守夜" hidden>Ⅱ</button><button class="pill" id="mute-btn">🔊</button></div>
+    <div class="topbar-actions"><button class="pill" type="button" id="pause-btn" aria-label="暂停守夜" hidden><span class="pause-bars" aria-hidden="true"><i></i><i></i></span></button><button class="pill" id="mute-btn">🔊</button></div>
   </div>
 
   <div id="hud-builds"></div>
