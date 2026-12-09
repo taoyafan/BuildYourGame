@@ -413,22 +413,24 @@ export function createSpikeBarricadeVisual() {
     flatShading: true,
   });
 
-  // 从正中间拆成左半段与右半段（各自包含半截主圆木、尖木桩与斜撑），被啃时中间折断整段掉落地上
+  // 从正中间拆成左半段与右半段（圆木以本地 y=0 为轴，倒地时仅绕 x 轴放平 + 绕 y 轴水平偏转，稳贴雪面绝不穿地）
   const leftHalf = new THREE.Group();
+  leftHalf.position.set(0, 0.56, 0);
   const rightHalf = new THREE.Group();
+  rightHalf.position.set(0, 0.56, 0);
   root.add(leftHalf);
   root.add(rightHalf);
 
   const halfLogLen = 4.65;
   const leftLog = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, halfLogLen, 6), woodMat);
   leftLog.rotation.z = Math.PI / 2;
-  leftLog.position.set(-halfLogLen / 2, 0.56, 0);
+  leftLog.position.set(-halfLogLen / 2, 0, 0);
   leftLog.castShadow = true;
   leftHalf.add(leftLog);
 
   const rightLog = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, halfLogLen, 6), woodMat);
   rightLog.rotation.z = Math.PI / 2;
-  rightLog.position.set(halfLogLen / 2, 0.56, 0);
+  rightLog.position.set(halfLogLen / 2, 0, 0);
   rightLog.castShadow = true;
   rightHalf.add(rightLog);
 
@@ -437,19 +439,19 @@ export function createSpikeBarricadeVisual() {
     const x = i * 0.84;
     const target = i < 0 ? leftHalf : rightHalf;
     const spike = new THREE.Mesh(new THREE.ConeGeometry(0.095, 1.48, 5), woodMat);
-    spike.position.set(x, 0.62, -0.35);
+    spike.position.set(x, 0.06, -0.35);
     spike.rotation.x = -Math.PI / 3.2;
     spike.castShadow = true;
     target.add(spike);
 
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.36, 5), tipMat);
-    tip.position.set(x, 1.03, -0.82);
+    tip.position.set(x, 0.47, -0.82);
     tip.rotation.x = -Math.PI / 3.2;
     target.add(tip);
 
     if (i % 2 === 0 || Math.abs(i) === 1) {
       const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 1.2, 5), woodMat);
-      brace.position.set(x, 0.42, 0.38);
+      brace.position.set(x, -0.14, 0.38);
       brace.rotation.x = Math.PI / 3.5;
       target.add(brace);
     }
@@ -480,18 +482,19 @@ export function createSpikeBarricadeVisual() {
     triggerRattle();
     crack.visible=true;
     if (bites === 1) {
-      // 第 1 次被啃：正中折断，左半整段倾倒在雪面上（保持在 y>=0 可见）
-      leftHalf.rotation.set(1.05, 0.12, 0.18);
-      leftHalf.position.set(-0.42, 0.14, 0.36);
+      // 第 1 次被啃：正中折断，左半整段向前放倒平躺在雪地上（y=0.22 稳浮于地面之上）
+      leftHalf.rotation.set(Math.PI / 2 - 0.14, 0.28, 0);
+      leftHalf.position.set(-0.45, 0.22, 0.55);
     }
     if (bites === 2) {
-      // 第 2 次被啃：右半整段也从中间折断倒在雪面上
-      rightHalf.rotation.set(1.08, -0.14, -0.2);
-      rightHalf.position.set(0.42, 0.14, 0.32);
+      // 第 2 次被啃：右半整段也从中间折断放倒平躺在雪地上
+      rightHalf.rotation.set(Math.PI / 2 - 0.14, -0.28, 0);
+      rightHalf.position.set(0.45, 0.22, 0.55);
+      crack.visible = false;
     }
     if (bites >= 3) {
-      root.rotation.x = 1.45;
-      root.scale.y = 0.36;
+      root.scale.y = 0.35;
+      root.position.y = 0.06;
     }
     return bites;
   }

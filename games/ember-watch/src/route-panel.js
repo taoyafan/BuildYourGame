@@ -1117,7 +1117,7 @@ export function routePanel(p, select, launch) {
       }
       if (!bonusRow.children.length) bonusRow.remove();
 
-      if (drawn && !canClaimFollowGift(p)) {
+      if (drawn && !canClaimFollowGift(p) && !p.followGiftClaimed) {
         button(recBox, '关注作者 · 获取新同伴与新蓝图更新', () => {
           openFollowGuide({ profile: p });
         }, 'follow-subtle-btn');
@@ -1151,16 +1151,18 @@ export function routePanel(p, select, launch) {
           }
         }, owned || p.gold < price);
       }
-      button(listBox, '关注作者 · 新同伴与新蓝图上线不错过', () => {
-        openFollowGuide({
-          profile: p,
-          onClaimGift: () => {
-            supplyTab = 'recruit';
-            pendingAutoRecruit = 'follow10';
-            render();
-          },
-        });
-      }, 'follow-subtle-btn');
+      if (canClaimFollowGift(p)) {
+        button(listBox, '🎁 关注作者 · 领 10 连抽', () => {
+          openFollowGuide({
+            profile: p,
+            onClaimGift: () => {
+              supplyTab = 'recruit';
+              pendingAutoRecruit = 'follow10';
+              render();
+            },
+          });
+        }, 'follow-subtle-btn');
+      }
     }
   }
 

@@ -84,6 +84,11 @@ function updateFollowTipText(mode) {
 function syncAtlasFollowHint() {
   const hint = document.getElementById('atlas-follow-hint');
   if (!hint) return;
+  const canGift = profile ? canClaimFollowGift(profile) : false;
+  if (!canGift) {
+    hint.hidden = true;
+    return;
+  }
   const anchor = getFollowAnchor();
   if (anchor.rect && anchor.rect.width > 0) {
     const rightGap = Math.max(8, window.innerWidth - anchor.rect.left + 8);
@@ -93,9 +98,8 @@ function syncAtlasFollowHint() {
     hint.style.right = '14px';
     hint.style.top = '10px';
   }
-  const hasGift = profile ? canClaimFollowGift(profile) : false;
-  hint.textContent = hasGift ? '🎁 关注领 10 连 ↗' : '关注更新 ↗';
-  hint.classList.toggle('dimmed', Boolean(profile && profile.followHintDismissed && !hasGift));
+  hint.textContent = '🎁 关注领 10 连 ↗';
+  hint.classList.remove('dimmed');
   hint.hidden = false;
 }
 
@@ -1543,33 +1547,15 @@ function addEnemyTraits(visual, type) {
     return;
   }
   if (type === 'armor') {
-    // 披甲兽：大幅加厚加宽的亮银重肩甲 + 胸盾 + 背甲，远景一眼可辨装甲巨兽
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: 0xd0e4ef,
-      emissive: 0x1c3140,
-      emissiveIntensity: 0.45,
-      metalness: 0.78,
-      roughness: 0.24,
-      flatShading: true,
-    });
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: 0x7b96a8,
-      metalness: 0.65,
-      roughness: 0.32,
-      flatShading: true,
-    });
-    for (const side of [-1, 1]) {
-      const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.78), steelMat);
-      pauldron.position.set(side * 0.48, 0.22, 0.12);
-      pauldron.rotation.z = side * -0.24;
-      visual.attachNode.add(pauldron);
+    // 披甲兽：保持原有的正面 3 块银色肩/前甲，侧腹与背部裸露以呼应“侧身打侧腹”机制
+    const material = new THREE.MeshStandardMaterial({ color: 0x91a2a7, flatShading: true, roughness: 0.65 });
+    for (let i = 0; i < 3; i++) {
+      const plate = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), material);
+      const angle = (i * Math.PI * 2) / 3;
+      plate.position.set(Math.sin(angle) * 0.26, 0.15 + Math.cos(angle) * 0.18, 0.17);
+      plate.scale.set(1.25, 0.85, 0.75);
+      visual.attachNode.add(plate);
     }
-    const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.58, 0.26), steelMat);
-    frontShield.position.set(0, 0.16, 0.48);
-    visual.attachNode.add(frontShield);
-    const dorsalPlate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.24, 1.05), trimMat);
-    dorsalPlate.position.set(0, 0.48, -0.14);
-    visual.attachNode.add(dorsalPlate);
     return;
   }
   // 啃障兽：大幅加粗的前突巨型攻城双角 + 赤橙粗壮肩刺，远景轮廓极具破坏感
@@ -2066,8 +2052,9 @@ function endRun(won, withdrawn=false) {
   }
   if (elRewardFollow) {
     const hasFollowGift = canClaimFollowGift(profile);
+    elRewardFollow.hidden = Boolean(profile.followGiftClaimed);
     elRewardFollow.classList.toggle('weak', !won && !hasFollowGift);
-    elRewardFollow.textContent = hasFollowGift ? '🎁 关注作者 · 免费领 10 连抽' : '关注作者 · 获取新据点与更新';
+    elRewardFollow.textContent = hasFollowGift ? '🎁 关注作者 · 领 10 连抽' : '关注作者 · 获取新据点与更新';
     elRewardFollow.onclick = () => {
       openFollowGuide({
         profile,

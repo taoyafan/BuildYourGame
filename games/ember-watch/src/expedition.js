@@ -220,10 +220,11 @@ export function getRecruitPoolStatus(p) {
 }
 
 export function canClaimFollowGift(p) {
-  return !p.followGiftClaimed;
+  return Boolean(p && p.cleared >= 4 && !p.followGiftClaimed);
 }
 
 export function canClaimDailyNoteGift(p) {
+  if (!p || p.cleared < 4) return false;
   const today = new Date().toLocaleDateString('en-CA');
   return p.lastNoteGiftDay !== today;
 }
