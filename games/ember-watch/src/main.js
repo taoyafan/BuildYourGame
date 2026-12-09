@@ -2010,8 +2010,10 @@ function endRun(won, withdrawn=false) {
   if (elRewardSocial) elRewardSocial.hidden = needArmoryPick;
   const elRewardShare = document.getElementById('reward-share');
   const elRewardFollow = document.getElementById('reward-follow');
+  // 送礼文案等招募教程走过之后再显示（第 5 关起），第四关结算与前三关一致
+  const rewardGiftReady = Boolean(profile && profile.cleared >= 5);
   if (elRewardShare) {
-    const hasNoteGift = canClaimDailyNoteGift(profile);
+    const hasNoteGift = rewardGiftReady && canClaimDailyNoteGift(profile);
     elRewardShare.classList.toggle('has-gift', hasNoteGift);
     elRewardShare.textContent = won || daily
       ? (hasNoteGift ? '📤 分享战绩 · 发笔记领 10 连抽' : '📤 分享战绩')
@@ -2051,7 +2053,7 @@ function endRun(won, withdrawn=false) {
     };
   }
   if (elRewardFollow) {
-    const hasFollowGift = canClaimFollowGift(profile);
+    const hasFollowGift = rewardGiftReady && canClaimFollowGift(profile);
     elRewardFollow.hidden = Boolean(profile.followGiftClaimed);
     elRewardFollow.classList.toggle('weak', !won && !hasFollowGift);
     elRewardFollow.textContent = hasFollowGift ? '🎁 关注作者 · 领 10 连抽' : '关注作者 · 获取新据点与更新';
