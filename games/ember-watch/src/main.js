@@ -951,6 +951,7 @@ function applyUpgradeCard(cardId, silent = false) {
     }
   } else if (cardId === 'spike_barricade') {
     runMods.hasBarricade = true;
+    rubbleTime = 0;
     if (spikeBarricade) {
       removeAndDispose(spikeBarricade.root);
       spikeBarricade = null;
@@ -1107,7 +1108,7 @@ function getCampCandidateIds() {
     ...eligible(profile.blueprints),
   ];
   const unique = [...new Set(base)];
-  if (unique.length < 3 || daily) {
+  if ((daily && unique.length < 3) || (!daily && activePost.id >= 4 && unique.length < 2)) {
     for (const fb of ['sharp_spear', 'war_rally']) {
       if (!unique.includes(fb)) unique.push(fb);
     }
@@ -2840,7 +2841,7 @@ function animateFrame(now) {
       }
     }
     if(rubbleTime>0 && (rubbleTime-=dt)<=0 && spikeBarricade) {
-      scene.remove(spikeBarricade.root); spikeBarricade=null;
+      removeAndDispose(spikeBarricade.root); spikeBarricade=null;
     }
   }
   if (torchThrower) {

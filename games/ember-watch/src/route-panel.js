@@ -288,9 +288,10 @@ export function routePanel(p, select, launch) {
   let recruitResult = null;
   let gachaRaf = null;
   // armedSlot: { kind: 'weapon'|'tool'|'ally'|'blueprint', index: number } | null
-  let armedSlot = null, pickedAlly = '', guideNodes = [];
+  let armedSlot = null, pickedAlly = '', guideNodes = [], gachaBusy = false;
 
   function stopGachaAnim() {
+    gachaBusy = false;
     if (gachaRaf !== null) {
       cancelAnimationFrame(gachaRaf);
       gachaRaf = null;
@@ -802,8 +803,6 @@ export function routePanel(p, select, launch) {
       }
     }
   }
-  let pendingAutoRecruit = '';
-
   function supplyPage() {
     heading(panel, '前线补给站', '补给', true);
     const wrap = element(panel, 'div', '', 'supply-wrap');
@@ -922,10 +921,7 @@ export function routePanel(p, select, launch) {
                 commentText: `哈哈我刚在微光守望抽到了传说「${pickedName}」，吸一口欧气！`,
               }, {
                 profile: p,
-                onNoteReward: () => {
-                  pendingAutoRecruit = 'note10';
-                  render();
-                },
+                onNoteReward: () => runRecruit('note10'),
               });
             }, 'gacha-share-btn');
           }
@@ -1049,11 +1045,16 @@ export function routePanel(p, select, launch) {
       }
 
       const runRecruit = (mode) => {
+        if (gachaBusy) return;
         const res = doRecruit(p, mode);
         if (!res) return;
+        gachaBusy = true;
         unlockAchievement('first_recruit');
         syncGlobalGold();
-        playGachaAnimation(res, () => render());
+        playGachaAnimation(res, () => {
+          gachaBusy = false;
+          render();
+        });
       };
 
       const left = Math.max(1, RECRUIT_PITY - (p.recruitPity || 0));
@@ -1124,12 +1125,6 @@ export function routePanel(p, select, launch) {
           openFollowGuide({ profile: p });
         }, 'follow-subtle-btn');
       }
-
-      if (pendingAutoRecruit) {
-        const mode = pendingAutoRecruit;
-        pendingAutoRecruit = '';
-        requestAnimationFrame(() => runRecruit(mode));
-      }
     } else {
       const listBox = element(wrap, 'div', '', 'supply-box');
       listBox.dataset.guide = 'supply-list';
@@ -1187,18 +1182,6 @@ export function routePanel(p, select, launch) {
       recruitResult = null;
       armedSlot = null;
       pickedAlly = '';
-      panel.hidden = false;
-      render(selected);
-      panel.scrollTop = 0;
-    },
-    triggerBonusTenPull(mode) {
-      busy = false;
-      page = 'supply';
-      supplyTab = 'recruit';
-      pendingAutoRecruit = mode;
-      message = '';
-      slotPopup = null;
-      recruitResult = null;
       panel.hidden = false;
       render(selected);
       panel.scrollTop = 0;
