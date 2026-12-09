@@ -1838,7 +1838,7 @@ export class StudioApp extends Component {
     const founder = core.ORIGINS[this.draft.founder] ? this.draft.founder : 'code';
     const picks = [...core.CHARACTERS.m, ...core.CHARACTERS.f];
     const art = picks.includes(this.draft.art) ? this.draft.art : (this.draft.art = picks[0]);
-    this.draft.suggested ||= '幺零工作室';
+    this.draft.suggested ||= '造游工坊';
     this.text(body, '一间小屋、一张桌子和10万积蓄，你的开始', 0, 0, inner, 24, 14, colors.ink);
     this.text(body, '输入你的工作室的名字', 0, 26, inner, 22, 13, colors.danger, true);
     this.input(body, this.draft.suggested, this.draft.name, 50, 42, value => { this.draft.name = value; });
