@@ -413,36 +413,42 @@ export function createSpikeBarricadeVisual() {
     flatShading: true,
   });
 
-  // 横向主圆木
-  const mainLog = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 9.2, 6), woodMat);
-  mainLog.rotation.z = Math.PI / 2;
-  mainLog.position.y = 0.56;
-  mainLog.castShadow = true;
-  root.add(mainLog);
+  // 从正中间拆成左半段与右半段（各自包含半截主圆木、尖木桩与斜撑），被啃时中间折断整段掉落地上
+  const leftHalf = new THREE.Group();
+  const rightHalf = new THREE.Group();
+  root.add(leftHalf);
+  root.add(rightHalf);
 
-  // 朝向远方（-Z）斜刺的尖木桩：按左/中/右分组，方便第 1、2 次被啃时单侧/双侧断裂倒地
-  const leftGroup = new THREE.Group();
-  const rightGroup = new THREE.Group();
-  root.add(leftGroup);
-  root.add(rightGroup);
+  const halfLogLen = 4.65;
+  const leftLog = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, halfLogLen, 6), woodMat);
+  leftLog.rotation.z = Math.PI / 2;
+  leftLog.position.set(-halfLogLen / 2, 0.56, 0);
+  leftLog.castShadow = true;
+  leftHalf.add(leftLog);
+
+  const rightLog = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, halfLogLen, 6), woodMat);
+  rightLog.rotation.z = Math.PI / 2;
+  rightLog.position.set(halfLogLen / 2, 0.56, 0);
+  rightLog.castShadow = true;
+  rightHalf.add(rightLog);
 
   for (let i = -5; i <= 5; i++) {
-    const x = i * 0.82;
-    const target = i < 0 ? leftGroup : i > 0 ? rightGroup : root;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 1.45, 5), woodMat);
+    if (i === 0) continue;
+    const x = i * 0.84;
+    const target = i < 0 ? leftHalf : rightHalf;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.095, 1.48, 5), woodMat);
     spike.position.set(x, 0.62, -0.35);
     spike.rotation.x = -Math.PI / 3.2;
     spike.castShadow = true;
     target.add(spike);
 
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.35, 5), tipMat);
-    tip.position.set(x, 1.02, -0.82);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.36, 5), tipMat);
+    tip.position.set(x, 1.03, -0.82);
     tip.rotation.x = -Math.PI / 3.2;
     target.add(tip);
 
-    // 背后斜撑木
-    if (i % 2 === 0) {
-      const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.2, 5), woodMat);
+    if (i % 2 === 0 || Math.abs(i) === 1) {
+      const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 1.2, 5), woodMat);
       brace.position.set(x, 0.42, 0.38);
       brace.rotation.x = Math.PI / 3.5;
       target.add(brace);
@@ -464,9 +470,8 @@ export function createSpikeBarricadeVisual() {
   }
 
   root.scale.x=0.48;
-  const crack=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.46,0.28),new THREE.MeshBasicMaterial({color:0x1b1416}));
-  crack.position.set(0.15,0.56,0.08);
-  crack.rotation.z=-0.38;
+  const crack=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.52,0.34),new THREE.MeshBasicMaterial({color:0x1b1416}));
+  crack.position.set(0,0.56,0.06);
   crack.visible=false;
   root.add(crack);
   let bites=0;
@@ -475,23 +480,18 @@ export function createSpikeBarricadeVisual() {
     triggerRattle();
     crack.visible=true;
     if (bites === 1) {
-      // 第 1 次被啃：左侧斜桩断裂倒地，视觉一眼可辨
-      leftGroup.rotation.x = 1.38;
-      leftGroup.rotation.z = 0.24;
-      leftGroup.position.set(-0.35, -0.34, 0.28);
-      mainLog.rotation.z = Math.PI / 2 - 0.06;
+      // 第 1 次被啃：正中折断，左半整段倾倒在雪面上（保持在 y>=0 可见）
+      leftHalf.rotation.set(1.05, 0.12, 0.18);
+      leftHalf.position.set(-0.42, 0.14, 0.36);
     }
     if (bites === 2) {
-      // 第 2 次被啃：右侧斜桩也断裂倒地，主横木明显歪斜
-      rightGroup.rotation.x = 1.42;
-      rightGroup.rotation.z = -0.26;
-      rightGroup.position.set(0.35, -0.36, 0.22);
-      mainLog.rotation.z = Math.PI / 2 - 0.16;
-      root.rotation.z = 0.14;
+      // 第 2 次被啃：右半整段也从中间折断倒在雪面上
+      rightHalf.rotation.set(1.08, -0.14, -0.2);
+      rightHalf.position.set(0.42, 0.14, 0.32);
     }
     if (bites >= 3) {
-      root.rotation.x = 1.43;
-      root.scale.y = 0.42;
+      root.rotation.x = 1.45;
+      root.scale.y = 0.36;
     }
     return bites;
   }

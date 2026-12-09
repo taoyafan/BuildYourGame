@@ -1543,50 +1543,68 @@ function addEnemyTraits(visual, type) {
     return;
   }
   if (type === 'armor') {
-    // 披甲兽：宽厚亮银金属重肩甲 + 胸前盾板 + 背甲脊片
+    // 披甲兽：大幅加厚加宽的亮银重肩甲 + 胸盾 + 背甲，远景一眼可辨装甲巨兽
     const steelMat = new THREE.MeshStandardMaterial({
-      color: 0xc2d5e0,
+      color: 0xd0e4ef,
+      emissive: 0x1c3140,
+      emissiveIntensity: 0.45,
       metalness: 0.78,
-      roughness: 0.25,
+      roughness: 0.24,
       flatShading: true,
     });
     const trimMat = new THREE.MeshStandardMaterial({
-      color: 0x6e8596,
-      metalness: 0.6,
-      roughness: 0.35,
+      color: 0x7b96a8,
+      metalness: 0.65,
+      roughness: 0.32,
       flatShading: true,
     });
     for (const side of [-1, 1]) {
-      const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.46, 0.54), steelMat);
-      pauldron.position.set(side * 0.38, 0.16, 0.16);
-      pauldron.rotation.z = side * -0.28;
+      const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.78), steelMat);
+      pauldron.position.set(side * 0.48, 0.22, 0.12);
+      pauldron.rotation.z = side * -0.24;
       visual.attachNode.add(pauldron);
     }
-    const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.18), steelMat);
-    frontShield.position.set(0, 0.12, 0.42);
+    const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.58, 0.26), steelMat);
+    frontShield.position.set(0, 0.16, 0.48);
     visual.attachNode.add(frontShield);
-    const dorsalPlate = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.72), trimMat);
-    dorsalPlate.position.set(0, 0.38, -0.14);
+    const dorsalPlate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.24, 1.05), trimMat);
+    dorsalPlate.position.set(0, 0.48, -0.14);
     visual.attachNode.add(dorsalPlate);
     return;
   }
-  // 啃障兽：前突巨型双角/冲撞獠牙 + 粗犷红褐肩刺，一眼可辨破城攻城特征
-  const hornMat = new THREE.MeshStandardMaterial({ color: 0xe6c89c, roughness: 0.5, flatShading: true });
-  const crestMat = new THREE.MeshStandardMaterial({ color: 0xb85232, roughness: 0.7, flatShading: true });
+  // 啃障兽：大幅加粗的前突巨型攻城双角 + 赤橙粗壮肩刺，远景轮廓极具破坏感
+  const hornMat = new THREE.MeshStandardMaterial({
+    color: 0xf4d8a8,
+    emissive: 0x3b2612,
+    emissiveIntensity: 0.35,
+    roughness: 0.45,
+    flatShading: true,
+  });
+  const crestMat = new THREE.MeshStandardMaterial({
+    color: 0xd85830,
+    emissive: 0x3a1208,
+    emissiveIntensity: 0.35,
+    roughness: 0.62,
+    flatShading: true,
+  });
   for (const side of [-1, 1]) {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.78, 5), hornMat);
-    horn.position.set(side * 0.24, 0.22, 0.54);
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.19, 1.25, 5), hornMat);
+    horn.position.set(side * 0.34, 0.28, 0.72);
     horn.rotation.x = Math.PI / 2.25;
-    horn.rotation.z = side * -0.22;
+    horn.rotation.z = side * -0.26;
     visual.attachNode.add(horn);
 
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.44, 5), crestMat);
-    spike.position.set(side * 0.3, 0.34, 0.04);
-    spike.rotation.z = side * -0.45;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.68, 5), crestMat);
+    spike.position.set(side * 0.42, 0.46, 0.02);
+    spike.rotation.z = side * -0.42;
     visual.attachNode.add(spike);
   }
-  const jawBand = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.18, 0.24), crestMat);
-  jawBand.position.set(0, 0.06, 0.36);
+  const dorsalCrest = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.72, 5), crestMat);
+  dorsalCrest.position.set(0, 0.58, -0.18);
+  dorsalCrest.rotation.x = -0.35;
+  visual.attachNode.add(dorsalCrest);
+  const jawBand = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.32), crestMat);
+  jawBand.position.set(0, 0.08, 0.42);
   visual.attachNode.add(jawBand);
 }
 function spawnWolf(cfg) {

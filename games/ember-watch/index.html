@@ -1160,9 +1160,11 @@
     .gear-sigil[data-rarity="rare"] { background:linear-gradient(160deg,#1f455e,#14293a); border-color:#5cc0f0; color:#b8ebff; }
     .gear-sigil[data-rarity="epic"] { background:linear-gradient(160deg,#492963,#241633); border-color:#d494ff; color:#f0d2ff; }
     .gear-sigil[data-rarity="legendary"] { background:linear-gradient(160deg,#5e3914,#2d1a0b); border-color:#ffad3b; box-shadow:0 0 12px rgba(255,168,54,0.38); color:#ffe09c; }
-    /* 每日招募抽卡舞台与特效 */
-    .gacha-stage { position:relative; width:240px; height:140px; margin:6px auto 2px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-    .gacha-fx { position:absolute; inset:0; width:240px; height:140px; pointer-events:none; }
+    /* 每日招募抽卡舞台与特效（紧凑高度，确保 390×844 一屏露全所有按钮） */
+    .gacha-stage { position:relative; width:240px; height:76px; margin:2px auto; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+    .gacha-fx { position:absolute; inset:0; width:240px; height:76px; pointer-events:none; }
+    .gacha-stage .recruit-seal { width:62px; height:62px; }
+    .gacha-stage .recruit-seal canvas { width:42px; height:34px; }
     .gacha-stage .recruit-seal { position:relative; z-index:2; margin:0; transition:transform 0.2s ease; }
     .recruit-seal.gacha-charge { animation:gacha-shake 0.14s linear infinite; box-shadow:0 0 42px rgba(255,196,86,0.85),inset 0 0 0 5px #3b4a42; }
     .recruit-seal.gacha-reveal { animation:gacha-pop 0.42s cubic-bezier(0.22,1.4,0.36,1) both; }
@@ -1224,7 +1226,8 @@
     .pool-icon { flex:0 0 36px; height:32px; display:flex; align-items:center; justify-content:center; border-radius:6px; background:rgba(20,12,6,0.5); }
     .pool-icon canvas { width:34px; height:28px; display:block; }
     .pool-copy { min-width:0; }
-    .pool-copy strong { display:block; font-size:12px; color:#ffe6b5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:34px; }
+    .pool-copy strong { display:block; font-size:12px; color:#ffe6b5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .pool-card.owned .pool-copy strong { padding-right:34px; }
     .pool-copy small { display:block; font-size:10px; color:#c8b496; line-height:1.25; }
     .pool-owned { position:absolute; top:3px; right:5px; font-style:normal; font-size:10px; color:#9be6c6; }
     .gacha-stage.compact { height:18px; margin:2px auto; }

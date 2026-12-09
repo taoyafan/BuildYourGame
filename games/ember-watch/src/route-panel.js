@@ -830,7 +830,7 @@ export function routePanel(p, select, launch) {
 
       // 传说奖池预览
       const poolWrap = element(recBox, 'div', '', 'gacha-pool-wrap');
-      element(poolWrap, 'div', '传说奖池 · 单抽 4% · 30 抽必出未拥有', 'gacha-pool-head');
+      element(poolWrap, 'div', '传说奖池', 'gacha-pool-head');
       const poolRow = element(poolWrap, 'div', '', 'gacha-pool-row');
       for (const id of RECRUIT_POOL) {
         const owned = p.supplyOwned.includes(id);
@@ -846,7 +846,7 @@ export function routePanel(p, select, launch) {
 
       const stage = element(recBox, 'div', '', 'gacha-stage');
       const fxCanvas = document.createElement('canvas');
-      fxCanvas.width = 260; fxCanvas.height = 140;
+      fxCanvas.width = 240; fxCanvas.height = 96;
       fxCanvas.className = 'gacha-fx';
       fxCanvas.setAttribute('aria-hidden', 'true');
       stage.appendChild(fxCanvas);
@@ -932,7 +932,7 @@ export function routePanel(p, select, launch) {
         } else {
           insignia(seal, 'coin', '金币');
           caption.textContent = '';
-          subText.textContent = '每日免费 1 抽；未出传说返 8–15 金币并累计保底。';
+          subText.textContent = '';
         }
       }
       paintRecruitState(recruitResult);
@@ -942,7 +942,7 @@ export function routePanel(p, select, launch) {
         const isRare = res.newItems && res.newItems.length > 0;
         const isTen = res.count === 10;
         const ctx = fxCanvas.getContext('2d');
-        const cx = 130, cy = 70;
+        const cx = 120, cy = 48;
         const particles = Array.from({ length: isRare ? 52 : isTen ? 38 : 26 }, () => {
           const ang = Math.random() * Math.PI * 2;
           const dist = 48 + Math.random() * 64;
@@ -970,7 +970,7 @@ export function routePanel(p, select, launch) {
           finished = true;
           stopGachaAnim();
           stage.onclick = null;
-          ctx.clearRect(0, 0, 260, 140);
+          ctx.clearRect(0, 0, 240, 96);
           recruitResult = res;
           if (!revealed) {
             sound.playGachaReveal(isRare);
@@ -983,7 +983,7 @@ export function routePanel(p, select, launch) {
         const tick = (now) => {
           if (finished) return;
           const t = (now - start) / 1000;
-          ctx.clearRect(0, 0, 260, 140);
+          ctx.clearRect(0, 0, 240, 96);
           if (t < 0.65) {
             const k = t / 0.65;
             for (const pt of particles) {
@@ -1058,9 +1058,9 @@ export function routePanel(p, select, launch) {
 
       const left = Math.max(1, RECRUIT_PITY - (p.recruitPity || 0));
       if (!poolStatus.allOwned) {
-        element(recBox, 'p', `保底进度：${p.recruitPity || 0} / ${RECRUIT_PITY}（再抽 ${left} 次必出未拥有传说）`, 'recruit-pity');
+        element(recBox, 'p', `${p.recruitPity || 0} / ${RECRUIT_PITY}（再抽 ${left} 次必出）`, 'recruit-pity');
       } else {
-        element(recBox, 'p', '★ 传说奖池已全部集齐（金币招募已锁定防误花）', 'recruit-pity');
+        element(recBox, 'p', '★ 传说已集齐', 'recruit-pity');
       }
 
       // 主操作区：今日免费 + 金币单抽 / 十连

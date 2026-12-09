@@ -376,7 +376,7 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
   const canClaim = profile ? canClaimFollowGift(profile) : false;
   if (canClaim) {
     giftTitle.textContent = '🎁 守夜人粉丝礼 · 免费 10 连抽';
-    giftDesc.textContent = '关注作者后即可领取一次性 10 连招募补给（必计入 30 抽传说保底）。';
+    giftDesc.textContent = '关注作者后即可领取一次性 10 连招募补给。';
     claimBtn.hidden = false;
     let remain = 2;
     claimBtn.disabled = true;
