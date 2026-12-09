@@ -176,20 +176,49 @@ export async function isRankingSupported() {
   );
 }
 
-export async function submitRankScore(board, score) {
-  const supported = await isRankingSupported();
-  if (!supported || !Number.isFinite(score)) return { ok: false, reason: 'unsupported' };
+let rankSubmitChain = Promise.resolve();
+let lastRankSubmitAt = 0;
+const submittedBoardScores = new Map();
+const RANK_SUBMIT_GAP_MS = 350;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function submitRankScore(board, score) {
+  if (!Number.isFinite(score)) return Promise.resolve({ ok: false, reason: 'invalid' });
   const clamped = Math.max(-1000000, Math.min(1000000, score));
-  try {
-    const res = await getMiniTool().submitScore({ board, score: clamped });
-    for (const k of Array.from(rankCache.keys())) {
-      if (k.startsWith(`${board}:`)) rankCache.delete(k);
+  const run = async () => {
+    const supported = await isRankingSupported();
+    if (!supported) return { ok: false, reason: 'unsupported' };
+    const prev = submittedBoardScores.get(board);
+    if (typeof prev === 'number' && clamped <= prev) {
+      return { ok: true, skipped: true, score: prev };
     }
-    return { ok: true, score: res && res.score };
-  } catch (err) {
-    const code = err && err.errCode;
-    return { ok: false, errCode: code, message: (err && err.errMsg) || '' };
-  }
+    const wait = RANK_SUBMIT_GAP_MS - (Date.now() - lastRankSubmitAt);
+    if (wait > 0) await sleep(wait);
+
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      lastRankSubmitAt = Date.now();
+      try {
+        const res = await getMiniTool().submitScore({ board, score: clamped });
+        submittedBoardScores.set(board, clamped);
+        for (const k of Array.from(rankCache.keys())) {
+          if (k.startsWith(`${board}:`)) rankCache.delete(k);
+        }
+        return { ok: true, score: res && res.score };
+      } catch (err) {
+        lastErr = err;
+        if (attempt === 0) await sleep(800);
+      }
+    }
+    const code = lastErr && lastErr.errCode;
+    return { ok: false, errCode: code, message: (lastErr && lastErr.errMsg) || '' };
+  };
+  const task = rankSubmitChain.then(run, run);
+  rankSubmitChain = task.catch(() => {});
+  return task;
 }
 
 export async function fetchRankBoard(board, period = 'week', forceRefresh = false) {

@@ -2222,6 +2222,7 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
   if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index));
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars);
   panel.show(initialPage, initialGroup);
+  submitMainlineStars();
   freshBeacon=false;
 }
 elStartBtn.addEventListener('click', () => openMap());
