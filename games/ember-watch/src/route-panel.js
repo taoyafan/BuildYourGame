@@ -1063,26 +1063,28 @@ export function routePanel(p, select, launch) {
         element(recBox, 'p', '★ 传说已集齐', 'recruit-pity');
       }
 
-      // 主操作区：今日免费 + 金币单抽 / 十连
-      button(recBox, drawn ? '今日免费招募已领（明日刷新）' : '今日免费招募 · 1 次', () => runRecruit('daily'), 'march recruit-btn', drawn);
-
-      const goldRow = element(recBox, 'div', '', 'gacha-gold-row');
+      // 主抽卡双大键：左键单抽（今日首抽免费，用完切 40 金币），右键金色主按钮 10 连抽
+      const pullRow = element(recBox, 'div', '', 'gacha-pull-row');
+      if (!drawn) {
+        button(pullRow, '今日免费 · 1 抽', () => runRecruit('daily'), 'gacha-pull-btn free');
+      } else {
+        button(
+          pullRow,
+          poolStatus.allOwned ? '已集齐' : `单抽 · ${RECRUIT_SINGLE_COST} 金币`,
+          () => runRecruit('gold1'),
+          'gacha-pull-btn',
+          poolStatus.allOwned || p.gold < RECRUIT_SINGLE_COST
+        );
+      }
       button(
-        goldRow,
-        poolStatus.allOwned ? '已集齐' : `招募 1 次 · ${RECRUIT_SINGLE_COST} 金币`,
-        () => runRecruit('gold1'),
-        'gacha-gold-btn',
-        poolStatus.allOwned || p.gold < RECRUIT_SINGLE_COST
-      );
-      button(
-        goldRow,
+        pullRow,
         poolStatus.allOwned ? '已集齐' : `10 连抽 · ${RECRUIT_TEN_COST} 金币`,
         () => runRecruit('gold10'),
-        'gacha-gold-btn highlight',
+        'gacha-pull-btn main-ten',
         poolStatus.allOwned || p.gold < RECRUIT_TEN_COST
       );
 
-      // 福利 10 连抽快捷入口（关注粉丝礼 / 每日首帖）
+      // 福利 10 连抽大号入口（关注粉丝礼 / 每日首帖）
       const bonusRow = element(recBox, 'div', '', 'gacha-bonus-row');
       if (canClaimFollowGift(p)) {
         button(bonusRow, '🎁 关注领 10 连抽', () => {
@@ -1150,18 +1152,6 @@ export function routePanel(p, select, launch) {
             render();
           }
         }, owned || p.gold < price);
-      }
-      if (canClaimFollowGift(p)) {
-        button(listBox, '🎁 关注作者 · 领 10 连抽', () => {
-          openFollowGuide({
-            profile: p,
-            onClaimGift: () => {
-              supplyTab = 'recruit';
-              pendingAutoRecruit = 'follow10';
-              render();
-            },
-          });
-        }, 'follow-subtle-btn');
       }
     }
   }
