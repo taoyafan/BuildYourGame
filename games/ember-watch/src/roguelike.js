@@ -413,10 +413,12 @@ export function createSpikeBarricadeVisual() {
     flatShading: true,
   });
 
-  // 从正中间拆成左半段与右半段（圆木以本地 y=0 为轴，倒地时仅绕 x 轴放平 + 绕 y 轴水平偏转，稳贴雪面绝不穿地）
+  // 从正中间拆成左半段与右半段（采用 YXZ 欧拉顺序：先水平偏转再贴地放平，确保整段横木稳躺雪面绝不穿地）
   const leftHalf = new THREE.Group();
+  leftHalf.rotation.order = 'YXZ';
   leftHalf.position.set(0, 0.56, 0);
   const rightHalf = new THREE.Group();
+  rightHalf.rotation.order = 'YXZ';
   rightHalf.position.set(0, 0.56, 0);
   root.add(leftHalf);
   root.add(rightHalf);
@@ -482,14 +484,14 @@ export function createSpikeBarricadeVisual() {
     triggerRattle();
     crack.visible=true;
     if (bites === 1) {
-      // 第 1 次被啃：正中折断，左半整段向前放倒平躺在雪地上（y=0.22 稳浮于地面之上）
-      leftHalf.rotation.set(Math.PI / 2 - 0.14, 0.28, 0);
-      leftHalf.position.set(-0.45, 0.22, 0.55);
+      // 第 1 次被啃：正中折断，左半整段向前放倒平躺在雪地上（y=0.26 稳浮于地面之上）
+      leftHalf.rotation.set(Math.PI / 2 - 0.08, 0.24, 0);
+      leftHalf.position.set(-0.38, 0.26, 0.48);
     }
     if (bites === 2) {
       // 第 2 次被啃：右半整段也从中间折断放倒平躺在雪地上
-      rightHalf.rotation.set(Math.PI / 2 - 0.14, -0.28, 0);
-      rightHalf.position.set(0.45, 0.22, 0.55);
+      rightHalf.rotation.set(Math.PI / 2 - 0.08, -0.24, 0);
+      rightHalf.position.set(0.38, 0.26, 0.48);
       crack.visible = false;
     }
     if (bites >= 3) {
