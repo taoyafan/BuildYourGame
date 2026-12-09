@@ -98,7 +98,7 @@ function syncAtlasFollowHint() {
     hint.style.right = '14px';
     hint.style.top = '10px';
   }
-  hint.textContent = '🎁 关注领 10 连 ↗';
+  hint.textContent = '🎁 关注领 10 连抽 ↗';
   hint.classList.remove('dimmed');
   hint.hidden = false;
 }
@@ -2017,8 +2017,8 @@ function endRun(won, withdrawn=false) {
     const hasNoteGift = canClaimDailyNoteGift(profile);
     elRewardShare.classList.toggle('has-gift', hasNoteGift);
     elRewardShare.textContent = won || daily
-      ? (hasNoteGift ? '📤 分享战绩 · 发笔记领 10 连' : '📤 分享战绩')
-      : (hasNoteGift ? '📤 邀好友来守 · 发笔记领 10 连' : '📤 邀好友来守');
+      ? (hasNoteGift ? '📤 分享战绩 · 发笔记领 10 连抽' : '📤 分享战绩')
+      : (hasNoteGift ? '📤 邀好友来守 · 发笔记领 10 连抽' : '📤 邀好友来守');
     elRewardShare.onclick = () => {
       const totalStars = profile.stars.reduce((s, n) => s + (n || 0), 0);
       const starText = won && !daily && earnedStars > 0 ? '★'.repeat(earnedStars) + '☆'.repeat(3 - earnedStars) : '';

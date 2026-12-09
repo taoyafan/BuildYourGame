@@ -1076,16 +1076,16 @@ export function routePanel(p, select, launch) {
       );
       button(
         goldRow,
-        poolStatus.allOwned ? '已集齐' : `10 连招募 · ${RECRUIT_TEN_COST} 金币`,
+        poolStatus.allOwned ? '已集齐' : `10 连抽 · ${RECRUIT_TEN_COST} 金币`,
         () => runRecruit('gold10'),
         'gacha-gold-btn highlight',
         poolStatus.allOwned || p.gold < RECRUIT_TEN_COST
       );
 
-      // 福利 10 连快捷入口（关注粉丝礼 / 每日首帖）
+      // 福利 10 连抽快捷入口（关注粉丝礼 / 每日首帖）
       const bonusRow = element(recBox, 'div', '', 'gacha-bonus-row');
       if (canClaimFollowGift(p)) {
-        button(bonusRow, '🎁 关注作者领 10 连', () => {
+        button(bonusRow, '🎁 关注领 10 连抽', () => {
           openFollowGuide({
             profile: p,
             onClaimGift: () => runRecruit('follow10'),
@@ -1093,7 +1093,7 @@ export function routePanel(p, select, launch) {
         }, 'gacha-bonus-btn');
       }
       if (canClaimDailyNoteGift(p)) {
-        button(bonusRow, '📝 发笔记晒战绩领 10 连', () => {
+        button(bonusRow, '📝 发笔记领 10 连抽', () => {
           const totalStars = (p.stars || []).reduce((a, b) => a + (b || 0), 0);
           openShareModal({
             modalTitle: '发笔记领今日 10 连抽',

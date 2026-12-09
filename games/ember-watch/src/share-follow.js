@@ -225,7 +225,7 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
   const hasNoteGift = profile ? canClaimDailyNoteGift(profile) : false;
   bonusEl.classList.toggle('hidden', !hasNoteGift);
   bonusEl.textContent = hasNoteGift ? '🎁 今日首次发战绩笔记，立领 10 连抽！' : '';
-  noteSub.textContent = hasNoteGift ? '今日送 10 连' : '发小红书笔记';
+  noteSub.textContent = hasNoteGift ? '今日送 10 连抽' : '发小红书笔记';
 
   const caps = await getShareCapabilities();
   const inXhs = caps.note || caps.card || caps.comment;
@@ -376,7 +376,7 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
   const canClaim = profile ? canClaimFollowGift(profile) : false;
   if (canClaim) {
     giftTitle.textContent = '🎁 守夜人粉丝礼 · 免费 10 连抽';
-    giftDesc.textContent = '关注作者后即可领取一次性 10 连招募补给。';
+    giftDesc.textContent = '关注作者后即可领取一次性 10 连抽。';
     claimBtn.hidden = false;
     let remain = 2;
     claimBtn.disabled = true;
@@ -387,7 +387,7 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
         clearInterval(followTimer);
         followTimer = null;
         claimBtn.disabled = false;
-        claimBtn.textContent = '我已关注，领取 10 连补给';
+        claimBtn.textContent = '我已关注，领取 10 连抽';
       } else {
         claimBtn.textContent = `请先点上方关注（${remain}s）`;
       }
