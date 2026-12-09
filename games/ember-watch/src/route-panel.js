@@ -509,6 +509,7 @@ export function routePanel(p, select, launch) {
   function begin(daily) {
     if (busy || (!daily && selected > p.cleared)) return;
     busy = true;
+    document.body.classList.remove('subpage-open');
     clearSpotlight();
     panel.hidden = true;
     launch(selected, daily);
@@ -1168,6 +1169,7 @@ export function routePanel(p, select, launch) {
     selected = index;
     panel.textContent = '';
     panel.dataset.page = page;
+    document.body.classList.toggle('subpage-open', !panel.hidden && page !== 'map');
     const totalStars = Array.isArray(p.stars) ? p.stars.reduce((s, n) => s + (n || 0), 0) : 0;
     document.getElementById('atlas-progress').textContent = totalStars > 0
       ? `${p.cleared} / ${OUTPOSTS.length} 已点亮 · ★ ${totalStars} / ${OUTPOSTS.length * 3}`

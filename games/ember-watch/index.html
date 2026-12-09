@@ -1175,6 +1175,7 @@
     #route-panel { bottom:calc(12px + max(var(--content-bottom,0px),env(safe-area-inset-bottom,0px))); }
     #shop-overlay, #reward-screen, #rank-modal { padding-bottom:calc(14px + max(var(--content-bottom,0px),env(safe-area-inset-bottom,0px))); }
 
+    body.subpage-open #atlas-bar, body.subpage-open #atlas-header, body.subpage-open #atlas-follow-hint { display:none !important; }
     /* 沙盘顶部胶囊左侧轻量关注指引 */
     #atlas-follow-hint {
       position:fixed; z-index:22; top:12px; right:104px;
@@ -1218,7 +1219,7 @@
     .gacha-pool-wrap { margin-bottom:8px; padding:8px 10px; border-radius:10px; background:rgba(14,26,34,0.72); border:1px solid rgba(255,176,66,0.28); }
     .gacha-pool-head { font-size:11px; color:#ffd694; margin-bottom:6px; text-align:center; letter-spacing:0.4px; }
     .gacha-pool-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    .pool-card { position:relative; display:flex; align-items:center; gap:7px; padding:6px 8px; border-radius:8px; background:linear-gradient(150deg,rgba(78,48,18,0.65),rgba(34,20,10,0.75)); border:1px solid rgba(255,176,66,0.45); }
+    .pool-card { position:relative; min-width:0; overflow:hidden; display:flex; align-items:center; gap:7px; padding:6px 8px; border-radius:8px; background:linear-gradient(150deg,rgba(78,48,18,0.65),rgba(34,20,10,0.75)); border:1px solid rgba(255,176,66,0.45); }
     .pool-card.owned { opacity:0.65; border-color:rgba(130,170,160,0.35); }
     .pool-icon { flex:0 0 36px; height:32px; display:flex; align-items:center; justify-content:center; border-radius:6px; background:rgba(20,12,6,0.5); }
     .pool-icon canvas { width:34px; height:28px; display:block; }
