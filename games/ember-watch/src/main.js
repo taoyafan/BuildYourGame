@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift } from './expedition.js';
-import { openShareModal, openFollowGuide } from './share-follow.js';
+import { openShareModal, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { routePanel, rewardInfo, rewardGroup, paintReward, paintCoinBadge, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
@@ -103,20 +103,12 @@ function syncAtlasFollowHint() {
   hint.hidden = false;
 }
 
-function launchBonusTenPull(mode) {
-  document.getElementById('reward-screen').hidden = true;
-  elRankModal.classList.add('hidden');
-  elOverlay.classList.add('hidden');
-  const run = () => {
-    if (panel && typeof panel.triggerBonusTenPull === 'function') {
-      panel.triggerBonusTenPull(mode);
-    }
-  };
-  if (gameState !== 'map') {
-    openMap().then(run);
-  } else {
-    run();
-  }
+function launchBonusTenPull(mode, onClosed) {
+  openBonusTenPullModal(profile, mode, insignia, () => {
+    syncAtlasFollowHint();
+    if (panel && !document.getElementById('route-panel').hidden) panel.render();
+    if (typeof onClosed === 'function') onClosed();
+  });
 }
 
 applySafeAreaLayout().then(updateFollowTipText);
@@ -1991,6 +1983,8 @@ function endRun(won, withdrawn=false) {
         insignia(medalEl, id);
         packBtn.disabled = false;
         nextBtn.disabled = false;
+        const socialEl = document.getElementById('reward-social');
+        if (socialEl) socialEl.hidden = false;
         nextBtn.textContent = '返回沙盘';
       };
       choiceBox.appendChild(btn);
@@ -2011,6 +2005,8 @@ function endRun(won, withdrawn=false) {
   goldSpan.textContent = `金币 +${income}${extraTag}`;
   goldEl.appendChild(goldSpan);
 
+  const elRewardSocial = document.getElementById('reward-social');
+  if (elRewardSocial) elRewardSocial.hidden = needArmoryPick;
   const elRewardShare = document.getElementById('reward-share');
   const elRewardFollow = document.getElementById('reward-follow');
   if (elRewardShare) {
@@ -2046,7 +2042,10 @@ function endRun(won, withdrawn=false) {
           : `微光守望「${activePost.name}」${won ? '已点亮' : '差一点'}，击退 ${kills} 只影狼！`,
       }, {
         profile,
-        onNoteReward: () => launchBonusTenPull('note10'),
+        onNoteReward: () => launchBonusTenPull('note10', () => {
+          elRewardShare.classList.remove('has-gift');
+          elRewardShare.textContent = won || daily ? '📤 分享战绩' : '📤 邀好友来守';
+        }),
       });
     };
   }
@@ -2059,8 +2058,9 @@ function endRun(won, withdrawn=false) {
       openFollowGuide({
         profile,
         onClaimGift: () => {
-          launchBonusTenPull('follow10');
-          syncAtlasFollowHint();
+          launchBonusTenPull('follow10', () => {
+            elRewardFollow.hidden = true;
+          });
         },
       });
     };

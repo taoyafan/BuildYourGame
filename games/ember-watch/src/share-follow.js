@@ -6,7 +6,10 @@ import {
   shareToComment,
   savePosterImage,
 } from './xhs-bridge.js';
-import { canClaimDailyNoteGift, canClaimFollowGift } from './expedition.js';
+import { canClaimDailyNoteGift, canClaimFollowGift, doRecruit, ITEM_NAMES } from './expedition.js';
+import { sound } from './audio.js';
+import { triggerHaptic } from './xhs-bridge.js';
+import { unlockAchievement } from './achievements.js';
 
 function drawRoundRect(g, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -413,4 +416,76 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
   };
 
   modal.classList.remove('hidden');
+}
+
+/**
+ * 在结算页 / 排行榜 / 沙盘等任意页面直接弹出 10 连抽结果浮层，关闭后原封不动留在原页面
+ */
+export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
+  const res = doRecruit(profile, mode);
+  if (!res) return false;
+  unlockAchievement('first_recruit');
+  const hasLegend = res.newItems && res.newItems.length > 0;
+  sound.unlock();
+  sound.playGachaReveal(hasLegend);
+  triggerHaptic(hasLegend ? 'heavy' : 'medium');
+
+  let modal = document.getElementById('bonus-ten-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'bonus-ten-modal';
+    modal.className = 'social-modal hidden';
+    modal.innerHTML = `
+      <div class="social-card">
+        <div class="social-head">
+          <strong id="bonus-ten-title">10 连抽结果</strong>
+          <button type="button" class="close-btn" id="bonus-ten-close">×</button>
+        </div>
+        <div class="gacha-ten-grid" id="bonus-ten-grid"></div>
+        <p class="social-status" id="bonus-ten-summary"></p>
+        <div class="follow-gift-actions" style="margin-top:10px;">
+          <button type="button" class="follow-claim-btn" id="bonus-ten-ok">收下奖励</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+
+  const titleEl = modal.querySelector('#bonus-ten-title');
+  const grid = modal.querySelector('#bonus-ten-grid');
+  const summaryEl = modal.querySelector('#bonus-ten-summary');
+  grid.textContent = '';
+
+  titleEl.textContent = hasLegend
+    ? `★ 10 连抽出货 · ${res.newItems.map((id) => ITEM_NAMES[id]).join('、')} ★`
+    : '10 连抽完成';
+  summaryEl.textContent = hasLegend
+    ? `同时获得 +${res.totalGold} 金币，传说物品已自动收入配队！`
+    : `共获 +${res.totalGold} 金币`;
+
+  for (const item of res.results) {
+    const cell = document.createElement('div');
+    cell.className = 'ten-cell' + (item.type === 'item' ? ' legendary' : '');
+    const ic = document.createElement('span');
+    ic.className = 'ten-ic';
+    if (typeof insigniaFn === 'function') {
+      if (item.type === 'item') insigniaFn(ic, item.id);
+      else insigniaFn(ic, 'coin', '金币');
+    }
+    const sm = document.createElement('small');
+    sm.textContent = item.type === 'item' ? ITEM_NAMES[item.id].replace('蓝图', '') : '+' + item.amount;
+    cell.appendChild(ic);
+    cell.appendChild(sm);
+    grid.appendChild(cell);
+  }
+
+  const finish = () => {
+    modal.classList.add('hidden');
+    if (typeof onClosed === 'function') onClosed();
+  };
+  modal.querySelector('#bonus-ten-close').onclick = finish;
+  modal.querySelector('#bonus-ten-ok').onclick = finish;
+  modal.onclick = (e) => { if (e.target === modal) finish(); };
+  modal.classList.remove('hidden');
+  return true;
 }
