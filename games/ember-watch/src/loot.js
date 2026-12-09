@@ -183,9 +183,10 @@ export function createLootSystem(scene) {
       const c = crystals[i];
       c.mesh.rotation.y += dt * 2.4;
       if (c.flying) {
-        c.flying.t += dt / 0.36;
+        c.flying.t += dt / (c.flying.duration || 0.36);
         const k = Math.max(0, Math.min(1, c.flying.t));
         c.mesh.position.copy(c.flying.start).lerp(handWorld, k * k);
+        if (c.flying.arc) c.mesh.position.y += Math.sin(k * Math.PI) * c.flying.arc;
         if (k >= 1) {
           const value = c.value;
           const pos = c.flying.start.clone();
@@ -257,7 +258,7 @@ export function createLootSystem(scene) {
     return started;
   }
 
-  function magnet(centerWorld, onCollect, radius = 10) {
+  function magnet(centerWorld, radius = 10) {
     const candidates = crystals.filter((c) => !c.hooked && !c.tutorial && !c.flying);
     if (!candidates.length) return 0;
     let center = centerWorld;
@@ -275,8 +276,15 @@ export function createLootSystem(scene) {
     let collected = 0;
     for (const c of candidates) {
       if (c.mesh.position.distanceTo(center) > radius) continue;
-      onCollect(c.value, c.mesh.position.clone());
-      removeCrystal(c);
+      c.flying = {
+        t: -collected * 0.055,
+        start: c.mesh.position.clone(),
+        duration: 0.28,
+        arc: 0.65,
+      };
+      c.mesh.visible = true;
+      c.glow.visible = false;
+      if (c.beam) c.beam.visible = false;
       collected++;
     }
     return collected;

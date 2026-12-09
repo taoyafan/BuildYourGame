@@ -420,26 +420,32 @@ export function createSpikeBarricadeVisual() {
   mainLog.castShadow = true;
   root.add(mainLog);
 
-  // 朝向远方（-Z）斜刺的尖木桩
+  // 朝向远方（-Z）斜刺的尖木桩：按左/中/右分组，方便第 1、2 次被啃时单侧/双侧断裂倒地
+  const leftGroup = new THREE.Group();
+  const rightGroup = new THREE.Group();
+  root.add(leftGroup);
+  root.add(rightGroup);
+
   for (let i = -5; i <= 5; i++) {
     const x = i * 0.82;
+    const target = i < 0 ? leftGroup : i > 0 ? rightGroup : root;
     const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 1.45, 5), woodMat);
     spike.position.set(x, 0.62, -0.35);
     spike.rotation.x = -Math.PI / 3.2;
     spike.castShadow = true;
-    root.add(spike);
+    target.add(spike);
 
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.35, 5), tipMat);
     tip.position.set(x, 1.02, -0.82);
     tip.rotation.x = -Math.PI / 3.2;
-    root.add(tip);
+    target.add(tip);
 
     // 背后斜撑木
     if (i % 2 === 0) {
       const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.2, 5), woodMat);
       brace.position.set(x, 0.42, 0.38);
       brace.rotation.x = Math.PI / 3.5;
-      root.add(brace);
+      target.add(brace);
     }
   }
 
@@ -458,8 +464,8 @@ export function createSpikeBarricadeVisual() {
   }
 
   root.scale.x=0.48;
-  const crack=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.4,0.25),new THREE.MeshBasicMaterial({color:0x211c20}));
-  crack.position.set(0.25,0.56,0.08);
+  const crack=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.46,0.28),new THREE.MeshBasicMaterial({color:0x1b1416}));
+  crack.position.set(0.15,0.56,0.08);
   crack.rotation.z=-0.38;
   crack.visible=false;
   root.add(crack);
@@ -468,8 +474,25 @@ export function createSpikeBarricadeVisual() {
     bites++;
     triggerRattle();
     crack.visible=true;
-    if(bites>=2) {mainLog.rotation.z=1.41; root.rotation.z=0.12;}
-    if(bites>=3) {root.rotation.x=1.43; root.scale.y=0.42;}
+    if (bites === 1) {
+      // 第 1 次被啃：左侧斜桩断裂倒地，视觉一眼可辨
+      leftGroup.rotation.x = 1.38;
+      leftGroup.rotation.z = 0.24;
+      leftGroup.position.set(-0.35, -0.34, 0.28);
+      mainLog.rotation.z = Math.PI / 2 - 0.06;
+    }
+    if (bites === 2) {
+      // 第 2 次被啃：右侧斜桩也断裂倒地，主横木明显歪斜
+      rightGroup.rotation.x = 1.42;
+      rightGroup.rotation.z = -0.26;
+      rightGroup.position.set(0.35, -0.36, 0.22);
+      mainLog.rotation.z = Math.PI / 2 - 0.16;
+      root.rotation.z = 0.14;
+    }
+    if (bites >= 3) {
+      root.rotation.x = 1.43;
+      root.scale.y = 0.42;
+    }
     return bites;
   }
   return { root, triggerRattle, update, bite };

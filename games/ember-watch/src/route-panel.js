@@ -2,10 +2,13 @@ import { OUTPOSTS, CHALLENGE_STAGE_COUNT, getDailyChallengeMod } from './campaig
 import { sound } from './audio.js';
 import { triggerHaptic } from './xhs-bridge.js';
 import { unlockAchievement } from './achievements.js';
+import { openShareModal, openFollowGuide } from './share-follow.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   BLUEPRINT_SLOT_PRICE, FOURTH_SLOT_PRICE, THIRD_SLOT_PRICE, ARMORY_PRICE,
-  SUPPLY_PRICES, RECRUIT_PITY, saveExpedition, advanceGuide, claimArmory, buySupplyItem, buySlot, doDailyRecruit,
+  SUPPLY_PRICES, RECRUIT_POOL, RECRUIT_PITY, RECRUIT_SINGLE_COST, RECRUIT_TEN_COST,
+  getRecruitPoolStatus, canClaimFollowGift, canClaimDailyNoteGift,
+  saveExpedition, advanceGuide, claimArmory, buySupplyItem, buySlot, doRecruit,
 } from './expedition.js';
 
 const kit = {
@@ -24,6 +27,8 @@ const kit = {
   frost_pool: '经过池面的敌人持续减速。',
   knockback: '满蓄命中时震退附近敌人，打断啃障与嚎叫。',
   triple_volley: '满蓄松手额外甩出 2 支伴随标枪。',
+  snare_traps: '雪道中段埋设 3 枚捕兽夹，定身踩中影狼 2 秒。',
+  flame_gate: '雪道立起烈焰门，标枪穿门即点燃爆开火海。',
 };
 // 同一套程序绘制的纹章用于配队、补给、营地商店与战斗 HUD；品类由外框形状与剪影区分，颜色留给稀有度。
 function itemKind(id) {
@@ -240,15 +245,15 @@ export function paintReward(medal, postId) {
 }
 const REWARD_INFO = [
   ['新同伴 · 永久解锁', ['火把掷手'], '自动向领头狼投火把，灼伤周围狼群', '已自动加入首发'],
-  ['新蓝图 · 永久解锁', ['拒马蓝图'], '营地可架设拒马，拦住中路冲锋', '已自动携带'],
-  ['新蓝图 · 永久解锁', ['震退蓝图'], '满蓄命中震退附近敌人，打断啃障与嚎叫', '可在配队后援蓝图格携带'],
-  ['新同伴 · 永久解锁', ['霜晶猎手'], '自动投出霜晶，减速领头影狼', '可在配队页查看'],
-  ['新武器 · 永久解锁', ['范围标枪'], '命中爆开火焰，灼伤周围狼群', '可在配队页装备'],
-  ['新副具 · 永久解锁', ['磁吸器'], '轻点战场，一次吸回落点周围一片晶石', '可在配队页装备'],
+  ['新蓝图 · 永久解锁', ['拒马蓝图'], '营地可架设拒马，拦住中路冲锋', '已自动放入后援'],
+  ['新蓝图 · 永久解锁', ['震退蓝图'], '满蓄命中震退附近敌人，打断啃障与嚎叫', '可在配队页放入后援'],
+  ['新同伴 · 永久解锁', ['霜晶猎手'], '自动投出霜晶，减速领头影狼', '可在配队页放入后援'],
+  ['新武器 · 永久解锁', ['范围标枪'], '命中爆开火焰，灼伤周围狼群', '可在配队页切换首发'],
+  ['新副具 · 永久解锁', ['磁吸器'], '轻点战场，一次吸回落点周围一片晶石', '可在配队页切换首发'],
   ['永久军备 · 二选一', ['贯甲矛 / 重弩手'], '选择一件立刻收入配队，另一件将上架军需', '直接点选领取'],
-  ['新同伴 · 永久解锁', ['晶石采集员'], '部署后每夜进营地额外带回 8 晶石', '可在配队页编入队伍'],
-  ['新蓝图 · 永久解锁', ['霜池蓝图', '新增 1 个蓝图格'], '经过池面的敌人持续减速', '可在配队页携带'],
-  ['新同伴 · 永久解锁', ['战鼓手'], '周期擂鼓，短时加快同伴攻击', '可在配队页编入队伍'],
+  ['新同伴 · 永久解锁', ['晶石采集员'], '部署后每夜进营地额外带回 8 晶石', '可在配队页加入首发或后援'],
+  ['新蓝图 · 永久解锁', ['霜池蓝图', '新增 1 个蓝图格'], '经过池面的敌人持续减速', '可在配队页放入后援'],
+  ['新同伴 · 永久解锁', ['战鼓手'], '周期擂鼓，短时加快同伴攻击', '可在配队页加入首发或后援'],
 ];
 const REWARD_GROUPS = ['allies','blueprints','blueprints','allies','weapons','tools','all','allies','blueprints','allies'];
 export function rewardGroup(postId) {
@@ -389,7 +394,7 @@ export function routePanel(p, select, launch) {
         if (page === 'map') {
           showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '点「配队」查看新解锁的后援蓝图格。');
         } else if (page === 'pack') {
-          showSpotlight(panel.querySelector('[data-guide="reserve-section"]'), '这是「后援」蓝图区：携带的蓝图会进入营地商店，每夜花晶石即可架设或生效。拒马蓝图已自动携带。', { label: '知道了' });
+          showSpotlight(panel.querySelector('[data-guide="reserve-section"]'), '这是「后援」区：放入后援的蓝图会进入营地商店，每夜花晶石即可架设或生效。拒马蓝图已自动放入后援。', { label: '知道了' });
         }
       } else if (g === 'bp_unlock') {
         if (page === 'map') {
@@ -413,25 +418,25 @@ export function routePanel(p, select, launch) {
         }
       } else if (g === 'supply') {
         if (page === 'map') {
-          showSpotlight(panel.querySelector('[data-guide="open-supply"]'), '补给已开放！点这里先看看军需里的稀有同伴与蓝图。');
+          showSpotlight(panel.querySelector('[data-guide="open-supply"]'), '补给已开放！点这里先看看军需蓝图和每日招募。');
         } else if (page === 'supply') {
           if (supplyStep === 0) {
             if (supplyTab !== 'armory') { supplyTab = 'armory'; render(); return; }
-            showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「军需」里可用金币直接兑换传说同伴「拾晶鸦」和「三连齐射蓝图」。', {
+            showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「军需」里可用金币直接兑换防线蓝图「捕兽夹」与「烈焰门」，后续还可补全旧矿道军备。', {
               label: '下一步 · 看招募',
               onClick: () => { supplyStep = 1; supplyTab = 'recruit'; render(); },
             });
           } else {
             if (supplyTab !== 'recruit') { supplyTab = 'recruit'; render(); return; }
-            showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「每日招募」每天免费拆一次：保底 20–40 金币，累计 10 次必得未拥有的传说物品。', { label: '知道了' });
+            showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「每日招募」每天免费 1 抽，也可用金币、关注礼或发战绩笔记十连抽，30 抽必出未拥有的传说物品！', { label: '知道了' });
           }
         }
       } else if (g === 'weapon') {
         if (page === 'map') {
-          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '解锁了新主武器「范围标枪」！点「配队」去装备。');
+          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '解锁了新主武器「范围标枪」！点「配队」切换首发。');
         } else if (page === 'pack') {
           if (p.weapon === 'blast') {
-            showSpotlight(panel.querySelector('[data-guide="slot-weapon"]'), '已装备「范围标枪」，命中落点会爆开火焰灼伤周围狼群！', { label: '知道了' });
+            showSpotlight(panel.querySelector('[data-guide="slot-weapon"]'), '已设为首发「范围标枪」，命中落点会爆开火焰灼伤周围狼群！', { label: '知道了' });
           } else if (!(armedSlot && armedSlot.kind === 'weapon')) {
             showSpotlight(panel.querySelector('[data-guide="slot-weapon"]'), '点一下首发区的「主武器」格子，筛选可更换的标枪。');
           } else {
@@ -439,7 +444,7 @@ export function routePanel(p, select, launch) {
             if (card && card.scrollIntoView) card.scrollIntoView({ block: 'nearest' });
             requestAnimationFrame(() => {
               if (panel.hidden || p.guide !== 'weapon') return;
-              showSpotlight(panel.querySelector('[data-item="blast"]'), '点「范围标枪」装备，命中可爆开火焰灼伤周围狼群。');
+              showSpotlight(panel.querySelector('[data-item="blast"]'), '点「范围标枪」设为首发，命中可爆开火焰灼伤周围狼群。');
             });
           }
         }
@@ -498,7 +503,7 @@ export function routePanel(p, select, launch) {
     element(body, 'strong', ITEM_NAMES[id]);
     element(body, 'small', desc);
     if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸 1 伤 · 半径 3.2 米' : '普通 1 伤 · 满蓄 2 伤') + ' · 间隔 0.6 秒 · 满蓄 1.25 秒', 'gear-values');
-    element(card, 'b', note, 'gear-state');
+    if (note) element(card, 'b', note, 'gear-state');
     return card;
   }
   function begin(daily) {
@@ -750,7 +755,7 @@ export function routePanel(p, select, launch) {
       for (const id of ids) {
         if (kind === 'blueprints') {
           const equipped = p.blueprints.includes(id);
-          itemCard(scroll, id, equipped ? '已携带' : '携带', () => {
+          itemCard(scroll, id, equipped ? '后援' : '', () => {
             if (equipped) {
               p.blueprints = p.blueprints.filter(other => other !== id);
             } else if (armedSlot && armedSlot.kind === 'blueprint' && armedSlot.index < p.blueprints.length) {
@@ -768,7 +773,7 @@ export function routePanel(p, select, launch) {
           });
         } else if (kind === 'allies') {
           const at = p.party.indexOf(id);
-          const card = itemCard(scroll, id, at === 0 ? '首发' : at > 0 ? '后援' : '编入', () => {
+          const card = itemCard(scroll, id, at === 0 ? '首发' : at > 0 ? '后援' : '', () => {
             if (armedSlot && armedSlot.kind === 'ally') {
               assignAlly(id, armedSlot.index);
               armedSlot = null;
@@ -781,7 +786,7 @@ export function routePanel(p, select, launch) {
           if (pickedAlly === id) card.classList.add('chosen');
         } else {
           const field = kind === 'weapons' ? 'weapon' : 'tool';
-          itemCard(scroll, id, p[field] === id ? '已装备' : '装备', () => {
+          itemCard(scroll, id, p[field] === id ? '首发' : '', () => {
             p[field] = id;
             armedSlot = null;
             slotPopup = null;
@@ -796,6 +801,8 @@ export function routePanel(p, select, launch) {
       }
     }
   }
+  let pendingAutoRecruit = '';
+
   function supplyPage() {
     heading(panel, '前线补给站', '补给', true);
     const wrap = element(panel, 'div', '', 'supply-wrap');
@@ -805,7 +812,7 @@ export function routePanel(p, select, launch) {
     const today = new Date().toLocaleDateString('en-CA');
     const missingArmory = p.cleared >= 7 && p.armory.length === 1 ? ['lance', 'arbalest'].find(id => !p.armory.includes(id)) : '';
     const showArmoryNew = Boolean(missingArmory && !p.armorySeen);
-    const showRecruitNew = p.lastDraw !== today;
+    const showRecruitNew = p.lastDraw !== today || canClaimFollowGift(p);
     button(tabs, showArmoryNew ? '军需 · 新' : '军需', () => {
       supplyTab = 'armory';
       message = '';
@@ -818,47 +825,126 @@ export function routePanel(p, select, launch) {
       const recBox = element(wrap, 'div', '', 'supply-box');
       recBox.dataset.guide = 'supply-recruit';
       const drawn = p.lastDraw === today;
+      const poolStatus = getRecruitPoolStatus(p);
+
+      // 传说奖池预览
+      const poolWrap = element(recBox, 'div', '', 'gacha-pool-wrap');
+      element(poolWrap, 'div', '传说奖池 · 单抽 4% · 30 抽必出未拥有', 'gacha-pool-head');
+      const poolRow = element(poolWrap, 'div', '', 'gacha-pool-row');
+      for (const id of RECRUIT_POOL) {
+        const owned = p.supplyOwned.includes(id);
+        const card = element(poolRow, 'div', '', 'pool-card' + (owned ? ' owned' : ''));
+        const iconBox = element(card, 'span', '', 'pool-icon');
+        iconBox.dataset.rarity = 'legendary';
+        insignia(iconBox, id);
+        const copy = element(card, 'div', '', 'pool-copy');
+        element(copy, 'strong', ITEM_NAMES[id]);
+        element(copy, 'small', id === 'crow_scout' ? '自动拾晶并啄伤小怪' : '满蓄额外甩出 2 支标枪');
+        if (owned) element(card, 'em', '已拥有', 'pool-owned');
+      }
+
       const stage = element(recBox, 'div', '', 'gacha-stage');
       const fxCanvas = document.createElement('canvas');
-      fxCanvas.width = 240; fxCanvas.height = 140;
+      fxCanvas.width = 260; fxCanvas.height = 140;
       fxCanvas.className = 'gacha-fx';
       fxCanvas.setAttribute('aria-hidden', 'true');
       stage.appendChild(fxCanvas);
       const seal = element(stage, 'div', '', 'recruit-seal');
+      const tenGrid = element(recBox, 'div', '', 'gacha-ten-grid hidden');
       const caption = element(recBox, 'h3', '', 'pack-caption center-text');
       const subText = element(recBox, 'p', '', 'center-text');
+      const shareSlot = element(recBox, 'div', '', 'gacha-share-slot');
 
       function paintRecruitState(res) {
         seal.textContent = '';
+        tenGrid.textContent = '';
+        shareSlot.textContent = '';
         seal.classList.remove('gacha-charge', 'gacha-reveal', 'gacha-legendary');
+        tenGrid.classList.add('hidden');
+        stage.classList.remove('compact');
         if (res) {
-          if (res.type === 'item') {
-            insignia(seal, res.id);
-            seal.classList.add('gacha-reveal', 'gacha-legendary');
-            caption.textContent = '★ 传说出货 · ' + ITEM_NAMES[res.id] + ' ★';
-            subText.textContent = '已收入配队，可直接上阵！';
+          const hasLegend = res.newItems && res.newItems.length > 0;
+          if (res.count === 10) {
+            stage.classList.add('compact');
+            tenGrid.classList.remove('hidden');
+            for (const item of res.results) {
+              const cell = element(tenGrid, 'div', '', 'ten-cell' + (item.type === 'item' ? ' legendary' : ''));
+              const ic = element(cell, 'span', '', 'ten-ic');
+              if (item.type === 'item') {
+                insignia(ic, item.id);
+                element(cell, 'small', ITEM_NAMES[item.id].replace('蓝图', ''));
+              } else {
+                insignia(ic, 'coin', '金币');
+                element(cell, 'small', '+' + item.amount);
+              }
+            }
+            if (hasLegend) {
+              const names = res.newItems.map(id => ITEM_NAMES[id]).join('、');
+              caption.textContent = `★ 十连出货 · ${names} ★`;
+              subText.textContent = `同时获得 +${res.totalGold} 金币，传说物品已自动收入配队！`;
+            } else {
+              caption.textContent = `十连招募完成 · 共获 +${res.totalGold} 金币`;
+              subText.textContent = poolStatus.allOwned ? '传说奖池已全部集齐' : `距保底还差 ${Math.max(1, RECRUIT_PITY - (p.recruitPity || 0))} 抽`;
+            }
           } else {
-            insignia(seal, 'coin', '金币');
-            seal.classList.add('gacha-reveal');
-            caption.textContent = '招募获得 · ' + res.amount + ' 金币';
-            subText.textContent = '';
+            const first = res.results[0];
+            if (first && first.type === 'item') {
+              insignia(seal, first.id);
+              seal.classList.add('gacha-reveal', 'gacha-legendary');
+              caption.textContent = '★ 传说出货 · ' + ITEM_NAMES[first.id] + ' ★';
+              subText.textContent = '已收入配队，可直接上阵！';
+            } else if (first) {
+              insignia(seal, 'coin', '金币');
+              seal.classList.add('gacha-reveal');
+              caption.textContent = '招募获得 · +' + first.amount + ' 金币';
+              subText.textContent = '';
+            }
+          }
+          if (hasLegend) {
+            const pickedId = res.newItems[0];
+            const pickedName = ITEM_NAMES[pickedId];
+            button(shareSlot, '📤 炫耀欧气', () => {
+              openShareModal({
+                modalTitle: '炫耀传说出货',
+                accent: 'legendary',
+                badge: '传说降临',
+                headline: pickedName,
+                subline: res.count === 10 ? '十连招募一发入魂！' : '单抽奇迹降临！',
+                stats: [
+                  { label: '稀有度', value: '传说' },
+                  { label: '已点亮据点', value: `${p.cleared}/10` },
+                  { label: '累计星数', value: `★${(p.stars || []).reduce((a, b) => a + (b || 0), 0)}` },
+                ],
+                tagline: `我在微光守望抽到了传说「${pickedName}」！`,
+                noteTitle: `欧气爆棚！抽到传说${pickedName}`,
+                noteContent: `刚在微光守望招募出传说「${pickedName}」，快来试试你的手气！ #微光守望`,
+                commentText: `哈哈我刚在微光守望抽到了传说「${pickedName}」，吸一口欧气！`,
+              }, {
+                profile: p,
+                onNoteReward: () => {
+                  pendingAutoRecruit = 'note10';
+                  render();
+                },
+              });
+            }, 'gacha-share-btn');
           }
         } else {
           insignia(seal, 'coin', '金币');
           caption.textContent = '';
-          subText.textContent = '每日免费拆一次征召令：保底 20–40 金币，有机会直接获得「拾晶鸦」或「三连齐射蓝图」。';
+          subText.textContent = '每日免费 1 抽；未出传说返 8–15 金币并累计保底。';
         }
       }
       paintRecruitState(recruitResult);
 
       function playGachaAnimation(res, onDone) {
         stopGachaAnim();
-        const isRare = res.type === 'item';
+        const isRare = res.newItems && res.newItems.length > 0;
+        const isTen = res.count === 10;
         const ctx = fxCanvas.getContext('2d');
-        const cx = 120, cy = 70;
-        const particles = Array.from({ length: isRare ? 44 : 26 }, () => {
+        const cx = 130, cy = 70;
+        const particles = Array.from({ length: isRare ? 52 : isTen ? 38 : 26 }, () => {
           const ang = Math.random() * Math.PI * 2;
-          const dist = 48 + Math.random() * 58;
+          const dist = 48 + Math.random() * 64;
           return {
             ang, dist,
             speed: 0.9 + Math.random() * 1.4,
@@ -869,8 +955,10 @@ export function routePanel(p, select, launch) {
         let revealed = false;
         let finished = false;
         const start = performance.now();
+        tenGrid.classList.add('hidden');
+        stage.classList.remove('compact');
         seal.classList.add('gacha-charge');
-        caption.textContent = '正在开启征召令…';
+        caption.textContent = isTen ? '十连征召令开启中…' : '正在开启征召令…';
         subText.textContent = '轻点可跳过动画';
         sound.unlock();
         sound.playGachaCharge();
@@ -881,7 +969,7 @@ export function routePanel(p, select, launch) {
           finished = true;
           stopGachaAnim();
           stage.onclick = null;
-          ctx.clearRect(0, 0, 240, 140);
+          ctx.clearRect(0, 0, 260, 140);
           recruitResult = res;
           if (!revealed) {
             sound.playGachaReveal(isRare);
@@ -894,9 +982,8 @@ export function routePanel(p, select, launch) {
         const tick = (now) => {
           if (finished) return;
           const t = (now - start) / 1000;
-          ctx.clearRect(0, 0, 240, 140);
+          ctx.clearRect(0, 0, 260, 140);
           if (t < 0.65) {
-            // 蓄力汇聚阶段
             const k = t / 0.65;
             for (const pt of particles) {
               const r = pt.dist * (1 - k * 0.82);
@@ -921,19 +1008,19 @@ export function routePanel(p, select, launch) {
               paintRecruitState(res);
             }
             const b = Math.min(1, (t - 0.65) / 0.75);
-            // 破封爆光 + 传说放射光束
-            if (isRare && b < 0.85) {
+            if ((isRare || isTen) && b < 0.85) {
               ctx.save();
               ctx.translate(cx, cy);
               ctx.rotate(b * 0.7);
-              ctx.globalAlpha = (1 - b / 0.85) * 0.55;
-              ctx.fillStyle = '#ffaa38';
-              for (let i = 0; i < 8; i++) {
-                ctx.rotate(Math.PI / 4);
+              ctx.globalAlpha = (1 - b / 0.85) * (isRare ? 0.58 : 0.34);
+              ctx.fillStyle = isRare ? '#ffaa38' : '#ffd87a';
+              const rays = isTen ? 10 : 8;
+              for (let i = 0; i < rays; i++) {
+                ctx.rotate((Math.PI * 2) / rays);
                 ctx.beginPath();
                 ctx.moveTo(0, 0);
-                ctx.lineTo(-7, -110);
-                ctx.lineTo(7, -110);
+                ctx.lineTo(-7, -116);
+                ctx.lineTo(7, -116);
                 ctx.closePath();
                 ctx.fill();
               }
@@ -943,7 +1030,7 @@ export function routePanel(p, select, launch) {
             ctx.strokeStyle = isRare ? '#ffae42' : '#ffe29c';
             ctx.lineWidth = 4 * (1 - b) + 1;
             ctx.beginPath();
-            ctx.arc(cx, cy, 36 + b * 68, 0, Math.PI * 2);
+            ctx.arc(cx, cy, 36 + b * 74, 0, Math.PI * 2);
             ctx.stroke();
             for (const pt of particles) {
               const r = 18 + b * pt.dist * 1.45 * pt.speed;
@@ -960,23 +1047,90 @@ export function routePanel(p, select, launch) {
         gachaRaf = requestAnimationFrame(tick);
       }
 
-      const left = Math.max(1, RECRUIT_PITY - (p.recruitPity || 0));
-      const poolLeft = ['crow_scout', 'triple_volley'].filter(id => !p.supplyOwned.includes(id)).length + (missingArmory ? 1 : 0);
-      if (poolLeft > 0) {
-        element(recBox, 'p', `保底进度：再抽 ${left} 次必得未拥有稀有物品`, 'recruit-pity');
-      }
-      const drawBtn = button(recBox, drawn ? '今日已招募（明日刷新）' : '拆开今日征召令', () => {
-        const res = doDailyRecruit(p);
+      const runRecruit = (mode) => {
+        const res = doRecruit(p, mode);
         if (!res) return;
         unlockAchievement('first_recruit');
-        drawBtn.disabled = true;
-        drawBtn.textContent = '开启中…';
+        syncGlobalGold();
         playGachaAnimation(res, () => render());
-      }, 'march recruit-btn', drawn);
+      };
+
+      const left = Math.max(1, RECRUIT_PITY - (p.recruitPity || 0));
+      if (!poolStatus.allOwned) {
+        element(recBox, 'p', `保底进度：${p.recruitPity || 0} / ${RECRUIT_PITY}（再抽 ${left} 次必出未拥有传说）`, 'recruit-pity');
+      } else {
+        element(recBox, 'p', '★ 传说奖池已全部集齐（金币招募已锁定防误花）', 'recruit-pity');
+      }
+
+      // 主操作区：今日免费 + 金币单抽 / 十连
+      button(recBox, drawn ? '今日免费招募已领（明日刷新）' : '今日免费招募 · 1 次', () => runRecruit('daily'), 'march recruit-btn', drawn);
+
+      const goldRow = element(recBox, 'div', '', 'gacha-gold-row');
+      button(
+        goldRow,
+        poolStatus.allOwned ? '已集齐' : `招募 1 次 · ${RECRUIT_SINGLE_COST} 金币`,
+        () => runRecruit('gold1'),
+        'gacha-gold-btn',
+        poolStatus.allOwned || p.gold < RECRUIT_SINGLE_COST
+      );
+      button(
+        goldRow,
+        poolStatus.allOwned ? '已集齐' : `10 连招募 · ${RECRUIT_TEN_COST} 金币`,
+        () => runRecruit('gold10'),
+        'gacha-gold-btn highlight',
+        poolStatus.allOwned || p.gold < RECRUIT_TEN_COST
+      );
+
+      // 福利 10 连快捷入口（关注粉丝礼 / 每日首帖）
+      const bonusRow = element(recBox, 'div', '', 'gacha-bonus-row');
+      if (canClaimFollowGift(p)) {
+        button(bonusRow, '🎁 关注作者领 10 连', () => {
+          openFollowGuide({
+            profile: p,
+            onClaimGift: () => runRecruit('follow10'),
+          });
+        }, 'gacha-bonus-btn');
+      }
+      if (canClaimDailyNoteGift(p)) {
+        button(bonusRow, '📝 发笔记晒战绩领 10 连', () => {
+          const totalStars = (p.stars || []).reduce((a, b) => a + (b || 0), 0);
+          openShareModal({
+            modalTitle: '发笔记领今日 10 连抽',
+            badge: '守夜人招募',
+            headline: `已点亮 ${p.cleared} 座据点`,
+            subline: totalStars > 0 ? `累计斩获 ★ ${totalStars} 星` : '雪原前线持续守夜中',
+            stats: [
+              { label: '主线进度', value: `${p.cleared}/10` },
+              { label: '累计星数', value: `★${totalStars}` },
+              { label: '挑战最高', value: `第${p.bestEndlessNight || 0}关` },
+            ],
+            tagline: '抛物线投矛守雪夜，你能守住几关？',
+            noteTitle: `微光守望守夜记录 · 已过${p.cleared}关`,
+            noteContent: `我在微光守望已经点亮 ${p.cleared} 座据点、斩获 ${totalStars} 星！你也来试试抛物线投矛守雪夜～ #微光守望`,
+            commentText: `我已经点亮微光守望 ${p.cleared} 座据点、斩获 ${totalStars} 星，来 PK！`,
+          }, {
+            profile: p,
+            onNoteReward: () => runRecruit('note10'),
+          });
+        }, 'gacha-bonus-btn');
+      }
+      if (!bonusRow.children.length) bonusRow.remove();
+
+      if (drawn && !canClaimFollowGift(p)) {
+        button(recBox, '关注作者 · 获取新同伴与新蓝图更新', () => {
+          openFollowGuide({ profile: p });
+        }, 'follow-subtle-btn');
+      }
+
+      if (pendingAutoRecruit) {
+        const mode = pendingAutoRecruit;
+        pendingAutoRecruit = '';
+        requestAnimationFrame(() => runRecruit(mode));
+      }
     } else {
       const listBox = element(wrap, 'div', '', 'supply-box');
       listBox.dataset.guide = 'supply-list';
-      element(listBox, 'p', '用守夜积攒的金币直接兑换稀有同伴与蓝图。');
+      element(listBox, 'p', '用守夜积攒的金币兑换防线蓝图与军备；传说物品请在「每日招募」获取。');
       if (missingArmory) {
         itemCard(listBox, missingArmory, ARMORY_PRICE + ' 金币', () => {
           if (claimArmory(p, missingArmory, ARMORY_PRICE)) {
@@ -985,7 +1139,7 @@ export function routePanel(p, select, launch) {
           }
         }, p.gold < ARMORY_PRICE);
       }
-      for (const id of ['crow_scout', 'triple_volley']) {
+      for (const id of ['snare_traps', 'flame_gate']) {
         const owned = p.supplyOwned.includes(id);
         const price = SUPPLY_PRICES[id];
         itemCard(listBox, id, owned ? '已拥有' : price + ' 金币', () => {
@@ -996,6 +1150,16 @@ export function routePanel(p, select, launch) {
           }
         }, owned || p.gold < price);
       }
+      button(listBox, '关注作者 · 新同伴与新蓝图上线不错过', () => {
+        openFollowGuide({
+          profile: p,
+          onClaimGift: () => {
+            supplyTab = 'recruit';
+            pendingAutoRecruit = 'follow10';
+            render();
+          },
+        });
+      }, 'follow-subtle-btn');
     }
   }
 
@@ -1018,16 +1182,29 @@ export function routePanel(p, select, launch) {
     syncSpotlight();
   }
   return {
-    show(initialPage = 'map', initialGroup = 'all') {
+    show(initialPage = 'map', initialGroup = 'all', initialSupplyTab = '') {
       busy = false;
       page = initialPage;
       group = initialGroup || 'all';
+      if (initialSupplyTab) supplyTab = initialSupplyTab;
       supplyStep = 0;
       message = '';
       slotPopup = null;
       recruitResult = null;
       armedSlot = null;
       pickedAlly = '';
+      panel.hidden = false;
+      render(selected);
+      panel.scrollTop = 0;
+    },
+    triggerBonusTenPull(mode) {
+      busy = false;
+      page = 'supply';
+      supplyTab = 'recruit';
+      pendingAutoRecruit = mode;
+      message = '';
+      slotPopup = null;
+      recruitResult = null;
       panel.hidden = false;
       render(selected);
       panel.scrollTop = 0;

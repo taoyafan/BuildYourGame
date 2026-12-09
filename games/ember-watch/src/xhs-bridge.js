@@ -49,13 +49,18 @@ export function isClientVersionAtLeast(buildVersion, minClientVersion) {
 }
 
 let detectedFollowMode = 'profile'; // 'capsule' | 'profile'
+let detectedFollowRect = null;
 
 export function getFollowUiMode() {
   return detectedFollowMode;
 }
 
+export function getFollowAnchor() {
+  return { mode: detectedFollowMode, rect: detectedFollowRect ? { ...detectedFollowRect } : null };
+}
+
 /**
- * 读取窗口与胶囊/独立按钮避让信息，写入 CSS 变量 --content-top，并返回右上角关注入口形态
+ * 读取窗口与胶囊/独立按钮避让信息，写入 CSS 变量 --content-top 与 --content-bottom，并返回右上角关注入口形态
  */
 export async function applySafeAreaLayout() {
   const miniTool = getMiniTool();
@@ -64,11 +69,40 @@ export async function applySafeAreaLayout() {
   }
   try {
     const info = await miniTool.getWindowInfo();
-    const safeTop = (info && info.safeArea && info.safeArea.top) || 0;
+    const safeArea = (info && info.safeArea) || {};
+    const safeTop = safeArea.top || 0;
+    const winH = (info && info.windowHeight) || 0;
+    const safeBottom = winH > 0 && typeof safeArea.bottom === 'number'
+      ? Math.max(0, winH - safeArea.bottom)
+      : 0;
+    document.documentElement.style.setProperty('--content-bottom', `${Math.ceil(safeBottom)}px`);
+
     const menuButtons = (info && info.menuButtons) || {};
     const capsule = menuButtons.capsule;
     const hasCapsule = isVisibleRect(capsule);
     detectedFollowMode = hasCapsule ? 'capsule' : 'profile';
+    if (hasCapsule) {
+      detectedFollowRect = {
+        left: capsule.left,
+        top: capsule.top,
+        right: capsule.right,
+        bottom: capsule.bottom,
+        width: capsule.width,
+        height: capsule.height,
+      };
+    } else if (isVisibleRect(menuButtons.me)) {
+      const me = menuButtons.me;
+      detectedFollowRect = {
+        left: me.left,
+        top: me.top,
+        right: me.right,
+        bottom: me.bottom,
+        width: me.width,
+        height: me.height,
+      };
+    } else {
+      detectedFollowRect = null;
+    }
 
     const rects = hasCapsule
       ? [capsule]
@@ -81,6 +115,98 @@ export async function applySafeAreaLayout() {
     // 忽略旧端或非容器报错
   }
   return detectedFollowMode;
+}
+
+// ==========================================
+// 分享 / 发笔记 / 评论区晒图 / 相册保存
+// ==========================================
+async function writePosterTempFile(dataUrl) {
+  const miniTool = getMiniTool();
+  if (!miniTool || typeof miniTool.writeTempFile !== 'function' || !dataUrl) return null;
+  try {
+    const res = await miniTool.writeTempFile({ data: dataUrl });
+    return (res && res.filePath) || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function getShareCapabilities() {
+  const buildVersion = await getBuildVersion();
+  const miniTool = getMiniTool();
+  return {
+    card: isClientVersionAtLeast(buildVersion, 9530) && !!miniTool && typeof miniTool.share === 'function',
+    note: !!miniTool && typeof miniTool.postNote === 'function',
+    comment: isClientVersionAtLeast(buildVersion, 9490) && !!miniTool && typeof miniTool.interactionOpenApi === 'function',
+    album: !!miniTool && typeof miniTool.saveImageToPhotosAlbum === 'function',
+  };
+}
+
+export async function shareCard() {
+  const caps = await getShareCapabilities();
+  if (!caps.card) return { ok: false, reason: 'unsupported' };
+  try {
+    await getMiniTool().share({ type: 'card' });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, errCode: err && err.errCode, message: (err && err.errMsg) || '' };
+  }
+}
+
+export async function postNoteWithImage({ title, content, dataUrl }) {
+  const caps = await getShareCapabilities();
+  if (!caps.note) return { ok: false, reason: 'unsupported' };
+  const filePath = await writePosterTempFile(dataUrl);
+  const url = filePath || dataUrl;
+  if (!url) return { ok: false, reason: 'no_image' };
+  try {
+    await getMiniTool().postNote({
+      title: String(title || '').slice(0, 20),
+      content: String(content || '').slice(0, 1000),
+      pageType: 'photo_publish',
+      mediaInfo: { image_resources: [{ url }] },
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, errCode: err && err.errCode, message: (err && err.errMsg) || '' };
+  }
+}
+
+export async function shareToComment({ content, dataUrl, snapshotInfo }) {
+  const caps = await getShareCapabilities();
+  if (!caps.comment) return { ok: false, reason: 'unsupported' };
+  const filePath = await writePosterTempFile(dataUrl);
+  const payload = {
+    action: 'post_comment',
+    content: String(content || ''),
+  };
+  if (filePath) {
+    payload.media_bean = [{ media_type: 'image', cover_image_url: filePath }];
+  }
+  if (snapshotInfo) {
+    try {
+      const serialized = JSON.stringify(snapshotInfo);
+      if (serialized.length <= 1800) payload.miniToolSnapshotInfo = serialized;
+    } catch (_) {}
+  }
+  try {
+    const res = await getMiniTool().interactionOpenApi({ payload, saveToAlbum: true });
+    return { ok: true, routed: !!(res && res.routed) };
+  } catch (err) {
+    return { ok: false, errCode: err && err.errCode, message: (err && err.errMsg) || '' };
+  }
+}
+
+export async function savePosterImage(dataUrl) {
+  const caps = await getShareCapabilities();
+  if (!caps.album || !dataUrl) return { ok: false, reason: 'unsupported' };
+  const filePath = (await writePosterTempFile(dataUrl)) || dataUrl;
+  try {
+    await getMiniTool().saveImageToPhotosAlbum({ filePath });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, errCode: err && err.errCode, message: (err && err.errMsg) || '' };
+  }
 }
 
 /**

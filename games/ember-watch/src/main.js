@@ -1,6 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
-import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint } from './expedition.js';
+import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift } from './expedition.js';
+import { openShareModal, openFollowGuide } from './share-follow.js';
 import { routePanel, rewardInfo, rewardGroup, paintReward, paintCoinBadge, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
@@ -54,6 +55,7 @@ import { sound } from './audio.js';
 import {
   applySafeAreaLayout,
   getFollowUiMode,
+  getFollowAnchor,
   setKeepScreenOn,
   triggerHaptic,
   submitRankScore,
@@ -70,14 +72,51 @@ import {
 
 function updateFollowTipText(mode) {
   const tipEl = document.getElementById('follow-tip');
-  if (!tipEl) return;
-  tipEl.textContent =
-    mode === 'capsule'
-      ? '点右上角「···」关注作者，第一时间获取新据点与更新！'
-      : '点右上角人物图标关注作者，第一时间获取新据点与更新！';
+  if (tipEl) {
+    tipEl.textContent =
+      mode === 'capsule'
+        ? '点右上角「···」关注作者，第一时间获取新据点与更新！'
+        : '点右上角人物图标关注作者，第一时间获取新据点与更新！';
+  }
+  syncAtlasFollowHint();
+}
+
+function syncAtlasFollowHint() {
+  const hint = document.getElementById('atlas-follow-hint');
+  if (!hint) return;
+  const anchor = getFollowAnchor();
+  if (anchor.rect && anchor.rect.width > 0) {
+    const rightGap = Math.max(8, window.innerWidth - anchor.rect.left + 8);
+    hint.style.right = `${Math.ceil(rightGap)}px`;
+    hint.style.top = `${Math.max(8, Math.round(anchor.rect.top + (anchor.rect.height - 26) / 2))}px`;
+  } else {
+    hint.style.right = '14px';
+    hint.style.top = '10px';
+  }
+  const hasGift = profile ? canClaimFollowGift(profile) : false;
+  hint.textContent = hasGift ? '🎁 关注领 10 连 ↗' : '关注更新 ↗';
+  hint.classList.toggle('dimmed', Boolean(profile && profile.followHintDismissed && !hasGift));
+  hint.hidden = false;
+}
+
+function launchBonusTenPull(mode) {
+  document.getElementById('reward-screen').hidden = true;
+  elRankModal.classList.add('hidden');
+  elOverlay.classList.add('hidden');
+  const run = () => {
+    if (panel && typeof panel.triggerBonusTenPull === 'function') {
+      panel.triggerBonusTenPull(mode);
+    }
+  };
+  if (gameState !== 'map') {
+    openMap().then(run);
+  } else {
+    run();
+  }
 }
 
 applySafeAreaLayout().then(updateFollowTipText);
+window.addEventListener('resize', syncAtlasFollowHint);
 const historyReady = initProfile();
 
 // 固定抛物线速度（自然明显弧线，瞄多久弹道都不飘）
@@ -297,7 +336,7 @@ setAchievementUnlockListener((meta) => {
 });
 
 // 排行榜与成就弹窗交互
-let activeRankPeriod = 'week';
+let activeRankPeriod = 'all';
 let activeRankBoard = 1;
 
 function renderAchView() {
@@ -425,6 +464,77 @@ elBoardRow.addEventListener('click', (e) => {
   btn.classList.add('active');
   renderRankView();
 });
+
+const elRankShareBtn = document.getElementById('rank-share-btn');
+if (elRankShareBtn) {
+  elRankShareBtn.addEventListener('click', () => {
+    const totalStars = profile && Array.isArray(profile.stars) ? profile.stars.reduce((s, n) => s + (n || 0), 0) : 0;
+    const cleared = (profile && profile.cleared) || 0;
+    const bestCh = (profile && profile.bestEndlessNight) || 0;
+    openShareModal({
+      modalTitle: '分享榜单 · 邀好友冲榜',
+      badge: '烽火全服榜',
+      headline: `主线 ${cleared}/10 · ★${totalStars}`,
+      subline: bestCh > 0 ? `挑战模式最高第 ${bestCh} 关` : '正在冲刺全服排行',
+      stats: [
+        { label: '主线据点', value: `${cleared}/10` },
+        { label: '主线总星', value: `★${totalStars}` },
+        { label: '挑战最高', value: `第${bestCh}关` },
+      ],
+      tagline: '抛物线投矛守雪夜，敢来榜上比一比吗？',
+      noteTitle: `微光守望已过${cleared}关·${totalStars}星`,
+      noteContent: `我在微光守望已经点亮 ${cleared}/10 座据点、拿到 ${totalStars} 星（挑战最高第 ${bestCh} 关）！欢迎来排行榜切磋～ #微光守望`,
+      commentText: `我在微光守望主线 ${cleared}/10、总星 ★${totalStars}，挑战最高第 ${bestCh} 关，谁来超越我！`,
+    }, {
+      profile,
+      onNoteReward: () => launchBonusTenPull('note10'),
+    });
+  });
+}
+
+const elAchShareBtn = document.getElementById('ach-share-btn');
+if (elAchShareBtn) {
+  elAchShareBtn.addEventListener('click', () => {
+    const snap = getProfileSnapshot();
+    const totalStars = profile && Array.isArray(profile.stars) ? profile.stars.reduce((s, n) => s + (n || 0), 0) : 0;
+    openShareModal({
+      modalTitle: '炫耀守夜成就',
+      badge: '守夜人勋章',
+      headline: `已达成 ${snap.unlockedCount} / ${snap.totalCount} 成就`,
+      subline: totalStars > 0 ? `累计主线 ★ ${totalStars} 星` : '雪原前线荣耀记录',
+      stats: [
+        { label: '成就解锁', value: `${snap.unlockedCount}/${snap.totalCount}` },
+        { label: '点亮据点', value: `${(profile && profile.cleared) || 0}/10` },
+        { label: '累计星数', value: `★${totalStars}` },
+      ],
+      tagline: '你能解锁微光守望的全部守夜成就吗？',
+      noteTitle: `微光守望解锁${snap.unlockedCount}项成就`,
+      noteContent: `刚在微光守望解锁了 ${snap.unlockedCount}/${snap.totalCount} 项成就！抛物线投矛塔防超上头～ #微光守望`,
+      commentText: `我在微光守望已经解锁 ${snap.unlockedCount}/${snap.totalCount} 项成就啦！`,
+    }, {
+      profile,
+      onNoteReward: () => launchBonusTenPull('note10'),
+    });
+  });
+}
+
+const elAtlasFollowHint = document.getElementById('atlas-follow-hint');
+if (elAtlasFollowHint) {
+  elAtlasFollowHint.addEventListener('click', () => {
+    if (profile && !profile.followHintDismissed) {
+      profile.followHintDismissed = true;
+      saveExpedition(profile);
+    }
+    syncAtlasFollowHint();
+    openFollowGuide({
+      profile,
+      onClaimGift: () => {
+        launchBonusTenPull('follow10');
+        syncAtlasFollowHint();
+      },
+    });
+  });
+}
 
 // ==========================================
 // 5. 游戏状态 & 局内肉鸽构筑
@@ -845,10 +955,12 @@ function applyUpgradeCard(cardId, silent = false) {
     }
   } else if (cardId === 'spike_barricade') {
     runMods.hasBarricade = true;
-    if (!spikeBarricade) {
-      spikeBarricade = createSpikeBarricadeVisual();
-      scene.add(spikeBarricade.root);
+    if (spikeBarricade) {
+      removeAndDispose(spikeBarricade.root);
+      spikeBarricade = null;
     }
+    spikeBarricade = createSpikeBarricadeVisual();
+    scene.add(spikeBarricade.root);
   } else if (cardId === 'rapid_pierce') {
     runMods.chargeDuration = 0.72;
     runMods.chargedPierce = 4;
@@ -984,49 +1096,90 @@ function advanceToNextWave() {
 // ==========================================
 // 营地篝火商店：小关间隙用余烬购买强化
 // ==========================================
-function rollShopOffers() {
-  const deployed=id=>ownedUpgrades[id] || 0;
-  const eligible=ids=>ids.filter(id=>{
-    const card=UPGRADE_CARDS.find(c=>c.id===id);
-    return card && deployed(id)<card.maxStacks;
+let shopOpenedAt = 0;
+
+function getCampCandidateIds() {
+  const deployed = (id) => ownedUpgrades[id] || 0;
+  const eligible = (ids) => ids.filter((id) => {
+    const card = UPGRADE_CARDS.find((c) => c.id === id);
+    return card && deployed(id) < card.maxStacks;
   });
-  const pick=ids=>ids[Math.floor(Math.random()*ids.length)];
-  const weaponPool=eligible(['swift_throw','rapid_pierce','spear_pouch']);
-  const first=waveIndex===0 && !daily;
-  const weapon=pick(weaponPool);
+  const base = [
+    ...eligible(['swift_throw', 'rapid_pierce', 'spear_pouch']),
+    ...eligible(profile.party),
+    ...(deployed('torch_thrower') ? eligible(['torch_radius', 'torch_haste']) : []),
+    ...eligible(profile.blueprints),
+  ];
+  const unique = [...new Set(base)];
+  if (unique.length < 3 || daily) {
+    for (const fb of ['sharp_spear', 'war_rally']) {
+      if (!unique.includes(fb)) unique.push(fb);
+    }
+  }
+  return unique;
+}
+
+function rollShopOffers(prevIds = []) {
+  const deployed = (id) => ownedUpgrades[id] || 0;
+  const eligible = (ids) => ids.filter((id) => {
+    const card = UPGRADE_CARDS.find((c) => c.id === id);
+    return card && deployed(id) < card.maxStacks;
+  });
+  const pick = (ids, exclude = []) => {
+    const clean = ids.filter((id) => !exclude.includes(id));
+    const fresh = prevIds.length ? clean.filter((id) => !prevIds.includes(id)) : clean;
+    const src = fresh.length ? fresh : clean;
+    return src.length ? src[Math.floor(Math.random() * src.length)] : null;
+  };
+  const weaponPool = eligible(['swift_throw', 'rapid_pierce', 'spear_pouch']);
+  const first = waveIndex === 0 && !daily;
+  const weapon = pick(weaponPool);
   let offers;
-  if(activePost.id===1 && !daily) {
-    offers=first?['swift_throw','spear_pouch']:['rapid_pierce',pick(eligible(['swift_throw','spear_pouch']))];
-  } else if(activePost.id===2 && !daily && deployed('torch_thrower')) {
-    offers=[weapon,pick(eligible(['torch_radius','torch_haste']))];
+  if (activePost.id === 1 && !daily) {
+    offers = first ? ['swift_throw', 'spear_pouch'] : ['rapid_pierce', pick(eligible(['swift_throw', 'spear_pouch']))];
+  } else if (activePost.id === 2 && !daily && deployed('torch_thrower')) {
+    offers = [weapon, pick(eligible(['torch_radius', 'torch_haste']))];
   } else {
-    const companions=eligible(profile.party);
-    const supportPool=[...companions];
-    if (deployed('torch_thrower')) supportPool.push(...eligible(['torch_radius','torch_haste']));
-    const plans=eligible(profile.blueprints);
-    const fresh=plans.filter(id=>!offeredBlueprints.has(id));
-    const blueprint=pick(fresh.length ? fresh : plans);
-    if (activePost.id===3 && !daily) {
-      offers=[weapon, first && plans.includes('spike_barricade') ? 'spike_barricade' : pick([...plans,...supportPool])];
+    const companions = eligible(profile.party);
+    const supportPool = [...companions];
+    if (deployed('torch_thrower')) supportPool.push(...eligible(['torch_radius', 'torch_haste']));
+    const plans = eligible(profile.blueprints);
+    const freshPlans = plans.filter((id) => !offeredBlueprints.has(id));
+    const blueprint = pick(freshPlans.length ? freshPlans : plans);
+    if (activePost.id === 3 && !daily) {
+      offers = [weapon, first && plans.includes('spike_barricade') ? 'spike_barricade' : pick([...plans, ...supportPool])];
     } else {
       if (blueprint) offeredBlueprints.add(blueprint);
-      const ally=(first && activePost.id===5 ? companions[0] : null) || pick(supportPool);
-      offers=[weapon,ally,blueprint];
-      // A late four-member formation has only two camps in some outposts.
-      if (profile.party.length===4 && activePost.id>=8) offers.push(pick(companions.filter(id=>id!==ally)));
+      const ally = (first && activePost.id === 5 ? companions[0] : null) || pick(supportPool);
+      offers = [weapon, ally, blueprint];
+      if (profile.party.length === 4 && activePost.id >= 8) {
+        offers.push(pick(companions, [ally].filter(Boolean)));
+      }
     }
   }
   const uniqueOffers = [...new Set(offers.filter(Boolean))];
-  // 常规卡池买空时（主要在无尽后期），自动补出可无限叠加的进阶强化
-  if (uniqueOffers.length < 2) {
-    for (const fb of ['sharp_spear', 'war_rally']) {
-      if (!uniqueOffers.includes(fb)) uniqueOffers.push(fb);
-    }
+  const targetCount = (activePost.id <= 3 && !daily) ? 2 : 3;
+  const allCandidates = getCampCandidateIds();
+  while (uniqueOffers.length < targetCount) {
+    const extra = pick(allCandidates, uniqueOffers);
+    if (!extra) break;
+    uniqueOffers.push(extra);
   }
-  shopOffers = uniqueOffers.map(id => {
-    const card = UPGRADE_CARDS.find(c => c.id === id);
-    return {card, price:getCardPrice(card, ownedUpgrades), level:ownedUpgrades[id] || 0, sold:false};
+  // 刷新时若还有其他候选且整组与上轮完全相同，尝试替换其中一张
+  if (prevIds.length && uniqueOffers.length && uniqueOffers.every((id) => prevIds.includes(id))) {
+    const alt = allCandidates.find((id) => !uniqueOffers.includes(id));
+    if (alt) uniqueOffers[uniqueOffers.length - 1] = alt;
+  }
+  shopOffers = uniqueOffers.map((id) => {
+    const card = UPGRADE_CARDS.find((c) => c.id === id);
+    return { card, price: getCardPrice(card, ownedUpgrades), level: ownedUpgrades[id] || 0, sold: false };
   });
+}
+
+function canRefreshShop() {
+  const shown = shopOffers.map((o) => o.card.id);
+  const all = getCampCandidateIds();
+  return all.some((id) => !shown.includes(id));
 }
 
 function persistRunCheckpoint() {
@@ -1100,6 +1253,7 @@ function openShop(fromResume = false) {
     }
   }
   document.getElementById('withdraw').hidden = !canAbandon();
+  shopOpenedAt = performance.now();
   renderShop();
   elShopOverlay.classList.remove('hidden');
   persistRunCheckpoint();
@@ -1151,6 +1305,7 @@ function renderShop() {
     const price = offer.price;
     const btn = makeShopRow(card.id, card.name + lvlBadge, card.tag, card.desc(curLv), price, offer.sold);
     btn.addEventListener('click', () => {
+      if (performance.now() - shopOpenedAt < 500) return;
       if (offer.sold || embers < price) return;
       embers -= price;
       offer.sold = true;
@@ -1165,6 +1320,7 @@ function renderShop() {
     const healCost = getHealPrice(healBuys);
     const healBtn = makeShopRow(HEAL_ITEM.id, HEAL_ITEM.name, HEAL_ITEM.tag, HEAL_ITEM.desc, healCost, false);
     healBtn.addEventListener('click', () => {
+      if (performance.now() - shopOpenedAt < 500) return;
       if (embers < healCost || fenceHp >= MAX_FENCE_HP) return;
       embers -= healCost;
       healBuys++;
@@ -1177,16 +1333,19 @@ function renderShop() {
     elShopItems.appendChild(healBtn);
   }
   elShopRefresh.hidden=activePost.id<=2 && !daily;
-  elShopRefresh.textContent = `刷新 · ${shopRefreshCost} 💎`;
-  elShopRefresh.disabled = embers < shopRefreshCost;
+  const refreshable = canRefreshShop();
+  elShopRefresh.textContent = refreshable ? `刷新 · ${shopRefreshCost} 💎` : '已无更多可刷';
+  elShopRefresh.disabled = !refreshable || embers < shopRefreshCost;
   elShopRefresh.style.opacity = elShopRefresh.disabled ? '0.45' : '1';
 }
 
 elShopRefresh.addEventListener('click', () => {
-  if (gameState !== 'shop' || embers < shopRefreshCost) return;
+  if (performance.now() - shopOpenedAt < 500) return;
+  if (gameState !== 'shop' || !canRefreshShop() || embers < shopRefreshCost) return;
+  const prevIds = shopOffers.map((o) => o.card.id);
   embers -= shopRefreshCost;
   shopRefreshCost += SHOP_REFRESH_STEP;
-  rollShopOffers();
+  rollShopOffers(prevIds);
   updateHud();
   renderShop();
   persistRunCheckpoint();
@@ -1370,19 +1529,65 @@ function damageFence(wolfIndex) {
 // ==========================================
 // 9. 生成暗影影狼 & 清理关卡
 // ==========================================
-function addEnemyTraits(visual,type) {
-  if(!['breaker','howler','armor'].includes(type)) return;
-  const color=type==='armor'?0x91a2a7:type==='breaker'?0xb99270:0x6898b6;
-  const material=new THREE.MeshStandardMaterial({color,flatShading:true,roughness:0.65});
-  const parts=type==='howler'?7:3;
-  for(let i=0;i<parts;i++) {
-    const plate=new THREE.Mesh(type==='howler'?new THREE.ConeGeometry(0.1,0.38,5):new THREE.DodecahedronGeometry(0.32,0),material);
-    const angle=i*Math.PI*2/parts;
-    plate.position.set(Math.sin(angle)*0.26,0.15+Math.cos(angle)*0.18,0.17);
-    if(type!=='howler') plate.scale.set(1.25,0.85,0.75);
-    else plate.rotation.z=-angle;
-    visual.attachNode.add(plate);
+function addEnemyTraits(visual, type) {
+  if (!['breaker', 'howler', 'armor'].includes(type)) return;
+  if (type === 'howler') {
+    const material = new THREE.MeshStandardMaterial({ color: 0x6898b6, flatShading: true, roughness: 0.55 });
+    for (let i = 0; i < 7; i++) {
+      const plate = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 5), material);
+      const angle = (i * Math.PI * 2) / 7;
+      plate.position.set(Math.sin(angle) * 0.26, 0.15 + Math.cos(angle) * 0.18, 0.17);
+      plate.rotation.z = -angle;
+      visual.attachNode.add(plate);
+    }
+    return;
   }
+  if (type === 'armor') {
+    // 披甲兽：宽厚亮银金属重肩甲 + 胸前盾板 + 背甲脊片
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0xc2d5e0,
+      metalness: 0.78,
+      roughness: 0.25,
+      flatShading: true,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0x6e8596,
+      metalness: 0.6,
+      roughness: 0.35,
+      flatShading: true,
+    });
+    for (const side of [-1, 1]) {
+      const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.46, 0.54), steelMat);
+      pauldron.position.set(side * 0.38, 0.16, 0.16);
+      pauldron.rotation.z = side * -0.28;
+      visual.attachNode.add(pauldron);
+    }
+    const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.18), steelMat);
+    frontShield.position.set(0, 0.12, 0.42);
+    visual.attachNode.add(frontShield);
+    const dorsalPlate = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.72), trimMat);
+    dorsalPlate.position.set(0, 0.38, -0.14);
+    visual.attachNode.add(dorsalPlate);
+    return;
+  }
+  // 啃障兽：前突巨型双角/冲撞獠牙 + 粗犷红褐肩刺，一眼可辨破城攻城特征
+  const hornMat = new THREE.MeshStandardMaterial({ color: 0xe6c89c, roughness: 0.5, flatShading: true });
+  const crestMat = new THREE.MeshStandardMaterial({ color: 0xb85232, roughness: 0.7, flatShading: true });
+  for (const side of [-1, 1]) {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.78, 5), hornMat);
+    horn.position.set(side * 0.24, 0.22, 0.54);
+    horn.rotation.x = Math.PI / 2.25;
+    horn.rotation.z = side * -0.22;
+    visual.attachNode.add(horn);
+
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.44, 5), crestMat);
+    spike.position.set(side * 0.3, 0.34, 0.04);
+    spike.rotation.z = side * -0.45;
+    visual.attachNode.add(spike);
+  }
+  const jawBand = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.18, 0.24), crestMat);
+  jawBand.position.set(0, 0.06, 0.36);
+  visual.attachNode.add(jawBand);
 }
 function spawnWolf(cfg) {
   const stats = ENEMY_STATS[cfg.type] || ENEMY_STATS.straight;
@@ -1802,6 +2007,60 @@ function endRun(won, withdrawn=false) {
   goldSpan.textContent = `金币 +${income}${extraTag}`;
   goldEl.appendChild(goldSpan);
 
+  const elRewardShare = document.getElementById('reward-share');
+  const elRewardFollow = document.getElementById('reward-follow');
+  if (elRewardShare) {
+    const hasNoteGift = canClaimDailyNoteGift(profile);
+    elRewardShare.classList.toggle('has-gift', hasNoteGift);
+    elRewardShare.textContent = won || daily
+      ? (hasNoteGift ? '📤 分享战绩 · 发笔记领 10 连' : '📤 分享战绩')
+      : (hasNoteGift ? '📤 邀好友来守 · 发笔记领 10 连' : '📤 邀好友来守');
+    elRewardShare.onclick = () => {
+      const totalStars = profile.stars.reduce((s, n) => s + (n || 0), 0);
+      const starText = won && !daily && earnedStars > 0 ? '★'.repeat(earnedStars) + '☆'.repeat(3 - earnedStars) : '';
+      const shareHeadline = daily
+        ? (won ? `挑战 ${CHALLENGE_STAGE_COUNT} 关全通！` : `挑战守至第 ${cleared} 关`)
+        : (won ? `点亮「${activePost.name}」` : `止步「${activePost.name}」第 ${cleared} 夜`);
+      openShareModal({
+        modalTitle: won || daily ? '分享守夜战绩' : '邀请好友一起守夜',
+        accent: (won && (daily || earnedStars === 3)) ? 'legendary' : 'normal',
+        badge: daily ? '挑战模式' : (won ? '据点告捷' : '雪夜求援'),
+        headline: shareHeadline,
+        subline: starText ? `${starText} · 剩 ${fenceHp} 颗心` : `击退 ${kills} 只暗影影狼`,
+        stats: [
+          { label: daily ? '守住关数' : '守住夜数', value: `${cleared}/${WAVES.length}` },
+          { label: '击退影狼', value: kills },
+          { label: '主线总星', value: `★${totalStars}` },
+        ],
+        tagline: won ? '抛物线投矛守雪夜，你能打几星？' : '这波狼群太猛了，快来帮我守一局！',
+        noteTitle: daily ? `微光守望挑战守住${cleared}关！` : `微光守望${won ? '通关' : '激战'}${activePost.name}`,
+        noteContent: daily
+          ? `刚在微光守望挑战模式守住 ${cleared}/${WAVES.length} 关、击退 ${kills} 只影狼！你能撑几关？ #微光守望`
+          : `我在微光守望${won ? '守住了' : '激战'}「${activePost.name}」${starText ? '（' + starText + '）' : ''}，击退 ${kills} 只影狼！ #微光守望`,
+        commentText: daily
+          ? `我在微光守望挑战模式守住 ${cleared}/${WAVES.length} 关，击退 ${kills} 只影狼，来 PK！`
+          : `微光守望「${activePost.name}」${won ? '已点亮' : '差一点'}，击退 ${kills} 只影狼！`,
+      }, {
+        profile,
+        onNoteReward: () => launchBonusTenPull('note10'),
+      });
+    };
+  }
+  if (elRewardFollow) {
+    const hasFollowGift = canClaimFollowGift(profile);
+    elRewardFollow.classList.toggle('weak', !won && !hasFollowGift);
+    elRewardFollow.textContent = hasFollowGift ? '🎁 关注作者 · 免费领 10 连抽' : '关注作者 · 获取新据点与更新';
+    elRewardFollow.onclick = () => {
+      openFollowGuide({
+        profile,
+        onClaimGift: () => {
+          launchBonusTenPull('follow10');
+          syncAtlasFollowHint();
+        },
+      });
+    };
+  }
+
   document.getElementById('reward-screen').hidden=false;
   document.getElementById('pause-btn').hidden=true;
   elOverlay.classList.add('hidden');
@@ -1923,24 +2182,13 @@ function tryHook(target, clientX, clientY) {
   if(profile.tool==='magnet' && !loot.tutorialCrystal()) {
     if(reloadTimer>0) {queuedCrystal=target; return Boolean(target);}
     const center = target ? target.mesh.position.clone() : tapToGround(clientX, clientY);
-    let totalGain = 0;
-    let burstShown = 0;
-    let lastPos = null;
-    const count=loot.magnet(center,(value,pos)=>{
-      embers+=value; embersEarned+=value; nightPickedCrystals+=value; crystalsHooked++;
-      totalGain += value;
-      lastPos = pos;
-      // 节流粒子：一次磁吸多颗晶石最多触发 2 个粒子爆裂、合并 1 条飘字，防移动端 WebView 峰值卡顿/闪退
-      if (burstShown < 2) {
-        spawnBurst(pos, 0x8ef2ff, 12);
-        burstShown++;
-      }
-    });
-    if(count) {
-      if (lastPos && totalGain > 0) showPopup(lastPos, '+' + totalGain + ' 晶石', 'headshot');
-      reloadTimer=runMods.throwCooldown; sound.playUpgradePick(); updateHud();
+    const count = loot.magnet(center);
+    if (count) {
+      if (center) spawnBurst(center, 0x8ef2ff, 12);
+      reloadTimer = runMods.throwCooldown;
+      sound.playThrow(false);
     }
-    return count>0 || Boolean(target);
+    return count > 0 || Boolean(target);
   }
   if (!target) return false;
   // 教学晶石不占投矛冷却，避免「刚投完矛点不动」
@@ -2207,13 +2455,16 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
         openMap();
       }
     );
-  } else elOverlay.classList.remove('hidden');
+  } else {
+    openMap();
+  }
 });
 async function openMap(initialPage = 'map', initialGroup = 'all') {
   await ready;
   if(table?.active || gameState==='playing' || !document.getElementById('reward-screen').hidden) return;
   gameState='map';
   resetAimGesture();
+  syncAtlasFollowHint();
   damageFlash=0;
   shakeIntensity=0;
   elDamageFlash.style.opacity='0';
@@ -2681,7 +2932,7 @@ function animateFrame(now) {
           }
         } else {
           waveClearDelay += dt;
-          if (waveClearDelay >= 0.75) {
+          if (waveClearDelay >= 0.95) {
             if (!daily) recordWaveCleared(progressNight(waveIndex + 1));
             if (daily && waveIndex + 1 === 5) unlockAchievement('endless_5');
             if (waveIndex >= WAVES.length - 1) {
@@ -2813,7 +3064,9 @@ function animateFrame(now) {
           showPopup(w.visual.root.position,['木桩开裂','拒马倾斜','拒马断裂'][bites-1],'elite');
           w.blockTimer=1.55;
           if(bites===3) {
-            runMods.hasBarricade=false; rubbleTime=1;
+            runMods.hasBarricade=false;
+            ownedUpgrades.spike_barricade = 0;
+            rubbleTime=1;
             for(const other of activeWolves) if(other.state==='blocked' && other.blockSource==='barricade') {
               other.state='run'; other.passedBarricade=true; other.visual.root.rotation.x=0;
             }

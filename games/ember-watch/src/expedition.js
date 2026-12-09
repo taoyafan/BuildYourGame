@@ -6,12 +6,16 @@ export const THIRD_SLOT_PRICE = 90;
 export const FOURTH_SLOT_PRICE = 150;
 export const BLUEPRINT_SLOT_PRICE = 60;
 export const ARMORY_PRICE = 90;
-export const SUPPLY_PRICES = { crow_scout: 420, triple_volley: 360 };
-export const RECRUIT_PITY = 10;
+export const SUPPLY_PRICES = { snare_traps: 120, flame_gate: 180 };
+export const RECRUIT_POOL = ['crow_scout', 'triple_volley'];
+export const RECRUIT_PITY = 30;
+export const RECRUIT_BASE_RATE = 0.04;
+export const RECRUIT_SINGLE_COST = 40;
+export const RECRUIT_TEN_COST = 360;
 export const ITEM_RARITY = {
   spear: 'common', hook: 'common', torch_thrower: 'common', frost_hunter: 'common', spike_barricade: 'common',
   blast: 'rare', lance: 'rare', magnet: 'rare', arbalest: 'rare', collector: 'rare', drummer: 'rare',
-  frost_pool: 'rare', knockback: 'rare',
+  frost_pool: 'rare', knockback: 'rare', snare_traps: 'rare', flame_gate: 'rare',
   crow_scout: 'legendary', triple_volley: 'legendary',
 };
 export const ITEM_NAMES = {
@@ -19,6 +23,7 @@ export const ITEM_NAMES = {
   torch_thrower:'火把掷手', frost_hunter:'霜晶猎手', arbalest:'重弩手', collector:'晶石采集员', drummer:'战鼓手',
   crow_scout:'拾晶鸦',
   spike_barricade:'拒马', frost_pool:'霜池', knockback:'震退蓝图', triple_volley:'三连齐射蓝图',
+  snare_traps:'捕兽夹蓝图', flame_gate:'烈焰门蓝图',
 };
 
 export function availableItems(p) {
@@ -48,6 +53,8 @@ export function knownBlueprints(p) {
   return [
     ...availableItems(p).defenses,
     ...(p.cleared >= 3 ? ['knockback'] : []),
+    ...(supply.includes('snare_traps') ? ['snare_traps'] : []),
+    ...(supply.includes('flame_gate') ? ['flame_gate'] : []),
     ...(supply.includes('triple_volley') ? ['triple_volley'] : []),
   ];
 }
@@ -61,7 +68,7 @@ function normalize(data = {}) {
     }),
     gold: Math.max(0,Math.floor(Number(data.gold)||0)), thirdSlot:Boolean(data.thirdSlot),
     armory:['lance','arbalest'].filter(id=>Array.isArray(data.armory)&&data.armory.includes(id)),
-    supplyOwned:['crow_scout','triple_volley'].filter(id=>Array.isArray(data.supplyOwned)&&data.supplyOwned.includes(id)),
+    supplyOwned:['crow_scout','triple_volley','snare_traps','flame_gate'].filter(id=>Array.isArray(data.supplyOwned)&&data.supplyOwned.includes(id)),
     fourthSlot:Boolean(data.thirdSlot && data.fourthSlot),
     extraBlueprint:data.extraBlueprint === true || (!Array.isArray(data.blueprints) && data.cleared >= 3),
     blueprints:[], seen:Array.isArray(data.seen) ? [...new Set(data.seen.filter(id=>typeof id==='string'))] : [],
@@ -69,6 +76,9 @@ function normalize(data = {}) {
     guideQueue:Array.isArray(data.guideQueue) ? data.guideQueue.filter(g=>typeof g==='string') : [],
     armorySeen:Boolean(data.armorySeen),
     interestSeen:Boolean(data.interestSeen),
+    followGiftClaimed:Boolean(data.followGiftClaimed),
+    followHintDismissed:Boolean(data.followHintDismissed),
+    lastNoteGiftDay:typeof data.lastNoteGiftDay==='string'?data.lastNoteGiftDay:'',
     weapon:data.weapon, tool:data.tool, party:[], updated:Number(data.updated)||0,
     lastDraw:typeof data.lastDraw==='string'?data.lastDraw:'',
     recruitPity:Math.max(0,Math.floor(Number(data.recruitPity)||0)),
@@ -170,9 +180,7 @@ export function buySupplyItem(p, id) {
   if (!price || p.supplyOwned.includes(id) || p.gold < price) return false;
   p.gold -= price;
   p.supplyOwned.push(id);
-  if (id === 'crow_scout') {
-    p.party = normalize(p).party;
-  } else if (id === 'triple_volley' && p.blueprints.length < blueprintCapacity(p)) {
+  if ((id === 'snare_traps' || id === 'flame_gate' || id === 'triple_volley') && p.blueprints.length < blueprintCapacity(p)) {
     p.blueprints.push(id);
   }
   saveExpedition(p);
@@ -206,35 +214,82 @@ export function buySlot(p, kind) {
   return false;
 }
 
-export function doDailyRecruit(p) {
+export function getRecruitPoolStatus(p) {
+  const missing = RECRUIT_POOL.filter(id => !p.supplyOwned.includes(id));
+  return { items: [...RECRUIT_POOL], missing, allOwned: missing.length === 0 };
+}
+
+export function canClaimFollowGift(p) {
+  return !p.followGiftClaimed;
+}
+
+export function canClaimDailyNoteGift(p) {
   const today = new Date().toLocaleDateString('en-CA');
-  if (p.lastDraw === today) return null;
-  p.lastDraw = today;
-  const pool = ['crow_scout', 'triple_volley'].filter(id => !p.supplyOwned.includes(id));
-  if (p.cleared >= 7 && p.armory.length === 1) {
-    const missingArmory = ['lance', 'arbalest'].find(id => !p.armory.includes(id));
-    if (missingArmory) pool.push(missingArmory);
+  return p.lastNoteGiftDay !== today;
+}
+
+export function doRecruit(p, mode = 'daily') {
+  const today = new Date().toLocaleDateString('en-CA');
+  const poolStatus = getRecruitPoolStatus(p);
+  let count = 1;
+  if (mode === 'daily') {
+    if (p.lastDraw === today) return null;
+    p.lastDraw = today;
+    count = 1;
+  } else if (mode === 'gold1') {
+    if (poolStatus.allOwned || p.gold < RECRUIT_SINGLE_COST) return null;
+    p.gold -= RECRUIT_SINGLE_COST;
+    count = 1;
+  } else if (mode === 'gold10') {
+    if (poolStatus.allOwned || p.gold < RECRUIT_TEN_COST) return null;
+    p.gold -= RECRUIT_TEN_COST;
+    count = 10;
+  } else if (mode === 'follow10') {
+    if (p.followGiftClaimed) return null;
+    p.followGiftClaimed = true;
+    count = 10;
+  } else if (mode === 'note10') {
+    if (p.lastNoteGiftDay === today) return null;
+    p.lastNoteGiftDay = today;
+    count = 10;
+  } else {
+    return null;
   }
-  const hitPity = pool.length > 0 && (p.recruitPity + 1 >= RECRUIT_PITY || Math.random() < 0.12);
-  if (hitPity) {
-    const picked = pool[Math.floor(Math.random() * pool.length)];
-    p.recruitPity = 0;
-    if (picked === 'lance' || picked === 'arbalest') {
-      p.armory.push(picked);
-      p.party = normalize(p).party;
-    } else {
+
+  const results = [];
+  const newItems = [];
+  let totalGold = 0;
+
+  for (let i = 0; i < count; i++) {
+    const missing = RECRUIT_POOL.filter(id => !p.supplyOwned.includes(id));
+    const hit = missing.length > 0 && (p.recruitPity + 1 >= RECRUIT_PITY || Math.random() < RECRUIT_BASE_RATE);
+    if (hit) {
+      const picked = missing[Math.floor(Math.random() * missing.length)];
+      p.recruitPity = 0;
       p.supplyOwned.push(picked);
-      if (picked === 'crow_scout') p.party = normalize(p).party;
-      else if (picked === 'triple_volley' && p.blueprints.length < blueprintCapacity(p)) p.blueprints.push(picked);
+      if (picked === 'crow_scout') {
+        p.party = normalize(p).party;
+      } else if (picked === 'triple_volley' && p.blueprints.length < blueprintCapacity(p)) {
+        p.blueprints.push(picked);
+      }
+      newItems.push(picked);
+      results.push({ type: 'item', id: picked });
+    } else {
+      if (missing.length > 0) p.recruitPity++;
+      const gold = 8 + Math.floor(Math.random() * 8);
+      p.gold += gold;
+      totalGold += gold;
+      results.push({ type: 'gold', amount: gold });
     }
-    saveExpedition(p);
-    return { type: 'item', id: picked };
   }
-  if (pool.length > 0) p.recruitPity++;
-  const gold = pool.length > 0 ? 20 + Math.floor(Math.random() * 21) : 30;
-  p.gold += gold;
+
   saveExpedition(p);
-  return { type: 'gold', amount: gold };
+  return { mode, count, results, newItems, totalGold, pityAfter: p.recruitPity };
+}
+
+export function doDailyRecruit(p) {
+  const res = doRecruit(p, 'daily');
+  return res ? res.results[0] : null;
 }
 
 export function recordBattleTime(p, seconds) {

@@ -1082,7 +1082,7 @@
     }
     #withdraw { display:block; margin:14px auto 0; padding:4px 10px; color:#9fa69c; background:transparent; border:none; font-size:13px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
     #withdraw[hidden] { display:none; }
-    #route-panel[data-page=pack],#route-panel[data-page=supply] { top:var(--content-top,12px); bottom:12px; max-height:none; max-width:540px; padding:14px 16px; }
+    #route-panel[data-page=pack],#route-panel[data-page=supply] { top:var(--content-top,12px); bottom:12px; bottom:calc(12px + max(var(--content-bottom,0px),env(safe-area-inset-bottom,0px))); max-height:none; max-width:540px; padding:14px 16px; }
     #route-panel[data-page=pack] { display:flex; flex-direction:column; overflow:hidden; }
     .pack-fixed { flex:0 0 auto; }
     .pack-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; margin-top:8px; padding-right:2px; scrollbar-width:none; -ms-overflow-style:none; }
@@ -1170,9 +1170,159 @@
     @keyframes gacha-shake { 0%,100% { transform:translate(0,0) scale(1.02); } 25% { transform:translate(-3px,2px) scale(1.05); } 50% { transform:translate(3px,-2px) scale(1.03); } 75% { transform:translate(-2px,-2px) scale(1.06); } }
     @keyframes gacha-pop { 0% { transform:scale(0.55); opacity:0.3; } 70% { transform:scale(1.14); opacity:1; } 100% { transform:scale(1); opacity:1; } }
     @keyframes gacha-breathe { 0%,100% { box-shadow:0 0 34px rgba(255,168,48,0.7),inset 0 0 0 5px #573614; } 50% { box-shadow:0 0 56px rgba(255,198,92,0.95),inset 0 0 0 5px #6e451b; } }
+    /* 底部安全区兜底（修复部分全面屏手机底部手势白条） */
+    html, body { background-color:#0a1420; }
+    #route-panel { bottom:calc(12px + max(var(--content-bottom,0px),env(safe-area-inset-bottom,0px))); }
+    #shop-overlay, #reward-screen, #rank-modal { padding-bottom:calc(14px + max(var(--content-bottom,0px),env(safe-area-inset-bottom,0px))); }
+
+    /* 沙盘顶部胶囊左侧轻量关注指引 */
+    #atlas-follow-hint {
+      position:fixed; z-index:22; top:12px; right:104px;
+      padding:4px 10px; border-radius:999px;
+      border:1px solid rgba(255,212,126,0.52);
+      background:rgba(16,30,42,0.82); color:#ffe4a8;
+      font-size:12px; font-weight:600; letter-spacing:0.4px;
+      box-shadow:0 4px 14px rgba(0,0,0,0.35); cursor:pointer;
+      transition:opacity 0.2s ease;
+    }
+    #atlas-follow-hint.dimmed { opacity:0.55; border-color:rgba(168,196,214,0.32); color:#bfd6e6; }
+    body:not(.view-map) #atlas-follow-hint { display:none; }
+
+    /* 结算页分享与关注区 */
+    #reward-social { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+    #reward-share {
+      width:100%; padding:10px 14px; border-radius:10px;
+      border:1px solid rgba(126,212,255,0.55);
+      background:linear-gradient(120deg,rgba(32,74,104,0.92),rgba(22,48,72,0.92));
+      color:#dff6ff; font-size:14px; font-weight:700; cursor:pointer;
+    }
+    #reward-share.has-gift {
+      border-color:#ffbf5c;
+      background:linear-gradient(120deg,#5b3a16,#35210d);
+      color:#ffe6b0;
+    }
+    .follow-subtle-btn {
+      width:100%; padding:8px 12px; border-radius:8px; margin-top:4px;
+      border:1px solid rgba(168,196,214,0.24); background:rgba(255,255,255,0.04);
+      color:#b8d0e0; font-size:12px; cursor:pointer;
+    }
+    .follow-subtle-btn.weak { opacity:0.72; font-size:11px; border-color:rgba(168,196,214,0.16); }
+    .rank-share-btn {
+      width:100%; margin-top:10px; padding:10px 14px; border-radius:10px;
+      border:1px solid rgba(126,212,255,0.5);
+      background:linear-gradient(120deg,rgba(30,68,96,0.92),rgba(20,44,66,0.92));
+      color:#e2f6ff; font-size:13px; font-weight:700; cursor:pointer;
+    }
+
+    /* 招募奖池预览 + 十连网格 + 金币/福利按钮 */
+    .gacha-pool-wrap { margin-bottom:8px; padding:8px 10px; border-radius:10px; background:rgba(14,26,34,0.72); border:1px solid rgba(255,176,66,0.28); }
+    .gacha-pool-head { font-size:11px; color:#ffd694; margin-bottom:6px; text-align:center; letter-spacing:0.4px; }
+    .gacha-pool-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .pool-card { position:relative; display:flex; align-items:center; gap:7px; padding:6px 8px; border-radius:8px; background:linear-gradient(150deg,rgba(78,48,18,0.65),rgba(34,20,10,0.75)); border:1px solid rgba(255,176,66,0.45); }
+    .pool-card.owned { opacity:0.65; border-color:rgba(130,170,160,0.35); }
+    .pool-icon { flex:0 0 36px; height:32px; display:flex; align-items:center; justify-content:center; border-radius:6px; background:rgba(20,12,6,0.5); }
+    .pool-icon canvas { width:34px; height:28px; display:block; }
+    .pool-copy { min-width:0; }
+    .pool-copy strong { display:block; font-size:12px; color:#ffe6b5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:34px; }
+    .pool-copy small { display:block; font-size:10px; color:#c8b496; line-height:1.25; }
+    .pool-owned { position:absolute; top:3px; right:5px; font-style:normal; font-size:10px; color:#9be6c6; }
+    .gacha-stage.compact { height:18px; margin:2px auto; }
+    .gacha-stage.compact .recruit-seal { display:none; }
+    .gacha-ten-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:6px 0 8px; }
+    .gacha-ten-grid.hidden { display:none; }
+    .ten-cell { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:6px 3px; border-radius:8px; background:rgba(24,40,48,0.86); border:1px solid rgba(154,186,196,0.3); }
+    .ten-cell.legendary { background:linear-gradient(155deg,#663d14,#2d1a0a); border-color:#ffb23f; box-shadow:0 0 12px rgba(255,174,56,0.5); }
+    .ten-ic canvas { width:34px; height:28px; display:block; }
+    .ten-cell small { font-size:10px; color:#f2e2be; margin-top:2px; text-align:center; line-height:1.15; }
+    .ten-cell.legendary small { color:#ffd380; font-weight:700; }
+    .gacha-gold-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+    #route-panel .gacha-gold-btn { padding:9px 8px; font-size:12px; border-radius:8px; border:1px solid #6c8a88; background:rgba(24,44,48,0.9); color:#e7f2ef; cursor:pointer; }
+    #route-panel .gacha-gold-btn.highlight { border-color:#e8be6c; background:linear-gradient(125deg,#4f3618,#2c1e0d); color:#ffe4a8; font-weight:700; }
+    #route-panel .gacha-gold-btn:disabled { opacity:0.42; cursor:default; }
+    .gacha-bonus-row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+    #route-panel .gacha-bonus-btn { flex:1 1 130px; padding:8px 10px; font-size:12px; font-weight:700; border-radius:8px; border:1px solid rgba(255,196,92,0.55); background:rgba(66,44,18,0.75); color:#ffe4a8; cursor:pointer; }
+    .gacha-share-slot { display:flex; justify-content:center; margin:4px 0 6px; }
+    #route-panel .gacha-share-btn { padding:7px 16px; border-radius:999px; border:1px solid #ffb84d; background:linear-gradient(120deg,#6b4114,#3c230a); color:#ffe7b3; font-size:13px; font-weight:700; cursor:pointer; }
+
+    /* 统一战绩分享弹窗 */
+    .social-modal {
+      position:fixed; inset:0; z-index:70; background:rgba(5,11,18,0.82);
+      display:flex; align-items:center; justify-content:center; padding:16px;
+      padding-bottom:calc(16px + max(var(--content-bottom,0px),env(safe-area-inset-bottom,0px)));
+    }
+    .social-modal.hidden { display:none; }
+    .social-card {
+      width:min(360px,100%); max-height:90vh; overflow-y:auto;
+      padding:14px 16px; border-radius:14px;
+      background:linear-gradient(160deg,#1a2c38,#101c26);
+      border:1px solid rgba(154,202,226,0.34); color:#eef6fb;
+      box-shadow:0 18px 44px rgba(0,0,0,0.65);
+    }
+    .social-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+    .social-head strong { font-size:16px; color:#ffe7b5; }
+    .share-bonus-bar {
+      margin-bottom:8px; padding:7px 10px; border-radius:8px;
+      background:linear-gradient(120deg,rgba(96,62,20,0.9),rgba(52,32,10,0.9));
+      border:1px solid rgba(255,194,88,0.65); color:#ffe5ad; font-size:12px; font-weight:700; text-align:center;
+    }
+    .share-bonus-bar.hidden { display:none; }
+    .share-poster-wrap { display:flex; justify-content:center; margin:6px 0 10px; }
+    .share-poster-wrap img { width:min(210px,62vw); border-radius:10px; border:1px solid rgba(255,255,255,0.16); box-shadow:0 8px 22px rgba(0,0,0,0.5); }
+    .share-actions { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .share-act {
+      padding:10px 6px; border-radius:10px; border:1px solid rgba(146,196,220,0.35);
+      background:rgba(255,255,255,0.06); color:#e8f5ff; cursor:pointer;
+      display:flex; flex-direction:column; align-items:center; gap:3px;
+    }
+    .share-act.primary { border-color:#ffbe5c; background:linear-gradient(140deg,#6e4416,#3c240c); color:#ffebc0; }
+    .share-act .sa-title { font-size:11px; font-weight:700; white-space:nowrap; }
+    .share-act .sa-sub { font-size:10px; opacity:0.82; white-space:nowrap; }
+    .share-save-link { display:block; margin:10px auto 0; background:none; border:none; color:#9ec8df; font-size:12px; text-decoration:underline; cursor:pointer; }
+    .share-save-link.hidden { display:none; }
+    .social-status { margin:8px 0 0; min-height:16px; font-size:12px; color:#ffd892; text-align:center; }
+
+    /* 关注作者精准高亮指引 */
+    .follow-overlay { position:fixed; inset:0; z-index:75; background:rgba(4,10,16,0.78); }
+    .follow-overlay.hidden { display:none; }
+    .follow-ring {
+      position:fixed; border:2px solid #ffd87d; border-radius:999px; pointer-events:none;
+      box-shadow:0 0 20px rgba(255,212,110,0.9), 0 0 0 4px rgba(255,212,110,0.22);
+      animation:follow-pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes follow-pulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.06); opacity:0.82; } }
+    .follow-arrow-box {
+      position:fixed; padding:12px 14px; border-radius:12px;
+      background:linear-gradient(155deg,#213844,#14232d);
+      border:1px solid #e2be76; color:#f6ecd4;
+      box-shadow:0 12px 32px rgba(0,0,0,0.65);
+    }
+    .follow-arrow-up { position:absolute; top:-14px; color:#ffd87d; font-size:14px; line-height:1; text-shadow:0 0 8px rgba(255,212,110,0.9); }
+    .follow-arrow-title { font-size:14px; font-weight:700; color:#ffe4a4; margin-bottom:4px; }
+    .follow-arrow-desc { font-size:12px; line-height:1.5; color:#d8e7ee; }
+    .follow-gift-card {
+      position:fixed; left:50%; bottom:calc(24px + max(var(--content-bottom,0px),env(safe-area-inset-bottom,0px)));
+      transform:translateX(-50%); width:min(340px,calc(100vw - 28px));
+      padding:14px 16px; border-radius:14px;
+      background:linear-gradient(160deg,#253844,#15222b);
+      border:1px solid rgba(255,198,98,0.55); color:#f2f6fa;
+      box-shadow:0 14px 36px rgba(0,0,0,0.65); text-align:center;
+    }
+    .follow-gift-title { font-size:15px; font-weight:700; color:#ffe4a6; margin-bottom:6px; }
+    .follow-gift-desc { font-size:12px; color:#cbdce6; line-height:1.5; margin:0 0 12px; }
+    .follow-gift-actions { display:flex; flex-direction:column; gap:8px; }
+    .follow-claim-btn {
+      width:100%; padding:10px 14px; border-radius:10px; border:1px solid #f0c670;
+      background:linear-gradient(120deg,#f0cf88,#d89c42); color:#2b1a07; font-size:14px; font-weight:700; cursor:pointer;
+    }
+    .follow-claim-btn:disabled { opacity:0.55; cursor:default; }
+    .follow-close-btn {
+      width:100%; padding:8px; border-radius:8px; border:1px solid rgba(170,196,214,0.28);
+      background:rgba(255,255,255,0.06); color:#cde0ec; font-size:13px; cursor:pointer;
+    }
+
     /* 全局防御性异常兜底提示条 */
     #error-banner {
-      position:fixed; left:12px; right:12px; bottom:18px; z-index:99;
+      position:fixed; left:12px; right:12px; bottom:calc(18px + max(var(--content-bottom,0px),env(safe-area-inset-bottom,0px))); z-index:99;
       padding:10px 12px; border-radius:10px; background:rgba(38,18,22,0.95);
       border:1px solid #ff8c7a; color:#ffe6df; font-size:12px; line-height:1.45;
       display:flex; align-items:center; justify-content:space-between; gap:10px;
@@ -1257,6 +1407,7 @@
   </div>
 
   <aside id="atlas-header"><strong>烽火沙盘</strong><small id="atlas-progress"></small><small>上下拖动巡线 · 点旗选据点</small></aside>
+  <button id="atlas-follow-hint" type="button" hidden>关注更新 ↗</button>
   <div id="atlas-bar">
     <div id="atlas-gold"></div>
     <button class="atlas-icon-btn" id="atlas-rank-btn" type="button" aria-label="排行榜与成就">🏆</button>
@@ -1284,6 +1435,10 @@
         <button id="reward-pack" type="button" hidden>前往配队</button>
         <button id="reward-next" type="button">返回沙盘</button>
       </div>
+      <div id="reward-social">
+        <button id="reward-share" type="button">📤 分享战绩</button>
+        <button id="reward-follow" type="button" class="follow-subtle-btn">关注作者 · 获取更新</button>
+      </div>
     </div>
   </section>
   <div id="overlay" class="hidden">
@@ -1309,9 +1464,9 @@
       </div>
       <div id="rank-view">
         <div class="filter-row" id="period-row">
-          <button class="chip-btn active" data-period="week" type="button">周榜</button>
+          <button class="chip-btn active" data-period="all" type="button">总榜</button>
+          <button class="chip-btn" data-period="week" type="button">周榜</button>
           <button class="chip-btn" data-period="month" type="button">月榜</button>
-          <button class="chip-btn" data-period="all" type="button">总榜</button>
         </div>
         <div class="filter-row" id="board-row">
           <button class="chip-btn active" data-board="1" type="button">进度</button>
@@ -1325,6 +1480,7 @@
           <span>最好成绩：--</span>
         </div>
         <div class="modal-list" id="rank-list"></div>
+        <button id="rank-share-btn" class="rank-share-btn" type="button">📤 分享榜单 · 邀好友冲榜</button>
       </div>
       <div id="ach-view" class="hidden">
         <div class="my-rank-bar" id="ach-summary">
@@ -1332,6 +1488,7 @@
           <span>0 / 10</span>
         </div>
         <div class="modal-list" id="ach-list"></div>
+        <button id="ach-share-btn" class="rank-share-btn" type="button">📤 炫耀成就</button>
       </div>
     </div>
   </div>
