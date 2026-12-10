@@ -2607,7 +2607,8 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
 elStartBtn.addEventListener('click', () => openMap());
 document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal('rank'));
 function syncMuteButtons() {
-  elMuteBtn.textContent = sound.muted ? '🔇' : '🔊';
+  const soundIcon = document.getElementById('settings-sound-icon');
+  if (soundIcon) soundIcon.textContent = sound.muted ? '🔇' : '🔊';
   const soundToggle = document.getElementById('settings-sound');
   if (soundToggle) {
     soundToggle.textContent = sound.muted ? '关' : '开';
@@ -2646,10 +2647,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-elMuteBtn.addEventListener('click', () => {
-  sound.muted = !sound.muted;
-  syncMuteButtons();
-});
+elMuteBtn.addEventListener('click', openSettings);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
