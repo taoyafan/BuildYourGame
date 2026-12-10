@@ -167,13 +167,15 @@ function applyRimLight(material, rimColorHex, rimPower, rimStrength) {
 
 /**
  * 创建程序化骨骼蒙皮狼
- * @param {{ style?: 'shadow' | 'realistic', variant?: 'normal' | 'elite', enableEyeLight?: boolean }} options
+ * @param {{ style?: 'shadow' | 'realistic' | 'woodcut', variant?: 'normal' | 'elite', enableEyeLight?: boolean }} options
  */
 export function createProceduralWolf(options = {}) {
   const style = options.style || 'shadow';
   const variant = options.variant || 'normal';
   const isElite = variant === 'elite';
   const isRealistic = style === 'realistic';
+  const woodcut = style === 'woodcut';
+  const shadow = !woodcut && !isRealistic;
   const flat = !isRealistic;
   const enableEyeLight = options.enableEyeLight ?? true;
 
@@ -184,7 +186,7 @@ export function createProceduralWolf(options = {}) {
   }
   root.add(rig);
 
-  const { map, bumpMap } = createFurTextures(isRealistic);
+  const { map, bumpMap } = woodcut ? {} : createFurTextures(isRealistic);
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map,
@@ -196,7 +198,11 @@ export function createProceduralWolf(options = {}) {
     flatShading: flat,
   });
 
-  if (!isRealistic) {
+  if (woodcut) {
+    bodyMat.color.setHex(0x848991);
+    bodyMat.roughness = 1;
+    bodyMat.metalness = 0;
+  } else if (shadow) {
     applyRimLight(bodyMat, isElite ? 0xff7052 : 0x6ce5ff, 2.3, isElite ? 1.05 : 0.85);
   } else {
     applyRimLight(bodyMat, 0x9ec5e8, 3.2, 0.22);
@@ -211,7 +217,11 @@ export function createProceduralWolf(options = {}) {
     metalness: isRealistic ? 0.0 : 0.18,
     flatShading: flat,
   });
-  if (!isRealistic) {
+  if (woodcut) {
+    maneMat.color.setHex(0xd4d6cf);
+    maneMat.roughness = 1;
+    maneMat.metalness = 0;
+  } else if (shadow) {
     applyRimLight(maneMat, isElite ? 0xff935c : 0x7ef2ff, 2.0, 1.1);
   }
 
@@ -221,11 +231,11 @@ export function createProceduralWolf(options = {}) {
     flatShading: flat,
   });
 
-  const eyeColor = isRealistic ? 0xffb347 : (isElite ? 0xff5a36 : 0x4df3ff);
+  const eyeColor = !shadow ? 0xffb347 : (isElite ? 0xff5a36 : 0x4df3ff);
   const eyeMat = new THREE.MeshStandardMaterial({
     color: eyeColor,
     emissive: eyeColor,
-    emissiveIntensity: isRealistic ? 1.1 : (isElite ? 3.8 : 3.2),
+    emissiveIntensity: !shadow ? 1.1 : (isElite ? 3.8 : 3.2),
     roughness: 0.1,
   });
 
@@ -287,7 +297,33 @@ export function createProceduralWolf(options = {}) {
     { z: 0.94,  y: 1.12, rx: 0.11, ry: 0.12, boneA: 3, boneB: 4, weightB: 0.85, topPinch: 0.10 },
   ];
 
+  if (woodcut) {
+    for (const section of torsoSections) {
+      section.rx *= 1.24;
+      section.ry *= 1.22;
+    }
+    // 从头向尾连接截面，让雕刻面的法线朝外。
+    torsoSections.reverse();
+  }
   const torsoMesh = buildLoftedSkinnedMesh(torsoSections, isRealistic ? 12 : 8, bodyMat, flat);
+  if (woodcut) {
+    // 按切面在截面上的高度区分深色背毛、灰色体侧和浅色腹部。
+    const geo = torsoMesh.geometry;
+    const uv = geo.attributes.uv;
+    const colors = [];
+    const saddle = new THREE.Color(0x626876);
+    const flank = new THREE.Color(0xb8b6b1);
+    const belly = new THREE.Color(0xe5e0d4);
+    const tint = new THREE.Color();
+    for (let i = 0; i < uv.count; i += 3) {
+      const height = Math.sin(2 * Math.PI * (uv.getX(i) + uv.getX(i + 1) + uv.getX(i + 2)) / 3);
+      tint.copy(flank).lerp(height > 0 ? saddle : belly, Math.abs(height));
+      colors.push(tint.r, tint.g, tint.b, tint.r, tint.g, tint.b, tint.r, tint.g, tint.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    torsoMesh.material = bodyMat.clone();
+    torsoMesh.material.vertexColors = true;
+  }
   torsoMesh.add(bPelvis);
   torsoMesh.bind(skeleton);
   rig.add(torsoMesh);
@@ -302,7 +338,15 @@ export function createProceduralWolf(options = {}) {
     { z: -1.18, y: 0.73, rx: 0.08, ry: 0.085, boneA: 7, boneB: 8, weightB: 0.55 },
     { z: -1.36, y: 0.69, rx: 0.025, ry: 0.025, boneA: 8, boneB: 8, weightB: 1.0 },
   ];
-  const tailMesh = buildLoftedSkinnedMesh(tailSections, isRealistic ? 10 : 6, maneMat, flat);
+  if (woodcut) {
+    for (const section of tailSections) {
+      const distance = -section.z - 0.6;
+      section.y -= distance * 0.58;
+      section.rx *= 1.6;
+      section.ry *= 1.65;
+    }
+  }
+  const tailMesh = buildLoftedSkinnedMesh(tailSections, isRealistic ? 10 : 6, woodcut ? bodyMat : maneMat, flat);
   tailMesh.bind(skeleton);
   rig.add(tailMesh);
 
@@ -326,6 +370,15 @@ export function createProceduralWolf(options = {}) {
     cone.castShadow = true;
     ruffGroup.add(cone);
   }
+  if (woodcut) {
+    const bib = new THREE.Mesh(new THREE.DodecahedronGeometry(1), maneMat);
+    bib.scale.set(0.23, 0.26, 0.18);
+    bib.position.set(0, 0.02, 0.12);
+    bib.castShadow = true;
+    ruffGroup.add(bib);
+    ruffGroup.rotation.z = Math.PI;
+    ruffGroup.position.set(0, -0.02, 0.14);
+  }
   bChest.add(ruffGroup);
 
   // ==========================================
@@ -342,11 +395,31 @@ export function createProceduralWolf(options = {}) {
   cranium.castShadow = true;
   headGroup.add(cranium);
 
+  if (woodcut) {
+    headGroup.scale.set(1.22, 1.1, 1.02);
+    // 深色眉骨压在浅色颊毛上方，让迎面跑动时的脸部轮廓更清楚。
+    for (const side of [-1, 1]) {
+      for (let layer = 0; layer < 2; layer++) {
+        const cheek = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 5), maneMat);
+        cheek.scale.set(0.12 - layer * 0.018, 0.25, 0.13);
+        cheek.position.set(side * (0.143 + layer * 0.012), -0.009 - layer * 0.074, 0.07 - layer * 0.05);
+        cheek.rotation.set(-0.45, 0, -side * 2.28);
+        cheek.castShadow = true;
+        headGroup.add(cheek);
+      }
+      const brow = new THREE.Mesh(new THREE.OctahedronGeometry(1), bodyMat);
+      brow.scale.set(0.096, 0.041, 0.093);
+      brow.position.set(side * 0.096, 0.103, 0.157);
+      brow.rotation.z = side * 0.25;
+      headGroup.add(brow);
+    }
+  }
+
   // 上吻部
   const snoutGeo = new THREE.CylinderGeometry(0.06, 0.12, 0.30, flat ? 6 : 10);
   snoutGeo.rotateX(Math.PI / 2);
   snoutGeo.scale(0.95, 0.78, 1);
-  const snout = new THREE.Mesh(snoutGeo, bodyMat);
+  const snout = new THREE.Mesh(snoutGeo, woodcut ? maneMat : bodyMat);
   snout.position.set(0, -0.01, 0.27);
   snout.castShadow = true;
   headGroup.add(snout);
@@ -385,6 +458,7 @@ export function createProceduralWolf(options = {}) {
     const earGeo = new THREE.ConeGeometry(0.062, 0.21, 4);
     earGeo.scale(0.75, 1, 0.55);
     const ear = new THREE.Mesh(earGeo, maneMat);
+    if (woodcut) ear.scale.set(1.55, 1.08, 1.4);
     ear.position.set(0, 0.09, 0);
     ear.castShadow = true;
     earPivot.add(ear);
@@ -407,7 +481,7 @@ export function createProceduralWolf(options = {}) {
   }
 
   // 暗影风格的额前眼部微弱点光源（预览开启；多狼同屏可关闭以节省着色器开销）
-  if (enableEyeLight && !isRealistic) {
+  if (enableEyeLight && shadow) {
     const eyeLight = new THREE.PointLight(eyeColor, 1.4, 2.2);
     eyeLight.position.set(0, 0.07, 0.26);
     headGroup.add(eyeLight);
@@ -421,13 +495,22 @@ export function createProceduralWolf(options = {}) {
     const upperLen = isFront ? 0.42 : 0.44;
     const lowerLen = isFront ? 0.44 : 0.46;
 
-    const upperGeo = new THREE.CylinderGeometry(
-      isFront ? 0.075 : 0.095,
-      0.055,
-      upperLen,
-      flat ? 6 : 8
-    );
-    upperGeo.translate(0, -upperLen / 2, 0);
+    let upperGeo;
+    if (woodcut) {
+      const width = isFront ? 0.108 : 0.143;
+      // 从肘/膝向肩/髋放样，让上腿的肌肉与躯干相接。
+      upperGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.06, -upperLen),
+        new THREE.Vector2(width * 0.85, -upperLen * 0.72),
+        new THREE.Vector2(width * 1.2, -upperLen * 0.32),
+        new THREE.Vector2(width, 0.025),
+        new THREE.Vector2(0.035, 0.115),
+      ], 8);
+      upperGeo.scale(1, 1, isFront ? 1.25 : 1.5);
+    } else {
+      upperGeo = new THREE.CylinderGeometry(isFront ? 0.075 : 0.095, 0.055, upperLen, flat ? 6 : 8);
+      upperGeo.translate(0, -upperLen / 2, 0);
+    }
     const upper = new THREE.Mesh(upperGeo, bodyMat);
     upper.castShadow = true;
     hip.add(upper);
@@ -437,13 +520,15 @@ export function createProceduralWolf(options = {}) {
     hip.add(knee);
 
     const lowerGeo = new THREE.CylinderGeometry(0.05, 0.036, lowerLen, flat ? 6 : 8);
+    if (woodcut) lowerGeo.scale(1.3, 1, 1.35);
     lowerGeo.translate(0, -lowerLen / 2, 0);
     const lower = new THREE.Mesh(lowerGeo, maneMat);
     lower.castShadow = true;
     knee.add(lower);
 
-    const pawGeo = new THREE.BoxGeometry(0.085, 0.055, 0.14);
+    const pawGeo = woodcut ? new THREE.DodecahedronGeometry(1) : new THREE.BoxGeometry(0.085, 0.055, 0.14);
     const paw = new THREE.Mesh(pawGeo, accentMat);
+    if (woodcut) paw.scale.set(0.08, 0.056, 0.116);
     paw.position.set(0, -lowerLen, 0.035);
     paw.castShadow = true;
     knee.add(paw);
@@ -482,12 +567,12 @@ export function createProceduralWolf(options = {}) {
     color: isElite ? 0xff784f : 0x5cecff,
     size: isElite ? 0.11 : 0.09,
     transparent: true,
-    opacity: isRealistic ? 0 : 0.65,
+    opacity: shadow ? 0.65 : 0,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
   const wisps = new THREE.Points(wispGeo, wispMat);
-  rig.add(wisps);
+  if (shadow) rig.add(wisps);
 
   // ==========================================
   // 8. 实时程序化动画更新
@@ -567,7 +652,7 @@ export function createProceduralWolf(options = {}) {
 
         rig.position.y = 0;
         rig.rotation.x = 0;
-        eyeMat.emissiveIntensity = (isRealistic ? 1.1 : 3.2) + crouch * 2.2;
+        eyeMat.emissiveIntensity = (!shadow ? 1.1 : 3.2) + crouch * 2.2;
       } else if (tAll < 0.52) {
         // 阶段 2：先抬前脚与前躯（后腿仍蹬地发力，前爪高高扬起向前伸）
         const k = (tAll - 0.30) / 0.22;
@@ -596,7 +681,7 @@ export function createProceduralWolf(options = {}) {
         limbs.br.knee.rotation.x = -1.25 + lift * 0.98;
 
         bTail0.rotation.x = 0.35 * lift;
-        eyeMat.emissiveIntensity = isRealistic ? 1.4 : 4.8;
+        eyeMat.emissiveIntensity = !shadow ? 1.4 : 4.8;
       } else {
         // 阶段 3：完全腾空扑击（前爪前探猛抓、后腿向后蹬直、身体由仰转平俯冲）
         const t = (tAll - 0.52) / 0.48;
@@ -626,7 +711,7 @@ export function createProceduralWolf(options = {}) {
 
         bTail0.rotation.x = 0.45;
         bTail1.rotation.x = 0.18;
-        eyeMat.emissiveIntensity = isRealistic ? 1.5 : 5.4;
+        eyeMat.emissiveIntensity = !shadow ? 1.5 : 5.4;
       }
     } else {
       // idle 警戒呼吸
@@ -654,11 +739,11 @@ export function createProceduralWolf(options = {}) {
 
       rig.position.y = 0;
       rig.rotation.x = 0;
-      eyeMat.emissiveIntensity = isRealistic ? 1.1 : 3.2;
+      eyeMat.emissiveIntensity = !shadow ? 1.1 : 3.2;
     }
 
     // 暗影粒子向后飘散
-    if (!isRealistic) {
+    if (shadow) {
       const arr = wispGeo.attributes.position.array;
       for (let i = 0; i < wispCount; i++) {
         arr[i * 3 + 2] -= dt * (mode === 'run' ? 2.8 : 0.7);
@@ -677,6 +762,10 @@ export function createProceduralWolf(options = {}) {
     const v = Math.max(0, Math.min(1, amount));
     bodyMat.emissive.setHex(0xffffff);
     bodyMat.emissiveIntensity = v * 0.9;
+    if (woodcut) {
+      torsoMesh.material.emissive.copy(bodyMat.emissive);
+      torsoMesh.material.emissiveIntensity = bodyMat.emissiveIntensity;
+    }
     maneMat.emissive.setHex(0xffffff);
     maneMat.emissiveIntensity = v * 0.9;
   }

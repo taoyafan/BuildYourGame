@@ -1379,10 +1379,27 @@
     .gear-copy .gear-values { font-size:11px; color:#ddc392; }
     #route-panel .post-intel { border-left:2px solid #b29a64; padding-left:8px; }
     @media(prefers-reduced-motion:reduce) { .reward-medal,.recruit-seal,.guide-arrow { animation:none; } }
+    body.wolf-comparison > :not(#stage):not(#wolf-comparison):not(#error-banner) { display:none !important; }
+    #wolf-comparison {
+      position:fixed; z-index:12; top:var(--content-top,12px); left:50%; transform:translateX(-50%);
+      width:max-content; max-width:96vw; padding:10px 14px; color:#f3e8d3; text-align:center;
+      background:rgba(13,23,35,.89); border:1px solid #76684f; border-radius:10px; font-size:14px;
+    }
+    #wolf-comparison fieldset { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:7px; border:0; }
+    #wolf-comparison label { display:inline-flex; align-items:center; gap:4px; }
+    #compare-distance { width:88px; }
   </style>
 </head>
 <body>
   <div id="stage"></div>
+  <section id="wolf-comparison" hidden aria-label="雪原狼外观对比">
+    <strong>左 · 原版暗影狼　　　右 · 木刻灰狼</strong>
+    <fieldset aria-label="对比视图">
+      <label>距离 <input id="compare-distance" type="range" min="5" max="24" step="0.5" value="6" aria-label="观察距离（米）"></label>
+      <label><input id="compare-side" type="checkbox">侧面</label>
+      <label><input id="compare-pause" type="checkbox">定格</label>
+    </fieldset>
+  </section>
 
   <div class="topbar">
     <div class="pill-group">
