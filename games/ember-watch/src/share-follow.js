@@ -195,6 +195,14 @@ function ensureShareModalDom() {
         </button>
       </div>
       <button type="button" class="share-save-link hidden" id="share-act-save">保存战绩海报到相册</button>
+      <div class="share-confirm-box hidden" id="share-confirm-box">
+        <div class="follow-gift-title">笔记发布完成？</div>
+        <p class="follow-gift-desc">发布后点击下方按钮，立即观看 10 连抽开奖动画。</p>
+        <div class="follow-gift-actions">
+          <button type="button" class="follow-claim-btn" id="share-confirm-claim">我已发布笔记，开启 10 连抽</button>
+          <button type="button" class="follow-close-btn" id="share-confirm-cancel">暂不分享</button>
+        </div>
+      </div>
       <p class="social-status" id="share-status"></p>
     </div>
   `;
@@ -220,10 +228,20 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
   const btnCard = modal.querySelector('#share-act-card');
   const btnComment = modal.querySelector('#share-act-comment');
   const btnSave = modal.querySelector('#share-act-save');
+  const actionsWrap = modal.querySelector('.share-actions');
+  const confirmBox = modal.querySelector('#share-confirm-box');
+  const btnConfirmClaim = modal.querySelector('#share-confirm-claim');
+  const btnConfirmCancel = modal.querySelector('#share-confirm-cancel');
 
   img.src = dataUrl;
   titleEl.textContent = payload.modalTitle || '分享守夜战绩';
   statusEl.textContent = '';
+  actionsWrap.classList.remove('hidden');
+  confirmBox.classList.add('hidden');
+  let noteConfirmTimer = null;
+  const clearNoteConfirmTimer = () => {
+    if (noteConfirmTimer) { clearInterval(noteConfirmTimer); noteConfirmTimer = null; }
+  };
 
   const hasNoteGift = profile ? canClaimDailyNoteGift(profile) : false;
   bonusEl.classList.toggle('hidden', !hasNoteGift);
@@ -238,6 +256,13 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
   btnComment.hidden = inXhs && !caps.comment;
   btnSave.classList.toggle('hidden', !caps.album);
 
+  btnConfirmCancel.onclick = () => {
+    clearNoteConfirmTimer();
+    confirmBox.classList.add('hidden');
+    actionsWrap.classList.remove('hidden');
+    modal.classList.add('hidden');
+  };
+
   btnNote.onclick = async () => {
     statusEl.textContent = '正在拉起笔记发布页…';
     const res = await postNoteWithImage({
@@ -246,9 +271,32 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
       dataUrl,
     });
     if (res.ok) {
-      modal.classList.add('hidden');
       if (profile && canClaimDailyNoteGift(profile) && typeof onNoteReward === 'function') {
-        onNoteReward();
+        statusEl.textContent = '';
+        actionsWrap.classList.add('hidden');
+        confirmBox.classList.remove('hidden');
+        clearNoteConfirmTimer();
+        let remain = 2;
+        btnConfirmClaim.disabled = true;
+        btnConfirmClaim.textContent = `确认发布状态（${remain}s）`;
+        const unlockConfirm = () => {
+          clearNoteConfirmTimer();
+          btnConfirmClaim.disabled = false;
+          btnConfirmClaim.textContent = '我已发布笔记，开启 10 连抽';
+        };
+        noteConfirmTimer = setInterval(() => {
+          remain--;
+          if (remain <= 0) unlockConfirm();
+          else btnConfirmClaim.textContent = `确认发布状态（${remain}s）`;
+        }, 1000);
+        btnConfirmClaim.onclick = () => {
+          if (btnConfirmClaim.disabled) return;
+          clearNoteConfirmTimer();
+          modal.classList.add('hidden');
+          onNoteReward();
+        };
+      } else {
+        modal.classList.add('hidden');
       }
     } else if (res.reason === 'unsupported') {
       statusEl.textContent = '请在小红书 App 内打开以发布战绩笔记。';
@@ -418,8 +466,10 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
   modal.classList.remove('hidden');
 }
 
+let bonusTenRaf = null;
+
 /**
- * 在结算页 / 排行榜 / 沙盘等任意页面直接弹出 10 连抽结果浮层，关闭后原封不动留在原页面
+ * 在结算页 / 排行榜 / 沙盘等任意页面直接弹出 10 连抽浮层（带完整聚能与爆光动画，轻点可跳过），关闭后留在原页面
  */
 export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
   const res = doRecruit(profile, mode);
@@ -427,8 +477,6 @@ export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
   unlockAchievement('first_recruit');
   const hasLegend = res.newItems && res.newItems.length > 0;
   sound.unlock();
-  sound.playGachaReveal(hasLegend);
-  triggerHaptic(hasLegend ? 'heavy' : 'medium');
 
   let modal = document.getElementById('bonus-ten-modal');
   if (!modal) {
@@ -438,10 +486,14 @@ export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
     modal.innerHTML = `
       <div class="social-card">
         <div class="social-head">
-          <strong id="bonus-ten-title">10 连抽结果</strong>
+          <strong id="bonus-ten-title">10 连抽开启中…</strong>
           <button type="button" class="close-btn" id="bonus-ten-close">×</button>
         </div>
-        <div class="gacha-ten-grid" id="bonus-ten-grid"></div>
+        <div class="gacha-stage" id="bonus-ten-stage">
+          <canvas width="240" height="96" class="gacha-fx" id="bonus-ten-fx" aria-hidden="true"></canvas>
+          <div class="recruit-seal" id="bonus-ten-seal"></div>
+        </div>
+        <div class="gacha-ten-grid hidden" id="bonus-ten-grid"></div>
         <p class="social-status" id="bonus-ten-summary"></p>
         <div class="follow-gift-actions" style="margin-top:10px;">
           <button type="button" class="follow-claim-btn" id="bonus-ten-ok">收下奖励</button>
@@ -451,17 +503,26 @@ export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
     document.body.appendChild(modal);
   }
 
+  if (bonusTenRaf !== null) { cancelAnimationFrame(bonusTenRaf); bonusTenRaf = null; }
+
   const titleEl = modal.querySelector('#bonus-ten-title');
+  const stage = modal.querySelector('#bonus-ten-stage');
+  const fxCanvas = modal.querySelector('#bonus-ten-fx');
+  const seal = modal.querySelector('#bonus-ten-seal');
   const grid = modal.querySelector('#bonus-ten-grid');
   const summaryEl = modal.querySelector('#bonus-ten-summary');
-  grid.textContent = '';
+  const okBtn = modal.querySelector('#bonus-ten-ok');
 
-  titleEl.textContent = hasLegend
-    ? `★ 10 连抽出货 · ${res.newItems.map((id) => ITEM_NAMES[id]).join('、')} ★`
-    : '10 连抽完成';
-  summaryEl.textContent = hasLegend
-    ? `同时获得 +${res.totalGold} 金币，传说物品已自动收入配队！`
-    : `共获 +${res.totalGold} 金币`;
+  grid.textContent = '';
+  grid.classList.add('hidden');
+  stage.classList.remove('compact');
+  seal.textContent = '';
+  seal.classList.remove('gacha-reveal', 'gacha-legendary');
+  seal.classList.add('gacha-charge');
+  if (typeof insigniaFn === 'function') insigniaFn(seal, 'coin', '金币');
+  titleEl.textContent = '10 连抽开启中…';
+  summaryEl.textContent = '轻点可跳过动画';
+  okBtn.hidden = true;
 
   for (const item of res.results) {
     const cell = document.createElement('div');
@@ -479,13 +540,114 @@ export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
     grid.appendChild(cell);
   }
 
-  const finish = () => {
+  const ctx = fxCanvas.getContext('2d');
+  const cx = 120, cy = 48;
+  const particles = Array.from({ length: hasLegend ? 52 : 38 }, () => {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 46 + Math.random() * 64;
+    return {
+      ang, dist,
+      speed: 0.9 + Math.random() * 1.4,
+      size: 2 + Math.random() * 2.5,
+      color: hasLegend ? (Math.random() < 0.55 ? '#ffaa38' : '#fff0b3') : (Math.random() < 0.6 ? '#ffd87a' : '#fff4cc'),
+    };
+  });
+
+  let revealed = false;
+  let finished = false;
+  const start = performance.now();
+  sound.playGachaCharge();
+  triggerHaptic('light');
+
+  const showResultGrid = () => {
+    seal.classList.remove('gacha-charge');
+    stage.classList.add('compact');
+    grid.classList.remove('hidden');
+    titleEl.textContent = hasLegend
+      ? `★ 10 连抽出货 · ${res.newItems.map((id) => ITEM_NAMES[id]).join('、')} ★`
+      : '10 连抽完成';
+    summaryEl.textContent = hasLegend
+      ? `同时获得 +${res.totalGold} 金币，传说物品已自动收入配队！`
+      : `共获 +${res.totalGold} 金币`;
+    okBtn.hidden = false;
+  };
+
+  const finishAnim = () => {
+    if (finished) return;
+    finished = true;
+    if (bonusTenRaf !== null) { cancelAnimationFrame(bonusTenRaf); bonusTenRaf = null; }
+    stage.onclick = null;
+    ctx.clearRect(0, 0, 240, 96);
+    if (!revealed) {
+      revealed = true;
+      sound.playGachaReveal(hasLegend);
+      triggerHaptic(hasLegend ? 'heavy' : 'medium');
+    }
+    showResultGrid();
+  };
+  stage.onclick = finishAnim;
+
+  const tick = (now) => {
+    if (finished) return;
+    const t = (now - start) / 1000;
+    ctx.clearRect(0, 0, 240, 96);
+    if (t < 0.65) {
+      const k = t / 0.65;
+      for (const pt of particles) {
+        const r = pt.dist * (1 - k * 0.82);
+        const a = pt.ang + k * 2.6 * pt.speed;
+        ctx.globalAlpha = 0.25 + k * 0.75;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, pt.size * (0.7 + k * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 0.2 + k * 0.5;
+      ctx.strokeStyle = hasLegend ? '#ff9d2e' : '#ffd87a';
+      ctx.lineWidth = 2 + k * 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 40 - k * 8, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      if (!revealed) {
+        revealed = true;
+        sound.playGachaReveal(hasLegend);
+        triggerHaptic(hasLegend ? 'heavy' : 'medium');
+        showResultGrid();
+      }
+      const b = Math.min(1, (t - 0.65) / 0.65);
+      if (b < 0.85) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(b * 0.7);
+        ctx.globalAlpha = (1 - b / 0.85) * (hasLegend ? 0.55 : 0.32);
+        ctx.fillStyle = hasLegend ? '#ffaa38' : '#ffd87a';
+        for (let i = 0; i < 10; i++) {
+          ctx.rotate((Math.PI * 2) / 10);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(-7, -110);
+          ctx.lineTo(7, -110);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (b >= 1) { finishAnim(); return; }
+    }
+    ctx.globalAlpha = 1;
+    bonusTenRaf = requestAnimationFrame(tick);
+  };
+  bonusTenRaf = requestAnimationFrame(tick);
+
+  const close = () => {
+    finishAnim();
     modal.classList.add('hidden');
     if (typeof onClosed === 'function') onClosed();
   };
-  modal.querySelector('#bonus-ten-close').onclick = finish;
-  modal.querySelector('#bonus-ten-ok').onclick = finish;
-  modal.onclick = (e) => { if (e.target === modal) finish(); };
+  modal.querySelector('#bonus-ten-close').onclick = close;
+  okBtn.onclick = close;
+  modal.onclick = (e) => { if (e.target === modal && finished) close(); };
   modal.classList.remove('hidden');
   return true;
 }

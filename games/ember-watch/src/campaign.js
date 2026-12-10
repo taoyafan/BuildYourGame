@@ -35,7 +35,7 @@ export const OUTPOSTS = [
     night('留一矛给赤眸',[elite(0.5,-3),wolf(3,3),wolf(5,-2),elite(7,2)]),
     night('守住混合兽潮',[...pack(0.5,-1,3),elite(4),...strongPack(8)])]],
   ['石桥南端','震退强化蓝图',[
-    night('两路在桥口汇合',[...pack(0.4,-2,3),...pack(2,2,3)]),
+    night('两路在桥口汇合',[...pack(0.4,-1.6,2),...pack(3.8,1.6,3)]),
     night('拒马阻住中央冲锋',[...pack(0.4,0,4),...runners(6)]),
     night('啃障狼压肩后会撕咬木桩',[breaker(0.5),...pack(4,0,4)]),
     night('守住桥口的木桩',[breaker(0.5),breaker(3),...runners(5)])]],
@@ -45,10 +45,10 @@ export const OUTPOSTS = [
     night('侧路正绕过木桩',[breaker(0.5),...runners(2),...runners(5),elite(7)]),
     night('守住桥面最后一波',[breaker(0.5),...runners(2.5),...pack(4.5,0,4),elite(8)])]],
   ['北岸桥头堡','范围标枪 · 挑战模式',[
-    night('招募另一位携带的同伴',[...runners(0.5),...pack(3,0,4)]),
-    night('借减速留住领头狼',[...pack(0.5,1,4),...runners(4),elite(6)]),
-    night('两路夹击',[...runners(0.5),breaker(2),...strongPack(5)]),
-    night('桥头堡混战',[breaker(0.5),...runners(2),...pack(4,-1.5,3),elite(7)]),
+    night('招募另一位携带的同伴',[...runners(0.5),...pack(4.2,0,3)]),
+    night('借减速留住领头狼',[...pack(0.5,1,4),...runners(5.2),elite(7.6)]),
+    night('两路夹击',[...runners(0.5),breaker(2.4),...strongPack(5.8)]),
+    night('桥头堡混战',[breaker(0.5),...runners(3.0),...pack(5.8,-1.5,3),elite(9.2)]),
     night('守住北岸防线',[breaker(0.5),...runners(2),...strongPack(4.5),...runners(7.5),elite(9.5)])]],
   ['峡谷入口','磁吸器',[
     night('声圈收拢前打断嚎叫',[howl(0.5),wolf(3,-2)]),

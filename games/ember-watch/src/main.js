@@ -2457,10 +2457,18 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
       () => resumeFromCheckpoint(cp),
       '放弃并结算',
       () => {
-        clearRunCheckpoint();
-        settleExpedition(profile, cpPost.id, false, cp.kills || 0, cpCleared, Boolean(cp.daily));
-        recordBattleTime(profile, cp.runBattleSec || 0);
-        openMap();
+        activePost = cpPost;
+        daily = Boolean(cp.daily);
+        endlessMod = daily
+          ? (CHALLENGE_MODIFIERS.find((m) => m.id === cp.endlessModId) || getDailyChallengeMod())
+          : null;
+        WAVES = daily ? createChallengeStages(endlessMod) : activePost.nights;
+        waveIndex = Math.max(0, cpCleared - 1);
+        fenceHp = Math.max(1, Math.min(MAX_FENCE_HP, cp.fenceHp || MAX_FENCE_HP));
+        kills = Math.max(0, cp.kills || 0);
+        runBattleSec = Math.max(0, cp.runBattleSec || 0);
+        gameState = 'shop';
+        endRun(false, true);
       }
     );
   } else {
