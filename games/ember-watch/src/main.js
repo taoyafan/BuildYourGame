@@ -147,10 +147,13 @@ function getBaseFov() {
 }
 
 // ==========================================
-// 1. 程序化敌人外观
+// 1. 未来外部模型(.glb)可插拔视觉工厂
 // ==========================================
-function createEnemyVisual(type, style = 'shadow') {
-  return createProceduralWolf({ style, variant: type, enableEyeLight: false });
+function createEnemyVisual(type) {
+  if (type === 'elite') {
+    return createProceduralWolf({ style: 'shadow', variant: 'elite', enableEyeLight: false });
+  }
+  return createProceduralWolf({ style: 'shadow', variant: 'normal', enableEyeLight: false });
 }
 
 // ==========================================
@@ -2525,25 +2528,7 @@ function resumeFromCheckpoint(cp) {
   openShop(true);
 }
 
-const compareWolves = new URLSearchParams(location.search).get('wolfCompare') === '1';
-let comparisonPair;
-const compareDistance = document.getElementById('compare-distance');
-const compareSide = document.getElementById('compare-side');
-const comparePause = document.getElementById('compare-pause');
-function openWolfComparison() {
-  gameState = 'comparison';
-  document.body.classList.add('wolf-comparison');
-  document.getElementById('wolf-comparison').hidden = false;
-  setBattleRoute(OUTPOSTS[0].id);
-  comparisonPair = ['shadow', 'woodcut'].map((style) => {
-    const wolf = createEnemyVisual('normal', style);
-    scene.add(wolf.root);
-    return wolf;
-  });
-}
-
 const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
-  if (compareWolves) { openWolfComparison(); return; }
   profile=data;
   submitMainlineStars();
   panel=routePanel(profile,index=>table.select(index),(index,isDaily)=>{
@@ -2759,22 +2744,6 @@ function animateFrame(now) {
   const rawDt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   const elapsed = now * 0.001;
-  if (comparisonPair) {
-    // 侧面在窄屏上的投影更宽，两只狼之间要留出完整尾巴的位置。
-    const halfWidthAtOneMeter = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-    const distance = Math.max(Number(compareDistance.value), (compareSide.checked ? 3.2 : 1.4) / halfWidthAtOneMeter);
-    const angle = compareSide.checked ? Math.PI / 2 : 0;
-    const offset = Math.min(distance * halfWidthAtOneMeter * 0.50, 3);
-    for (const [index, wolf] of comparisonPair.entries()) {
-      wolf.root.position.set(index === 0 ? -offset : offset, 0, camBasePos.z - distance);
-      wolf.root.rotation.y = angle;
-      wolf.update(comparePause.checked ? 0 : rawDt, 'run', { speed: 9 });
-    }
-    camera.lookAt(0, 0.8, camBasePos.z - distance);
-    updateEnvironment(rawDt, elapsed);
-    renderer.render(scene, camera);
-    return;
-  }
   if (gameState==='playing') readEncounter();
   if (gameState==='reading') return;
   updateEnemyIntel();
