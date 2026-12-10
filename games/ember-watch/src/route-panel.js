@@ -503,7 +503,7 @@ export function routePanel(p, select, launch) {
     const body = element(card, 'span', '', 'gear-copy');
     element(body, 'strong', ITEM_NAMES[id]);
     element(body, 'small', desc);
-    if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸 1 伤 · 半径 3.2 米' : '普通 1 伤 · 满蓄 2 伤') + ' · 间隔 0.6 秒 · 满蓄 1.25 秒', 'gear-values');
+    if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸 1 伤 · 最多 4 目标' : '普通 1 伤 · 满蓄 2 伤') + ' · 间隔 0.6 秒 · 满蓄 0.9 秒', 'gear-values');
     if (note) element(card, 'b', note, 'gear-state');
     return card;
   }

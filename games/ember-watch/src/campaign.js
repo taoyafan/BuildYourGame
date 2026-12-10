@@ -63,23 +63,23 @@ export const OUTPOSTS = [
     night('矿道双翼突袭',[armor(0.5),...runners(2.5),howl(5),elite(8)]),
     night('守住矿道出口',[armor(0.5),...pack(2,0,4),howl(5),armor(7.5),...runners(9.5)])]],
   ['内谷关隘','晶石采集员',[
-    night('甲板掩护后排',[armor(0.5),...pack(1.8,0,4)]),
+    night('甲板掩护后排',[{...armor(0.5),hp:3},...pack(2.2,0,4)]),
     night('留意越过前排的快狼',[armor(0.5),...runners(2),...runners(5)]),
-    night('守住两翼',[armor(0.4),breaker(2),howl(3),...strongPack(5)]),
-    night('重甲冲阵',[armor(0.5),armor(3.5),...runners(5),elite(8)]),
-    night('关隘总攻',[armor(0.4),breaker(2),howl(4),...runners(6),...strongPack(8.5)])]],
+    night('守住两翼',[armor(0.4),breaker(2),howl(3),...strongPack(5),elite(7.5,-2)]),
+    night('重甲冲阵',[armor(0.5),armor(3.5),...runners(5),...strongPack(7.5),elite(9.5,2)]),
+    night('关隘总攻',[armor(0.4),breaker(2),howl(4),...runners(6),...strongPack(8.5),armor(10.5)])]],
   ['山口双塔','霜池蓝图 · 第二防线位',[
     night('为下一座营地积攒晶石',[...pack(0.5,-2,3),...pack(3,2,3)]),
-    night('左塔来敌',[breaker(0.5),...runners(2),elite(5)]),
-    night('分兵守住两塔',[howl(0.5),armor(2),...pack(5,1,3)]),
-    night('双塔合围',[armor(0.5),breaker(2.5),...runners(4.5),howl(6.5),elite(8.5)]),
-    night('双塔最后一夜',[...runners(0.5),armor(2),howl(4),...strongPack(6),armor(8.5)])]],
+    night('左塔来敌',[breaker(0.5),...runners(2),elite(5),...pack(6.5,1,3)]),
+    night('分兵守住两塔',[howl(0.5),armor(2),...pack(5,1,3),elite(7.5,-2),breaker(9)]),
+    night('双塔合围',[armor(0.5),breaker(2.5),...runners(4.5),howl(6.5),...strongPack(8.5),elite(10.5,2)]),
+    night('双塔最后一夜',[...runners(0.5),armor(2),howl(4),...strongPack(6),armor(8.5),breaker(10),elite(11.5,-2)])]],
   ['狼王巢口','战鼓手',[
     night('部署防线',[...pack(0.4,0,4),...runners(3)]),
-    night('巢口守卫',[armor(0.5),breaker(2),...strongPack(4)]),
-    night('啸谷前哨',[howl(0.5),armor(2.5),...runners(4.5),elite(7)]),
-    night('巢口精锐齐出',[armor(0.5),breaker(2),howl(4),...runners(6),...strongPack(8)]),
-    night('狼王半血时召来援军',[wolf(0.5,0,'boss',3.4),...runners(6),elite(10)],'boss')]],
+    night('巢口守卫',[armor(0.5),breaker(2),...strongPack(4),elite(7,2)]),
+    night('啸谷前哨',[howl(0.5),armor(2.5),...runners(4.5),...strongPack(6.5),breaker(8.5)]),
+    night('巢口精锐齐出',[armor(0.5),breaker(2),howl(4),...runners(6),...strongPack(8),armor(10),elite(11.5,-2)]),
+    night('狼王半血时召来援军',[{...wolf(0.5,0,'boss',3.4),hp:22},...runners(4.5),elite(7.5,-2.2),breaker(9.5),elite(11.5,2.2)],'boss')]],
 ].map(([name,reward,nights],i)=>({ id:i+1,name,reward,nights:nights.map((n,j)=>({...n,name:name+' · 第 '+(j+1)+' 夜'})) }));
 
 export const CHALLENGE_STAGE_COUNT = 10;
@@ -100,25 +100,21 @@ export function createChallengeStages(mod = getDailyChallengeMod()) {
 
 function createChallengeStage(nightNum, mod) {
   const tier = Math.max(0, nightNum - 1);
-  const speedScale = (1 + Math.min(0.45, tier * 0.025)) * (mod.speedMul || 1);
-  const hpBonus = Math.floor(tier / 4);
+  const speedScale = (1 + Math.min(0.32, tier * 0.022)) * (mod.speedMul || 1);
   const isBoss = nightNum >= 10 && nightNum % 5 === 0;
   const spawns = [];
-  const scaleWolf = (w) => {
-    const baseHp = ENEMY_STATS[w.type]?.hp ?? 1;
-    const extraHp = w.type === 'boss' ? Math.floor((nightNum / 5 - 2) * 8) : (w.type === 'straight' || w.type === 'strafe' ? Math.floor(tier / 7) : hpBonus);
-    return {
-      ...w,
-      speed: Number((w.speed * speedScale).toFixed(2)),
-      ...(extraHp > 0 ? { hp: (w.hp || baseHp) + extraHp } : {}),
-    };
-  };
+  // 锁定常规怪血量契约不变（灰狼1/赤眸2/嚎叫3/啃障4/披甲5），通过高血怪数量平滑拉升难度
+  const scaleWolf = (w) => ({
+    ...w,
+    speed: Number((w.speed * speedScale).toFixed(2)),
+  });
 
   if (isBoss) {
-    spawns.push(wolf(0.5, 0, 'boss', 3.4));
-    spawns.push(...runners(4.5));
-    spawns.push(elite(7.5, -2.2), elite(9.5, 2.2));
-    if (nightNum >= 15) spawns.push(howl(11));
+    spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: 24 + Math.max(0, nightNum - 10) * 2 });
+    spawns.push(...runners(3.5));
+    spawns.push(breaker(5.0), elite(6.5, -2.2), elite(8.0, 2.2));
+    spawns.push(armor(9.5), ...pack(11.0, 0, 4), howl(12.5));
+    spawns.push(elite(14.0, -2.4), elite(15.2, 2.4));
   } else {
     const groups = Math.min(5, 2 + Math.floor(nightNum / 2));
     let t = 0.5;
@@ -129,19 +125,22 @@ function createChallengeStage(nightNum, mod) {
       if (mod.id === 'swift' || nightNum >= 4) {
         spawns.push(...runners(t + 1.4));
       }
-      if (nightNum >= 3 && g === 0) {
+      if (nightNum >= 3 && (g === 0 || (nightNum >= 7 && g === groups - 2))) {
         spawns.push(breaker(t + 0.6));
       }
-      if ((nightNum >= 4 || mod.id === 'elite') && g % 2 === 1) {
+      if ((nightNum >= 4 || mod.id === 'elite') && (g % 2 === 1 || nightNum >= 8)) {
         spawns.push(elite(t + 1.2, -side));
       }
-      if ((nightNum >= 5 || mod.id === 'elite') && g === groups - 1) {
+      if (nightNum >= 6 && g % 2 === 0) {
+        spawns.push(elite(t + 1.8, side));
+      }
+      if ((nightNum >= 5 || mod.id === 'elite') && (g === groups - 1 || (nightNum >= 8 && g === 1))) {
         spawns.push(howl(t + 1.6));
       }
-      if ((nightNum >= 7 || (mod.id === 'iron' && nightNum >= 3)) && g === Math.floor(groups / 2)) {
+      if ((nightNum >= 7 || (mod.id === 'iron' && nightNum >= 3)) && (g === Math.floor(groups / 2) || (nightNum >= 9 && g === groups - 1))) {
         spawns.push(armor(t + 0.8));
       }
-      t += Math.max(2.4, 3.8 - tier * 0.08);
+      t += Math.max(2.6, 3.8 - tier * 0.08);
     }
   }
   spawns.sort((a, b) => a.delay - b.delay);

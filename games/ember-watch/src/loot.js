@@ -166,9 +166,21 @@ export function createLootSystem(scene) {
   function startHook(crystal, fromWorld) {
     if (hook) return false;
     crystal.hooked = true;
+    crystal.mesh.visible = true;
+    crystal.glow.visible = true;
+    if (crystal.beam) crystal.beam.visible = false;
+    if (!crystal.shared) {
+      crystal.mat.opacity = 1;
+      crystal.glow.material.opacity = 0.55;
+    }
     hook = { crystal, t: 0, from: fromWorld.clone(), start: crystal.mesh.position.clone() };
     hookLine.visible = true;
     return true;
+  }
+
+  function preserveCrystal(crystal, minLife = 0.8) {
+    if (!crystal || crystal.hooked || crystal.flying || crystal.tutorial) return;
+    if (crystal.life < minLife) crystal.life = minLife;
   }
 
   function setLine(a, b) {
@@ -325,5 +337,5 @@ export function createLootSystem(scene) {
     hookLine.visible = false;
   }
 
-  return { available:c=>crystals.includes(c) && !c.hooked && !c.flying, startAutoCollect, magnet, pickOneCrystal, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
+  return { available:c=>crystals.includes(c) && !c.hooked && !c.flying, preserveCrystal, startAutoCollect, magnet, pickOneCrystal, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
 }

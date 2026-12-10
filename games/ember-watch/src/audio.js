@@ -80,38 +80,71 @@ class SoundEngine {
     });
   }
 
-  playHit(isHeadshot, isKill) {
+  _getCrackBuffer() {
+    if (this._crackBuf || !this.ctx) return this._crackBuf;
+    const len = Math.floor(this.ctx.sampleRate * 0.04);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+    }
+    this._crackBuf = buf;
+    return buf;
+  }
+
+  playHit(isHeadshot, isKill, combo = 1) {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const step = Math.min(6, Math.max(0, combo - 1));
+    const comboMul = Math.pow(1.06, step);
+
+    // 约 30ms 高通白噪脆裂瞬态：强化贯穿/碎裂的“咔嚓/嘭”冲击感
+    const crackBuf = this._getCrackBuffer();
+    if (crackBuf) {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = crackBuf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(isHeadshot ? 1700 : 1200, now);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(isKill ? (isHeadshot ? 0.34 : 0.26) : 0.16, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
+      noise.connect(filter);
+      filter.connect(ng);
+      ng.connect(this.ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.04);
+    }
 
     // 扎实击中低频
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(isHeadshot ? 210 : 155, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
-    g.gain.setValueAtTime(0.32, now);
+    osc.frequency.setValueAtTime((isHeadshot ? 230 : 165) * (1 + step * 0.03), now);
+    osc.frequency.exponentialRampToValueAtTime(46, now + 0.14);
+    g.gain.setValueAtTime(isKill ? 0.36 : 0.28, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
     osc.connect(g);
     g.connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.16);
 
-    // 暗影碎光清脆高频（击杀或爆头）
+    // 暗影碎光清脆高频（击杀或爆头，连杀逐级升调）
     if (isKill || isHeadshot) {
-      const freqs = isHeadshot ? [880, 1320, 1760] : [640, 960];
+      const freqs = isHeadshot ? [880, 1320, 1760] : [660, 990];
       freqs.forEach((f, idx) => {
         const o = this.ctx.createOscillator();
         const og = this.ctx.createGain();
         o.type = 'sine';
-        o.frequency.setValueAtTime(f, now + idx * 0.025);
-        o.frequency.exponentialRampToValueAtTime(f * 1.25, now + idx * 0.025 + 0.16);
-        og.gain.setValueAtTime(0.11, now + idx * 0.025);
-        og.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.025 + 0.18);
+        const baseF = f * comboMul;
+        o.frequency.setValueAtTime(baseF, now + idx * 0.022);
+        o.frequency.exponentialRampToValueAtTime(baseF * 1.28, now + idx * 0.022 + 0.16);
+        og.gain.setValueAtTime(0.11, now + idx * 0.022);
+        og.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.022 + 0.18);
         o.connect(og);
         og.connect(this.ctx.destination);
-        o.start(now + idx * 0.025);
-        o.stop(now + idx * 0.025 + 0.19);
+        o.start(now + idx * 0.022);
+        o.stop(now + idx * 0.022 + 0.19);
       });
     }
   }

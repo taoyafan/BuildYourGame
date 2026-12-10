@@ -120,7 +120,7 @@ const FIXED_SPEAR_SPEED = 28.0;
 const FIXED_SPEAR_LOFT = 0.26;
 // 普通怪统一从「抬满准星刚好能打中」的最远距离出场（玩家眼前约 32 米），不再 48 米外空等
 const NORMAL_SPAWN_Z = -25.8;
-const BASE_CHARGE_DURATION = 1.25;
+const BASE_CHARGE_DURATION = 0.90;
 const MAX_FENCE_HP = 3;
 const BASE_THROW_COOLDOWN = 0.6;
 const SWIFT_THROW_COOLDOWN = 0.35;
@@ -625,11 +625,93 @@ let pointerNDC = new THREE.Vector2(0, 0.08);
 let pointerScreen = { x: window.innerWidth / 2, y: window.innerHeight * 0.46 };
 
 const activeWolves = [];
+const dyingWolves = [];
 const activeSpears = [];
 const allyBolts = [];
 const stuckSpears = [];
 const bursts = [];
+const shardDebris = [];
 const shockwaves = [];
+
+const sharedShardGeo = new THREE.OctahedronGeometry(0.14, 0);
+const sharedShadowShardMat = new THREE.MeshStandardMaterial({
+  color: 0x263246,
+  emissive: 0x3b86c6,
+  emissiveIntensity: 0.55,
+  roughness: 0.55,
+  flatShading: true,
+});
+const sharedGoldShardMat = new THREE.MeshStandardMaterial({
+  color: 0xffd57c,
+  emissive: 0xff9a2e,
+  emissiveIntensity: 0.85,
+  roughness: 0.35,
+  flatShading: true,
+});
+const MAX_SHARD_DEBRIS = 40;
+let fovPulse = 0;
+let killCombo = 0;
+let killComboTimer = 0;
+
+function spawnShards(pos, dirVec, isGold = false, count = 7) {
+  const mat = isGold ? sharedGoldShardMat : sharedShadowShardMat;
+  const dx = dirVec ? dirVec.x : 0;
+  const dz = dirVec ? dirVec.z : -1;
+  const len = Math.hypot(dx, dz) || 1;
+  const nx = dx / len;
+  const nz = dz / len;
+  for (let i = 0; i < count; i++) {
+    if (shardDebris.length >= MAX_SHARD_DEBRIS) {
+      const old = shardDebris.shift();
+      scene.remove(old.mesh);
+    }
+    const mesh = new THREE.Mesh(sharedShardGeo, mat);
+    mesh.position.set(
+      pos.x + (Math.random() - 0.5) * 0.45,
+      Math.max(0.35, pos.y + (Math.random() - 0.3) * 0.4),
+      pos.z + (Math.random() - 0.5) * 0.45
+    );
+    const scale = 0.7 + Math.random() * 0.9;
+    mesh.scale.setScalar(scale);
+    scene.add(mesh);
+    const spread = 2.6 + Math.random() * 3.8;
+    shardDebris.push({
+      mesh,
+      vx: nx * spread + (Math.random() - 0.5) * 3.2,
+      vy: 2.2 + Math.random() * 3.4,
+      vz: nz * spread + (Math.random() - 0.5) * 3.2,
+      rx: (Math.random() - 0.5) * 14,
+      ry: (Math.random() - 0.5) * 14,
+      age: 0,
+      maxAge: 0.38 + Math.random() * 0.24,
+      baseScale: scale,
+    });
+  }
+}
+
+function startWolfDeath(w, knockDir, isGold = false) {
+  const dx = knockDir ? knockDir.x : 0;
+  const dz = knockDir ? knockDir.z : -1;
+  const len = Math.hypot(dx, dz) || 1;
+  w.visual.setFlash(1.0);
+  dyingWolves.push({
+    visual: w.visual,
+    vx: (dx / len) * (w.isElite ? 4.8 : 6.4),
+    vy: w.isElite ? 1.5 : 2.1,
+    vz: (dz / len) * (w.isElite ? 4.8 : 6.4),
+    age: 0,
+    duration: 0.2,
+    baseScale: w.visual.root.scale.x,
+    isGold,
+  });
+}
+
+function registerKillCombo() {
+  if (killComboTimer > 0) killCombo++;
+  else killCombo = 1;
+  killComboTimer = 2.5;
+  return killCombo;
+}
 
 const raycaster = new THREE.Raycaster();
 const tmpHead = new THREE.Vector3();
@@ -959,7 +1041,7 @@ function applyUpgradeCard(cardId, silent = false) {
     spikeBarricade = createSpikeBarricadeVisual();
     scene.add(spikeBarricade.root);
   } else if (cardId === 'rapid_pierce') {
-    runMods.chargeDuration = 0.72;
+    runMods.chargeDuration = 0.55;
     runMods.chargedPierce = 4;
   } else if (cardId === 'triple_volley') {
     runMods.tripleVolley = true;
@@ -1439,32 +1521,46 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
   }
 }
 
-function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = false) {
+function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = false, maxTargets = Infinity) {
   shockwaves.push(createFlameShockwave(scene, centerPos, radius));
   spawnBurst(centerPos, 0xff7724, fromTorch ? 20 : 34);
   sound.playFlameBoom();
   shakeIntensity = Math.max(shakeIntensity, fromTorch ? 0.06 : 0.16);
   if (!fromTorch) triggerHaptic('heavy');
 
-  let boomKills = 0;
-  for (let j = activeWolves.length - 1; j >= 0; j--) {
+  const hitList = [];
+  for (let j = 0; j < activeWolves.length; j++) {
     const w = activeWolves[j];
     const dx = w.x - centerPos.x;
     const dz = w.z - centerPos.z;
-    if (dx * dx + dz * dz <= radius * radius) {
-      w.hp -= w.type==='armor' && w.state!=='exposed' ? dmg*0.5 : dmg;
-      if(w.state==='howl') {w.state='run'; w.visual.root.rotation.x=0;}
-      w.flashTimer = 1.0;
-      if (w.hp <= 0) {
-        kills++;
-        boomKills++;
-        rewardKill(w);
-        spawnBurst(new THREE.Vector3(w.x, 0.95, w.z), 0xff9b42, 22);
-        removeAndDispose(w.visual.root);
-        activeWolves.splice(j, 1);
-      } else {
-        onWolfHurt(w);
-      }
+    const d2 = dx * dx + dz * dz;
+    if (d2 <= radius * radius) hitList.push({ w, d2 });
+  }
+  if (Number.isFinite(maxTargets) && hitList.length > maxTargets) {
+    hitList.sort((a, b) => a.d2 - b.d2);
+    hitList.length = maxTargets;
+  }
+
+  let boomKills = 0;
+  for (const item of hitList) {
+    const w = item.w;
+    const idx = activeWolves.indexOf(w);
+    if (idx < 0) continue;
+    w.hp -= w.type === 'armor' && w.state !== 'exposed' ? dmg * 0.5 : dmg;
+    if (w.state === 'howl') { w.state = 'run'; w.visual.root.rotation.x = 0; }
+    w.flashTimer = 1.0;
+    if (w.hp <= 0) {
+      kills++;
+      boomKills++;
+      rewardKill(w);
+      const diePos = new THREE.Vector3(w.x, 0.95, w.z);
+      const away = new THREE.Vector3(w.x - centerPos.x, 0, w.z - centerPos.z - 0.6);
+      spawnBurst(diePos, 0xff9b42, 18);
+      spawnShards(diePos, away, !fromTorch, 6);
+      startWolfDeath(w, away, !fromTorch);
+      activeWolves.splice(idx, 1);
+    } else {
+      onWolfHurt(w);
     }
   }
   if (boomKills > 0) {
@@ -1707,6 +1803,15 @@ function clearEntities() {
   rubbleTime=0; drumTime=0; drumBuff=0; bowTime=0;
   for (const w of activeWolves) removeAndDispose(w.visual.root);
   activeWolves.length = 0;
+
+  for (const dw of dyingWolves) removeAndDispose(dw.visual.root);
+  dyingWolves.length = 0;
+
+  for (const sd of shardDebris) scene.remove(sd.mesh);
+  shardDebris.length = 0;
+  fovPulse = 0;
+  killCombo = 0;
+  killComboTimer = 0;
 
   for (const s of activeSpears) {
     removeAndDispose(s.mesh);
@@ -2201,7 +2306,11 @@ function tryHook(target, clientX, clientY) {
   if (!target) return false;
   // 教学晶石不占投矛冷却，避免「刚投完矛点不动」
   if (!loot.available(target)) return true;
-  if (!target.tutorial && (reloadTimer > 0 || loot.hookBusy())) {queuedCrystal=target; return true;}
+  if (!target.tutorial && (reloadTimer > 0 || loot.hookBusy())) {
+    queuedCrystal = target;
+    loot.preserveCrystal(target, 0.8);
+    return true;
+  }
   if (!loot.startHook(target, hookHandWorld)) return true;
   if (target.tutorial) {
     // 钩爪教学完成：不再补晶石，放行第 2 只狼
@@ -2220,6 +2329,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   resetAimGesture();
   aimPointerId = e.pointerId;
   pressedCrystal=loot.findTapTarget(camera,e.clientX,e.clientY,IS_TOUCH_DEVICE ? 40 : 24,true);
+  if (pressedCrystal) loot.preserveCrystal(pressedCrystal, 0.8);
   sound.unlock();
 
   if (e.pointerType === 'touch') {
@@ -2663,8 +2773,9 @@ function animateFrame(now) {
   if (throwKick > 0) throwKick = Math.max(0, throwKick - rawDt * 5.2);
 
   if (gameState === 'playing' && quiver < runMods.quiverMax) {
+    const regenTime = QUIVER_REGEN_TIME / (1 + 0.15 * (ownedUpgrades.spear_pouch || 0));
     quiverRegen += dt;
-    if (quiverRegen >= QUIVER_REGEN_TIME) {
+    if (quiverRegen >= regenTime) {
       quiverRegen = 0;
       // 空手时补到的矛也走一遍取矛动作
       if (quiver === 0) reloadTimer = Math.max(reloadTimer, runMods.throwCooldown);
@@ -2674,6 +2785,12 @@ function animateFrame(now) {
   } else {
     quiverRegen = 0;
   }
+
+  if (killComboTimer > 0) {
+    killComboTimer = Math.max(0, killComboTimer - dt);
+    if (killComboTimer <= 0) killCombo = 0;
+  }
+  if (fovPulse > 0) fovPulse = Math.max(0, fovPulse - rawDt * 12);
 
   const activeAiming = gameState === 'playing' && isCharging && reloadTimer <= 0 && quiver > 0;
   if (activeAiming) {
@@ -2686,10 +2803,10 @@ function animateFrame(now) {
     }
   }
 
-  // 相机轻微 FOV 拉伸 + 瞄准微倾 + 震动（竖屏自动加宽基础 FOV）
+  // 相机轻微 FOV 拉伸 + 击杀脉冲 + 瞄准微倾 + 震动（竖屏自动加宽基础 FOV）
   const baseFov = getBaseFov();
-  const targetFov = isCharging ? baseFov - chargeVal * 4.5 : baseFov;
-  camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 10);
+  const targetFov = (isCharging ? baseFov - chargeVal * 4.5 : baseFov) + fovPulse;
+  camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 12);
   camera.updateProjectionMatrix();
 
   const sx = (Math.random() - 0.5) * shakeIntensity;
@@ -3148,18 +3265,21 @@ function animateFrame(now) {
         if(w.state==='howl') { w.state='run'; w.visual.root.rotation.x=0; }
         if(b.kind==='frost') w.slowTimer = Math.max(w.slowTimer, 3.6);
         w.flashTimer = 0.85;
-        w.hp -= b.kind==='arbalest'?2:0.5;
+        // 重弩手双场景拆分：披甲兽 3 伤破甲，无甲怪 1 伤
+        const boltDmg = b.kind === 'arbalest' ? (w.type === 'armor' ? 3 : 1) : 0.5;
+        w.hp -= boltDmg;
         spawnBurst(tmpBody, 0x7ef2ff, 14);
         if (w.hp <= 0) {
           kills++;
           rewardKill(w);
-          removeAndDispose(w.visual.root);
+          spawnShards(tmpBody, b.vel, false, 6);
+          startWolfDeath(w, b.vel, false);
           activeWolves.splice(j, 1);
-          showPopup(tmpBody, '冰霜击碎', 'normal');
+          showPopup(tmpBody, b.kind === 'arbalest' ? '重弩击杀' : '冰霜击碎', 'normal');
           updateHud();
         } else {
           onWolfHurt(w);
-          showPopup(tmpBody, b.kind==='arbalest'?'重弩穿甲':'冰冻减速', 'normal');
+          showPopup(tmpBody, b.kind === 'arbalest' ? (w.type === 'armor' ? '重弩破甲' : '重弩命中') : '冰冻减速', 'normal');
         }
         break;
       }
@@ -3167,7 +3287,8 @@ function animateFrame(now) {
 
     if (hitBolt || b.pos.y <= 0.12 || b.age > 3.5) {
       if (b.kind === 'torch' && b.age <= 3.5) {
-        triggerFlameExplosion(new THREE.Vector3(b.pos.x, 0.3, b.pos.z), 2.1+0.8*(ownedUpgrades.torch_radius||0), 1, true);
+        const torchLv = ownedUpgrades.torch_radius || 0;
+        triggerFlameExplosion(new THREE.Vector3(b.pos.x, 0.3, b.pos.z), 2.1 + 0.8 * torchLv, 1, true, 3 + torchLv);
       }
       removeAndDispose(b.mesh);
       allyBolts.splice(i, 1);
@@ -3256,7 +3377,13 @@ function animateFrame(now) {
           if (interrupted) showPopup(tmpBody, '震退打断!', 'headshot');
         }
         if (s.isFlaming) {
-          triggerFlameExplosion(tmpBody.clone(),profile.weapon==='blast'?3.2:3.85,profile.weapon==='blast'?1:2);
+          triggerFlameExplosion(
+            tmpBody.clone(),
+            profile.weapon === 'blast' ? 3.2 : 3.85,
+            profile.weapon === 'blast' ? 1 : 2,
+            false,
+            profile.weapon === 'blast' ? 4 : 5
+          );
           removeAndDispose(s.mesh);
           s.trail.dispose();
           activeSpears.splice(i, 1);
@@ -3266,9 +3393,9 @@ function animateFrame(now) {
 
         const isHeadshot = dHeadSq <= headR * headR;
         const isAir = w.state === 'pounce' && w.pounceProgress > 0.35;
-        // 狼王头部弱点伤害更高；锋锐磨矛每级 +15% 伤害
-        const sharpMul = 1 + 0.15 * (ownedUpgrades.sharp_spear || 0);
-        const dmg = (isHeadshot ? (w.type === 'boss' ? 3 : 2) : (s.isCharged ? 2 : 1)) * sharpMul;
+        // 狼王头部弱点伤害更高；锋锐磨矛每级直接 +1 伤
+        const sharpBonus = ownedUpgrades.sharp_spear || 0;
+        const dmg = (isHeadshot ? (w.type === 'boss' ? 3 : 2) : (s.isCharged ? 2 : 1)) + sharpBonus;
         const armored=w.type==='armor' && w.state!=='exposed' && profile.weapon!=='lance';
         w.hp -= armored ? dmg*0.35 : dmg+(w.type==='armor' && w.state==='exposed'?2:0);
         if(armored) showPopup(tmpBody,'甲板减伤','normal');
@@ -3293,15 +3420,21 @@ function animateFrame(now) {
             unlockAchievement('multi_pierce');
           }
 
+          const combo = registerKillCombo();
+          const isBigKill = isHeadshot || isAir || s.isCharged || s.hitWolves.size >= 2;
+          const hitPos = isHeadshot ? tmpHead : tmpBody;
           const burstColor = s.isCharged ? 0xfff0b5 : (isHeadshot ? 0xffd275 : 0x5aefff);
-          spawnBurst(isHeadshot ? tmpHead : tmpBody, burstColor, (isHeadshot || s.isCharged) ? 36 : 24);
-          removeAndDispose(w.visual.root);
+          spawnBurst(hitPos, burstColor, isBigKill ? 34 : 22);
+          spawnShards(hitPos, s.vel, isBigKill, isBigKill ? 9 : 6);
+          shockwaves.push(createFlameShockwave(scene, new THREE.Vector3(w.x, 0.45, w.z), isBigKill ? 2.1 : 1.35));
+          startWolfDeath(w, s.vel, isBigKill);
           activeWolves.splice(j, 1);
 
-          hitstopTimer = (isHeadshot || isAir || s.isCharged) ? 0.068 : 0.036;
-          shakeIntensity = Math.max(shakeIntensity, (isHeadshot || s.isCharged) ? 0.14 : 0.08);
-          sound.playHit(isHeadshot || s.isCharged, true);
-          triggerHaptic((isHeadshot || isAir || s.isCharged) ? 'heavy' : 'medium');
+          hitstopTimer = isBigKill ? 0.068 : 0.036;
+          shakeIntensity = Math.max(shakeIntensity, isBigKill ? 0.14 : 0.08);
+          if (isBigKill) fovPulse = Math.max(fovPulse, 1.6);
+          sound.playHit(isHeadshot || s.isCharged, true, combo);
+          triggerHaptic(isBigKill ? 'heavy' : 'medium');
 
           if (s.hitWolves.size >= 2) {
             showPopup(tmpHead, `一矛${s.hitWolves.size}杀!`, 'headshot');
@@ -3310,9 +3443,9 @@ function animateFrame(now) {
           } else if (s.isCharged) {
             showPopup(tmpHead, '微光贯穿!', 'headshot');
           } else if (isHeadshot) {
-            showPopup(tmpHead, '精准爆头!', 'headshot');
+            showPopup(tmpHead, combo >= 2 ? `精准爆头 · ×${combo}` : '精准爆头!', 'headshot');
           } else {
-            showPopup(tmpBody, '击碎', 'normal');
+            showPopup(tmpBody, combo >= 2 ? `连杀 ×${combo}` : '击碎', combo >= 3 ? 'headshot' : 'normal');
           }
           updateHud();
         } else {
@@ -3354,7 +3487,13 @@ function animateFrame(now) {
       if (s.pos.y <= 0.12) {
         s.mesh.position.y = 0.12;
         if (s.isFlaming) {
-          triggerFlameExplosion(s.mesh.position.clone(),profile.weapon==='blast'?3.2:3.85,profile.weapon==='blast'?1:2);
+          triggerFlameExplosion(
+            s.mesh.position.clone(),
+            profile.weapon === 'blast' ? 3.2 : 3.85,
+            profile.weapon === 'blast' ? 1 : 2,
+            false,
+            profile.weapon === 'blast' ? 4 : 5
+          );
           removeAndDispose(s.mesh);
         } else {
           stuckSpears.push(s.mesh);
@@ -3372,8 +3511,41 @@ function animateFrame(now) {
   }
 
   // ==========================================
-  // 更新烈焰冲击环与碎光粒子
+  // 更新死亡受击动画、多面体碎块、烈焰冲击环与碎光粒子
   // ==========================================
+  for (let i = dyingWolves.length - 1; i >= 0; i--) {
+    const dw = dyingWolves[i];
+    dw.age += rawDt;
+    const k = Math.min(1, dw.age / dw.duration);
+    dw.visual.root.position.x += dw.vx * rawDt * (1 - k * 0.6);
+    dw.visual.root.position.z += dw.vz * rawDt * (1 - k * 0.6);
+    dw.visual.root.position.y = Math.max(0, dw.visual.root.position.y + dw.vy * rawDt - 14 * rawDt * k);
+    dw.visual.root.rotation.x -= rawDt * 4.5;
+    dw.visual.root.scale.setScalar(dw.baseScale * Math.max(0.05, 1 - k * k * 0.92));
+    dw.visual.setFlash(Math.max(0, 1 - k * 1.4));
+    if (dw.age >= dw.duration) {
+      removeAndDispose(dw.visual.root);
+      dyingWolves.splice(i, 1);
+    }
+  }
+
+  for (let i = shardDebris.length - 1; i >= 0; i--) {
+    const sd = shardDebris[i];
+    sd.age += rawDt;
+    if (sd.age >= sd.maxAge) {
+      scene.remove(sd.mesh);
+      shardDebris.splice(i, 1);
+      continue;
+    }
+    sd.vy -= 14.5 * rawDt;
+    sd.mesh.position.x += sd.vx * rawDt;
+    sd.mesh.position.y = Math.max(0.08, sd.mesh.position.y + sd.vy * rawDt);
+    sd.mesh.position.z += sd.vz * rawDt;
+    sd.mesh.rotation.x += sd.rx * rawDt;
+    sd.mesh.rotation.y += sd.ry * rawDt;
+    sd.mesh.scale.setScalar(sd.baseScale * (1 - sd.age / sd.maxAge));
+  }
+
   for (let i = shockwaves.length - 1; i >= 0; i--) {
     if (!shockwaves[i].update(rawDt)) {
       shockwaves.splice(i, 1);
