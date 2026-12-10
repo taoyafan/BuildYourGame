@@ -58,6 +58,8 @@ import {
   getFollowAnchor,
   setKeepScreenOn,
   triggerHaptic,
+  setHapticsEnabled,
+  isHapticsEnabled,
   submitRankScore,
   fetchRankBoard,
 } from './xhs-bridge.js';
@@ -2605,17 +2607,39 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
 elStartBtn.addEventListener('click', () => openMap());
 document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal('rank'));
 function syncMuteButtons() {
-  const icon = sound.muted ? '🔇' : '🔊';
-  elMuteBtn.textContent = icon;
-  const atlasMute = document.getElementById('atlas-mute-btn');
-  if (atlasMute) atlasMute.textContent = icon;
+  elMuteBtn.textContent = sound.muted ? '🔇' : '🔊';
+  const soundToggle = document.getElementById('settings-sound');
+  if (soundToggle) {
+    soundToggle.textContent = sound.muted ? '关' : '开';
+    soundToggle.classList.toggle('on', !sound.muted);
+  }
 }
-document.getElementById('atlas-mute-btn').addEventListener('click', () => {
+const elSettingsModal = document.getElementById('settings-modal');
+function syncSettingsPanel() {
+  syncMuteButtons();
+  const hapticToggle = document.getElementById('settings-haptic');
+  if (hapticToggle) {
+    const on = isHapticsEnabled();
+    hapticToggle.textContent = on ? '开' : '关';
+    hapticToggle.classList.toggle('on', on);
+  }
+}
+function openSettings() {
+  syncSettingsPanel();
+  elSettingsModal.classList.remove('hidden');
+}
+document.getElementById('atlas-settings-btn').addEventListener('click', openSettings);
+document.getElementById('settings-close').addEventListener('click', () => elSettingsModal.classList.add('hidden'));
+document.getElementById('settings-sound').addEventListener('click', () => {
   sound.muted = !sound.muted;
   syncMuteButtons();
 });
+document.getElementById('settings-haptic').addEventListener('click', () => {
+  setHapticsEnabled(!isHapticsEnabled());
+  syncSettingsPanel();
+});
 window.addEventListener('keydown', (e) => {
-  if (!document.getElementById('reward-screen').hidden || !elRankModal.classList.contains('hidden')) return;
+  if (!document.getElementById('reward-screen').hidden || !elRankModal.classList.contains('hidden') || !elSettingsModal.classList.contains('hidden')) return;
   if ((e.code === 'Space' || e.code === 'KeyR') && (gameState === 'gameover' || gameState === 'victory' || gameState === 'title')) {
     e.preventDefault();
     openMap();

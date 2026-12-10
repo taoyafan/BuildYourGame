@@ -220,11 +220,21 @@ export async function setKeepScreenOn(enabled) {
   } catch (_) {}
 }
 
+// 震动总开关（设置面板可关闭；默认开启）
+let hapticsEnabled = true;
+export function setHapticsEnabled(enabled) {
+  hapticsEnabled = Boolean(enabled);
+}
+export function isHapticsEnabled() {
+  return hapticsEnabled;
+}
+
 /**
  * 触感短振反馈（客户端 9.50+ 支持）
  * @param {'light' | 'medium' | 'heavy'} type
  */
 export function triggerHaptic(type = 'light') {
+  if (!hapticsEnabled) return;
   const miniTool = getMiniTool();
   if (!miniTool || typeof miniTool.vibrateShort !== 'function') return;
   try {

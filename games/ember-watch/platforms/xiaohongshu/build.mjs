@@ -26,12 +26,14 @@ await esbuild.build({
 
 // 2. 生成离线入口 index.html（经典脚本外链，无 type="module"）
 const srcHtml = fs.readFileSync(path.join(gameRoot, 'index.html'), 'utf8');
-const builtHtml = srcHtml.replace(
-  '<script type="module" src="./src/main.js"></script>',
-  '<script defer src="./app.js"></script>'
-);
+const builtHtml = srcHtml
+  .replace(
+    '<script type="module" src="./src/main.js"></script>',
+    '<script defer src="./app.js"></script>'
+  )
+  .replace('<span id="settings-version"></span>', `<span id="settings-version">${version}</span>`);
 if (builtHtml === srcHtml) {
-  throw new Error('Failed to replace module script tag in index.html');
+  throw new Error('Failed to replace module script tag or version slot in index.html');
 }
 fs.writeFileSync(path.join(pkgDir, 'index.html'), builtHtml, 'utf8');
 

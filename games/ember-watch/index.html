@@ -799,6 +799,36 @@
       font-size: 16px;
       cursor: pointer;
     }
+    /* 设置弹窗 */
+    #settings-modal {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 12, 22, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 36;
+      padding: 16px;
+    }
+    #settings-modal.hidden { display: none; }
+    .settings-card { max-width: 340px; }
+    .settings-title { font:700 18px Georgia,"Songti SC",serif; color:#ffd98f; }
+    .setting-row {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:14px 2px; border-bottom:1px solid rgba(145,198,255,.18);
+      color:#dcebff; font-size:14px;
+    }
+    .setting-toggle {
+      min-width:60px; padding:6px 14px; border-radius:999px;
+      border:1px solid rgba(145,198,255,.28); background:rgba(24,38,64,.7);
+      color:#9fb8d8; font-size:13px; font-weight:700; cursor:pointer;
+    }
+    .setting-toggle.on { background:#ff993b; border-color:#ffbe75; color:#190d05; }
+    .settings-version {
+      margin-top:16px; text-align:center; color:#8296b4; font-size:11px; letter-spacing:.5px;
+    }
+
     .filter-row {
       display: flex;
       margin-bottom: 8px;
@@ -1413,14 +1443,14 @@
     </div>
   </div>
 
-  <aside id="atlas-header"><strong>烽火沙盘</strong><small id="atlas-progress"></small><small>上下拖动巡线 · 点旗选据点</small></aside>
+  <aside id="atlas-header"><strong>微光守望</strong><small id="atlas-progress"></small><small>上下拖动巡线 · 点旗选据点</small></aside>
   <button id="atlas-follow-hint" type="button" hidden>关注更新 ↗</button>
   <div id="atlas-bar">
     <div id="atlas-gold"></div>
     <button class="atlas-icon-btn" id="atlas-rank-btn" type="button" aria-label="排行榜与成就">🏆</button>
-    <button class="atlas-icon-btn" id="atlas-mute-btn" type="button" aria-label="切换音效">🔊</button>
+    <button class="atlas-icon-btn" id="atlas-settings-btn" type="button" aria-label="设置">⚙</button>
   </div>
-  <section id="route-panel" aria-label="烽火沙盘" hidden></section>
+  <section id="route-panel" aria-label="微光守望" hidden></section>
   <section id="field-overlay" class="field-layer" role="dialog" aria-modal="true" aria-labelledby="field-title" hidden>
     <div class="field-card"><h2 id="field-title"></h2><p id="field-body"></p><button id="field-ok" type="button"></button><button id="field-back" type="button" hidden>留在营地</button></div>
   </section>
@@ -1497,6 +1527,24 @@
         <div class="modal-list" id="ach-list"></div>
         <button id="ach-share-btn" class="rank-share-btn" type="button">📤 炫耀成就</button>
       </div>
+    </div>
+  </div>
+
+  <div id="settings-modal" class="hidden">
+    <div class="modal-card settings-card">
+      <div class="modal-head">
+        <strong class="settings-title">设置</strong>
+        <button class="close-btn" id="settings-close" type="button">×</button>
+      </div>
+      <div class="setting-row">
+        <span>音效</span>
+        <button class="setting-toggle" id="settings-sound" type="button" aria-label="切换音效">开</button>
+      </div>
+      <div class="setting-row">
+        <span>震动</span>
+        <button class="setting-toggle" id="settings-haptic" type="button" aria-label="切换震动">开</button>
+      </div>
+      <div class="settings-version">微光守望 · 版本 <span id="settings-version"></span></div>
     </div>
   </div>
 
