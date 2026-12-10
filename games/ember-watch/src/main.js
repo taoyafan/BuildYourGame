@@ -2607,8 +2607,6 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
 elStartBtn.addEventListener('click', () => openMap());
 document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal('rank'));
 function syncMuteButtons() {
-  const soundIcon = document.getElementById('settings-sound-icon');
-  if (soundIcon) soundIcon.textContent = sound.muted ? '🔇' : '🔊';
   const soundToggle = document.getElementById('settings-sound');
   if (soundToggle) {
     soundToggle.textContent = sound.muted ? '关' : '开';
@@ -2618,9 +2616,9 @@ function syncMuteButtons() {
 const elSettingsModal = document.getElementById('settings-modal');
 function syncSettingsPanel() {
   syncMuteButtons();
+  const on = isHapticsEnabled();
   const hapticToggle = document.getElementById('settings-haptic');
   if (hapticToggle) {
-    const on = isHapticsEnabled();
     hapticToggle.textContent = on ? '开' : '关';
     hapticToggle.classList.toggle('on', on);
   }
