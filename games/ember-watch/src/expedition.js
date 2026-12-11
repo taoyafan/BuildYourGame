@@ -103,8 +103,48 @@ export async function loadExpedition() {
   const saved=remote.data;
   return normalize((saved && (!local || saved.updated>=local.updated) ? saved : local)||{});
 }
+let devSandbox = false;
+export function setDevSandbox(enabled) { devSandbox = Boolean(enabled); }
+export function isDevSandbox() { return devSandbox; }
+export function makeDevPreset(kind) {
+  if (kind === 'fresh') return normalize({});
+  if (kind === 'post7') {
+    return normalize({
+      cleared: 6,
+      stars: [3, 3, 3, 3, 3, 3, 0, 0, 0, 0],
+      gold: 180,
+      thirdSlot: false,
+      fourthSlot: false,
+      extraBlueprint: true,
+      armory: [],
+      supplyOwned: [],
+      weapon: 'spear',
+      tool: 'hook',
+      party: ['torch_thrower', 'frost_hunter'],
+      blueprints: ['spike_barricade', 'knockback'],
+      seen: ['breaker', 'howler'],
+    });
+  }
+  return normalize({
+    cleared: 10,
+    stars: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+    gold: 9999,
+    thirdSlot: true,
+    fourthSlot: true,
+    extraBlueprint: true,
+    armory: ['lance', 'arbalest'],
+    supplyOwned: ['crow_scout', 'triple_volley', 'snare_traps', 'flame_gate'],
+    weapon: 'spear',
+    tool: 'magnet',
+    party: ['torch_thrower', 'frost_hunter', 'arbalest', 'drummer'],
+    blueprints: ['spike_barricade', 'frost_pool', 'knockback'],
+    seen: ['breaker', 'howler', 'armor', 'boss'],
+  });
+}
+
 let pending = Promise.resolve();
 export function saveExpedition(p) {
+  if (devSandbox) return;
   p.updated=Date.now();
   const snapshot=JSON.parse(JSON.stringify(p));
   try { localStorage.setItem(KEY,JSON.stringify(snapshot)); } catch {}
@@ -303,12 +343,14 @@ export function recordBattleTime(p, seconds) {
 }
 
 export function saveRunCheckpoint(data) {
+  if (devSandbox) return;
   try {
     localStorage.setItem(RUN_CHECKPOINT_KEY, JSON.stringify({ ...data, savedAt: Date.now() }));
   } catch {}
 }
 
 export function loadRunCheckpoint() {
+  if (devSandbox) return null;
   try {
     const raw = localStorage.getItem(RUN_CHECKPOINT_KEY);
     if (!raw) return null;
@@ -321,5 +363,6 @@ export function loadRunCheckpoint() {
 }
 
 export function clearRunCheckpoint() {
+  if (devSandbox) return;
   try { localStorage.removeItem(RUN_CHECKPOINT_KEY); } catch {}
 }

@@ -6,6 +6,7 @@ import esbuild from 'esbuild';
 const platformDir = path.dirname(fileURLToPath(import.meta.url));
 const gameRoot = path.resolve(platformDir, '..', '..');
 const version = fs.readFileSync(path.join(gameRoot, 'VERSION'), 'utf8').trim();
+const devTools = process.argv.includes('--dev');
 const outRoot = path.join(gameRoot, 'dist', 'xiaohongshu');
 const pkgDir = path.join(outRoot, 'pkg');
 
@@ -21,6 +22,9 @@ await esbuild.build({
   minify: true,
   sourcemap: false,
   legalComments: 'none',
+  define: {
+    'globalThis.__EMBER_DEV__': devTools ? 'true' : 'false',
+  },
   outfile: path.join(pkgDir, 'app.js'),
 });
 
@@ -39,5 +43,5 @@ fs.writeFileSync(path.join(pkgDir, 'index.html'), builtHtml, 'utf8');
 
 const stat = fs.statSync(path.join(pkgDir, 'app.js'));
 console.log(
-  `XHS_BUILD_OK version=${version} app.js=${(stat.size / 1024).toFixed(1)} KiB pkgDir=${pkgDir}`
+  `XHS_BUILD_OK version=${version} devTools=${devTools} app.js=${(stat.size / 1024).toFixed(1)} KiB pkgDir=${pkgDir}`
 );

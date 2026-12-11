@@ -1,6 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
-import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift } from './expedition.js';
+import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
+import { setupDevTools } from './dev-tools.js';
 import { openShareModal, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { routePanel, rewardInfo, rewardGroup, paintReward, paintCoinBadge, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
@@ -62,9 +63,14 @@ import {
   isHapticsEnabled,
   loadContainerData,
   saveContainerData,
-  submitRankScore,
+  submitRankScore as rawSubmitRankScore,
   fetchRankBoard,
 } from './xhs-bridge.js';
+
+function submitRankScore(boardId, score) {
+  if (isDevSandbox()) return;
+  return rawSubmitRankScore(boardId, score);
+}
 import {
   RANK_BOARDS,
   initProfile,
@@ -693,7 +699,63 @@ function spawnShards(pos, dirVec, isGold = false, count = 7) {
   }
 }
 
+function disposeWolfHpBar(w) {
+  if (w && w.hpBarEl) {
+    w.hpBarEl.remove();
+    w.hpBarEl = null;
+    w.hpFillEl = null;
+  }
+}
+
+function syncEnemyHpBars() {
+  for (const w of activeWolves) {
+    if (w.maxHp < 3 || w.type === 'boss') continue;
+    if (w.hp >= w.maxHp) {
+      if (w.hpBarEl) w.hpBarEl.style.display = 'none';
+      continue;
+    }
+    if (!w.hpBarEl) {
+      const bar = document.createElement('div');
+      bar.className = 'enemy-hp-bar';
+      const fill = document.createElement('div');
+      fill.className = 'enemy-hp-fill';
+      bar.appendChild(fill);
+      elPopupLayer.appendChild(bar);
+      w.hpBarEl = bar;
+      w.hpFillEl = fill;
+    }
+    tmpProj.set(w.x, 1.65 * w.hitScale, w.z).project(camera);
+    if (tmpProj.z > 1 || tmpProj.z < -1) {
+      w.hpBarEl.style.display = 'none';
+      continue;
+    }
+    const px = (tmpProj.x * 0.5 + 0.5) * window.innerWidth;
+    const py = (-tmpProj.y * 0.5 + 0.5) * window.innerHeight;
+    w.hpBarEl.style.display = '';
+    w.hpBarEl.style.left = `${px.toFixed(1)}px`;
+    w.hpBarEl.style.top = `${py.toFixed(1)}px`;
+    w.hpFillEl.style.width = `${Math.max(0, Math.min(100, (w.hp / w.maxHp) * 100)).toFixed(1)}%`;
+  }
+}
+
+// 统一伤害公式：攻击端声明 { rawDmg, isAoe, pierceArmor, isHeadshot, isArbalest }，受击端统一结算
+function computeDamage(w, { rawDmg, isAoe = false, pierceArmor = false, isHeadshot = false, isArbalest = false }) {
+  if (w.type === 'armor') {
+    if (isArbalest) return { dmg: 3, hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
+    if (w.state !== 'exposed') {
+      if (pierceArmor) return { dmg: rawDmg, hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
+      return { dmg: rawDmg * 0.5, hitArmorFront: true, hitWeakFlank: false, usedHeadshot: false };
+    }
+    if (isAoe) return { dmg: rawDmg, hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
+    return { dmg: rawDmg * 1.5, hitArmorFront: false, hitWeakFlank: true, usedHeadshot: false };
+  }
+  const usedHeadshot = !isAoe && Boolean(isHeadshot);
+  const headBonus = usedHeadshot ? (w.type === 'boss' ? 2 : 1) : 0;
+  return { dmg: rawDmg + headBonus, hitArmorFront: false, hitWeakFlank: false, usedHeadshot };
+}
+
 function startWolfDeath(w, knockDir, isGold = false) {
+  disposeWolfHpBar(w);
   const dx = knockDir ? knockDir.x : 0;
   const dz = knockDir ? knockDir.z : -1;
   const len = Math.hypot(dx, dz) || 1;
@@ -869,14 +931,14 @@ function updateEnemyIntel() {
       : isCharging ? '继续按住，矛尖发亮即蓄满' : piercingLesson.hint;
   } else if (gameState === 'playing') {
     for (const w of activeWolves) {
-      if (w.state === 'howl') { hint = '打断嚎叫！'; break; }
-      if (w.state === 'exposed') { hint = '侧腹暴露，快投！'; break; }
+      if (w.state === 'howl') { hint = '满蓄命中打断嚎叫！'; break; }
+      if (w.state === 'exposed') { hint = '横穿露侧腹，快投！'; break; }
       if (w.type === 'breaker' && w.state === 'blocked' && w.blockSource === 'barricade') {
         hint = '拒马被啃，先打啃障狼'; break;
       }
       if (hint) continue;
-      if (w.type === 'armor' && !w.specialUsed) hint = '等披甲兽侧身';
-      else if (w.type === 'howler' && !w.specialUsed) hint = '蓝鬃狼仰头时打断它';
+      if (w.type === 'armor' && w.crossPlan && w.crossPlan.length > 0) hint = '等披甲兽横穿露侧腹';
+      else if (w.type === 'howler' && !w.specialUsed) hint = '蓝鬃狼仰头时满蓄打断';
       else if (w.type === 'boss' && !w.summoned) hint = '瞄准狼王头部';
     }
   }
@@ -1525,7 +1587,7 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
   }
 }
 
-function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = false, maxTargets = Infinity) {
+function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = false, maxTargets = Infinity, canInterruptHowl = false) {
   shockwaves.push(createFlameShockwave(scene, centerPos, radius));
   spawnBurst(centerPos, 0xff7724, fromTorch ? 20 : 34);
   sound.playFlameBoom();
@@ -1546,13 +1608,28 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
   }
 
   let boomKills = 0;
+  let clanged = false;
   for (const item of hitList) {
     const w = item.w;
     const idx = activeWolves.indexOf(w);
     if (idx < 0) continue;
-    w.hp -= w.type === 'armor' && w.state !== 'exposed' ? dmg * 0.5 : dmg;
-    if (w.state === 'howl') { w.state = 'run'; w.visual.root.rotation.x = 0; }
+    const res = computeDamage(w, { rawDmg: dmg, isAoe: true, pierceArmor: false, isHeadshot: false });
+    w.hp -= res.dmg;
+    if (canInterruptHowl && w.state === 'howl') {
+      w.state = 'run';
+      w.visual.root.rotation.x = 0;
+      showPopup(new THREE.Vector3(w.x, 1.3, w.z), '呼援已打断', 'headshot');
+    }
     w.flashTimer = 1.0;
+    if (res.hitArmorFront) {
+      const p = new THREE.Vector3(w.x, 1.05, w.z);
+      spawnBurst(p, 0xd8e8ff, 10);
+      if (!clanged) {
+        clanged = true;
+        sound.playArmorClang();
+      }
+      showPopup(p, '甲板减伤', 'clang');
+    }
     if (w.hp <= 0) {
       kills++;
       boomKills++;
@@ -1601,6 +1678,7 @@ function damageFence(wolfIndex) {
     w.visual.root.rotation.y = 0;
   } else if (w) {
     spawnBurst(new THREE.Vector3(w.x, 2.0, 3.8), 0xff5a45, 22);
+    disposeWolfHpBar(w);
     removeAndDispose(w.visual.root);
     activeWolves.splice(wolfIndex, 1);
   }
@@ -1695,11 +1773,21 @@ function spawnWolf(cfg) {
   const startZ = typeof cfg.startZ === 'number' ? cfg.startZ : NORMAL_SPAWN_Z;
   visual.root.position.set(cfg.x, 0, startZ);
   // 32 米处也可能在雾里，给一团暗影提示，避免凭空出现
-  spawnBurst(new THREE.Vector3(cfg.x, 0.9, startZ), 0x6f9fd8, 14);
+  spawnBurst(new THREE.Vector3(cfg.x, 0.9, startZ), cfg.summonedByHowler ? 0x52e0ff : 0x6f9fd8, cfg.summonedByHowler ? 22 : 14);
+  if (cfg.summonedByHowler) {
+    const crestMat = new THREE.MeshBasicMaterial({ color: 0x5aefff, transparent: true, opacity: 0.85 });
+    const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), crestMat);
+    mark.position.set(0, 0.45, 0.05);
+    visual.attachNode.add(mark);
+  }
   scene.add(visual.root);
 
   const laneX = cfg.fixedX ?? (cfg.type === 'boss' ? 0 : Math.max(-2.4, Math.min(2.4, cfg.x * 0.7)));
-  const health = cfg.hp ?? stats.hp;
+  const health = cfg.type === 'boss' ? (cfg.hp ?? stats.hp) : stats.hp;
+  const armorCrosses = cfg.type === 'armor'
+    ? (typeof cfg.crosses === 'number' ? cfg.crosses : 1)
+    : 0;
+  const crossPlan = armorCrosses >= 2 ? [-21, -11] : armorCrosses === 1 ? [-15] : [];
   const wolf = {
     visual,
     type: cfg.type,
@@ -1711,6 +1799,13 @@ function spawnWolf(cfg) {
     feintsLeft: cfg.type === 'alpha' ? 1 : 0,
     feintTimer: 0,
     specialUsed:false, actionTime:0, bypass:0,
+    crossPlan,
+    crossStartX: laneX,
+    crossTargetX: laneX,
+    crossDuration: 2.1,
+    crossProgress: 0,
+    hpBarEl: null,
+    hpFillEl: null,
     summoned: false,
     snared: false,
     blockSource: '',
@@ -1805,7 +1900,10 @@ function clearEntities() {
   supports.clear();
   if(icePool) { scene.remove(icePool); icePool.geometry.dispose(); icePool.material.dispose(); icePool=null; }
   rubbleTime=0; drumTime=0; drumBuff=0; bowTime=0;
-  for (const w of activeWolves) removeAndDispose(w.visual.root);
+  for (const w of activeWolves) {
+    disposeWolfHpBar(w);
+    removeAndDispose(w.visual.root);
+  }
   activeWolves.length = 0;
 
   for (const dw of dyingWolves) removeAndDispose(dw.visual.root);
@@ -1891,7 +1989,7 @@ function updateHud() {
   }
 }
 
-function startRun() {
+function startRun(startWaveIdx = 0) {
   sound.unlock();
   clearEntities();
   piercingLesson=null;
@@ -1930,7 +2028,7 @@ function startRun() {
   renderBuildChips();
 
   gameState = 'playing';
-  waveIndex = 0;
+  waveIndex = Math.max(0, Math.min(WAVES.length - 1, startWaveIdx));
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
@@ -1943,7 +2041,7 @@ function startRun() {
   runsPlayed++;
 
   // 第一关从教学段开始：投矛未毕业前不扣心、不刷随机晶石
-  tutorialStage = activePost.id===1 && !daily ? 1 : 0;
+  tutorialStage = activePost.id===1 && !daily && waveIndex===0 ? 1 : 0;
   tutorialTipTimer = 0;
   tutorialTipShown = false;
   tutorialKillPos = null;
@@ -1973,7 +2071,7 @@ function startRun() {
   updateHud();
   styleWeapon(heldSpearMesh,profile.weapon);
   if(!tutorialStage && profile.party[0]) applyUpgradeCard(profile.party[0]);
-  showWaveBanner(WAVES[0].name, '');
+  showWaveBanner(WAVES[waveIndex].name, '');
   sound.playWaveHorn();
   setKeepScreenOn(true);
 }
@@ -2440,8 +2538,8 @@ document.getElementById('reward-next').onclick=()=>{
 const bestiary={
   elite:['赤眸狼','能扛普通一矛，爆头或蓄满可一击击破。'],
   breaker:['啃障狼','会啃拒马，第三口就拆毁。'],
-  howler:['蓝鬃嚎叫狼','仰头时命中可打断，叫完会引来两只狼。'],
-  armor:['披甲兽','正面减伤，侧身时打侧腹伤害更高。'],
+  howler:['蓝鬃嚎叫狼','远距离仰头呼援，需玩家满蓄命中或震退才能打断。'],
+  armor:['披甲兽','正面甲板减伤且不吃爆头，趁它横穿场地时瞄准侧腹，或用贯甲矛/重弩破甲。'],
   boss:['暗影狼王','半血召唤狼群。'],
 };
 function readEncounter() {
@@ -2703,6 +2801,102 @@ elSettingsModal.addEventListener('click', (e) => {
 });
 document.getElementById('settings-sound-row').addEventListener('click', toggleSoundSetting);
 document.getElementById('settings-haptic-row').addEventListener('click', toggleHapticSetting);
+
+if (globalThis.__EMBER_DEV__ !== false) {
+  let realProfileBackup = null;
+  setupDevTools({
+    outposts: OUTPOSTS,
+    challengeModifiers: CHALLENGE_MODIFIERS,
+    challengeCount: CHALLENGE_STAGE_COUNT,
+    getProfile: () => profile,
+    onEnterSandbox: () => {
+      if (!realProfileBackup && profile) {
+        realProfileBackup = JSON.parse(JSON.stringify(profile));
+      }
+      setDevSandbox(true);
+    },
+    onApplyPreset: (kind) => {
+      if (!profile) return;
+      const next = makeDevPreset(kind);
+      Object.assign(profile, next);
+      nextFocus = Math.min(9, profile.cleared);
+      if (table && table.active) {
+        table.show(nextFocus, profile.cleared, nextFocus, profile.stars);
+      }
+      if (panel) panel.render();
+    },
+    onExitSandbox: () => {
+      if (realProfileBackup && profile) {
+        Object.assign(profile, realProfileBackup);
+        realProfileBackup = null;
+      }
+      setDevSandbox(false);
+      nextFocus = Math.min(9, profile.cleared);
+      document.getElementById('reward-screen').hidden = true;
+      elShopOverlay.classList.add('hidden');
+      if (gameState !== 'map') {
+        clearEntities();
+        gameState = 'gameover';
+      }
+      if (table) table.hide?.();
+      openMap();
+    },
+    onJumpStage: ({ daily: isDaily, postIndex, waveIdx, modId }) => {
+      document.getElementById('reward-screen').hidden = true;
+      elShopOverlay.classList.add('hidden');
+      if (table) table.hide?.();
+      if (panel) panel.hide?.();
+      document.body.classList.remove('view-map');
+      daily = Boolean(isDaily);
+      if (daily) {
+        activePost = OUTPOSTS[2];
+        endlessMod = CHALLENGE_MODIFIERS.find((m) => m.id === modId) || CHALLENGE_MODIFIERS[0];
+        WAVES = createChallengeStages(endlessMod);
+      } else {
+        activePost = OUTPOSTS[postIndex] || OUTPOSTS[0];
+        endlessMod = null;
+        WAVES = activePost.nights;
+      }
+      setBattleRoute(activePost.id);
+      startRun(waveIdx);
+    },
+    onAddEmbers: (amount) => {
+      embers += amount;
+      embersEarned += amount;
+      updateHud();
+      if (gameState === 'shop') renderShopCards?.();
+    },
+    onClearWave: () => {
+      if (gameState !== 'playing') return;
+      for (const w of activeWolves) {
+        disposeWolfHpBar(w);
+        removeAndDispose(w.visual.root);
+      }
+      activeWolves.length = 0;
+      const night = WAVES[waveIndex];
+      if (night) waveSpawnCursor = night.spawns.length;
+      waveClearDelay = 0.2;
+      updateHud();
+    },
+    onFullHeal: () => {
+      fenceHp = MAX_FENCE_HP;
+      updateHud();
+    },
+    onSpawnEnemy: (type) => {
+      if (gameState !== 'playing') return;
+      const cfg = type === 'boss'
+        ? { type: 'boss', x: 0, speed: 3.4, hp: 38, startZ: -32 }
+        : type === 'armor'
+          ? { type: 'armor', x: -1.8, speed: 4.5, startZ: -30, crosses: 2 }
+          : type === 'howler'
+            ? { type: 'howler', x: 1.8, speed: 4.4, startZ: -30 }
+            : { type: 'breaker', x: 0, speed: 4.8, startZ: -30 };
+      spawnWolf(cfg);
+      updateHud();
+    },
+    onCloseSettings: closeSettings,
+  });
+}
 initUserSettings();
 window.addEventListener('keydown', (e) => {
   if (!document.getElementById('reward-screen').hidden || !elRankModal.classList.contains('hidden') || !elSettingsModal.classList.contains('hidden')) return;
@@ -2983,16 +3177,21 @@ function animateFrame(now) {
     if (gameState === 'playing' && activeWolves.length > 0) {
       frostCooldown -= dt;
       if (frostCooldown <= 0) {
-        let frontWolf = null;
+        // 优先锁定最靠前且当前未减速的敌人，全员已减速时再打最前
+        let frontUnslowed = null;
+        let frontAny = null;
         for (const w of activeWolves) {
-          if (w.z > -42 && (!frontWolf || w.z > frontWolf.z)) {
-            frontWolf = w;
+          if (w.z <= -42) continue;
+          if (!frontAny || w.z > frontAny.z) frontAny = w;
+          if (w.slowTimer <= 0.15 && (!frontUnslowed || w.z > frontUnslowed.z)) {
+            frontUnslowed = w;
           }
         }
-        if (frontWolf) {
-          fireFrostBolt(frontWolf);
+        const targetWolf = frontUnslowed || frontAny;
+        if (targetWolf) {
+          fireFrostBolt(targetWolf);
           const rallyMul = 1 + 0.1 * (ownedUpgrades.war_rally || 0);
-          frostCooldown = (drumBuff ? 1.4 : 2.35) / rallyMul;
+          frostCooldown = (drumBuff ? 1.25 : 2.0) / rallyMul;
         }
       }
     }
@@ -3032,13 +3231,15 @@ function animateFrame(now) {
           if (d < nearD) { nearD = d; near = w; }
         }
         if (near) {
-          near.hp -= 1;
+          const crowRes = computeDamage(near, { rawDmg: 1, isAoe: false, pierceArmor: false, isHeadshot: false });
+          near.hp -= crowRes.dmg;
           near.flashTimer = 1.0;
           const hitPos = new THREE.Vector3(near.x, 1.0, near.z);
           spawnBurst(hitPos, 0x7ff5e0, 12);
           if (near.hp <= 0) {
             kills++;
             rewardKill(near);
+            disposeWolfHpBar(near);
             removeAndDispose(near.visual.root);
             const idx = activeWolves.indexOf(near);
             if (idx >= 0) activeWolves.splice(idx, 1);
@@ -3046,7 +3247,7 @@ function animateFrame(now) {
             updateHud();
           } else {
             onWolfHurt(near);
-            showPopup(hitPos, '啄伤!', 'normal');
+            showPopup(hitPos, crowRes.hitArmorFront ? '甲板减伤' : '啄伤!', crowRes.hitArmorFront ? 'clang' : 'normal');
           }
         }
         crowTime = (drumBuff ? 2.1 : 3.2) / rallyMul;
@@ -3202,19 +3403,38 @@ function animateFrame(now) {
       if (w.actionTime===0) w.state='run';
       continue;
     }
-    if (w.state === 'howl' || w.state === 'exposed') {
-      w.actionTime-=dt;
-      const howling=w.state==='howl';
-      w.visual.root.rotation.x=howling?-0.27:0;
-      w.visual.root.rotation.y=howling?0:1.25;
-      w.visual.update(dt,'idle');
-      if(w.actionTime<=0) {
-        if(howling) {
-          spawnWolf({type:'straight',x:-2.8,speed:7,isReinforcement:true});
-          spawnWolf({type:'straight',x:2.8,speed:7,isReinforcement:true});
-          showPopup(w.visual.root.position,'援军抵达','elite');
-        }
-        w.state='run'; w.visual.root.rotation.set(0,0,0);
+    if (w.state === 'howl') {
+      w.actionTime -= dt;
+      w.visual.root.rotation.x = -0.27;
+      w.visual.root.rotation.y = 0;
+      w.visual.update(dt, 'idle');
+      if (w.actionTime <= 0) {
+        spawnWolf({ type: 'straight', x: -2.8, speed: 7, isReinforcement: true, summonedByHowler: true });
+        spawnWolf({ type: 'straight', x: 2.8, speed: 7, isReinforcement: true, summonedByHowler: true });
+        showPopup(w.visual.root.position, '援军抵达', 'elite');
+        w.state = 'run';
+        w.visual.root.rotation.set(0, 0, 0);
+      }
+      continue;
+    }
+    if (w.state === 'exposed') {
+      // 披甲兽斜向横穿场地，自然露出侧腹；受减速影响拉长窗口
+      const prevX = w.x;
+      const prevZ = w.z;
+      w.crossProgress += (dt * slowMul) / w.crossDuration;
+      const p = Math.min(1, w.crossProgress);
+      w.x = THREE.MathUtils.lerp(w.crossStartX, w.crossTargetX, p);
+      w.z += dt * w.speed * 0.24 * slowMul;
+      const dx = w.x - prevX;
+      const dz = Math.max(0.001, w.z - prevZ);
+      w.visual.root.position.set(w.x, 0, w.z);
+      w.visual.root.rotation.x = 0;
+      w.visual.root.rotation.y = Math.atan2(dx, dz);
+      w.visual.update(dt, 'run', { speed: 10 + w.speed * slowMul * 0.55 });
+      if (p >= 1 || w.z >= w.pounceZ) {
+        w.baseX = w.x;
+        w.state = 'run';
+        w.visual.root.rotation.set(0, 0, 0);
       }
       continue;
     }
@@ -3237,13 +3457,18 @@ function animateFrame(now) {
       w.visual.update(dt, 'run', { speed: 10 + moveSpeed * 0.55 });
 
       // 尖刺拒马拦停聚怪
-      if(w.type==='howler' && !w.specialUsed && w.z>=-19) {
-        w.specialUsed=true; w.state='howl'; w.actionTime=2.5;
-        shockwaves.push(createFlameShockwave(scene,w.visual.root.position.clone(),2.6));
-        showPopup(w.visual.root.position,'正在呼援','elite');
-      } else if(w.type==='armor' && !w.specialUsed && w.z>=-9.3) {
-        w.specialUsed=true; w.z+=1.4; w.state='exposed'; w.actionTime=activePost.id===7 ? 3.2 : 1.8;
-        showPopup(w.visual.root.position,'侧腹暴露','normal');
+      if(w.type==='howler' && !w.specialUsed && w.z>=-25) {
+        w.specialUsed=true; w.state='howl'; w.actionTime=3.5;
+        shockwaves.push(createFlameShockwave(scene,w.visual.root.position.clone(),3.4));
+        sound.playWolfHowl();
+        showPopup(w.visual.root.position,'正在呼援!','elite');
+      } else if(w.type==='armor' && w.crossPlan && w.crossPlan.length > 0 && w.z >= w.crossPlan[0]) {
+        w.crossPlan.shift();
+        w.state = 'exposed';
+        w.crossStartX = w.x;
+        w.crossTargetX = w.x <= 0 ? 2.2 : -2.2;
+        w.crossDuration = 2.1;
+        w.crossProgress = 0;
       } else if (runMods.hasBarricade && !w.passedBarricade && Math.abs(w.x)<1.95 && w.z>=BARRICADE_CONFIG.z-0.85 && w.z<BARRICADE_CONFIG.z+0.5) {
         w.state = 'blocked';
         w.blockSource = 'barricade';
@@ -3349,24 +3574,46 @@ function animateFrame(now) {
       if (distPointToSegmentSq(tmpBody, b.prevPos, b.pos) <= r * r) {
         hitBolt = true;
         if (b.kind === 'torch') break;
-        if(w.state==='howl') { w.state='run'; w.visual.root.rotation.x=0; }
-        if(b.kind==='frost') w.slowTimer = Math.max(w.slowTimer, 3.6);
+        if (b.kind === 'frost') {
+          w.slowTimer = Math.max(w.slowTimer, 3.6);
+          // 落点 1.6m 内最多再溅射减速 2 只周围敌人（含主目标最多 3 只）
+          let splashed = 0;
+          for (const near of activeWolves) {
+            if (near === w || splashed >= 2) continue;
+            if (Math.hypot(near.x - w.x, near.z - w.z) <= 1.6) {
+              near.slowTimer = Math.max(near.slowTimer, 3.0);
+              splashed++;
+            }
+          }
+        }
         w.flashTimer = 0.85;
-        // 重弩手双场景拆分：披甲兽 3 伤破甲，无甲怪 1 伤
-        const boltDmg = b.kind === 'arbalest' ? (w.type === 'armor' ? 3 : 1) : 0.5;
-        w.hp -= boltDmg;
-        spawnBurst(tmpBody, 0x7ef2ff, 14);
+        const isArb = b.kind === 'arbalest';
+        const res = computeDamage(w, {
+          rawDmg: 1,
+          isAoe: false,
+          pierceArmor: isArb,
+          isHeadshot: false,
+          isArbalest: isArb,
+        });
+        w.hp -= res.dmg;
+        spawnBurst(tmpBody, res.hitArmorFront ? 0xd8e8ff : 0x7ef2ff, 14);
+        if (res.hitArmorFront) sound.playArmorClang();
         if (w.hp <= 0) {
           kills++;
           rewardKill(w);
           spawnShards(tmpBody, b.vel, false, 6);
           startWolfDeath(w, b.vel, false);
           activeWolves.splice(j, 1);
-          showPopup(tmpBody, b.kind === 'arbalest' ? '重弩击杀' : '冰霜击碎', 'normal');
+          showPopup(tmpBody, isArb ? '重弩击杀' : '冰霜击碎', 'normal');
           updateHud();
         } else {
           onWolfHurt(w);
-          showPopup(tmpBody, b.kind === 'arbalest' ? (w.type === 'armor' ? '重弩破甲' : '重弩命中') : '冰冻减速', 'normal');
+          const popText = res.hitArmorFront
+            ? '甲板减伤'
+            : isArb
+              ? (w.type === 'armor' ? '重弩破甲' : '重弩命中')
+              : (res.hitWeakFlank ? '侧腹破防!' : '冰冻减速');
+          showPopup(tmpBody, popText, res.hitArmorFront ? 'clang' : (res.hitWeakFlank ? 'weakspot' : 'normal'));
         }
         break;
       }
@@ -3440,7 +3687,11 @@ function animateFrame(now) {
         s.hitWolves.add(w);
         if (s.hitWolves.size === 1) spearsHit++;
 
-        if(w.state==='howl') {w.state='run'; w.visual.root.rotation.x=0; showPopup(tmpBody,'呼援已打断','normal');}
+        if (w.state === 'howl' && s.isCharged) {
+          w.state = 'run';
+          w.visual.root.rotation.x = 0;
+          showPopup(tmpBody, '呼援已打断', 'headshot');
+        }
         if(ownedUpgrades.knockback && s.isCharged) {
           let interrupted = false;
           for(const other of activeWolves) {
@@ -3464,13 +3715,12 @@ function animateFrame(now) {
           if (interrupted) showPopup(tmpBody, '震退打断!', 'headshot');
         }
         if (s.isFlaming) {
-          triggerFlameExplosion(
-            tmpBody.clone(),
-            profile.weapon === 'blast' ? 3.2 : 3.85,
-            profile.weapon === 'blast' ? 1 : 2,
-            false,
-            profile.weapon === 'blast' ? 4 : 5
-          );
+          const sharpLv = ownedUpgrades.sharp_spear || 0;
+          const isBlast = profile.weapon === 'blast';
+          const boomRadius = isBlast ? (s.isCharged ? 2.8 : 2.4) : 3.85;
+          const boomDmg = (isBlast ? (s.isCharged ? 1.5 : 1) : 2) + 0.5 * sharpLv;
+          const boomMax = isBlast ? (s.isCharged ? 5 : 4) : 5;
+          triggerFlameExplosion(tmpBody.clone(), boomRadius, boomDmg, false, boomMax, s.isCharged);
           removeAndDispose(s.mesh);
           s.trail.dispose();
           activeSpears.splice(i, 1);
@@ -3478,14 +3728,18 @@ function animateFrame(now) {
           break;
         }
 
-        const isHeadshot = dHeadSq <= headR * headR;
+        const rawHeadshot = dHeadSq <= headR * headR;
         const isAir = w.state === 'pounce' && w.pounceProgress > 0.35;
-        // 狼王头部弱点伤害更高；锋锐磨矛每级直接 +1 伤
         const sharpBonus = ownedUpgrades.sharp_spear || 0;
-        const dmg = (isHeadshot ? (w.type === 'boss' ? 3 : 2) : (s.isCharged ? 2 : 1)) + sharpBonus;
-        const armored=w.type==='armor' && w.state!=='exposed' && profile.weapon!=='lance';
-        w.hp -= armored ? dmg*0.35 : dmg+(w.type==='armor' && w.state==='exposed'?2:0);
-        if(armored) showPopup(tmpBody,'甲板减伤','normal');
+        const rawDmg = (s.isCharged ? 2 : 1) + sharpBonus;
+        const dmgRes = computeDamage(w, {
+          rawDmg,
+          isAoe: false,
+          pierceArmor: profile.weapon === 'lance',
+          isHeadshot: rawHeadshot,
+        });
+        const isHeadshot = dmgRes.usedHeadshot;
+        w.hp -= dmgRes.dmg;
 
         if (w.hp <= 0) {
           const practice = piercingLesson && piercingLesson.targets.includes(w);
@@ -3508,25 +3762,30 @@ function animateFrame(now) {
           }
 
           const combo = registerKillCombo();
-          const isBigKill = isHeadshot || isAir || s.isCharged || s.hitWolves.size >= 2;
+          const isBigKill = isHeadshot || isAir || s.isCharged || dmgRes.hitWeakFlank || s.hitWolves.size >= 2;
           const hitPos = isHeadshot ? tmpHead : tmpBody;
-          const burstColor = s.isCharged ? 0xfff0b5 : (isHeadshot ? 0xffd275 : 0x5aefff);
+          const burstColor = dmgRes.hitWeakFlank ? 0xffae42 : (s.isCharged ? 0xfff0b5 : (isHeadshot ? 0xffd275 : 0x5aefff));
           spawnBurst(hitPos, burstColor, isBigKill ? 34 : 22);
           spawnShards(hitPos, s.vel, isBigKill, isBigKill ? 9 : 6);
           shockwaves.push(createFlameShockwave(scene, new THREE.Vector3(w.x, 0.45, w.z), isBigKill ? 2.1 : 1.35));
           startWolfDeath(w, s.vel, isBigKill);
           activeWolves.splice(j, 1);
 
-          hitstopTimer = isBigKill ? 0.068 : 0.036;
+          hitstopTimer = dmgRes.hitWeakFlank ? 0.072 : (isBigKill ? 0.068 : 0.036);
           shakeIntensity = Math.max(shakeIntensity, isBigKill ? 0.14 : 0.08);
-          if (isBigKill) fovPulse = Math.max(fovPulse, 1.6);
-          sound.playHit(isHeadshot || s.isCharged, true, combo);
+          if (isBigKill) fovPulse = Math.max(fovPulse, dmgRes.hitWeakFlank ? 2.0 : 1.6);
+          if (dmgRes.hitWeakFlank) sound.playWeakspotBreak();
+          else sound.playHit(isHeadshot || s.isCharged, true, combo);
           triggerHaptic(isBigKill ? 'heavy' : 'medium');
 
           if (s.hitWolves.size >= 2) {
             showPopup(tmpHead, `一矛${s.hitWolves.size}杀!`, 'headshot');
+          } else if (dmgRes.hitWeakFlank) {
+            showPopup(tmpBody, '侧腹破防!', 'weakspot');
           } else if (isAir) {
             showPopup(tmpHead, '空中绝杀!', 'air');
+          } else if (s.isCharged && isHeadshot) {
+            showPopup(tmpHead, '满蓄爆头!', 'headshot');
           } else if (s.isCharged) {
             showPopup(tmpHead, '微光贯穿!', 'headshot');
           } else if (isHeadshot) {
@@ -3536,22 +3795,49 @@ function animateFrame(now) {
           }
           updateHud();
         } else {
-          // 精英狼未死：减速趔趄 + 标枪直接插在它胸口继续冲锋！
+          // 精英狼未死：按是否打铁/破防分化视听反馈
           onWolfHurt(w);
-          w.slowTimer = 1.6;
           w.flashTimer = 1.0;
-          w.z -= 1.2;
-          spawnBurst(tmpBody, 0xff8a4d, 14);
-          hitstopTimer = 0.035;
-          shakeIntensity = Math.max(shakeIntensity, 0.09);
-          sound.playHit(false, false);
-          showPopup(tmpBody, '重创!', 'elite');
+          if (dmgRes.hitArmorFront) {
+            // 正面打铁：清脆“铛！”声 + 银白火星弹开（标枪不插进甲板）
+            spawnBurst(tmpBody, 0xd8e8ff, 16);
+            hitstopTimer = 0.024;
+            shakeIntensity = Math.max(shakeIntensity, 0.05);
+            sound.playArmorClang();
+            showPopup(tmpBody, '甲板减伤', 'clang');
+          } else if (dmgRes.hitWeakFlank) {
+            // 侧腹破防：重顿帧 + FOV 微脉冲 + 金橙碎甲光粒 + 明显踉跄
+            w.slowTimer = Math.max(w.slowTimer, 1.8);
+            w.z -= 1.4;
+            spawnBurst(tmpBody, 0xffae42, 26);
+            spawnShards(tmpBody, s.vel, true, 6);
+            shockwaves.push(createFlameShockwave(scene, new THREE.Vector3(w.x, 0.55, w.z), 1.65));
+            hitstopTimer = 0.07;
+            shakeIntensity = Math.max(shakeIntensity, 0.14);
+            fovPulse = Math.max(fovPulse, 1.8);
+            sound.playWeakspotBreak();
+            triggerHaptic('heavy');
+            showPopup(tmpBody, '侧腹破防!', 'weakspot');
+            const embedded = createSpearMesh();
+            embedded.position.set(0, 0.12, 0.08);
+            embedded.rotation.set(0.45, Math.PI, 0.15);
+            embedded.scale.setScalar(0.85);
+            w.visual.attachNode.add(embedded);
+          } else {
+            w.slowTimer = 1.6;
+            w.z -= 1.2;
+            spawnBurst(tmpBody, 0xff8a4d, 14);
+            hitstopTimer = 0.035;
+            shakeIntensity = Math.max(shakeIntensity, 0.09);
+            sound.playHit(false, false);
+            showPopup(tmpBody, '重创!', 'elite');
 
-          const embedded = createSpearMesh();
-          embedded.position.set(0, 0.12, 0.08);
-          embedded.rotation.set(0.45, Math.PI, 0.15);
-          embedded.scale.setScalar(0.85);
-          w.visual.attachNode.add(embedded);
+            const embedded = createSpearMesh();
+            embedded.position.set(0, 0.12, 0.08);
+            embedded.rotation.set(0.45, Math.PI, 0.15);
+            embedded.scale.setScalar(0.85);
+            w.visual.attachNode.add(embedded);
+          }
         }
 
         s.pierceLeft--;
@@ -3574,13 +3860,12 @@ function animateFrame(now) {
       if (s.pos.y <= 0.12) {
         s.mesh.position.y = 0.12;
         if (s.isFlaming) {
-          triggerFlameExplosion(
-            s.mesh.position.clone(),
-            profile.weapon === 'blast' ? 3.2 : 3.85,
-            profile.weapon === 'blast' ? 1 : 2,
-            false,
-            profile.weapon === 'blast' ? 4 : 5
-          );
+          const sharpLv = ownedUpgrades.sharp_spear || 0;
+          const isBlast = profile.weapon === 'blast';
+          const boomRadius = isBlast ? (s.isCharged ? 2.8 : 2.4) : 3.85;
+          const boomDmg = (isBlast ? (s.isCharged ? 1.5 : 1) : 2) + 0.5 * sharpLv;
+          const boomMax = isBlast ? (s.isCharged ? 5 : 4) : 5;
+          triggerFlameExplosion(s.mesh.position.clone(), boomRadius, boomDmg, false, boomMax, s.isCharged);
           removeAndDispose(s.mesh);
         } else {
           stuckSpears.push(s.mesh);
@@ -3661,6 +3946,7 @@ function animateFrame(now) {
     b.mat.opacity = b.life / b.maxLife;
   }
 
+  syncEnemyHpBars();
   renderer.render(scene, camera);
 }
 

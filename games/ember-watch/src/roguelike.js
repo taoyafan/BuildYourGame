@@ -8,14 +8,14 @@ function campCard(id,name,icon,tag,cost,maxStacks,description) {
 }
 export const UPGRADE_CARDS = [
   campCard('torch_radius','扩散火把','☄','火把强化',8,2,'爆炸半径扩大，最多命中目标 +1（满级 5 只）。'),
-  campCard('torch_haste','迅投火把','☄','火把强化',8,5,'缩短投火间隔。'),
+  campCard('torch_haste','迅投火把','☄','火把强化',8,3,'缩短投火间隔（最多叠加 3 级）。'),
   campCard('knockback','震退','✴','强化蓝图',12,1,'满蓄命中时震退附近敌人，打断啃障与嚎叫。'),
   campCard('frost_pool','霜池','❄','防线',12,1,'雪道中段的池面持续减缓过境敌人。'),
   campCard('arbalest','重弩手','➶','同伴',16,1,'优先射击披甲兽，对披甲兽造成 3 点破甲伤（普通目标 1 伤）。'),
   campCard('collector','晶石采集员','✦','同伴',16,1,'每守完一夜，额外带回 8 晶石。'),
   campCard('drummer','战鼓手','♫','同伴',16,1,'周期性擂鼓，加快全体同伴出手。'),
   campCard('crow_scout','拾晶鸦','🐦','同伴',16,1,'周期自动飞出拾取战场晶石，并啄伤附近小怪。'),
-  campCard('sharp_spear','锋锐磨矛','⚔','进阶强化',14,99,'所有标枪直接命中伤害 +1，可无限叠加。'),
+  campCard('sharp_spear','锋锐磨矛','⚔','进阶强化',14,99,'直击标枪伤害 +1（范围爆炸 +0.5），可无限叠加。'),
   campCard('war_rally','全军鼓舞','🚩','进阶强化',14,99,'全体同伴攻击速度 +10%，可无限叠加。'),
   {
     id: 'frost_hunter',
@@ -24,7 +24,7 @@ export const UPGRADE_CARDS = [
     name: '霜晶猎手',
     cost: 16,
     maxStacks: 1,
-    desc: () => '招募 1 名霜晶猎手站上左侧哨位，自动掷出冰矛减速最前的影狼。',
+    desc: () => '招募 1 名霜晶猎手站上左侧哨位，优先狙击未减速影狼并溅射冰霜减速周围目标。',
   },
   {
     id: 'flame_gate',

@@ -24,8 +24,8 @@ const CARD_AUDIT = [
   { id: 'torch_thrower', name: '火把掷手', cost: 16, kind: 'AOE(r2.1)', baseDps: 1 / 3.0, effDps: (1 * 2.4) / 3.0, note: '按聚团均值 2.4 只估算（无上限时怪海可翻倍）' },
   { id: 'torch_radius', name: '扩散火把', cost: 8, kind: 'AOE增幅', baseDps: 0.28, effDps: 0.36, note: '半径 +0.8，聚团增幅约 +0.8~1.1 目标' },
   { id: 'torch_haste', name: '迅投火把', cost: 8, kind: 'AOE攻速', baseDps: 0.25, effDps: 0.38, note: '+32% 火把攻速（叠加越后期越强）' },
-  { id: 'frost_hunter', name: '霜晶猎手', cost: 16, kind: '单体+减速', baseDps: 0.5 / 2.35, effDps: 0.21 + 0.45, note: '0.21 DPS + 3.6s 减速（等效 +0.45 控场战力）' },
-  { id: 'arbalest', name: '重弩手', cost: 16, kind: '单体穿甲', baseDps: 2 / 1.65, effDps: 1.21, note: '100%命中穿甲 1.21 DPS（显著高于 2U=0.70 标尺）' },
+  { id: 'frost_hunter', name: '霜晶猎手', cost: 16, kind: '控场+溅射', baseDps: 1 / 2.0, effDps: 0.50 + 0.40, note: '2.0s 1 伤 + 优先未减速 + 1.6m 溅射减速 3 只' },
+  { id: 'arbalest', name: '重弩手', cost: 16, kind: '单体穿甲', baseDps: 1 / 1.65, effDps: 0.78, note: '无甲 1 伤 / 披甲 3 伤破甲，双场景均衡' },
   { id: 'drummer', name: '战鼓手', cost: 16, kind: '攻速光环', baseDps: 0, effDps: 0.78, note: '覆盖 56% 时间提速 ~50%，2 名以上主力同伴时超值' },
   { id: 'crow_scout', name: '拾晶鸦', cost: 16, kind: '拾晶+啄伤', baseDps: 1 / 3.2, effDps: 0.31 + 0.35, note: '0.31 DPS + 自动拾晶保经济' },
   { id: 'collector', name: '晶石采集员', cost: 16, kind: '经济', baseDps: 0, effDps: 0.70, note: '每夜 +8 晶石 = +1U，2 夜回本，3 夜起净赚' },
@@ -33,10 +33,10 @@ const CARD_AUDIT = [
   { id: 'frost_pool', name: '霜池', cost: 12, kind: '防线减速', baseDps: 0, effDps: 0.52, note: '中段持续减速，等效延长接敌 ~2.2s' },
   { id: 'snare_traps', name: '捕兽夹', cost: 12, kind: '防线定身', baseDps: 0, effDps: 0.50, note: '3 枚夹子定身 2s（5s 冷却）' },
   { id: 'flame_gate', name: '烈焰门', cost: 12, kind: '联动AOE', baseDps: 0, effDps: 0.58, note: '标枪穿门引爆范围火海' },
-  { id: 'swift_throw', name: '疾风连掷', cost: 8, kind: '玩家攻速', baseDps: 0.25, effDps: 0.25, note: '冷却 0.6→0.35s，高爆头玩家快投已够用时感知偏低' },
-  { id: 'spear_pouch', name: '矛袋', cost: 8, kind: '玩家弹药', baseDps: 0.15, effDps: 0.15, note: '箭袋上限 +1，回矛足够快时存在感偏弱' },
-  { id: 'rapid_pierce', name: '极速蓄力', cost: 12, kind: '玩家蓄力', baseDps: 0.35, effDps: 0.42, note: '蓄满缩至 0.72s + 贯穿 4 只，但快投爆头仍占优' },
-  { id: 'sharp_spear', name: '锋锐磨矛', cost: 14, kind: '兜底+15%', baseDps: 0.20, effDps: 0.20, note: '小整数血量下 +15% 难跨击杀阈值（1.15打2血仍2矛）' },
+  { id: 'swift_throw', name: '疾风连掷', cost: 8, kind: '玩家攻速', baseDps: 0.25, effDps: 0.25, note: '冷却 0.6→0.35s，快投清小怪手感提升' },
+  { id: 'spear_pouch', name: '矛袋', cost: 8, kind: '玩家弹药', baseDps: 0.28, effDps: 0.30, note: '箭袋上限 +1 且回矛速度 +15%' },
+  { id: 'rapid_pierce', name: '极速蓄力', cost: 12, kind: '玩家蓄力', baseDps: 0.45, effDps: 0.55, note: '蓄满缩至 0.55s + 满蓄爆头 3 伤 + 贯穿 4 只' },
+  { id: 'sharp_spear', name: '锋锐磨矛', cost: 14, kind: '兜底+1伤', baseDps: 0.55, effDps: 0.60, note: '直击 +1 / 范围爆炸 +0.5，明确跨越击杀阈值' },
   { id: 'war_rally', name: '全军鼓舞', cost: 14, kind: '兜底+10%', baseDps: 0.35, effDps: 0.45, note: '全同伴 +10% 攻速，同伴越多收益越高' },
 ];
 
@@ -85,10 +85,10 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
 
   const rallyMul = 1 + 0.1 * (loadout.warRally || 0);
   const torchRadius = 2.1 + 0.8 * (loadout.torchRadius || 0);
-  const torchCap = Number.isFinite(aoeCap) ? aoeCap + (loadout.torchRadius || 0) : Infinity;
-  const blastCap = Number.isFinite(aoeCap) ? 4 : Infinity;
-  const arbalestBaseDmg = opts.arbalestRebalance ? 1.0 : 2.0;
-  const arbalestArmorDmg = opts.arbalestRebalance ? 3.0 : 2.0;
+  const torchCap = (Number.isFinite(aoeCap) ? aoeCap : 3) + (loadout.torchRadius || 0);
+  const blastCap = 4;
+  const arbalestBaseDmg = 1.0;
+  const arbalestArmorDmg = 3.0;
 
   while (t < 120) {
     for (const w of list) {
@@ -177,10 +177,19 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
       frostCd -= DT;
       const cur = living();
       if (frostCd <= 0 && cur.length) {
-        const lead = cur.reduce((a, b) => (a.z > b.z ? a : b));
+        const unslowed = cur.filter((w) => w.slowTimer <= 0.15);
+        const lead = (unslowed.length ? unslowed : cur).reduce((a, b) => (a.z > b.z ? a : b));
         lead.slowTimer = Math.max(lead.slowTimer, 3.6);
-        deal(lead, 0.5, 'single');
-        frostCd = (drumBuff > 0 ? 1.4 : 2.35) / rallyMul;
+        let splashed = 0;
+        for (const near of cur) {
+          if (near === lead || splashed >= 2) continue;
+          if (Math.hypot(near.x - lead.x, near.z - lead.z) <= 1.6) {
+            near.slowTimer = Math.max(near.slowTimer, 3.0);
+            splashed++;
+          }
+        }
+        deal(lead, lead.type === 'armor' ? 0.5 : 1.0, 'single');
+        frostCd = (drumBuff > 0 ? 1.25 : 2.0) / rallyMul;
       }
     }
 
@@ -202,18 +211,18 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
         if (!cur.length) break;
         const target = cur.reduce((a, b) => (a.z > b.z ? a : b));
         if (weapon === 'blast') {
-          // 范围标枪：落点半径 3.2m 内最多 blastCap 只活怪各受 1 伤（披甲兽正面减半）
+          // 范围标枪：平投半径 2.4m，最多 4 只活怪各受 1 伤（披甲正面 0.5）
           const inRange = cur
-            .filter((w) => Math.hypot(w.x - target.x, w.z - target.z) <= 3.2)
+            .filter((w) => Math.hypot(w.x - target.x, w.z - target.z) <= 2.4)
             .sort((a, b) => b.z - a.z)
             .slice(0, blastCap);
           for (const w of inRange) {
             deal(w, w.type === 'armor' ? 0.5 : 1.0, 'player');
           }
         } else {
-          // 普通标枪 / 贯甲矛：按 50% 爆头估算单发均值 1.5 伤；贯甲矛无视甲板减伤，普通标枪遇甲板按 0.7x（含侧身窗口综合）
-          const rawDmg = target.type === 'boss' ? 2.0 : 1.5;
-          const armorMul = target.type === 'armor' && weapon !== 'lance' ? 0.7 : 1.0;
+          // 普通标枪 / 贯甲矛：按统一公式估算（均伤约 1.6，打披甲正面普通 0.75、贯甲 1.5）
+          const rawDmg = target.type === 'boss' ? 2.4 : 1.6;
+          const armorMul = target.type === 'armor' && weapon !== 'lance' ? 0.65 : 1.0;
           deal(target, rawDmg * armorMul, 'player');
         }
         playerCd += 1 / hitRate;
@@ -311,40 +320,41 @@ for (const post of OUTPOSTS) {
   });
 }
 
-console.log('\n=== 表 3：挑战模式 10 关（范围标枪 R_req，对比「现版重弩2伤」vs「重弩1/3伤 + AOE上限」）===');
-console.log('关数 | 怪数 | 总HP | 5s峰值 | 常规(现版) | 常规(改后) | 顶配自动(现版) | 顶配自动(改后)');
-console.log('-----|------|------|--------|------------|------------|----------------|----------------');
-const stages = createChallengeStages(CHALLENGE_MODIFIERS[0]);
-stages.forEach((st, idx) => {
-  const n = idx + 1;
-  const spawns = st.spawns;
-  const totalHp = spawns.reduce((s, w) => s + (w.hp || (ENEMY_STATS[w.type]?.hp ?? 1)), 0);
-  const peak5 = calcPeak5sHp(spawns);
-  const mid = {
-    torch: true,
-    barricade: n >= 2,
-    torchRadius: n >= 3 ? Math.min(2, Math.floor(n / 3)) : 0,
-    torchHaste: n >= 2 ? Math.min(3, Math.floor(n / 2)) : 0,
-    frost: n >= 3,
-    arbalest: n >= 5,
-    frostPool: n >= 6,
-  };
-  const maxAuto = {
-    torch: true,
-    barricade: n >= 2,
-    torchRadius: n >= 2 ? 2 : 0,
-    torchHaste: Math.min(5, Math.floor(n / 2) + 1),
-    frost: n >= 2,
-    arbalest: n >= 4,
-    frostPool: n >= 4,
-    drummer: n >= 5,
-    warRally: Math.max(0, n - 6),
-  };
-  const rMidNow = findMinHitRate(spawns, mid, { weapon: 'blast', aoeCap: Infinity });
-  const rMidNew = findMinHitRate(spawns, mid, { weapon: 'blast', aoeCap: 3, arbalestRebalance: true });
-  const rMaxNow = findMinHitRate(spawns, maxAuto, { weapon: 'blast', aoeCap: Infinity });
-  const rMaxNew = findMinHitRate(spawns, maxAuto, { weapon: 'blast', aoeCap: 3, arbalestRebalance: true });
-  console.log(
-    `C-${String(n).padEnd(2)} | ${String(spawns.length).padStart(4)} | ${String(totalHp).padStart(4)} | ${String(peak5).padStart(6)} | ${rMidNow.toFixed(2).padStart(10)} | ${rMidNew.toFixed(2).padStart(10)} | ${rMaxNow.toFixed(2).padStart(14)} | ${rMaxNew.toFixed(2).padStart(14)}`
-  );
-});
+console.log('\n=== 表 3：挑战模式三大主题 × 10 关（统一新公式，范围标枪 R_req）===');
+for (const mod of CHALLENGE_MODIFIERS) {
+  console.log(`\n--- 主题：${mod.name}（${mod.desc}）---`);
+  console.log('关数 | 怪数 | 总HP | 5s峰值 | 常规散搭(R_req) | 专精同伴顶配(R_req)');
+  console.log('-----|------|------|--------|-----------------|--------------------');
+  const stages = createChallengeStages(mod);
+  stages.forEach((st, idx) => {
+    const n = idx + 1;
+    const spawns = st.spawns;
+    const totalHp = spawns.reduce((s, w) => s + (w.type === 'boss' ? (w.hp || ENEMY_STATS.boss.hp) : (ENEMY_STATS[w.type]?.hp ?? 1)), 0);
+    const peak5 = calcPeak5sHp(spawns);
+    const mid = {
+      torch: true,
+      barricade: n >= 2,
+      torchRadius: n >= 4 ? Math.min(2, Math.floor((n - 2) / 3) + 1) : 0,
+      torchHaste: n >= 3 ? Math.min(2, Math.floor((n - 1) / 3)) : 0,
+      frost: n >= 4,
+      arbalest: n >= 6,
+      frostPool: n >= 7,
+    };
+    const maxAuto = {
+      torch: true,
+      barricade: n >= 2,
+      torchRadius: n >= 3 ? 2 : 0,
+      torchHaste: Math.min(3, Math.floor(n / 3) + 1),
+      frost: n >= 2,
+      arbalest: n >= 4,
+      frostPool: n >= 5,
+      drummer: n >= 6,
+      warRally: Math.max(0, n - 7),
+    };
+    const rMid = findMinHitRate(spawns, mid, { weapon: 'blast', aoeCap: 3 });
+    const rMax = findMinHitRate(spawns, maxAuto, { weapon: 'blast', aoeCap: 3 });
+    console.log(
+      `C-${String(n).padEnd(2)} | ${String(spawns.length).padStart(4)} | ${String(totalHp).padStart(4)} | ${String(peak5).padStart(6)} | ${rMid.toFixed(2).padStart(15)} | ${rMax.toFixed(2).padStart(18)}`
+    );
+  });
+}

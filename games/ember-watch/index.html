@@ -278,6 +278,25 @@
     .popup.headshot { font-size: 21px; color: #ffd470; }
     .popup.air { font-size: 22px; color: #ff9c54; }
     .popup.elite { font-size: 17px; color: #ff8c66; }
+    .popup.weakspot { font-size: 22px; color: #ffae42; text-shadow: 0 2px 12px rgba(255, 110, 20, 0.75); }
+    .popup.clang { font-size: 14px; color: #c8d6e5; }
+    .enemy-hp-bar {
+      position: absolute;
+      width: 44px;
+      height: 5px;
+      transform: translate(-50%, -100%);
+      background: rgba(10, 16, 26, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 999px;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .enemy-hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #ff7847, #ffd06a);
+      transition: width 0.08s linear;
+    }
 
     @keyframes floatUp {
       0% { opacity: 0; transform: translate(-50%, -20%) scale(0.75); }

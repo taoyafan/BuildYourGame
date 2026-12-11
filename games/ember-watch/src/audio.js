@@ -274,6 +274,79 @@ class SoundEngine {
     osc.stop(now + 0.38);
   }
 
+  playArmorClang() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // 不谐和双频金属泛音，清脆“铛！”打铁声
+    [1380, 2090].forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.92, now + 0.16);
+      g.gain.setValueAtTime(idx === 0 ? 0.22 : 0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    });
+  }
+
+  playWeakspotBreak() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // 沉实低频贯入 + 高亮破防双音
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(240, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.19);
+    sg.gain.setValueAtTime(0.38, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    sub.connect(sg);
+    sg.connect(this.ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.22);
+
+    [740, 1110, 1480].forEach((f, idx) => {
+      const o = this.ctx.createOscillator();
+      const og = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f, now + idx * 0.02);
+      o.frequency.exponentialRampToValueAtTime(f * 1.18, now + idx * 0.02 + 0.18);
+      og.gain.setValueAtTime(0.14, now + idx * 0.02);
+      og.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.02 + 0.2);
+      o.connect(og);
+      og.connect(this.ctx.destination);
+      o.start(now + idx * 0.02);
+      o.stop(now + idx * 0.02 + 0.21);
+    });
+  }
+
+  playWolfHowl() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.26);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.72);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(520, now);
+    filter.Q.value = 2.4;
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.18, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.78);
+  }
+
   playFenceHit() {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
