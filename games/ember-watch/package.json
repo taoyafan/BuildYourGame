@@ -1,11 +1,10 @@
 {
   "name": "ember-watch",
-  "version": "0.5.0",
+  "version": "0.4.50",
   "private": true,
   "type": "module",
   "scripts": {
-    "build:xhs": "node platforms/xiaohongshu/build.mjs",
-    "build:wechat": "node platforms/wechat/build.mjs"
+    "build:xhs": "node platforms/xiaohongshu/build.mjs"
   },
   "dependencies": {
     "three": "^0.172.0"

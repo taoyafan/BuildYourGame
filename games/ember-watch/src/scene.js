@@ -1,5 +1,4 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
-import { getSnowTextures, getWoodTextures } from './textures.js';
 
 /**
  * 为未来肉鸽/招人/塔防预留的场景世界坐标槽位（单位：米，+Z 朝向哨台，-Z 朝向远方雾林）
@@ -91,14 +90,11 @@ export function buildSnowOutpostScene(scene) {
   }
   const flatGroundGeo = groundGeo.toNonIndexed();
   flatGroundGeo.computeVertexNormals();
-  const snowTex = getSnowTextures(24);
   const groundMat = new THREE.MeshStandardMaterial({
-    map: snowTex.map,
-    bumpMap: snowTex.bumpMap,
-    bumpScale: 0.14,
-    color: 0xc2d5ec,
-    roughness: 0.88,
-    metalness: 0.03,
+    map: createSnowTexture(),
+    color: 0xb6cbe4,
+    roughness: 0.92,
+    metalness: 0.02,
     flatShading: true,
   });
   const ground = new THREE.Mesh(flatGroundGeo, groundMat);
@@ -109,19 +105,14 @@ export function buildSnowOutpostScene(scene) {
   // ==========================================
   // 2. 哨台胸墙 & 火盆（前景代入感）
   // ==========================================
-  const woodTex = getWoodTextures(2, 2);
   const woodMat = new THREE.MeshStandardMaterial({
-    map: woodTex.map,
-    bumpMap: woodTex.bumpMap,
-    bumpScale: 0.08,
-    color: 0x6b4b34,
-    roughness: 0.88,
+    color: 0x4b3322,
+    roughness: 0.92,
     flatShading: true,
   });
   const darkWoodMat = new THREE.MeshStandardMaterial({
-    map: woodTex.map,
-    color: 0x452d1e,
-    roughness: 0.92,
+    color: 0x322116,
+    roughness: 0.95,
     flatShading: true,
   });
   const snowCapMat = new THREE.MeshStandardMaterial({
@@ -248,20 +239,11 @@ export function buildSnowOutpostScene(scene) {
   const peaks = [
     [-26, -68, 18, 22], [-8, -74, 22, 26], [14, -72, 20, 24], [32, -66, 17, 20],
   ];
-  const peakSnowMat = new THREE.MeshStandardMaterial({
-    color: 0x496b96,
-    roughness: 0.86,
-    flatShading: true,
-  });
   for (const [mx, mz, mr, mh] of peaks) {
     const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 5), mountainMat);
     peak.position.set(mx, mh * 0.42, mz);
     peak.rotation.y = mx * 0.2;
     scene.add(peak);
-    const peakCap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.42, mh * 0.36, 5), peakSnowMat);
-    peakCap.position.set(mx, mh * 0.74, mz);
-    peakCap.rotation.y = mx * 0.2;
-    scene.add(peakCap);
   }
 
   // ==========================================

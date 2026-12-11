@@ -1,7 +1,6 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
-import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, ITEM_RARITY, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
-import { createCanvasUI } from './ui-canvas.js';
+import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
 import { setupDevTools } from './dev-tools.js';
 import { openShareModal, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { routePanel, rewardInfo, rewardGroup, paintReward, paintCoinBadge, insignia } from './route-panel.js';
@@ -217,11 +216,7 @@ function showFatalFallback(msg) {
 
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({
-    canvas: globalThis.__WX_MAIN_CANVAS__ || undefined,
-    antialias: true,
-    powerPreference: 'high-performance',
-  });
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 } catch (err) {
   showFatalFallback('当前设备暂不支持 WebGL 3D 渲染，请在较新版本的小红书 App 或浏览器中打开。');
   throw err;
@@ -234,10 +229,6 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 document.getElementById('stage').appendChild(renderer.domElement);
-
-// 统一 Canvas 2D UI 渲染与交互层（战斗 HUD / 飘字 / 高血怪血条 / 波次横幅 / 营地篝火商店）
-const uiCanvas = createCanvasUI(renderer);
-uiCanvas.resize(window.innerWidth, window.innerHeight, computeSafePixelRatio());
 
 const scene = new THREE.Scene();
 const { updateEnvironment } = buildSnowOutpostScene(scene);
@@ -920,7 +911,14 @@ function showPopup(worldPos, text, kind = 'normal') {
   if (tmpProj.z > 1) return;
   const x = (tmpProj.x * 0.5 + 0.5) * window.innerWidth;
   const y = (-tmpProj.y * 0.5 + 0.5) * window.innerHeight;
-  uiCanvas.addPopup(x, y, text, kind);
+
+  const div = document.createElement('div');
+  div.className = `popup ${kind}`;
+  div.textContent = text;
+  div.style.left = `${x}px`;
+  div.style.top = `${y}px`;
+  elPopupLayer.appendChild(div);
+  setTimeout(() => div.remove(), 750);
 }
 
 let bannerTimeout = null;
@@ -950,7 +948,11 @@ function updateEnemyIntel() {
   enemyIntel.hidden = !hint;
 }
 function showWaveBanner(title, sub) {
-  uiCanvas.showBanner(title, sub || '');
+  elBannerTitle.textContent = title;
+  elBannerSub.textContent = sub;
+  elBanner.classList.add('show');
+  if (bannerTimeout) clearTimeout(bannerTimeout);
+  bannerTimeout = setTimeout(() => elBanner.classList.remove('show'), 3200);
 }
 
 // ==========================================
@@ -1400,7 +1402,7 @@ function openShop(fromResume = false) {
   document.getElementById('withdraw').hidden = !canAbandon();
   shopOpenedAt = performance.now();
   renderShop();
-  elShopOverlay.classList.add('hidden');
+  elShopOverlay.classList.remove('hidden');
   persistRunCheckpoint();
 }
 
@@ -1718,15 +1720,8 @@ function addEnemyTraits(visual, type) {
     return;
   }
   if (type === 'armor') {
-    // 披甲兽：冷银锻钢肩/前甲（高金属度反光），侧腹与背部裸露以呼应横穿露侧腹机制
-    const material = new THREE.MeshStandardMaterial({
-      color: 0xb6c7d2,
-      emissive: 0x1a2634,
-      emissiveIntensity: 0.25,
-      metalness: 0.72,
-      roughness: 0.28,
-      flatShading: true,
-    });
+    // 披甲兽：保持原有的正面 3 块银色肩/前甲，侧腹与背部裸露以呼应“侧身打侧腹”机制
+    const material = new THREE.MeshStandardMaterial({ color: 0x91a2a7, flatShading: true, roughness: 0.65 });
     for (let i = 0; i < 3; i++) {
       const plate = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), material);
       const angle = (i * Math.PI * 2) / 3;
@@ -1907,7 +1902,6 @@ function clearEntities() {
   supports.clear();
   if(icePool) { scene.remove(icePool); icePool.geometry.dispose(); icePool.material.dispose(); icePool=null; }
   rubbleTime=0; drumTime=0; drumBuff=0; bowTime=0;
-  uiCanvas.clearPopups();
   for (const w of activeWolves) {
     disposeWolfHpBar(w);
     removeAndDispose(w.visual.root);
@@ -2435,9 +2429,7 @@ function tryHook(target, clientX, clientY) {
 }
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.isPrimary === false || e.button !== 0) return;
-  if (uiCanvas.handlePointerDown(e.clientX, e.clientY)) return;
-  if (gameState !== 'playing') return;
+  if (gameState !== 'playing' || e.isPrimary === false || e.button !== 0) return;
   resetAimGesture();
   aimPointerId = e.pointerId;
   pressedCrystal=loot.findTapTarget(camera,e.clientX,e.clientY,IS_TOUCH_DEVICE ? 40 : 24,true);
@@ -2466,7 +2458,6 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
-  if (uiCanvas.handlePointerMove(e.clientX, e.clientY)) return;
   if (gameState !== 'playing' || (isCharging && e.pointerId !== aimPointerId)) return;
   if (isCharging && Math.abs(e.clientX - tapStartX) + Math.abs(e.clientY - tapStartY) > TAP_MAX_MOVE) {
     tapMoved = true;
@@ -2487,7 +2478,6 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('pointerup', (e) => {
-  if (uiCanvas.handlePointerUp(e.clientX, e.clientY)) return;
   if (!isCharging || e.pointerId !== aimPointerId || gameState !== 'playing') return;
   aimPointerId = null;
   isCharging = false;
@@ -2939,10 +2929,8 @@ elMuteBtn.addEventListener('click', openSettings);
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  const pr = computeSafePixelRatio();
-  renderer.setPixelRatio(pr);
+  renderer.setPixelRatio(computeSafePixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
-  uiCanvas.resize(window.innerWidth, window.innerHeight, pr);
   applySafeAreaLayout();
 });
 
@@ -3038,7 +3026,7 @@ function animateFrame(now) {
   if (gameState==='playing') readEncounter();
   if (gameState==='reading') return;
   updateEnemyIntel();
-  if(table?.active) { table.render(rawDt); uiCanvas.render(rawDt, { mode: 'idle' }); return; }
+  if(table?.active) { table.render(rawDt); return; }
   if (gameState==='victory' || gameState==='gameover') return;
 
   // 连续掉帧时自动降档（关闭阴影 + 限制像素预算），保障移动端流畅交互
@@ -3976,131 +3964,8 @@ function animateFrame(now) {
     b.mat.opacity = b.life / b.maxLife;
   }
 
-function buildUiSnapshot() {
-  const mode = gameState === 'playing' ? 'playing' : gameState === 'shop' ? 'shop' : 'idle';
-  if (mode === 'playing') {
-    const enemyBars = [];
-    let bossRatio = null;
-    for (const w of activeWolves) {
-      if (w.type === 'boss') {
-        bossRatio = Math.max(0, w.hp / w.maxHp);
-        continue;
-      }
-      if (w.maxHp >= 3 && w.hp < w.maxHp) {
-        tmpProj.set(w.x, 1.65 * w.hitScale, w.z).project(camera);
-        if (tmpProj.z >= -1 && tmpProj.z <= 1) {
-          enemyBars.push({
-            x: (tmpProj.x * 0.5 + 0.5) * window.innerWidth,
-            y: (-tmpProj.y * 0.5 + 0.5) * window.innerHeight,
-            ratio: Math.max(0, w.hp / w.maxHp),
-          });
-        }
-      }
-    }
-    let crystalMark = null;
-    const tutCrystal = tutorialStage === 0 && !hookTutorialDone ? loot.tutorialCrystal() : null;
-    if (tutCrystal) {
-      tmpMark.copy(tutCrystal.mesh.position).project(camera);
-      if (tmpMark.z < 1) {
-        crystalMark = {
-          x: (tmpMark.x * 0.5 + 0.5) * window.innerWidth,
-          y: (-tmpMark.y * 0.5 + 0.5) * window.innerHeight,
-        };
-      }
-    }
-    const chips = Object.keys(ownedUpgrades).filter((id) => ownedUpgrades[id] > 0);
-    const waveLabel = WAVES[waveIndex] ? WAVES[waveIndex].name : '';
-    const tutorialTip = elTutorialTip && !elTutorialTip.classList.contains('hidden') ? elTutorialTip.textContent : '';
-    return {
-      mode: 'playing',
-      battle: {
-        fenceHp,
-        maxHp: MAX_FENCE_HP,
-        embers,
-        waveLabel,
-        muted: sound.muted,
-        showPause: true,
-        bossRatio,
-        intelHint: lastIntel || '',
-        enemyBars,
-        crystalMark,
-        quiver,
-        quiverMax: runMods.quiverMax,
-        weapon: profile ? profile.weapon : 'spear',
-        chargeVal: isCharging ? chargeVal : 0,
-        chargeReady,
-        chips,
-        tutorialTip,
-        onOpenSettings: openSettings,
-        onPause: () => {
-          if (gameState === 'playing') {
-            fieldCard('守夜暂停', '狼群与晶石均已暂停。', '继续守夜', null, canAbandon() ? '放弃驻守' : '', confirmAbandon);
-          }
-        },
-      },
-    };
-  }
-  if (mode === 'shop') {
-    const parts = [];
-    if (lastCampBreakdown) {
-      if (lastCampBreakdown.picked > 0) parts.push(`拾取 +${lastCampBreakdown.picked}`);
-      if (lastCampBreakdown.salary > 0) parts.push(`固定 +${lastCampBreakdown.salary}`);
-      if (lastCampBreakdown.interest > 0) parts.push(`利息 +${lastCampBreakdown.interest}`);
-      if (lastCampBreakdown.collector > 0) parts.push(`采集员 +${lastCampBreakdown.collector}`);
-    }
-    const healPrice = getHealPrice(healBuys);
-    return {
-      mode: 'shop',
-      shop: {
-        embers,
-        waveTitle: daily ? `挑战 · 第 ${waveIndex + 1}/${WAVES.length} 关营地` : `${activePost.name} · 第 ${waveIndex + 1}/${WAVES.length} 夜`,
-        breakdownText: parts.join(' · ') + (showInterestTip ? '（每存10晶石+2利息）' : ''),
-        offers: shopOffers.map((o) => ({ ...o, rarity: ITEM_RARITY[o.card.id] || 'common' })),
-        refreshCost: shopRefreshCost,
-        canRefresh: (daily || activePost.id > 2) && canRefreshShop(),
-        canHeal: fenceHp < MAX_FENCE_HP,
-        healPrice,
-        canAbandon: canAbandon(),
-        onBuy: (offer) => {
-          if (performance.now() - shopOpenedAt < 350) return;
-          const target = shopOffers.find((item) => item.card.id === offer.card.id && !item.sold);
-          if (!target || embers < target.price) return;
-          embers -= target.price;
-          target.sold = true;
-          applyUpgradeCard(target.card.id);
-          updateHud();
-          persistRunCheckpoint();
-        },
-        onRefresh: () => {
-          if (performance.now() - shopOpenedAt < 350) return;
-          if (!canRefreshShop() || embers < shopRefreshCost) return;
-          const prevIds = shopOffers.map((o) => o.card.id);
-          embers -= shopRefreshCost;
-          shopRefreshCost += SHOP_REFRESH_STEP;
-          rollShopOffers(prevIds);
-          updateHud();
-          persistRunCheckpoint();
-        },
-        onHeal: () => {
-          if (performance.now() - shopOpenedAt < 350) return;
-          if (fenceHp >= MAX_FENCE_HP || embers < healPrice) return;
-          embers -= healPrice;
-          healBuys++;
-          fenceHp++;
-          sound.playUpgradePick();
-          updateHud();
-          persistRunCheckpoint();
-        },
-        onAbandon: confirmAbandon,
-        onNext: () => advanceToNextWave(),
-      },
-    };
-  }
-  return { mode: 'idle' };
-}
-
+  syncEnemyHpBars();
   renderer.render(scene, camera);
-  uiCanvas.render(rawDt, buildUiSnapshot());
 }
 
 startLoop();
