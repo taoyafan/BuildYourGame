@@ -1435,6 +1435,17 @@
     .gear-copy .gear-values { font-size:11px; color:#ddc392; }
     #route-panel .post-intel { border-left:2px solid #b29a64; padding-left:8px; }
     @media(prefers-reduced-motion:reduce) { .reward-medal,.recruit-seal,.guide-arrow { animation:none; } }
+    /* 0.5.0 统一 Canvas 2D UI 接管战斗 HUD / 飘字 / 血条 / 横幅 / 营地商店，隐藏旧 DOM 叠层 */
+    .topbar, #hud-builds, #hud-bottom-left, #hud-hearts, #boss-bar, #wave-banner,
+    #enemy-intel, #popup-layer, #tutorial-tip, #crystal-mark, #shop-overlay {
+      display: none !important;
+    }
+    /* 奇幻暖金哨站统一质感（沙盘面板 / 弹窗 / 结算页） */
+    .modal-card, .kit-card, .reward-card, #field-card {
+      background: linear-gradient(180deg, rgba(24, 37, 56, 0.96), rgba(13, 21, 35, 0.98)) !important;
+      border: 1.5px solid rgba(232, 184, 102, 0.55) !important;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 240, 200, 0.14) !important;
+    }
   </style>
 </head>
 <body>
