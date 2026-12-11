@@ -2515,8 +2515,8 @@ function fieldCard(title, body, action, accept, backLabel='', backAction=null) {
   back.hidden=!backLabel; back.textContent=backLabel;
   back.onclick=()=>{ close(); if(backAction) backAction(); };
 }
-// 新玩家在第一个据点还不知道沙盘存在，不提供放弃，避免误触
-const canAbandon=()=>daily || activePost.id>1;
+// 新玩家在第一个据点还不知道沙盘存在，不提供放弃，避免误触；已通关过第一关或处于 Dev 沙盒时允许随时放弃
+const canAbandon=()=>daily || activePost.id>1 || (profile && profile.cleared>=1) || isDevSandbox();
 function confirmAbandon() {
   // 高亮主按钮默认继续留守，暗色次按钮才是放弃，防止误触
   fieldCard('放弃驻守？','已守住的夜数和金币照常结算，下次从第一夜开始。',gameState==='shop'?'留在营地':'继续留守',null,'放弃驻守',()=>endRun(false,true));
@@ -2841,7 +2841,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       if (table) table.hide?.();
       openMap();
     },
-    onJumpStage: ({ daily: isDaily, postIndex, waveIdx, modId }) => {
+    onJumpStage: ({ daily: isDaily, postIndex, waveIdx, modId, extraEmbers = 0, preBuy = [] }) => {
       document.getElementById('reward-screen').hidden = true;
       elShopOverlay.classList.add('hidden');
       if (table) table.hide?.();
@@ -2859,6 +2859,22 @@ if (globalThis.__EMBER_DEV__ !== false) {
       }
       setBattleRoute(activePost.id);
       startRun(waveIdx);
+      if (extraEmbers > 0) {
+        embers += extraEmbers;
+        embersEarned += extraEmbers;
+      }
+      if (Array.isArray(preBuy)) {
+        for (const cardId of preBuy) applyUpgradeCard(cardId, true);
+      }
+      updateHud();
+    },
+    onBackToMap: () => {
+      document.getElementById('reward-screen').hidden = true;
+      elShopOverlay.classList.add('hidden');
+      clearEntities();
+      gameState = 'gameover';
+      if (table) table.hide?.();
+      openMap();
     },
     onAddEmbers: (amount) => {
       embers += amount;

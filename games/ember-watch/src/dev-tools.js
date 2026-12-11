@@ -15,6 +15,7 @@ export function setupDevTools({
   onApplyPreset,
   onExitSandbox,
   onJumpStage,
+  onBackToMap,
   onAddEmbers,
   onClearWave,
   onFullHeal,
@@ -153,11 +154,22 @@ export function setupDevTools({
       <div class="dev-head">
         <strong>Dev 调试面板（沙盒）</strong>
         <div class="dev-row" style="margin:0">
-          <button class="dev-btn danger" type="button" data-exit>退出并还原</button>
+          <button class="dev-btn" type="button" data-map>回沙盘</button>
+          <button class="dev-btn danger" type="button" data-exit>退出还原</button>
           <button class="dev-btn" type="button" data-close>收起</button>
         </div>
       </div>
       <div class="dev-note">当前处于纯内存沙盒（不写本地/云存档，不上报榜单）。当前已通 ${p.cleared} 关 · 金币 ${p.gold} · 主武器 ${p.weapon}。</div>
+      <div class="dev-sec">
+        <div class="dev-sec-title">0. 0.4.45 待验收一键直达（自动配好存档）</div>
+        <div class="dev-row">
+          <button class="dev-btn primary" type="button" data-qa="armor71">7-1 披甲横穿(无穿甲)</button>
+          <button class="dev-btn primary" type="button" data-qa="howler61">6-1 嚎叫满蓄打断</button>
+          <button class="dev-btn primary" type="button" data-qa="frost83">8-3 霜晶+高血血条</button>
+          <button class="dev-btn primary" type="button" data-qa="c8iron">挑战 C-8 铁甲冲阵</button>
+          <button class="dev-btn primary" type="button" data-qa="c10swift">挑战 C-10 疾风狼王</button>
+        </div>
+      </div>
       <div class="dev-sec">
         <div class="dev-sec-title">1. 一键预设存档（自动备份原存档）</div>
         <div class="dev-row">
@@ -233,12 +245,44 @@ export function setupDevTools({
     });
 
     card.querySelector('[data-close]').onclick = () => modal.classList.add('hidden');
+    card.querySelector('[data-map]').onclick = () => {
+      modal.classList.add('hidden');
+      onBackToMap?.();
+    };
     card.querySelector('[data-exit]').onclick = () => {
       active = false;
       ensureBadge();
       modal.classList.add('hidden');
       onExitSandbox();
     };
+    card.querySelectorAll('[data-qa]').forEach((btn) => {
+      btn.onclick = () => {
+        const key = btn.dataset.qa;
+        modal.classList.add('hidden');
+        if (key === 'armor71') {
+          onApplyPreset('post7');
+          onJumpStage({ daily: false, postIndex: 6, waveIdx: 0 });
+        } else if (key === 'howler61') {
+          onApplyPreset('post7');
+          onJumpStage({ daily: false, postIndex: 5, waveIdx: 0 });
+        } else if (key === 'frost83') {
+          onApplyPreset('max');
+          onJumpStage({ daily: false, postIndex: 7, waveIdx: 2, preBuy: ['frost_hunter', 'spike_barricade'] });
+        } else if (key === 'c8iron') {
+          onApplyPreset('max');
+          onJumpStage({
+            daily: true, postIndex: 2, waveIdx: 7, modId: 'iron', extraEmbers: 60,
+            preBuy: ['frost_hunter', 'arbalest', 'spike_barricade', 'torch_radius', 'torch_haste'],
+          });
+        } else if (key === 'c10swift') {
+          onApplyPreset('max');
+          onJumpStage({
+            daily: true, postIndex: 2, waveIdx: 9, modId: 'swift', extraEmbers: 80,
+            preBuy: ['frost_hunter', 'arbalest', 'drummer', 'spike_barricade', 'frost_pool', 'torch_radius', 'torch_haste', 'rapid_pierce'],
+          });
+        }
+      };
+    });
     card.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.onclick = () => {
         onApplyPreset(btn.dataset.preset);
