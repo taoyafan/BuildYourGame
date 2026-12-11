@@ -126,49 +126,54 @@ function createChallengeStage(nightNum, mod) {
     let t = 0.5;
     for (let g = 0; g < groups; g++) {
       const side = g % 2 === 0 ? -1.8 : 1.8;
-      // 保持每组 2~3 只基础群，节奏错开
-      const count = Math.min(3, 2 + Number(nightNum >= 5 && g % 2 === 0));
+      // 基础群平滑递增：C-1~4 为 2~3，C-5~7 为 3，C-8~9 为 3~4
+      const count = nightNum >= 8 ? (g % 2 === 0 ? 4 : 3) : nightNum >= 5 ? 3 : (g % 2 === 0 && nightNum >= 4 ? 3 : 2);
       spawns.push(...pack(t, side * 0.6, count, 6.4));
 
-      // 基础双翼快狼：C-3 起逐步加入，绝不在 C-1/C-2 满屏冲脸
-      if (nightNum >= 3 && (g === 1 || (nightNum >= 6 && g === groups - 1))) {
-        spawns.push(...runners(t + 1.6));
+      // 基础双翼快狼：C-4 1 组 → C-7 2 组 → C-9 3 组
+      if (nightNum >= 4 && (g === 1 || (nightNum >= 7 && g === groups - 1) || (nightNum >= 9 && g === 0))) {
+        spawns.push(...runners(t + 1.5));
       }
-      // 啃障狼：C-3 起出场，后段 2 只
+      // 啃障狼：C-3 1 只 → C-7 起 2 只
       if (nightNum >= 3 && (g === 0 || (nightNum >= 7 && g === groups - 1))) {
-        spawns.push(breaker(t + 0.7));
+        spawns.push(breaker(t + 0.6));
       }
-      // 赤眸精英：C-2 起出场，后段渐增
-      if (nightNum >= 2 && (g % 2 === 1 || nightNum >= 7)) {
-        spawns.push(elite(t + 1.2, -side));
+      // 赤眸精英：C-2 起 1~2 只 → C-5 起 3 只 → C-7 起每组 1 只 → C-9 额外加 1 只
+      if (nightNum >= 2 && (g % 2 === 1 || (nightNum >= 5 && g === 0) || nightNum >= 7)) {
+        spawns.push(elite(t + 1.0, -side));
       }
-      // 远排嚎叫狼：C-4 起出场，后段每关 2 只
-      if (nightNum >= 4 && (g === groups - 1 || (nightNum >= 8 && g === 1))) {
-        spawns.push(howl(t + 1.8));
+      if (nightNum >= 9 && g === 2) {
+        spawns.push(elite(t + 1.6, side));
       }
-      // 披甲兽：C-6 起常态登场，C-9 混入 0 次直冲
-      if (nightNum >= 6 && (g === Math.floor(groups / 2) || (nightNum >= 9 && g === groups - 1))) {
-        spawns.push(armor(t + 0.9, { crosses: nightNum >= 9 && g === groups - 1 ? 0 : 1 }));
+      // 远排嚎叫狼：C-4 起 1 只 → C-7 起 2 只
+      if (nightNum >= 4 && (g === groups - 1 || (nightNum >= 7 && g === 1))) {
+        spawns.push(howl(t + 1.6));
+      }
+      // 披甲兽：C-6 起 1 只 → C-8 起 2 只（C-9 第二只 0 次直冲）
+      if (nightNum >= 6 && (g === Math.floor(groups / 2) || (nightNum >= 8 && g === groups - 1))) {
+        spawns.push(armor(t + 0.8, { crosses: nightNum >= 9 && g === groups - 1 ? 0 : 1 }));
       }
 
-      // 三大每日主题温和贯穿 C-1~C-10（不和基础波次暴叠加倍）
+      // 三大每日主题平滑贯穿 C-1~C-10
       if (mod.id === 'swift') {
-        if (g % 2 === 0) spawns.push(wolf(t + 1.5, side, 'strafe', 8.0));
-        if (nightNum >= 4 && g === groups - 1) spawns.push(...runners(t + 2.2));
+        if (g % 2 === 0) spawns.push(wolf(t + 1.4, side, 'strafe', 8.0));
+        if (nightNum >= 5 && g === 2) spawns.push(...runners(t + 1.9));
       } else if (mod.id === 'iron') {
         if (nightNum === 1 && g === 1) {
           spawns.push(elite(t + 1.2, 0));
-        } else if (nightNum >= 3 && (g === 0 || (nightNum >= 6 && g === groups - 1) || (nightNum >= 8 && g === 2))) {
-          spawns.push(armor(t + 0.8, { crosses: nightNum >= 7 && g > 0 ? 0 : 1 }));
+        } else if (nightNum === 3 && g === 1) {
+          spawns.push(armor(t + 1.2, { speed: 4.1, crosses: 2 }));
+        } else if (nightNum >= 4 && (g === 0 || (nightNum >= 7 && g === 2))) {
+          spawns.push(armor(t + 0.8, { crosses: nightNum >= 8 && g > 0 ? 0 : 1 }));
         }
       } else if (mod.id === 'elite') {
         if (g % 2 === 0) spawns.push(elite(t + 1.0, side));
-        if ((nightNum >= 3 && g === 0) || (nightNum >= 7 && g === 2)) {
-          spawns.push(howl(t + 1.6));
+        if ((nightNum >= 4 && g === 0) || (nightNum >= 8 && g === 2)) {
+          spawns.push(howl(t + 1.5));
         }
       }
 
-      t += Math.max(3.2, 4.2 - tier * 0.08);
+      t += Math.max(3.0, 4.1 - tier * 0.1);
     }
   }
   spawns.sort((a, b) => a.delay - b.delay);

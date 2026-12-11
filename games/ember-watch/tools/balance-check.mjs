@@ -10,7 +10,8 @@ import {
 } from '../src/campaign.js';
 
 const SPAWN_Z = -32;
-const FENCE_Z = -0.8;
+// 真实起跳扑脸线为 -4.6（而非最终扣心点 -0.8），更能反映真机压迫感
+const FENCE_Z = -4.6;
 const BARRICADE_Z = -7.2;
 const FROST_POOL_MIN_Z = -18;
 const FROST_POOL_MAX_Z = -10;
@@ -74,6 +75,10 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
   let drumCd = loadout.drummer ? 2.0 : Infinity;
   let drumBuff = 0;
   let playerCd = hitRate > 0 ? 0.4 : Infinity;
+  // 模拟真实箭袋（基础 3 支，每 1.35s 回 1 支），防止脚本靠无限瞬发掩盖瞬间冲脸
+  const quiverMax = 3 + (loadout.pouch || 0);
+  let quiver = quiverMax;
+  let quiverRegen = 0;
 
   let t = 0;
   let leaked = 0;
@@ -163,7 +168,11 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
       if (torchCd <= 0 && cur.length) {
         const lead = cur.reduce((a, b) => (a.z > b.z ? a : b));
         const inRange = cur
-          .filter((w) => Math.hypot(w.x - lead.x, w.z - lead.z) <= torchRadius)
+          .filter((w) => {
+            // 高速快狼在火把飞行途中常跑出爆炸边缘，有效命中半径按 0.72 折算
+            const effR = w.speed >= 8.0 && w.slowTimer <= 0 ? torchRadius * 0.72 : torchRadius;
+            return Math.hypot(w.x - lead.x, w.z - lead.z) <= effR;
+          })
           .sort((a, b) => b.z - a.z)
           .slice(0, torchCap);
         for (const w of inRange) {
@@ -203,10 +212,14 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
       }
     }
 
-    // 玩家按真实武器机制离散命中（hitRate = 每秒有效命中几矛）
+    // 玩家按真实武器机制离散命中（hitRate = 每秒有效命中几矛，受箭袋与回矛约束）
     if (hitRate > 0) {
+      if (quiver < quiverMax) {
+        quiverRegen += DT;
+        if (quiverRegen >= 1.25) { quiver++; quiverRegen -= 1.25; }
+      }
       playerCd -= DT;
-      while (playerCd <= 0) {
+      while (playerCd <= 0 && quiver > 0) {
         const cur = living();
         if (!cur.length) break;
         const target = cur.reduce((a, b) => (a.z > b.z ? a : b));
@@ -225,6 +238,7 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
           const armorMul = target.type === 'armor' && weapon !== 'lance' ? 0.65 : 1.0;
           deal(target, rawDmg * armorMul, 'player');
         }
+        quiver--;
         playerCd += 1 / hitRate;
       }
     }
