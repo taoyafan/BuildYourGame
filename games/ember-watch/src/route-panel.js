@@ -1186,6 +1186,10 @@ export function routePanel(p, select, launch) {
       render(selected);
       panel.scrollTop = 0;
     },
+    hide() {
+      panel.hidden = true;
+      clearSpotlight();
+    },
     render,
   };
 }

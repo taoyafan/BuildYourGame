@@ -3473,7 +3473,7 @@ function animateFrame(now) {
       w.visual.update(dt, 'run', { speed: 10 + moveSpeed * 0.55 });
 
       // 尖刺拒马拦停聚怪
-      if(w.type==='howler' && !w.specialUsed && w.z>=-25) {
+      if(w.type==='howler' && !w.specialUsed && w.z>=-18.5) {
         w.specialUsed=true; w.state='howl'; w.actionTime=3.5;
         shockwaves.push(createFlameShockwave(scene,w.visual.root.position.clone(),3.4));
         sound.playWolfHowl();

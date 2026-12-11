@@ -222,6 +222,9 @@ export function createSandTable(renderer,posts,onSelect) {
       lights.forEach((b,i)=>{b.visible=i<cleared;});
       pick(index);
     },
+    hide() {
+      active=false; press=null; departure=null;
+    },
     select:pick,
     depart(callback){ if(!departure) { press=null; focus=selected; departure=callback; } },
     render(dt) {
