@@ -64,29 +64,29 @@ export const OUTPOSTS = [
     night('守住矿道出口',[armor(0.5,{crosses:1}),...pack(2,0,4),howl(5),armor(7.5,{crosses:0}),...runners(9.5)])]],
   ['内谷关隘','晶石采集员',[
     night('甲板掩护后排',[armor(0.5,{speed:4.2,crosses:2}),...pack(2.2,0,4)]),
-    night('留意越过前排的快狼',[armor(0.5,{crosses:1}),...runners(2),...runners(5)]),
-    night('守住两翼',[armor(0.4,{crosses:1}),breaker(2),howl(3),...runners(4.2),...strongPack(5.5),elite(7.5,-2),elite(8.5,2)]),
-    night('重甲冲阵',[armor(0.5,{crosses:1}),armor(3.2,{crosses:0}),...runners(4.5),howl(6.0),...strongPack(7.2),elite(9.0,2),...runners(10.2)]),
-    night('关隘总攻',[armor(0.4,{crosses:1}),breaker(2),howl(3.8),...runners(5.2),...strongPack(7.2),armor(9.2,{crosses:0}),elite(10.6,-2),...runners(11.4)])]],
+    night('留意越过前排的快狼',[armor(0.5,{crosses:1}),...runners(2.5),...runners(6.0)]),
+    night('守住两翼',[armor(0.4,{crosses:1}),breaker(2.2),howl(3.6),...strongPack(5.6),elite(8.0,-2)]),
+    night('重甲冲阵',[armor(0.5,{crosses:1}),armor(3.8,{crosses:0}),...runners(5.2),howl(7.0),...strongPack(8.4),elite(10.4,2)]),
+    night('关隘总攻',[armor(0.4,{crosses:1}),breaker(2.2),howl(4.2),...runners(6.0),...strongPack(8.2),armor(10.5,{crosses:0})])]],
   ['山口双塔','霜池蓝图 · 第二防线位',[
-    night('为下一座营地积攒晶石',[...pack(0.5,-2,3),...pack(3,2,3)]),
-    night('左塔来敌',[breaker(0.5),...runners(2),elite(5),...pack(6.5,1,3)]),
-    night('分兵守住两塔',[howl(0.5),armor(2,{crosses:1}),...runners(3.5),...pack(5,1,3),elite(7.2,-2),breaker(8.5),elite(9.5,2)]),
-    night('双塔合围',[armor(0.5,{crosses:1}),breaker(2.2),...runners(4.0),howl(5.8),...strongPack(7.6),armor(9.4,{crosses:0}),elite(10.8,2),...runners(11.5)]),
-    night('双塔最后一夜',[...runners(0.5),armor(2,{crosses:1}),howl(3.8),...strongPack(5.6),armor(7.8,{crosses:0}),breaker(9.4),...runners(10.5),elite(11.5,-2),elite(12.2,2)])]],
+    night('为下一座营地积攒晶石',[...pack(0.5,-2,3),...pack(3.2,2,3)]),
+    night('左塔来敌',[breaker(0.5),...runners(2.2),elite(5.2),...pack(6.8,1,3)]),
+    night('分兵守住两塔',[howl(0.5),armor(2.2,{crosses:1}),...pack(5.2,1,3),elite(7.6,-2),breaker(9.2)]),
+    night('双塔合围',[armor(0.5,{crosses:1}),breaker(2.6),...runners(4.6),howl(6.6),...strongPack(8.6),armor(10.6,{crosses:0})]),
+    night('双塔最后一夜',[...runners(0.5),armor(2.2,{crosses:1}),howl(4.2),...strongPack(6.4),armor(8.8,{crosses:0}),breaker(10.4),elite(11.8,-2)])]],
   ['狼王巢口','战鼓手',[
-    night('部署防线',[...pack(0.4,0,4),...runners(3)]),
-    night('巢口守卫',[armor(0.5,{crosses:1}),breaker(2),...strongPack(4),elite(7,2)]),
-    night('啸谷前哨',[howl(0.5),armor(2.2,{crosses:1}),...runners(4.0),...strongPack(5.8),breaker(7.6),...runners(9.0),elite(10.2,-2)]),
-    night('巢口精锐齐出',[armor(0.5,{crosses:1}),breaker(2),howl(3.8),...runners(5.2),...strongPack(7.0),armor(8.8,{crosses:0}),...runners(10.0),elite(11.2,-2),elite(11.8,2)]),
-    night('狼王半血时召来援军',[{...wolf(0.5,0,'boss',3.4),hp:26},...runners(4.0),elite(6.8,-2.2),breaker(8.6),armor(10.2,{crosses:1}),elite(11.8,2.2)],'boss')]],
+    night('部署防线',[...pack(0.4,0,4),...runners(3.2)]),
+    night('巢口守卫',[armor(0.5,{crosses:1}),breaker(2.2),...strongPack(4.2),elite(7.2,2)]),
+    night('啸谷前哨',[howl(0.5),armor(2.5,{crosses:1}),...runners(4.6),...strongPack(6.8),breaker(8.8)]),
+    night('巢口精锐齐出',[armor(0.5,{crosses:1}),breaker(2.2),howl(4.2),...runners(6.0),...strongPack(8.2),armor(10.2,{crosses:0}),elite(11.8,-2)]),
+    night('狼王半血时召来援军',[{...wolf(0.5,0,'boss',3.4),hp:24},...runners(4.5),elite(7.5,-2.2),breaker(9.5),armor(11.2,{crosses:1}),elite(12.6,2.2)],'boss')]],
 ].map(([name,reward,nights],i)=>({ id:i+1,name,reward,nights:nights.map((n,j)=>({...n,name:name+' · 第 '+(j+1)+' 夜'})) }));
 
 export const CHALLENGE_STAGE_COUNT = 10;
 export const CHALLENGE_MODIFIERS = [
-  { id: 'swift', name: '疾风狼潮', desc: '双翼快狼密集突袭、整体移速提升', speedMul: 1.14 },
-  { id: 'iron', name: '铁甲冲阵', desc: '披甲兽提前并成群冲阵，考验破甲与侧腹狙击', speedMul: 1.0 },
-  { id: 'elite', name: '精英狂潮', desc: '赤眸精英与远排嚎叫狼高频施压', speedMul: 1.02 },
+  { id: 'swift', name: '疾风狼潮', desc: '双翼快狼增多、整体移速略升', speedMul: 1.08 },
+  { id: 'iron', name: '铁甲冲阵', desc: '披甲兽提前并更频繁冲阵，考验破甲与侧腹狙击', speedMul: 1.0 },
+  { id: 'elite', name: '精英狂潮', desc: '赤眸精英与远排嚎叫狼高频施压', speedMul: 1.0 },
 ];
 
 export function getDailyChallengeMod(date = new Date()) {
@@ -100,86 +100,80 @@ export function createChallengeStages(mod = getDailyChallengeMod()) {
 
 function createChallengeStage(nightNum, mod) {
   const tier = Math.max(0, nightNum - 1);
-  const speedScale = (1 + Math.min(0.36, tier * 0.026)) * (mod.speedMul || 1);
+  const speedScale = (1 + Math.min(0.24, tier * 0.02)) * (mod.speedMul || 1);
   const isBoss = nightNum >= 10 && nightNum % 5 === 0;
   const spawns = [];
-  // 锁定常规怪血量契约不变（灰狼1/赤眸2/嚎叫3/啃障4/披甲5），通过高血机制怪密度与主题分化拉升挑战上限
+  // 锁定常规怪血量契约不变（灰狼1/赤眸2/嚎叫3/啃障4/披甲5），拉开波次间隔避免满屏冲脸
   const scaleWolf = (w) => ({
     ...w,
     speed: Number((w.speed * speedScale).toFixed(2)),
   });
 
   if (isBoss) {
-    spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: 34 + Math.max(0, nightNum - 10) * 3 });
-    spawns.push(...runners(2.8), breaker(4.2), elite(5.4, -2.2), elite(6.2, 2.2));
-    spawns.push(armor(7.4, { crosses: 1 }), howl(8.6), ...pack(9.6, 0, 3), ...runners(11.0));
-    spawns.push(breaker(12.2), armor(13.4, { crosses: 0 }), elite(14.6, -2.4), elite(15.4, 2.4));
-    spawns.push(howl(16.6), ...runners(17.8));
+    spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: 28 + Math.max(0, nightNum - 10) * 3 });
+    spawns.push(...runners(3.5), breaker(5.4), elite(7.0, -2.2), elite(8.2, 2.2));
+    spawns.push(armor(9.8, { crosses: 1 }), howl(11.4), ...pack(12.6, 0, 3), ...runners(14.5));
+    spawns.push(breaker(16.2), armor(17.8, { crosses: 0 }), elite(19.4, -2.2), elite(20.6, 2.2));
     if (mod.id === 'iron') {
-      spawns.push(armor(5.0, { crosses: 1 }), armor(15.0, { crosses: 0 }));
+      spawns.push(armor(6.4, { crosses: 1 }), armor(15.2, { crosses: 0 }));
     } else if (mod.id === 'swift') {
-      spawns.push(...runners(7.0), ...runners(13.6));
+      spawns.push(...runners(8.8), ...runners(17.0));
     } else {
-      spawns.push(howl(5.8), elite(10.4, -2.3), elite(11.6, 2.3));
+      spawns.push(howl(6.4), elite(13.8, -2.2), elite(15.0, 2.2));
     }
   } else {
-    const groups = Math.min(5, 2 + Math.floor((nightNum + 1) / 2));
+    const groups = Math.min(5, 2 + Math.floor(nightNum / 2));
     let t = 0.5;
     for (let g = 0; g < groups; g++) {
-      const side = g % 2 === 0 ? -1.9 : 1.9;
-      // 砍掉无效凑数 1 血灰狼，保持每组 2~3 只基础群，把预算留给机制怪组合
-      const count = Math.min(3, 2 + Number(nightNum >= 4 && g % 2 === 0));
-      spawns.push(...pack(t, side * 0.65, count, 6.6));
+      const side = g % 2 === 0 ? -1.8 : 1.8;
+      // 保持每组 2~3 只基础群，节奏错开
+      const count = Math.min(3, 2 + Number(nightNum >= 5 && g % 2 === 0));
+      spawns.push(...pack(t, side * 0.6, count, 6.4));
 
-      // 基础双翼快狼（随关数递增）
-      if (nightNum >= 2 && (g % 2 === 0 || nightNum >= 5)) {
-        spawns.push(...runners(t + 1.1));
+      // 基础双翼快狼：C-3 起逐步加入，绝不在 C-1/C-2 满屏冲脸
+      if (nightNum >= 3 && (g === 1 || (nightNum >= 6 && g === groups - 1))) {
+        spawns.push(...runners(t + 1.6));
       }
-      // 啃障狼：C-3 起中路拆防线，后段增至 2~3 只
-      if (nightNum >= 3 && (g === 0 || (nightNum >= 6 && g === groups - 1) || (nightNum >= 8 && g === 2))) {
-        spawns.push(breaker(t + 0.5));
+      // 啃障狼：C-3 起出场，后段 2 只
+      if (nightNum >= 3 && (g === 0 || (nightNum >= 7 && g === groups - 1))) {
+        spawns.push(breaker(t + 0.7));
       }
-      // 赤眸精英：C-2 起出场，中后段双翼夹击；C-9 额外强化双翼
-      if (nightNum >= 2 && (g % 2 === 1 || nightNum >= 5)) {
-        spawns.push(elite(t + 0.9, -side));
-      }
-      if ((nightNum >= 6 && g % 2 === 0) || (nightNum >= 9 && g % 2 === 1)) {
-        spawns.push(elite(t + 1.5, side));
+      // 赤眸精英：C-2 起出场，后段渐增
+      if (nightNum >= 2 && (g % 2 === 1 || nightNum >= 7)) {
+        spawns.push(elite(t + 1.2, -side));
       }
       // 远排嚎叫狼：C-4 起出场，后段每关 2 只
-      if (nightNum >= 4 && (g === groups - 1 || (nightNum >= 7 && g === 1))) {
-        spawns.push(howl(t + 1.4));
+      if (nightNum >= 4 && (g === groups - 1 || (nightNum >= 8 && g === 1))) {
+        spawns.push(howl(t + 1.8));
       }
-      // 披甲兽：C-5 起常态登场，C-8/9 混入 0 次直冲，C-9 增至 3 只
-      if (nightNum >= 5 && (g === Math.floor(groups / 2) || (nightNum >= 8 && g === groups - 1) || (nightNum >= 9 && g === 0))) {
-        spawns.push(armor(t + 0.7, { crosses: nightNum >= 8 && g === groups - 1 ? 0 : 1 }));
+      // 披甲兽：C-6 起常态登场，C-9 混入 0 次直冲
+      if (nightNum >= 6 && (g === Math.floor(groups / 2) || (nightNum >= 9 && g === groups - 1))) {
+        spawns.push(armor(t + 0.9, { crosses: nightNum >= 9 && g === groups - 1 ? 0 : 1 }));
       }
 
-      // 三大每日主题全程贯穿 C-1~C-10，显著分化构筑需求
+      // 三大每日主题温和贯穿 C-1~C-10（不和基础波次暴叠加倍）
       if (mod.id === 'swift') {
-        spawns.push(...runners(t + 1.8));
-        if (nightNum >= 5 && g % 2 === 1) {
-          spawns.push(wolf(t + 0.4, -side, 'strafe', 8.8));
-        }
+        if (g % 2 === 0) spawns.push(wolf(t + 1.5, side, 'strafe', 8.0));
+        if (nightNum >= 4 && g === groups - 1) spawns.push(...runners(t + 2.2));
       } else if (mod.id === 'iron') {
-        if (nightNum === 1 && g === 0) {
-          spawns.push(elite(t + 0.8, 0));
-        } else if (nightNum >= 2 && (g === 0 || (nightNum >= 5 && g === 2) || (nightNum >= 7 && g === groups - 1))) {
-          spawns.push(armor(t + 0.6, { crosses: nightNum >= 6 && g > 0 ? 0 : 1 }));
+        if (nightNum === 1 && g === 1) {
+          spawns.push(elite(t + 1.2, 0));
+        } else if (nightNum >= 3 && (g === 0 || (nightNum >= 6 && g === groups - 1) || (nightNum >= 8 && g === 2))) {
+          spawns.push(armor(t + 0.8, { crosses: nightNum >= 7 && g > 0 ? 0 : 1 }));
         }
       } else if (mod.id === 'elite') {
-        spawns.push(elite(t + 0.7, side));
-        if ((nightNum >= 2 && g === 0) || (nightNum >= 6 && g === 2)) {
-          spawns.push(howl(t + 1.3));
+        if (g % 2 === 0) spawns.push(elite(t + 1.0, side));
+        if ((nightNum >= 3 && g === 0) || (nightNum >= 7 && g === 2)) {
+          spawns.push(howl(t + 1.6));
         }
       }
 
-      t += Math.max(2.3, 3.5 - tier * 0.1);
+      t += Math.max(3.2, 4.2 - tier * 0.08);
     }
   }
   spawns.sort((a, b) => a.delay - b.delay);
-  // 收紧挑战晶石预算（C-1: 10, C-2: 12, C-3: 14, C-4~C-10: 16），让营地购买成为真正取舍
-  const crystalBudget = Math.min(16, 8 + 2 * nightNum);
+  // 挑战晶石预算（C-1: 12, C-2: 14, C-3: 16, C-4~C-10: 18），前两关就能顺手买出核心防线/同伴
+  const crystalBudget = Math.min(18, 10 + 2 * nightNum);
   const bossValue = isBoss ? BOSS_CRYSTAL_COUNT * (STANDARD_CRYSTAL_MEAN + BOSS_CRYSTAL_BONUS) : 0;
   const regularBudget = crystalBudget - bossValue;
   const regularSpawns = spawns.filter((spawn) => spawn.type !== 'boss');

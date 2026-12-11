@@ -112,17 +112,17 @@ export function makeDevPreset(kind) {
     return normalize({
       cleared: 6,
       stars: [3, 3, 3, 3, 3, 3, 0, 0, 0, 0],
-      gold: 180,
-      thirdSlot: false,
-      fourthSlot: false,
+      gold: 800,
+      thirdSlot: true,
+      fourthSlot: true,
       extraBlueprint: true,
       armory: [],
-      supplyOwned: [],
-      weapon: 'spear',
-      tool: 'hook',
+      supplyOwned: ['snare_traps', 'flame_gate'],
+      weapon: 'blast',
+      tool: 'magnet',
       party: ['torch_thrower', 'frost_hunter'],
       blueprints: ['spike_barricade', 'knockback'],
-      seen: ['breaker', 'howler'],
+      seen: ['elite', 'breaker'],
     });
   }
   return normalize({
@@ -134,11 +134,11 @@ export function makeDevPreset(kind) {
     extraBlueprint: true,
     armory: ['lance', 'arbalest'],
     supplyOwned: ['crow_scout', 'triple_volley', 'snare_traps', 'flame_gate'],
-    weapon: 'spear',
+    weapon: 'blast',
     tool: 'magnet',
     party: ['torch_thrower', 'frost_hunter', 'arbalest', 'drummer'],
     blueprints: ['spike_barricade', 'frost_pool', 'knockback'],
-    seen: ['breaker', 'howler', 'armor', 'boss'],
+    seen: ['elite', 'breaker', 'howler', 'armor', 'boss'],
   });
 }
 

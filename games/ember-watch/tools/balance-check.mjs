@@ -25,7 +25,7 @@ const CARD_AUDIT = [
   { id: 'torch_radius', name: '扩散火把', cost: 8, kind: 'AOE增幅', baseDps: 0.28, effDps: 0.36, note: '半径 +0.8，聚团增幅约 +0.8~1.1 目标' },
   { id: 'torch_haste', name: '迅投火把', cost: 8, kind: 'AOE攻速', baseDps: 0.25, effDps: 0.38, note: '+32% 火把攻速（叠加越后期越强）' },
   { id: 'frost_hunter', name: '霜晶猎手', cost: 16, kind: '控场+溅射', baseDps: 1 / 2.0, effDps: 0.50 + 0.40, note: '2.0s 1 伤 + 优先未减速 + 1.6m 溅射减速 3 只' },
-  { id: 'arbalest', name: '重弩手', cost: 16, kind: '单体穿甲', baseDps: 1 / 1.65, effDps: 0.78, note: '无甲 1 伤 / 披甲 3 伤破甲，双场景均衡' },
+  { id: 'arbalest', name: '重弩手', cost: 16, kind: '单体穿甲', baseDps: 1 / 2.0, effDps: 0.72, note: '2.0s 冷却，无甲 1 伤 / 披甲 2 伤破甲，3 箭稳收披甲兽' },
   { id: 'drummer', name: '战鼓手', cost: 16, kind: '攻速光环', baseDps: 0, effDps: 0.78, note: '覆盖 56% 时间提速 ~50%，2 名以上主力同伴时超值' },
   { id: 'crow_scout', name: '拾晶鸦', cost: 16, kind: '拾晶+啄伤', baseDps: 1 / 3.2, effDps: 0.31 + 0.35, note: '0.31 DPS + 自动拾晶保经济' },
   { id: 'collector', name: '晶石采集员', cost: 16, kind: '经济', baseDps: 0, effDps: 0.70, note: '每夜 +8 晶石 = +1U，2 夜回本，3 夜起净赚' },
@@ -88,7 +88,7 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
   const torchCap = (Number.isFinite(aoeCap) ? aoeCap : 3) + (loadout.torchRadius || 0);
   const blastCap = 4;
   const arbalestBaseDmg = 1.0;
-  const arbalestArmorDmg = 3.0;
+  const arbalestArmorDmg = 2.0;
 
   while (t < 120) {
     for (const w of list) {
@@ -199,7 +199,7 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
       if (bowCd <= 0 && cur.length) {
         const target = cur.find((w) => w.type === 'armor') || cur.reduce((a, b) => (a.z > b.z ? a : b));
         deal(target, target.type === 'armor' ? arbalestArmorDmg : arbalestBaseDmg, 'single');
-        bowCd = (drumBuff > 0 ? 1.05 : 1.65) / rallyMul;
+        bowCd = (drumBuff > 0 ? 1.3 : 2.0) / rallyMul;
       }
     }
 

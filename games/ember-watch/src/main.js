@@ -741,7 +741,7 @@ function syncEnemyHpBars() {
 // 统一伤害公式：攻击端声明 { rawDmg, isAoe, pierceArmor, isHeadshot, isArbalest }，受击端统一结算
 function computeDamage(w, { rawDmg, isAoe = false, pierceArmor = false, isHeadshot = false, isArbalest = false }) {
   if (w.type === 'armor') {
-    if (isArbalest) return { dmg: 3, hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
+    if (isArbalest) return { dmg: 2, hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
     if (w.state !== 'exposed') {
       if (pierceArmor) return { dmg: rawDmg, hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
       return { dmg: rawDmg * 0.5, hitArmorFront: true, hitWeakFlank: false, usedHeadshot: false };
@@ -3224,7 +3224,7 @@ function animateFrame(now) {
     const rallyMul = 1 + 0.1 * (ownedUpgrades.war_rally || 0);
     if(supports.has('arbalest') && activeWolves.length && (bowTime-=dt)<=0) {
       const target=activeWolves.find(w=>w.type==='armor') || activeWolves.reduce((a,b)=>a.z>b.z?a:b);
-      fireFrostBolt(target,supports.get('arbalest'),'arbalest'); bowTime=(drumBuff?1.05:1.65)/rallyMul;
+      fireFrostBolt(target,supports.get('arbalest'),'arbalest'); bowTime=(drumBuff?1.3:2.0)/rallyMul;
     }
     if(supports.has('crow_scout') && (crowTime-=dt)<=0) {
       const crow = supports.get('crow_scout');
