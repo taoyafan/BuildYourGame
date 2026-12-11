@@ -2380,6 +2380,16 @@ let tapMoved = false;
 function progressNight(night) {
   return OUTPOSTS.slice(0,activePost.id-1).reduce((sum,post)=>sum+post.nights.length,night);
 }
+
+// 每通过一小关立即上报进度/关数/累计时长，避免玩家中途退出丢失成绩。
+// 时长用"历史落账 + 本局累计"只读计算，不调用 recordBattleTime，否则结算会重复累加。
+function submitWaveRanks(clearedWaves, isDaily) {
+  if (clearedWaves <= 0) return;
+  if (isDaily) submitRankScore(3, clearedWaves);
+  else submitRankScore(1, progressNight(clearedWaves));
+  const totalSec = (profile.battleSeconds || 0) + Math.max(0, Math.floor(runBattleSec || 0));
+  if (totalSec > 0) submitRankScore(4, totalSec);
+}
 const tapRaycaster = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const tmpTapWorld = new THREE.Vector3();
@@ -3373,6 +3383,7 @@ function animateFrame(now) {
           waveClearDelay += dt;
           if (waveClearDelay >= 0.95) {
             if (!daily) recordWaveCleared(progressNight(waveIndex + 1));
+            submitWaveRanks(waveIndex + 1, daily);
             if (daily && waveIndex + 1 === 5) unlockAchievement('endless_5');
             if (waveIndex >= WAVES.length - 1) {
               endRun(true);
