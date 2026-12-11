@@ -806,37 +806,74 @@
       font-size: 16px;
       cursor: pointer;
     }
-    /* 设置弹窗 */
+    /* 设置弹窗（与烽火沙盘一致的深松石暖金质感 + 矢量开/关图标 + 滑动开关） */
     #settings-modal {
       position: fixed;
       inset: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(6, 12, 22, 0.78);
+      background: rgba(5, 11, 18, 0.78);
       backdrop-filter: blur(6px);
-      z-index: 36;
+      z-index: 60;
       padding: 16px;
     }
     #settings-modal.hidden { display: none; }
-    .settings-card { max-width: 340px; }
-    .settings-title { font:700 18px Georgia,"Songti SC",serif; color:#ffd98f; }
+    .settings-card {
+      max-width: 332px;
+      background: linear-gradient(160deg, #1b2f38, #101d24);
+      border: 1px solid rgba(212, 182, 118, 0.36);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+    }
+    .settings-title { font: 700 18px Georgia, "Songti SC", serif; color: #ffe4a8; letter-spacing: 1px; }
+    .settings-list { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
     .setting-row {
-      display:flex; align-items:center; justify-content:space-between;
-      padding:14px 2px; border-bottom:1px solid rgba(145,198,255,.18);
-      color:#dcebff; font-size:14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 14px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(164, 198, 212, 0.16);
+      color: #e8f2f5; cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease;
     }
-    .setting-label { display:inline-flex; align-items:center; gap:8px; }
-    .setting-label > span { font-size:16px; line-height:1; }
-    .setting-toggle {
-      min-width:60px; padding:6px 14px; border-radius:999px;
-      border:1px solid rgba(145,198,255,.28); background:rgba(24,38,64,.7);
-      color:#9fb8d8; font-size:13px; font-weight:700; cursor:pointer;
+    .setting-row:active { background: rgba(255, 255, 255, 0.08); }
+    .setting-meta { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .setting-icon {
+      width: 34px; height: 34px; border-radius: 10px; flex: 0 0 34px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(235, 186, 94, 0.14); border: 1px solid rgba(235, 186, 94, 0.36);
+      color: #ffd98a; transition: background 0.18s, border-color 0.18s, color 0.18s;
     }
-    .setting-toggle.on { background:#ff993b; border-color:#ffbe75; color:#190d05; }
+    .setting-row.off .setting-icon {
+      background: rgba(120, 145, 162, 0.12); border-color: rgba(145, 172, 188, 0.22); color: #7f97a8;
+    }
+    .setting-icon svg { width: 19px; height: 19px; display: block; }
+    .setting-text { display: flex; flex-direction: column; gap: 2px; }
+    .setting-text strong { font-size: 14px; font-weight: 700; color: #f2ece0; line-height: 1.2; }
+    .setting-text small { font-size: 11px; color: #9ab3c2; line-height: 1.2; }
+    .setting-switch {
+      position: relative; width: 46px; height: 26px; border-radius: 999px; flex: 0 0 46px;
+      border: 1px solid rgba(154, 184, 200, 0.3); background: rgba(20, 34, 44, 0.9);
+      padding: 0; cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .setting-switch::after {
+      content: ""; position: absolute; top: 2px; left: 2px;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #9db2c0; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+    .setting-switch.on {
+      background: linear-gradient(120deg, #ebb85e, #d48e34);
+      border-color: #ffe09a;
+    }
+    .setting-switch.on::after {
+      transform: translateX(20px);
+      background: #fff9ec;
+    }
     .settings-version {
-      margin-top:16px; text-align:center; color:#8296b4; font-size:11px; letter-spacing:.5px;
+      margin-top: 16px; text-align: center; color: #8da4b2; font-size: 11px; letter-spacing: 0.6px;
     }
+    .gear-svg { width: 17px; height: 17px; display: block; }
+    .atlas-icon-btn .gear-svg { width: 20px; height: 20px; }
 
     .filter-row {
       display: flex;
@@ -1389,7 +1426,7 @@
       <div class="pill" id="hud-wave">第 1 夜</div>
       <div class="pill" id="hud-kills">击退 0</div>
     </div>
-    <div class="topbar-actions"><button class="pill" type="button" id="pause-btn" aria-label="暂停守夜" hidden><span class="pause-bars" aria-hidden="true"><i></i><i></i></span></button><button class="pill" id="mute-btn" aria-label="设置">⚙</button></div>
+    <div class="topbar-actions"><button class="pill" type="button" id="pause-btn" aria-label="暂停守夜" hidden><span class="pause-bars" aria-hidden="true"><i></i><i></i></span></button><button class="pill" type="button" id="mute-btn" aria-label="设置"><svg class="gear-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
   </div>
 
   <div id="hud-builds"></div>
@@ -1457,7 +1494,7 @@
   <div id="atlas-bar">
     <div id="atlas-gold"></div>
     <button class="atlas-icon-btn" id="atlas-rank-btn" type="button" aria-label="排行榜与成就">🏆</button>
-    <button class="atlas-icon-btn" id="atlas-settings-btn" type="button" aria-label="设置">⚙</button>
+    <button class="atlas-icon-btn" id="atlas-settings-btn" type="button" aria-label="设置"><svg class="gear-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
   <section id="route-panel" aria-label="微光守望" hidden></section>
   <section id="field-overlay" class="field-layer" role="dialog" aria-modal="true" aria-labelledby="field-title" hidden>
@@ -1545,13 +1582,27 @@
         <strong class="settings-title">设置</strong>
         <button class="close-btn" id="settings-close" type="button">×</button>
       </div>
-      <div class="setting-row">
-        <span>音效</span>
-        <button class="setting-toggle" id="settings-sound" type="button" aria-label="切换音效">开</button>
-      </div>
-      <div class="setting-row">
-        <span>震动</span>
-        <button class="setting-toggle" id="settings-haptic" type="button" aria-label="切换震动">开</button>
+      <div class="settings-list">
+        <div class="setting-row" id="settings-sound-row">
+          <div class="setting-meta">
+            <span class="setting-icon" id="settings-sound-icon" aria-hidden="true"></span>
+            <div class="setting-text">
+              <strong>音效</strong>
+              <small id="settings-sound-state">已开启</small>
+            </div>
+          </div>
+          <button class="setting-switch on" id="settings-sound" type="button" role="switch" aria-checked="true" aria-label="切换音效"></button>
+        </div>
+        <div class="setting-row" id="settings-haptic-row">
+          <div class="setting-meta">
+            <span class="setting-icon" id="settings-haptic-icon" aria-hidden="true"></span>
+            <div class="setting-text">
+              <strong>震动</strong>
+              <small id="settings-haptic-state">已开启</small>
+            </div>
+          </div>
+          <button class="setting-switch on" id="settings-haptic" type="button" role="switch" aria-checked="true" aria-label="切换震动"></button>
+        </div>
       </div>
       <div class="settings-version">微光守望 · 版本 <span id="settings-version"></span></div>
     </div>

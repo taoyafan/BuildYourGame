@@ -60,6 +60,8 @@ import {
   triggerHaptic,
   setHapticsEnabled,
   isHapticsEnabled,
+  loadContainerData,
+  saveContainerData,
   submitRankScore,
   fetchRankBoard,
 } from './xhs-bridge.js';
@@ -2606,37 +2608,102 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
 }
 elStartBtn.addEventListener('click', () => openMap());
 document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal('rank'));
-function syncMuteButtons() {
-  const soundToggle = document.getElementById('settings-sound');
-  if (soundToggle) {
-    soundToggle.textContent = sound.muted ? '关' : '开';
-    soundToggle.classList.toggle('on', !sound.muted);
+const SETTINGS_STORAGE_KEY = 'ember_watch_settings_1';
+const ICON_SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9.2 9.2 0 0 1 0 13"/></svg>';
+const ICON_SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
+const ICON_HAPTIC_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="4" width="9" height="16" rx="2"/><line x1="11" y1="17" x2="13" y2="17"/><path d="M4.2 8.5c-.9 2-.9 5 0 7"/><path d="M19.8 8.5c.9 2 .9 5 0 7"/></svg>';
+const ICON_HAPTIC_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="4" width="9" height="16" rx="2"/><line x1="3" y1="3" x2="21" y2="21"/></svg>';
+
+function saveUserSettings() {
+  const payload = { muted: Boolean(sound.muted), haptics: isHapticsEnabled() };
+  try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload)); } catch (_) {}
+  saveContainerData(SETTINGS_STORAGE_KEY, payload);
+}
+
+async function initUserSettings() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)); } catch (_) {}
+  const remote = await loadContainerData(SETTINGS_STORAGE_KEY);
+  if (remote && remote.data && typeof remote.data === 'object') saved = remote.data;
+  if (saved) {
+    if (typeof saved.muted === 'boolean') sound.muted = saved.muted;
+    if (typeof saved.haptics === 'boolean') setHapticsEnabled(saved.haptics);
   }
+  syncSettingsPanel();
+}
+
+function syncMuteButtons() {
+  const on = !sound.muted;
+  const soundToggle = document.getElementById('settings-sound');
+  const soundRow = document.getElementById('settings-sound-row');
+  const soundIcon = document.getElementById('settings-sound-icon');
+  const soundState = document.getElementById('settings-sound-state');
+  if (soundToggle) {
+    soundToggle.classList.toggle('on', on);
+    soundToggle.setAttribute('aria-checked', String(on));
+  }
+  if (soundRow) soundRow.classList.toggle('off', !on);
+  if (soundIcon) soundIcon.innerHTML = on ? ICON_SOUND_ON : ICON_SOUND_OFF;
+  if (soundState) soundState.textContent = on ? '已开启' : '已关闭';
 }
 const elSettingsModal = document.getElementById('settings-modal');
+let settingsOrigin = null;
 function syncSettingsPanel() {
   syncMuteButtons();
   const on = isHapticsEnabled();
   const hapticToggle = document.getElementById('settings-haptic');
+  const hapticRow = document.getElementById('settings-haptic-row');
+  const hapticIcon = document.getElementById('settings-haptic-icon');
+  const hapticState = document.getElementById('settings-haptic-state');
   if (hapticToggle) {
-    hapticToggle.textContent = on ? '开' : '关';
     hapticToggle.classList.toggle('on', on);
+    hapticToggle.setAttribute('aria-checked', String(on));
   }
+  if (hapticRow) hapticRow.classList.toggle('off', !on);
+  if (hapticIcon) hapticIcon.innerHTML = on ? ICON_HAPTIC_ON : ICON_HAPTIC_OFF;
+  if (hapticState) hapticState.textContent = on ? '已开启' : '已关闭';
 }
 function openSettings() {
+  if (!elSettingsModal.classList.contains('hidden')) return;
+  if (gameState === 'playing') {
+    settingsOrigin = gameState;
+    gameState = 'reading';
+    resetAimGesture();
+  } else {
+    settingsOrigin = null;
+  }
   syncSettingsPanel();
   elSettingsModal.classList.remove('hidden');
 }
-document.getElementById('atlas-settings-btn').addEventListener('click', openSettings);
-document.getElementById('settings-close').addEventListener('click', () => elSettingsModal.classList.add('hidden'));
-document.getElementById('settings-sound').addEventListener('click', () => {
+function closeSettings() {
+  if (elSettingsModal.classList.contains('hidden')) return;
+  elSettingsModal.classList.add('hidden');
+  if (settingsOrigin && gameState === 'reading') {
+    gameState = settingsOrigin;
+  }
+  settingsOrigin = null;
+}
+function toggleSoundSetting() {
   sound.muted = !sound.muted;
   syncMuteButtons();
-});
-document.getElementById('settings-haptic').addEventListener('click', () => {
-  setHapticsEnabled(!isHapticsEnabled());
+  saveUserSettings();
+  if (!sound.muted) { sound.unlock(); sound.playUpgradePick(); }
+}
+function toggleHapticSetting() {
+  const next = !isHapticsEnabled();
+  setHapticsEnabled(next);
   syncSettingsPanel();
+  saveUserSettings();
+  if (next) triggerHaptic('light');
+}
+document.getElementById('atlas-settings-btn').addEventListener('click', openSettings);
+document.getElementById('settings-close').addEventListener('click', closeSettings);
+elSettingsModal.addEventListener('click', (e) => {
+  if (e.target === elSettingsModal) closeSettings();
 });
+document.getElementById('settings-sound-row').addEventListener('click', toggleSoundSetting);
+document.getElementById('settings-haptic-row').addEventListener('click', toggleHapticSetting);
+initUserSettings();
 window.addEventListener('keydown', (e) => {
   if (!document.getElementById('reward-screen').hidden || !elRankModal.classList.contains('hidden') || !elSettingsModal.classList.contains('hidden')) return;
   if ((e.code === 'Space' || e.code === 'KeyR') && (gameState === 'gameover' || gameState === 'victory' || gameState === 'title')) {
