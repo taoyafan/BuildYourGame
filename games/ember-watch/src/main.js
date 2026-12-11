@@ -1572,7 +1572,7 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
       loot.spawnCrystal(w.x + offset * 0.9, w.z - Math.abs(offset) * 0.5, val, { beam: true, scale: 1.25 });
     }
   } else {
-    const drop = daily ? WAVES[waveIndex].crystalDrop : null;
+    const drop = WAVES[waveIndex]?.crystalDrop || null;
     const precision = isHeadshot || isAir;
     const chance = Math.min(1, drop
       ? stats.crystalChance * drop.chanceScale * (precision ? 1.2 : 1)

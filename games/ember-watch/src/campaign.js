@@ -179,21 +179,30 @@ function createChallengeStage(nightNum, mod) {
   spawns.sort((a, b) => a.delay - b.delay);
   // 挑战晶石预算（C-1: 12, C-2: 14, C-3: 16, C-4~C-10: 18），前两关就能顺手买出核心防线/同伴
   const crystalBudget = Math.min(18, 10 + 2 * nightNum);
-  const bossValue = isBoss ? BOSS_CRYSTAL_COUNT * (STANDARD_CRYSTAL_MEAN + BOSS_CRYSTAL_BONUS) : 0;
-  const regularBudget = crystalBudget - bossValue;
-  const regularSpawns = spawns.filter((spawn) => spawn.type !== 'boss');
-  const chances = regularSpawns.map((spawn) => ENEMY_STATS[spawn.type].crystalChance);
-  const expectedDrops = chances.reduce((sum, chance) => sum + chance, 0);
-  // 稀疏关卡适当提高掉率，密集关卡优先降低面值。
-  const chanceScale = Math.min(1 / Math.max(...chances), regularBudget / expectedDrops,
-    Math.max(1, regularBudget / (5 * expectedDrops)));
   return {
     name: `挑战模式 · 第 ${nightNum} 关`,
     subtitle: `${mod.name} · ${mod.desc}`,
     spawns: spawns.map(scaleWolf),
     kind: isBoss ? 'boss' : nightNum % 5 === 0 ? 'elite' : 'normal',
-    crystalDrop: { chanceScale, meanValue: regularBudget / (expectedDrops * chanceScale) },
+    crystalDrop: buildCrystalDrop(spawns, crystalBudget, isBoss),
   };
+}
+
+function buildCrystalDrop(spawns, totalBudget, hasBoss = false) {
+  const bossValue = hasBoss ? BOSS_CRYSTAL_COUNT * (STANDARD_CRYSTAL_MEAN + BOSS_CRYSTAL_BONUS) : 0;
+  const regularBudget = Math.max(2, totalBudget - bossValue);
+  const regularSpawns = spawns.filter((spawn) => spawn.type !== 'boss');
+  if (!regularSpawns.length) return null;
+  const chances = regularSpawns.map((spawn) => (ENEMY_STATS[spawn.type] || ENEMY_STATS.straight).crystalChance);
+  const expectedDrops = chances.reduce((sum, chance) => sum + chance, 0);
+  if (expectedDrops <= 0) return null;
+  // 稀疏关卡适当提高掉率至 100% 避免脸黑断穷，密集关卡优先降低面值防通胀
+  const chanceScale = Math.min(
+    1 / Math.max(...chances),
+    regularBudget / expectedDrops,
+    Math.max(1, regularBudget / (5 * expectedDrops))
+  );
+  return { chanceScale, meanValue: regularBudget / (expectedDrops * chanceScale) };
 }
 
 // 直接击杀不给晶石（reward: 0），战场晶石 100% 通过地面随机晶石拾取飘字获得
@@ -244,3 +253,15 @@ export function rollChallengeCrystalValue(meanValue) {
   return lower + Number(Math.random() < value - lower);
 }
 export const HEAL_ITEM = { id: 'campfire_heal', icon: '❤️', name: '篝火疗伤', tag: '恢复', cost: 10, desc: '恢复 1 颗心（上限 3）。' };
+
+// 为主线（除 1-1 教学夜外）统一挂载按夜晶石预算，消除少怪新怪夜脸黑断穷
+for (const post of OUTPOSTS) {
+  post.nights.forEach((n, nightIdx) => {
+    if (post.id === 1 && nightIdx === 0) return;
+    const base = post.id <= 2 ? 8 : post.id <= 5 ? 10 : post.id <= 7 ? 12 : 14;
+    const cap = post.id <= 2 ? 10 : post.id <= 5 ? 12 : post.id <= 7 ? 14 : 18;
+    const budget = Math.min(cap, base + nightIdx);
+    const hasBoss = n.kind === 'boss' || n.spawns.some((s) => s.type === 'boss');
+    n.crystalDrop = buildCrystalDrop(n.spawns, budget, hasBoss);
+  });
+}
