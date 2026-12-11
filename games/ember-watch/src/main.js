@@ -1324,7 +1324,9 @@ function rollShopOffers(prevIds = []) {
 function canRefreshShop() {
   const shown = shopOffers.map((o) => o.card.id);
   const all = getCampCandidateIds();
-  return all.some((id) => !shown.includes(id));
+  if (all.some((id) => !shown.includes(id))) return true;
+  // 后期兜底卡等可叠加卡买完后也允许刷新补货，避免有晶石花不出去
+  return shopOffers.some((o) => o.sold && (ownedUpgrades[o.card.id] || 0) < o.card.maxStacks);
 }
 
 function persistRunCheckpoint() {
