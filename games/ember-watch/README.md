@@ -27,6 +27,24 @@ node --test games/ember-watch/test/canvas-ui.test.mjs
 
 ## 美术和音乐
 
+### 商店展示素材
+
+本轮素材保存在 [store/0.6.3/](store/0.6.3/)，供 TapTap 和小红书复用。目录版本对应取景时的游戏版本。素材独立于运行时资源，不随游戏包分发。
+
+| 展示位置 | 文件 | 像素尺寸 |
+| --- | --- | --- |
+| TapTap、小红书共用图标 | [icon.png](store/0.6.3/icon.png) | 1254 × 1254 |
+| TapTap 横版宣传图 | [taptap-banner.jpg](store/0.6.3/taptap-banner.jpg) | 1920 × 1080 |
+| TapTap 方版宣传图 | [taptap-square.jpg](store/0.6.3/taptap-square.jpg) | 1440 × 1440 |
+| 小红书竖版封面 | [xhs-cover.png](store/0.6.3/xhs-cover.png) | 1086 × 1448 |
+| TapTap 竖屏截图 | [screenshots/](store/0.6.3/screenshots/) | 840 × 1800 |
+
+图标和宣传图由 AI 根据本作的影狼、烽火台与极光雪原创作。改版时优先参考[横版原图](store/0.6.3/originals/banner.png)与[方版原图](store/0.6.3/originals/square.png)。图标和小红书封面本身就是原图。
+
+截图取自 0.6.3 游戏渲染画面，按文件名前缀依次展示狼王、沙盘、北岸桥头堡、配队、蓄力瞄准和营地。界面或玩法变化后请从新版游戏重新取景，按版本另存并更新本表。上传回执、二维码和临时素材留在仓库外或已忽略的 `dist/` 中。
+
+### 游戏内资源
+
 - 在游戏目录运行 `node tools/render-items.mjs`，从同伴、设施模型与专用道具模型重新绘制透明图集 [assets/items.png](assets/items.png)。格位顺序与 [src/item-icons.js](src/item-icons.js) 对应。三端构建均携带同一张图集。
 - [src/score.js](src/score.js) 使用 Web Audio 缓存短音色，按场景实时编排乐句。音效和音乐分别保存开关。
 
