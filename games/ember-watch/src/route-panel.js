@@ -16,16 +16,16 @@ const kit = {
   blast: '命中爆开火焰，灼伤周围狼群。',
   lance: '贯穿正面甲板，直伤披甲兽。',
   hook: '轻点雪地晶石，把晶石钩回手边。',
-  magnet: '轻点战场，一次吸回落点周围一片晶石。',
+  magnet: '轻点晶石，吸回周围 5 米内最多 4 颗。',
   torch_thrower: '向领头狼投火把，灼伤周围狼群。',
   frost_hunter: '自动投出霜晶，减速领头影狼。',
   arbalest: '自动发射重弩，优先射击披甲兽。',
   collector: '部署后，每夜进营地额外获得 8 晶石。',
   drummer: '周期擂鼓，短时加快同伴攻击。',
-  crow_scout: '周期飞出自动拾取战场晶石，并啄伤附近小怪。',
+  crow_scout: '每次最多拾 3 颗，独立啄击。每捡 3 颗强化下一击。',
   spike_barricade: '阻住中路普通狼；啃障狼咬三口拆毁。',
   frost_pool: '经过池面的敌人持续减速。',
-  knockback: '满蓄命中时震退附近敌人，打断啃障与嚎叫。',
+  knockback: '满蓄命中震退狼群，使其失衡，可打断扑击、啃障与呼援。',
   triple_volley: '满蓄松手额外甩出 2 支伴随标枪。',
   snare_traps: '雪道中段埋设 3 枚捕兽夹，定身踩中影狼 2 秒。',
   flame_gate: '雪道立起烈焰门，标枪穿门即点燃爆开火海。',
@@ -43,21 +43,21 @@ export function insignia(parent, id, category = itemKind(id)) {
   parent.appendChild(marker);
 }
 export function rewardIcon(postId) {
-  return ['coin','torch_thrower','spike_barricade','knockback','frost_hunter','blast','magnet',null,'collector','frost_pool','drummer'][postId];
+  return ['coin','torch_thrower','spike_barricade','frost_hunter','knockback','blast','magnet',null,'collector','frost_pool','drummer'][postId];
 }
 const REWARD_INFO = [
   ['新同伴 · 永久解锁', ['火把掷手'], '自动向领头狼投火把，灼伤周围狼群', '已自动加入首发'],
-  ['新蓝图 · 永久解锁', ['拒马蓝图'], '营地可架设拒马，拦住中路冲锋', '已自动放入后援'],
-  ['新蓝图 · 永久解锁', ['震退蓝图'], '满蓄命中震退附近敌人，打断啃障与嚎叫', '已自动放入后援'],
-  ['新同伴 · 永久解锁', ['霜晶猎手'], '自动投出霜晶，减速领头影狼', '可在配队页放入后援'],
+  ['新蓝图 · 永久解锁', ['拒马蓝图'], '营地可架设拒马，拦住中路冲锋', '前往配队，装入后援马车'],
+  ['新同伴 · 永久解锁', ['霜晶猎手'], '自动投出霜晶，减速领头影狼', '已加入后援，可换到首发'],
+  ['新蓝图 · 开放首发蓝图位', ['震退蓝图'], '满蓄命中震退狼群，打断扑击与呼援', '已装入首发，第一夜生效'],
   ['新武器 · 永久解锁', ['范围标枪'], '命中爆开火焰，灼伤周围狼群', '可在配队页切换首发'],
-  ['新副具 · 永久解锁', ['磁吸器'], '轻点战场，一次吸回落点周围一片晶石', '可在配队页切换首发'],
+  ['新副具 · 永久解锁', ['磁吸器'], '轻点晶石，吸回周围 5 米内最多 4 颗', '可在配队页切换首发'],
   ['永久军备 · 二选一', ['贯甲矛 / 重弩手'], '选择一件立刻收入配队，另一件将上架军需', '直接点选领取'],
   ['新同伴 · 永久解锁', ['晶石采集员'], '部署后每夜进营地额外带回 8 晶石', '可在配队页加入首发或后援'],
   ['新蓝图 · 永久解锁', ['霜池蓝图'], '经过池面的敌人持续减速', '可在配队页放入后援'],
   ['新同伴 · 永久解锁', ['战鼓手'], '周期擂鼓，短时加快同伴攻击', '可在配队页加入首发或后援'],
 ];
-const REWARD_GROUPS = ['allies','blueprints','blueprints','allies','weapons','tools','all','allies','blueprints','allies'];
+const REWARD_GROUPS = ['allies','blueprints','allies','blueprints','weapons','tools','all','allies','blueprints','allies'];
 export function rewardGroup(postId) {
   return REWARD_GROUPS[postId - 1] || 'all';
 }
@@ -88,7 +88,9 @@ export function routePanel(p, select, launch) {
   let delayGuide = false, guideFrame = 0;
   const lessons = {
     leader: ['starter-section','点「配队」查看刚加入的首发同伴。','火把掷手已加入首发。首发的主武器、副具和同伴一开战就能上场。'],
-    blueprints: ['reserve-bp','点「配队」查看刚获得的拒马蓝图。','拒马已放入后援蓝图。带上的蓝图会出现在营地商店，花晶石就能部署。'],
+    blueprints: ['reserve-bp','点「配队」查看刚获得的拒马蓝图。','马车已装上拒马蓝图。守过第一夜，去营地花晶石建造。'],
+    frontPlan: ['front-plan','首发蓝图位开放了，去配队看看震退。','首发蓝图开场免费生效。点此格可更换，后援马车里的蓝图仍需在营地部署。'],
+    magnet: ['slot-tool','获得稀有副具「磁吸器」，点配队换上它。','磁吸器已装备。轻点一颗晶石，同时吸回附近最多 4 颗。'],
     reserve: ['reserve-ally','点「配队」查看后援同伴霜晶猎手。','霜晶猎手已加入后援。可在营地花晶石招入，也可以在出征前换到首发。'],
   };
   const packGuide = () => Boolean(lessons[p.guide]) || p.guide === 'weapon';
@@ -106,11 +108,12 @@ export function routePanel(p, select, launch) {
     guideNodes = [];
   }
   function finishCurrentGuide() {
+    if(p.guide==='magnet') p.magnetHintDone=true;
+    if(p.guide==='supply') p.supplyLessonDone=true;
     const next = advanceGuide(p);
     supplyStep = 0;
     clearSpotlight();
-    // 串联的下一个引导如果入口在沙盘（补给 / 挑战模式），自动切回沙盘立刻衔接
-    if (next === 'supply' || next === 'endless') {
+    if (next === 'endless') {
       page = 'map';
       armedSlot = null;
       pickedAlly = '';
@@ -127,6 +130,7 @@ export function routePanel(p, select, launch) {
     const tip = element(panel, 'section', '');
     tip.dataset.canvasGuide = 'true';
     element(tip, 'p', text);
+    if(actionBtn?.optional) tip.dataset.optional='1';
     if (actionBtn) button(tip, actionBtn.label || '知道了', actionBtn.onClick || finishCurrentGuide);
     target.dataset.focusGuide = 'true';
     guideNodes.push(tip);
@@ -141,14 +145,23 @@ export function routePanel(p, select, launch) {
       if (lessons[g]) {
         const [target, prompt, detail] = lessons[g];
         if (page === 'map') {
-          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), prompt);
+          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), prompt,
+            g==='magnet' && p.magnetHintDone ? {label:'稍后再换',optional:true} : undefined);
         } else if (page === 'pack') {
+          if(g==='blueprints' && !p.blueprints.includes('spike_barricade')) {
+            if(group!=='blueprints'){group='blueprints'; render(); return;}
+            showSpotlight(panel.querySelector('[data-item="spike_barricade"]'),'点拒马蓝图，把它装上后援马车。马车会把它带到营地。');
+            return;
+          }
+          if(g==='magnet' && p.tool!=='magnet'){
+            if(armedSlot?.kind==='tool') showSpotlight(panel.querySelector('[data-item="magnet"]'),'选择磁吸器，一次收回多颗晶石。');
+            else showSpotlight(panel.querySelector('[data-guide="slot-tool"]'),'点首发副具格，换下拾取钩爪。');
+            return;
+          }
           showSpotlight(panel.querySelector('[data-guide="' + target + '"]'), detail, { label: '知道了' });
         }
       } else if (g === 'supply') {
-        if (page === 'map') {
-          showSpotlight(panel.querySelector('[data-guide="open-supply"]'), '补给已开放！点这里先看看军需蓝图和每日招募。');
-        } else if (page === 'supply') {
+        if (page === 'supply') {
           if (supplyStep === 0) {
             if (supplyTab !== 'armory') { supplyTab = 'armory'; render(); return; }
             showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「军需」里可用金币直接兑换防线蓝图「捕兽夹」与「烈焰门」，后续还可补全旧矿道军备。', {
@@ -191,6 +204,7 @@ export function routePanel(p, select, launch) {
     recruitResult = null;
     armedSlot = null;
     pickedAlly = '';
+    if(next==='supply' && !p.supplyLessonDone && !p.guide) p.guide='supply';
     if (next === 'supply' && p.guide === 'supply') {
       supplyStep = 0;
       supplyTab = 'armory';
@@ -297,7 +311,7 @@ export function routePanel(p, select, launch) {
     }
     const tabs = element(panel, 'div', '', 'kit-tabs');
     const pack = button(tabs, '配队', () => {
-      if (packGuide()) group = 'all';
+      if (packGuide()) group = p.guide==='blueprints'?'blueprints':'all';
       changePage('pack');
     });
     pack.dataset.guide = 'open-pack';
@@ -374,7 +388,7 @@ export function routePanel(p, select, launch) {
       onClick: () => armSlot('weapon', 0, 'weapons'),
     });
     slotBox(startRow, {
-      starter: true, itemId: p.tool, aria: '副具：' + ITEM_NAMES[p.tool],
+      starter: true, guideId:'slot-tool', itemId: p.tool, aria: '副具：' + ITEM_NAMES[p.tool],
       chosen: armedSlot && armedSlot.kind === 'tool',
       onClick: () => armSlot('tool', 0, 'tools'),
     });
@@ -389,6 +403,13 @@ export function routePanel(p, select, launch) {
         },
       });
     }
+
+    if(p.cleared>=4) slotBox(startRow,{
+      starter:true, guideId:'front-plan', itemId:p.frontPlan, emptyKind:'blueprints',
+      aria:'首发蓝图：'+(ITEM_NAMES[p.frontPlan]||'空'),
+      chosen:armedSlot?.kind==='frontPlan',
+      onClick:()=>armSlot('frontPlan',0,'blueprints'),
+    });
 
     // Show the entire row from day one. Spare positions open with the collection.
     // Preserve any previously purchased empty positions.
@@ -453,22 +474,23 @@ export function routePanel(p, select, launch) {
       }
       for (const id of ids) {
         if (kind === 'blueprints') {
-          const equipped = p.blueprints.includes(id);
-          itemCard(scroll, id, equipped ? '后援' : '', () => {
-            if (equipped) {
-              p.blueprints = p.blueprints.filter(other => other !== id);
-            } else if (armedSlot && armedSlot.kind === 'blueprint' && armedSlot.index < p.blueprints.length) {
-              p.blueprints[armedSlot.index] = id;
-              armedSlot = null;
-            } else if (p.blueprints.length < bpCap) {
-              p.blueprints.push(id);
-              armedSlot = null;
-            } else {
-              slotPopup = { text: '蓝图格已满，先点上方蓝图格替换' };
-              render();
-              return;
-            }
-            slotPopup = null; saveExpedition(p); render();
+          const front=p.frontPlan===id, at=p.blueprints.indexOf(id);
+          itemCard(scroll,id,front?'首发':at>=0?'后援':p.guide==='blueprints'?'装入后援':'',()=>{
+            const slot=armedSlot?.kind;
+            if(slot==='frontPlan'){
+              if(at>=0) p.blueprints.splice(at,1,...(p.frontPlan?[p.frontPlan]:[]));
+              p.frontPlan=front?'':id;
+            } else if(slot==='blueprint'){
+              const to=Math.min(armedSlot.index,p.blueprints.length);
+              const old=p.blueprints[to];
+              if(front) p.frontPlan=old||'';
+              if(at>=0 && old) p.blueprints[at]=old;
+              if(at<0 || old) p.blueprints[to]=id;
+            } else if(front) p.frontPlan='';
+            else if(at>=0) p.blueprints.splice(at,1);
+            else if(p.blueprints.length<bpCap) p.blueprints.push(id);
+            else {slotPopup={text:'先点上方首发或后援蓝图格，再选替换项'};render();return;}
+            armedSlot=null; slotPopup=null; saveExpedition(p); render();
           });
         } else if (kind === 'allies') {
           const at = p.party.indexOf(id);
@@ -788,6 +810,11 @@ export function routePanel(p, select, launch) {
     show(initialPage = 'map', initialGroup = 'all', initialSupplyTab = '') {
       busy = false;
       page = initialPage;
+      if(page==='map' && !p.guide && p.cleared>=6 && p.tool==='hook' && !p.magnetHintDone){
+        p.guide='magnet';
+        p.magnetHintDone=true;
+        saveExpedition(p);
+      }
       group = initialGroup || 'all';
       if (initialSupplyTab) supplyTab = initialSupplyTab;
       supplyStep = 0;

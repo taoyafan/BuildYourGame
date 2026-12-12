@@ -36,7 +36,7 @@ function crystalLesson(g,view,crystal,now) {
   g.shadowBlur=0;
   const tx=Math.min(view.width-66,Math.max(66,x)),ty=Math.max(view.top+24,y-68);
   box(g,tx-60,ty-16,120,32,16,'#ffd98a');
-  g.font='700 15px '+sans; g.fillStyle='#241708'; g.fillText('轻点这颗晶石',tx,ty);
+  g.font='700 15px '+sans; g.fillStyle='#241708'; g.fillText(crystal.magnet?'轻点吸取周围':'轻点这颗晶石',tx,ty);
   g.translate(x,y+6+13*pulse);
   g.beginPath(); g.moveTo(-4,14); g.lineTo(-4,0);
   g.bezierCurveTo(-4,-6,3,-6,3,0); g.lineTo(3,7); g.lineTo(13,10);
@@ -56,7 +56,7 @@ export function createBattleEffects(layer) {
     if (toast && toast.until <= now) toast = null;
     while (popups.length && popups[0].until <= now) popups.shift();
     const { tutorial, crystal, intel, bars, flash } = state;
-    const animated = tutorial || popups.length || bars.length || crystal || flash;
+    const animated = state.combo>=2 || tutorial || popups.length || bars.length || crystal || flash;
     const key = [width, height, view.ratio, view.bottom, top, hudBottom, banner?.title, toast?.title, intel].join('|');
     if (!animated && key === previous) return;
     previous = animated ? '' : key;
@@ -105,6 +105,18 @@ export function createBattleEffects(layer) {
       g.fillText(banner.title,width/2,y,width-36);
       g.restore();
       if (banner.sub) note(banner.sub, y + 33, '#d5eeed', 12);
+    }
+    if(state.combo>=2){
+      const pulse=Math.max(0,(state.comboTime-2.28)/.22);
+      g.save(); g.textAlign='right';
+      g.shadowColor='#081524'; g.shadowBlur=5;
+      g.globalAlpha=Math.min(1,state.comboTime*3);
+      g.fillStyle=state.combo>=5?'#ffc465':'#fff4ca';
+      g.font='italic 800 '+Math.round(22+5*pulse)+'px system-ui';
+      g.fillText(state.combo,width-49,y+55);
+      g.font='bold 13px system-ui'; g.fillText('连杀',width-18,y+57);
+      g.fillRect(width-18-60*state.comboTime/2.5,y+72,60*state.comboTime/2.5,2);
+      g.restore();
     }
     if (intel) note(intel,height-view.bottom-94,'#ffde9f');
     if (tutorial) aimLesson(g,width,height,state.lessonAge);

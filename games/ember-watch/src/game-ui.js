@@ -1,3 +1,4 @@
+import { loadItemArt } from './item-icons.js';
 import { createBattleEffects } from './battle-effects.js';
 import { createPanelSurface } from './canvas-panel.js';
 import { drawBattleHud, drawAtlasHud } from './battle-hud.js';
@@ -32,6 +33,7 @@ export function createGameUI(host) {
   host.listen(surface);
   host.onResize(updateLayout);
   updateLayout();
+  loadItemArt(updateLayout);
   let base = null, overlay = null;
   function show(model) {
     surface.show(model);

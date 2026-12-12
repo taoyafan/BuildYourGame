@@ -160,7 +160,7 @@ let rubbleTime=0;
 let drumTime=0;
 let drumBuff=0;
 let bowTime=0;
-let crowTime=0;
+let crowTime=0, peckTime=0, feathers=0, magnetPrompt=0;
 let runBattleSec=0;
 let nightPickedCrystals=0;
 let healBuys=0;
@@ -491,6 +491,7 @@ if (elAtlasFollowHint) {
 // ==========================================
 // 5. 游戏状态 & 局内肉鸽构筑
 // ==========================================
+let resultMusic=null;
 let gameState = 'title'; // 'title' | 'playing' | 'upgrade' | 'victory' | 'gameover'
 let waveIndex = 0;
 let waveTimer = 0;
@@ -535,6 +536,11 @@ let quiverRegen = 0;
 let embers = 0;
 let embersEarned = 0;
 let shopOffers = [];
+let runPlan='', raising=null;
+function carriedPlans() {
+  return runPlan==='spike_barricade' && !ownedUpgrades[runPlan]
+    ? [runPlan,...profile.blueprints] : profile.blueprints;
+}
 const offeredBlueprints = new Set();
 let shopRefreshCost = SHOP_REFRESH_BASE;
 
@@ -566,6 +572,48 @@ let flameGate = null;
 let spikeBarricade = null;
 
 let hitstopTimer = 0;
+// One impact envelope per release, shared by the entire volley.
+function impact(shot,duration) {
+  if(duration<=shot.hold) return;
+  hitstopTimer=Math.max(hitstopTimer,duration-shot.hold);
+  shot.hold=duration;
+  if(!shot.buzzed) triggerHaptic(duration>=.07?'heavy':'light');
+  shot.buzzed=true;
+}
+function breakAction(w) {
+  const howl=w.state==='howl';
+  const bite=w.type==='breaker' && w.state==='blocked' && w.blockSource==='barricade';
+  if(!howl && !bite && w.state!=='pounce') return '';
+  if(howl) {
+    w.stopHowl?.(); w.stopHowl=null;
+    w.visual.circle.visible=false;
+    spawnShards(w.visual.root.position.clone().add(new THREE.Vector3(0,1,0)),null,false,7);
+  }
+  w.state='run';
+  w.blockTimer=0;
+  w.visual.root.rotation.x=0;
+  w.recoil=.32;
+  w.pounceSoundPlayed=false;
+  return howl?'呼援打断':bite?'啃咬打断':'凌空震退';
+}
+function repel(center,shot) {
+  if(!ownedUpgrades.knockback || !shot) return '';
+  let interrupted='';
+  let wave=false;
+  for(const w of activeWolves){
+    if(w.type==='boss'||shot.pushed.has(w)||Math.hypot(center.x-w.x,center.z-w.z)>5) continue;
+    if(!['howl','pounce','blocked','run','exposed'].includes(w.state)) continue;
+    wave=true;
+    shot.pushed.add(w);
+    interrupted=breakAction(w)||interrupted;
+    w.stagger=w.isElite ? .3:.6;
+    w.impulse=w.isElite?2.4:3.8;
+    // Do not snap a late leaper back to its original launch point on recovery.
+    if(w.z>w.pounceZ) w.impulse+=w.z-w.pounceZ;
+  }
+  if(wave) shockwaves.push(createFlameShockwave(scene,center,5,0xffdb73));
+  return interrupted;
+}
 let shakeIntensity = 0;
 let damageFlash = 0;
 let reloadTimer = 0;
@@ -676,20 +724,24 @@ function startWolfDeath(w, knockDir, isGold = false) {
   const dx = knockDir ? knockDir.x : 0;
   const dz = knockDir ? knockDir.z : -1;
   const len = Math.hypot(dx, dz) || 1;
-  w.visual.setFlash(1.0);
+  w.stopHowl?.();
+  if(w.visual.circle) w.visual.circle.visible=false;
+  w.visual.fracture(isGold);
+  w.visual.setFlash(.78);
   dyingWolves.push({
     visual: w.visual,
     vx: (dx / len) * (w.isElite ? 4.8 : 6.4),
     vy: w.isElite ? 1.5 : 2.1,
     vz: (dz / len) * (w.isElite ? 4.8 : 6.4),
     age: 0,
-    duration: 0.2,
+    duration: isGold ? .34 : .26,
     baseScale: w.visual.root.scale.x,
     isGold,
   });
 }
 
-function registerKillCombo() {
+function registerKillCombo(ally=false) {
+  if(ally && killComboTimer<=0) return 0;
   if (killComboTimer > 0) killCombo++;
   else killCombo = 1;
   killComboTimer = 2.5;
@@ -899,7 +951,7 @@ function styleWeapon(mesh,id) {
   const tip=mesh.children[2];
   tip.scale.set(id==='blast'?1.9:1,id==='blast'?1.9:1,id==='lance'?1.7:1);
 }
-function spawnSingleSpear(origin, velocity, isCharged) {
+function spawnSingleSpear(origin, velocity, isCharged, shot) {
   const mesh = createSpearMesh({ charged: isCharged });
   styleWeapon(mesh, piercingLesson ? 'spear' : profile.weapon);
   mesh.position.copy(origin);
@@ -919,7 +971,7 @@ function spawnSingleSpear(origin, velocity, isCharged) {
     isCharged,
     isFlaming: !piercingLesson && profile.weapon==='blast',
     pierceLeft: isCharged ? runMods.chargedPierce : 1,
-    hitWolves: new Set(),
+    shot, kills:0, hitWolves: new Set(),
     age: 0,
   });
 }
@@ -932,15 +984,16 @@ function throwSpear() {
   const isCharged = chargeReady;
   const { origin, velocity } = computeLaunch(true, chargeVal, isCharged);
 
+  const shot={hold:0,pushed:new Set()};
   if (isCharged && runMods.tripleVolley) {
     const yawAxis = new THREE.Vector3(0, 1, 0);
     const fanAngles = [-0.095, 0, 0.095];
     for (const ang of fanAngles) {
       const v = velocity.clone().applyAxisAngle(yawAxis, ang);
-      spawnSingleSpear(origin, v, true);
+      spawnSingleSpear(origin, v, true, shot);
     }
   } else {
-    spawnSingleSpear(origin, velocity, isCharged);
+    spawnSingleSpear(origin, velocity, isCharged, shot);
   }
 
   spearsThrown++;
@@ -987,6 +1040,7 @@ function applyUpgradeCard(cardId, silent = false) {
     }
     spikeBarricade = createSpikeBarricadeVisual();
     scene.add(spikeBarricade.root);
+    if(!silent){raising=spikeBarricade.root;raising.scale.y=.01;}
   } else if (cardId === 'rapid_pierce') {
     runMods.chargeDuration = 0.55;
     runMods.chargedPierce = 4;
@@ -1087,8 +1141,7 @@ function advanceToNextWave() {
   const night = WAVES[waveIndex];
   if (night.piercingPair) {
     const formation = piercingFormation(night.piercingPair);
-    if (!daily && activePost.id === 1) {
-      // 和第一夜一致：重进雪原哨站时保留一穿二教学，先见狼再弹暂停卡
+    if (!daily && activePost.id === 1 && !profile.cleared) {
       piercingLesson = {formation, targets:formation.map(spawnWolf), retryDelay:0, aligned:false,
         cardDelay:1.1, hint:'长按蓄力，可一穿二'};
       styleWeapon(heldSpearMesh,'spear');
@@ -1115,7 +1168,7 @@ function getCampCandidateIds() {
     ...eligible(['swift_throw', 'rapid_pierce', 'spear_pouch']),
     ...eligible(profile.party),
     ...(deployed('torch_thrower') ? eligible(['torch_radius', 'torch_haste']) : []),
-    ...eligible(profile.blueprints),
+    ...eligible(carriedPlans()),
   ];
   const unique = [...new Set(base)];
   if ((daily && unique.length < 3) || (!daily && activePost.id >= 4 && unique.length < 2)) {
@@ -1142,29 +1195,36 @@ function rollShopOffers(prevIds = []) {
   const first = waveIndex === 0 && !daily;
   const weapon = pick(weaponPool);
   let offers;
-  if (activePost.id === 1 && !daily) {
+  if (activePost.id === 1 && !daily && !profile.cleared) {
     offers = first ? ['swift_throw', 'spear_pouch'] : ['rapid_pierce', pick(eligible(['swift_throw', 'spear_pouch']))];
-  } else if (activePost.id === 2 && !daily && deployed('torch_thrower')) {
+  } else if (activePost.id === 2 && !daily && profile.cleared<2 && deployed('torch_thrower')) {
     offers = [weapon, pick(eligible(['torch_radius', 'torch_haste']))];
   } else {
     const companions = eligible(profile.party);
     const supportPool = [...companions];
     if (deployed('torch_thrower')) supportPool.push(...eligible(['torch_radius', 'torch_haste']));
-    const plans = eligible(profile.blueprints);
+    const plans = eligible(carriedPlans());
     const freshPlans = plans.filter((id) => !offeredBlueprints.has(id));
     const blueprint = pick(freshPlans.length ? freshPlans : plans);
-    if (activePost.id === 3 && !daily) {
+    if (activePost.id === 3 && !daily && profile.cleared<3) {
       offers = [weapon, first && plans.includes('spike_barricade') ? 'spike_barricade' : pick([...plans, ...supportPool])];
     } else {
       if (blueprint) offeredBlueprints.add(blueprint);
-      const ally = (first && activePost.id === 5 ? companions[0] : null) || pick(supportPool);
+      const ally = (first && activePost.id === 4 && !daily ? companions[0] : null) || pick(supportPool);
       offers = [weapon, ally, blueprint];
       if (profile.party.length === 4 && activePost.id >= 8) {
         offers.push(pick(companions, [ally].filter(Boolean)));
       }
     }
   }
+  if(runPlan==='spike_barricade' && !ownedUpgrades[runPlan] && !offers.includes(runPlan))
+    offers.push(runPlan);
   const uniqueOffers = [...new Set(offers.filter(Boolean))];
+  // Put the lesson item immediately below the wagon on the first visit.
+  const lesson=first && prevIds.length===0 && profile.cleared===activePost.id-1
+    ? (activePost.id===3?'spike_barricade':activePost.id===4?profile.party[1]:null) : null;
+  const i=uniqueOffers.indexOf(lesson);
+  if(i>0) uniqueOffers.unshift(...uniqueOffers.splice(i,1));
   const targetCount = (activePost.id <= 3 && !daily) ? 2 : 3;
   const allCandidates = getCampCandidateIds();
   while (uniqueOffers.length < targetCount) {
@@ -1175,11 +1235,14 @@ function rollShopOffers(prevIds = []) {
   // 刷新时若还有其他候选且整组与上轮完全相同，尝试替换其中一张
   if (prevIds.length && uniqueOffers.length && uniqueOffers.every((id) => prevIds.includes(id))) {
     const alt = allCandidates.find((id) => !uniqueOffers.includes(id));
-    if (alt) uniqueOffers[uniqueOffers.length - 1] = alt;
+    const replaceIndex=uniqueOffers[uniqueOffers.length-1]===runPlan?uniqueOffers.length-2:uniqueOffers.length-1;
+    if (alt && replaceIndex>=0) uniqueOffers[replaceIndex] = alt;
   }
   shopOffers = uniqueOffers.map((id) => {
     const card = UPGRADE_CARDS.find((c) => c.id === id);
-    return { card, price: getCardPrice(card, ownedUpgrades), level: ownedUpgrades[id] || 0, sold: false };
+    const cost=getCardPrice(card,ownedUpgrades);
+    const price=id===lesson?Math.min(cost,Math.max(NIGHT_SALARY,embers)):cost;
+    return { card, price, level: ownedUpgrades[id] || 0, sold: false };
   });
 }
 
@@ -1208,6 +1271,8 @@ function persistRunCheckpoint() {
     airKills,
     spearsThrown,
     spearsHit,
+    runPlan, feathers,
+    biteCount:runMods.hasBarricade ? spikeBarricade?.bites : 0,
     ownedUpgrades: { ...ownedUpgrades },
     offeredBlueprints: [...offeredBlueprints],
     shopOffers: shopOffers.map(({ card, price, level, sold }) => ({ id: card.id, price, level, sold })),
@@ -1267,9 +1332,11 @@ function renderShop() {
   }
   const rows = shopOffers.map(offer => {
     const { card, level, price, sold } = offer;
+    const reserve=profile.party.slice(1).includes(card.id) || profile.blueprints.includes(card.id);
     const badge = card.maxStacks > 1 ? ` · Lv.${level + 1}` : '';
     return {
-      icon: card.id, title: card.name + badge, detail: card.desc(level), price, sold, tag:card.tag, missing:price-embers,
+      reserve,
+      icon: card.id, title: card.name + badge, detail: card.desc(level), price, sold, tag:price<card.cost?'体验价':reserve?'后援':card.tag, missing:price-embers,
       status: sold ? '已购' : embers < price ? `${price} 晶石 · 尚缺 ${price - embers}` : `${card.tag} · ${price} 晶石`,
       disabled: sold || embers < price,
       run: () => {
@@ -1406,18 +1473,19 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
     }
   }
   if (w.type === 'boss') {
+    if(activeWolves.length===1 && waveSpawnCursor>=WAVES[waveIndex].spawns.length) hitstopTimer=.2;
     unlockAchievement('boss_kill');
     bossHealth = null;
     updateHud();
   }
 }
 
-function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = false, maxTargets = Infinity, canInterruptHowl = false) {
+function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = false, maxTargets = Infinity, shot = null, charged = false) {
   shockwaves.push(createFlameShockwave(scene, centerPos, radius));
   spawnBurst(centerPos, 0xff7724, fromTorch ? 20 : 34);
   sound.playFlameBoom();
   shakeIntensity = Math.max(shakeIntensity, fromTorch ? 0.06 : 0.16);
-  if (!fromTorch) triggerHaptic('heavy');
+  if (!fromTorch && shot) impact(shot,.08);
 
   const hitList = [];
   for (let j = 0; j < activeWolves.length; j++) {
@@ -1432,6 +1500,7 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     hitList.length = maxTargets;
   }
 
+  let interrupted=charged && hitList.length ? repel(centerPos,shot) : '';
   let boomKills = 0;
   let clanged = false;
   for (const item of hitList) {
@@ -1440,11 +1509,7 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     if (idx < 0) continue;
     const res = computeDamage(w, { rawDmg: dmg, isAoe: true, pierceArmor: false, isHeadshot: false });
     w.hp -= res.dmg;
-    if (canInterruptHowl && w.state === 'howl') {
-      w.state = 'run';
-      w.visual.root.rotation.x = 0;
-      showPopup(new THREE.Vector3(w.x, 1.3, w.z), '呼援已打断', 'headshot');
-    }
+    if (charged && w.state==='howl') interrupted=breakAction(w)||interrupted;
     w.flashTimer = 1.0;
     if (res.hitArmorFront) {
       const p = new THREE.Vector3(w.x, 1.05, w.z);
@@ -1458,6 +1523,7 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     if (w.hp <= 0) {
       kills++;
       boomKills++;
+      registerKillCombo(fromTorch);
       rewardKill(w);
       const diePos = new THREE.Vector3(w.x, 0.95, w.z);
       const away = new THREE.Vector3(w.x - centerPos.x, 0, w.z - centerPos.z - 0.6);
@@ -1469,9 +1535,10 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
       onWolfHurt(w);
     }
   }
+  if(interrupted) showPopup(centerPos,interrupted,'weakspot');
   if (boomKills > 0) {
     if (!fromTorch) unlockAchievement('flame_boom');
-    showPopup(centerPos, boomKills >= 2 ? `烈焰连爆 ×${boomKills}!` : '烈焰爆燃!', 'headshot');
+    if(!interrupted && !fromTorch && boomKills>=2) showPopup(centerPos,`烈焰连爆 ×${boomKills}!`,'headshot');
   }
   updateHud();
 }
@@ -1504,6 +1571,7 @@ function damageFence(wolfIndex) {
     w.visual.root.rotation.y = 0;
   } else if (w) {
     spawnBurst(new THREE.Vector3(w.x, 2.0, 3.8), 0xff5a45, 22);
+    w.stopHowl?.();
     removeAndDispose(w.visual.root);
     activeWolves.splice(wolfIndex, 1);
   }
@@ -1528,6 +1596,10 @@ function damageFence(wolfIndex) {
 function addEnemyTraits(visual, type) {
   if (!['breaker', 'howler', 'armor'].includes(type)) return;
   if (type === 'howler') {
+    const ring=new THREE.Mesh(new THREE.RingGeometry(.93,1,36),
+      new THREE.MeshBasicMaterial({color:0x9beeff,transparent:true,opacity:.72,side:THREE.DoubleSide,depthWrite:false}));
+    ring.position.y=1.12; ring.visible=false;
+    visual.root.add(ring); visual.circle=ring;
     const material = new THREE.MeshStandardMaterial({ color: 0x6898b6, flatShading: true, roughness: 0.55 });
     for (let i = 0; i < 7; i++) {
       const plate = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 5), material);
@@ -1540,6 +1612,16 @@ function addEnemyTraits(visual, type) {
   }
   if (type === 'armor') {
     // 披甲兽：保持原有的正面 3 块银色肩/前甲，侧腹与背部裸露以呼应“侧身打侧腹”机制
+    const flank=new THREE.Group();
+    const rune=new THREE.MeshBasicMaterial({color:0xffbf47,toneMapped:false});
+    for(const side of [-1,1]) for(let i=0;i<3;i++){
+      const mark=new THREE.Mesh(new THREE.OctahedronGeometry(.18),rune);
+      mark.position.set(.34*side,.01,-.24-.17*i);
+      mark.rotation.x=.4;
+      mark.scale.set(.41,i===1?1.52:1,.42);
+      flank.add(mark);
+    }
+    visual.attachNode.add(flank); flank.visible=false; visual.flank=flank;
     const material = new THREE.MeshStandardMaterial({ color: 0x91a2a7, flatShading: true, roughness: 0.65 });
     for (let i = 0; i < 3; i++) {
       const plate = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), material);
@@ -1715,11 +1797,13 @@ function finishPiercingLesson() {
 }
 
 function clearEntities() {
+  raising=null; peckTime=1; feathers=0; magnetPrompt=0;
   for(const ally of supports.values()) removeAndDispose(ally.root);
   supports.clear();
   if(icePool) { removeAndDispose(icePool); icePool=null; }
   rubbleTime=0; drumTime=0; drumBuff=0; bowTime=0;
   for (const w of activeWolves) {
+    w.stopHowl?.();
     removeAndDispose(w.visual.root);
   }
   activeWolves.length = 0;
@@ -1842,7 +1926,15 @@ function startRun(startWaveIdx = 0) {
   spearsHit = 0;
 
   // 第一关从教学段开始：投矛未毕业前不扣心、不刷随机晶石
-  tutorialStage = activePost.id===1 && !daily && waveIndex===0 ? 1 : 0;
+  tutorialStage = !profile.cleared && activePost.id===1 && !daily && waveIndex===0 ? 1 : 0;
+  if(activePost.id===1 && !daily && profile.cleared) {
+    const [first,...rest]=activePost.nights;
+    WAVES=[{...first,subtitle:'守住雪原入口',spawns:[
+      {delay:.5,x:-2,type:'straight',speed:6.2},
+      {delay:2,x:2,type:'straight',speed:6.4},
+      {delay:3,x:0,type:'straight',speed:6.4},
+    ]},...rest];
+  }
   tutorialTipTimer = 0;
   tutorialTipShown = false;
   tutorialKillPos = null;
@@ -1861,7 +1953,10 @@ function startRun(startWaveIdx = 0) {
   resetAimCenter();
   updateHud();
   styleWeapon(heldSpearMesh,profile.weapon);
-  if(!tutorialStage && profile.party[0]) applyUpgradeCard(profile.party[0]);
+  runPlan=tutorialStage?'':profile.frontPlan;
+  if(!tutorialStage && profile.party[0]) applyUpgradeCard(profile.party[0],true);
+  if(runPlan) applyUpgradeCard(runPlan,true);
+  updateHud();
   showWaveBanner(WAVES[waveIndex].name, '');
   sound.playWaveHorn();
   setKeepScreenOn(true);
@@ -1883,6 +1978,7 @@ function endRun(won, withdrawn=false) {
     nextFocus = first ? Math.min(9, activePost.id) : returnFrom;
     freshBeacon = first;
   }
+  resultMusic=withdrawn?null:won?'victory':'defeat';
   gameState = won ? 'victory' : 'gameover';
   tutorialStage = 0;
   tutorialKillPos = null;
@@ -1989,11 +2085,11 @@ function endRun(won, withdrawn=false) {
   if (won) {
     if(!daily) recordWaveCleared(progressNight(WAVES.length));
     if (fenceHp >= MAX_FENCE_HP) unlockAchievement('perfect_fence');
-    sound.playVictory();
+    if(sound.musicOff || sound.scoreFailed) sound.playVictory();
   } else if (!withdrawn) {
     damageFlash = 1.0;
     shakeIntensity = 0.42;
-    sound.playGameOver();
+    if(sound.musicOff || sound.scoreFailed) sound.playGameOver();
   }
 
   // 主线进度沿用累计夜数，挑战只上报当前关数上限以内的成绩。
@@ -2111,7 +2207,9 @@ function tryHook(target, clientX, clientY) {
     const center = target ? target.mesh.position.clone() : tapToGround(clientX, clientY);
     const count = loot.magnet(center);
     if (count) {
-      if (center) spawnBurst(center, 0x8ef2ff, 12);
+      spawnBurst(center,0x8ef2ff,12);
+      shockwaves.push(createFlameShockwave(scene,center,5,0x5bdfff));
+      if(!profile.magnetTried) {profile.magnetTried=true;saveExpedition(profile);}
       reloadTimer = runMods.throwCooldown;
       sound.playThrow(false);
     }
@@ -2311,6 +2409,8 @@ function resumeFromCheckpoint(cp) {
   panels.show(null);
   resetAimCenter();
   styleWeapon(heldSpearMesh, profile.weapon);
+  runPlan=cp.runPlan||'';
+  feathers=Math.max(0,Math.floor(Number(cp.feathers)||0));
   if (cp.ownedUpgrades && typeof cp.ownedUpgrades === 'object') {
     for (const [cardId, stacks] of Object.entries(cp.ownedUpgrades)) {
       const maxStacks = cardId === 'torch_radius' ? UPGRADE_CARDS.find((card) => card.id === cardId).maxStacks : Infinity;
@@ -2318,6 +2418,7 @@ function resumeFromCheckpoint(cp) {
       for (let i = 0; i < count; i++) applyUpgradeCard(cardId, true);
     }
   }
+  if(spikeBarricade) for(let i=0;i<Math.min(2,cp.biteCount||0);i++) spikeBarricade.bite();
   quiver = runMods.quiverMax;
   updateHud();
   if (daily && waveIndex === WAVES.length - 1) {
@@ -2417,11 +2518,12 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
 document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal(window.xhs ? 'rank' : 'ach'));
 const SETTINGS_STORAGE_KEY = 'ember_watch_settings_1';
 function saveUserSettings() {
-  const payload = { muted: Boolean(sound.muted), haptics: isHapticsEnabled() };
+  const payload = { muted: Boolean(sound.muted), musicOff:sound.musicOff, haptics: isHapticsEnabled() };
   try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload)); } catch {}
   saveContainerData(SETTINGS_STORAGE_KEY, payload);
 }
 
+let settingsLoaded=false;
 async function initUserSettings() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)); } catch {}
@@ -2429,15 +2531,17 @@ async function initUserSettings() {
   if (remote && remote.data && typeof remote.data === 'object') saved = remote.data;
   if (saved) {
     if (typeof saved.muted === 'boolean') sound.muted = saved.muted;
+    sound.musicOff=Boolean(saved.musicOff??saved.muted);
     if (typeof saved.haptics === 'boolean') setHapticsEnabled(saved.haptics);
   }
+  settingsLoaded=true;
   syncSettingsPanel();
 }
 
 const elSettingsModal = document.getElementById('settings-modal');
 let settingsOrigin = null;
 function syncSettingsPanel() {
-  for (const [name, enabled] of [['sound', !sound.muted], ['haptic', isHapticsEnabled()]]) {
+  for (const [name, enabled] of [['sound', !sound.muted], ['music', !sound.musicOff], ['haptic', isHapticsEnabled()]]) {
     document.getElementById('settings-' + name + '-state').textContent = enabled ? '已开启' : '已关闭';
   }
 }
@@ -2479,6 +2583,13 @@ document.getElementById('settings-close').addEventListener('click', closeSetting
 elSettingsModal.addEventListener('click', (e) => {
   if (e.target === elSettingsModal) closeSettings();
 });
+document.getElementById('settings-music-row').addEventListener('click',()=>{
+  sound.musicOff=!sound.musicOff;
+  if(sound.musicOff) sound.score.stop(); else sound.unlock();
+  syncSettingsPanel();
+  saveUserSettings();
+});
+window.addEventListener('pointerdown',()=>sound.unlock(),true);
 document.getElementById('settings-sound-row').addEventListener('click', toggleSoundSetting);
 document.getElementById('settings-haptic-row').addEventListener('click', toggleHapticSetting);
 
@@ -2666,6 +2777,7 @@ function startLoop() {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    sound.score.stop();
     isPaused = true;
     resetAimGesture();
     stopLoop();
@@ -2739,6 +2851,18 @@ function animateFrame(now) {
   prevTime = now;
   const elapsed = now * 0.001;
   if (gameState==='playing') readEncounter();
+  const motif=table?.active?'map':gameState==='shop'||gameState==='upgrade'?'camp':
+    (gameState==='victory'||gameState==='gameover')?resultMusic:
+    gameState==='playing'?(WAVES[waveIndex]?.kind==='boss'?'boss':'battle'):null;
+  if(settingsLoaded && !sound.scoreFailed){
+    try {
+      sound.score.update(sound.ctx,sound.musicOff?null:motif,activeWolves.length>=4||waveIndex===WAVES.length-1);
+    } catch(err) {
+      sound.scoreFailed=true;
+      sound.score.stop();
+      console.warn('背景音乐暂不可用',err);
+    }
+  }
   if (gameState==='reading') return;
   updateEnemyIntel();
   if(table?.active) { table.render(rawDt); return; }
@@ -2886,11 +3010,15 @@ function animateFrame(now) {
     tutorialEndRing.visible = false;
   }
 
-  const tutCrystal = gameState === 'playing' ? loot.tutorialCrystal() : null;
+  const magnetLesson=gameState==='playing' && profile.tool==='magnet' && !profile.magnetTried &&
+    magnetPrompt<4 && loot.magnetTarget();
+  if(magnetLesson) magnetPrompt+=dt;
+  const tutCrystal = gameState === 'playing' ? loot.tutorialCrystal() || magnetLesson : null;
   let crystal = null;
   if (tutCrystal) {
     tmpMark.copy(tutCrystal.mesh.position).project(camera);
     if (tmpMark.z < 1) crystal = {
+      magnet:!!magnetLesson,
       x: (tmpMark.x * .5 + .5) * window.innerWidth,
       y: (.5 - tmpMark.y * .5) * window.innerHeight,
     };
@@ -2899,6 +3027,13 @@ function animateFrame(now) {
   // 更新 3D 肉鸽实体（烈焰门、尖刺拒马、霜晶猎手）
   if (flameGate) flameGate.update(elapsed);
   if (spikeBarricade) spikeBarricade.update(dt);
+  if(raising && gameState==='playing'){
+    raising.scale.y=Math.min(1,raising.scale.y+dt*1.9);
+    if(raising.scale.y===1){
+      spawnBurst(raising.position.clone().add(new THREE.Vector3(0,.6,0)),0xffc668,18);
+      raising=null;
+    }
+  }
   if (frostHunter) {
     frostHunter.update(dt, elapsed);
     if (gameState === 'playing' && activeWolves.length > 0) {
@@ -2937,48 +3072,46 @@ function animateFrame(now) {
       const target=activeWolves.find(w=>w.type==='armor') || activeWolves.reduce((a,b)=>a.z>b.z?a:b);
       fireFrostBolt(target,supports.get('arbalest'),'arbalest'); bowTime=(drumBuff?1.3:2.0)/rallyMul;
     }
-    if(supports.has('crow_scout') && (crowTime-=dt)<=0) {
-      const crow = supports.get('crow_scout');
-      const pickedPos = loot.pickOneCrystal((value, pos) => {
-        embers += value;
-        embersEarned += value;
-        nightPickedCrystals += value;
-        spawnBurst(pos, 0x7ff5e0, 14);
-        showPopup(pos, `+${value} 晶石`, 'headshot');
-        sound.playUpgradePick();
-        updateHud();
-      });
-      if (pickedPos) {
-        crow.triggerThrow();
-        // 顺带啄伤晶石附近一只小怪
-        let near = null, nearD = 36;
-        for (const w of activeWolves) {
-          const d = (w.x - pickedPos.x) ** 2 + (w.z - pickedPos.z) ** 2;
-          if (d < nearD) { nearD = d; near = w; }
-        }
-        if (near) {
-          const crowRes = computeDamage(near, { rawDmg: 1, isAoe: false, pierceArmor: false, isHeadshot: false });
-          near.hp -= crowRes.dmg;
-          near.flashTimer = 1.0;
-          const hitPos = new THREE.Vector3(near.x, 1.0, near.z);
-          spawnBurst(hitPos, 0x7ff5e0, 12);
-          if (near.hp <= 0) {
-            kills++;
-            rewardKill(near);
-            removeAndDispose(near.visual.root);
-            const idx = activeWolves.indexOf(near);
-            if (idx >= 0) activeWolves.splice(idx, 1);
-            showPopup(hitPos, '拾晶鸦啄杀!', 'normal');
-            updateHud();
-          } else {
-            onWolfHurt(near);
-            showPopup(hitPos, crowRes.hitArmorFront ? '甲板减伤' : '啄伤!', crowRes.hitArmorFront ? 'clang' : 'normal');
+    const crow=supports.get('crow_scout');
+    if(crow){
+      const path=[];
+      crowTime-=dt;
+      peckTime-=dt;
+      if(crowTime<=0 && !magnetLesson){
+        const gems=loot.gatherForCrow(queuedCrystal||pressedCrystal);
+        if(gems.length){
+          const value=gems.reduce((v,g)=>v+g.value,0);
+          embers+=value; embersEarned+=value; nightPickedCrystals+=value;
+          feathers+=gems.length;
+          for(const {pos} of gems){
+            spawnBurst(pos,0x7ff5e0,8);
+            path.push(pos);
           }
-        }
-        crowTime = (drumBuff ? 2.1 : 3.2) / rallyMul;
-      } else {
-        crowTime = 0.6;
+          showPopup(path[0],`拾晶鸦 +${value}`,'normal');
+          sound.playUpgradePick();
+          updateHud();
+          crowTime=1.5;
+        } else crowTime=.12;
       }
+      if(peckTime<=0 && activeWolves.length){
+        const w=activeWolves.reduce((a,b)=>a.z>b.z?a:b);
+        const boosted=feathers>=3;
+        if(boosted) feathers-=3;
+        const hit=new THREE.Vector3(w.x,1,w.z);
+        path.push(hit);
+        const result=computeDamage(w,{rawDmg:boosted?2:1});
+        w.hp-=result.dmg;
+        w.flashTimer=.85;
+        spawnBurst(hit,boosted?0xffdf79:0x7ff5e0,boosted?18:9);
+        if(w.hp<=0){
+          kills++; rewardKill(w); registerKillCombo(true);
+          startWolfDeath(w,null,false);
+          activeWolves.splice(activeWolves.indexOf(w),1);
+          updateHud();
+        } else onWolfHurt(w);
+        peckTime=(drumBuff?1.35:2)/rallyMul;
+      }
+      if(path.length) crow.fly(path);
     }
     if(rubbleTime>0 && (rubbleTime-=dt)<=0 && spikeBarricade) {
       removeAndDispose(spikeBarricade.root); spikeBarricade=null;
@@ -3103,10 +3236,32 @@ function animateFrame(now) {
     const w = activeWolves[i];
 
     if (w.flashTimer > 0) {
-      w.flashTimer = Math.max(0, w.flashTimer - rawDt * 4.5);
+      w.flashTimer = Math.max(0, w.flashTimer - dt * 4.5);
       w.visual.setFlash(w.flashTimer);
     }
 
+    const root=w.visual.root;
+    if(w.visual.flank) w.visual.flank.visible=w.state==='exposed';
+    if(w.visual.circle){
+      w.visual.circle.visible=w.state==='howl';
+      w.visual.circle.scale.setScalar(.35+w.actionTime*.4);
+    }
+    if(w.lean>0){
+      w.lean=Math.max(0,w.lean-dt);
+      root.rotation.z=.36*Math.sin(w.lean*Math.PI/.34)*Math.sign(w.crossTargetX||1);
+    }
+    if(w.recoil>0){
+      w.recoil=Math.max(0,w.recoil-dt);
+      root.rotation.x=-.48*Math.sin(w.recoil*Math.PI/.32);
+    }
+    if(w.stagger>0){
+      const push=w.impulse*Math.min(1,dt/w.stagger);
+      w.z-=push; w.impulse-=push;
+      w.stagger=Math.max(0,w.stagger-dt);
+      root.position.set(w.x,Math.max(0,root.position.y-dt*5),w.z);
+      w.visual.update(dt,'idle');
+      continue;
+    }
     const onIce=icePool && Math.abs(w.x)<3.5 && Math.abs(w.z+12)<3.1;
     const slowMul = w.slowTimer > 0 || onIce ? 0.48 : 1.0;
     if (w.slowTimer > 0) w.slowTimer = Math.max(0, w.slowTimer - dt);
@@ -3184,7 +3339,7 @@ function animateFrame(now) {
       if(w.type==='howler' && !w.specialUsed && w.z>=-18.5) {
         w.specialUsed=true; w.state='howl'; w.actionTime=3.5;
         shockwaves.push(createFlameShockwave(scene,w.visual.root.position.clone(),3.4));
-        sound.playWolfHowl();
+        w.stopHowl=sound.playWolfHowl();
         showPopup(w.visual.root.position,'正在呼援!','elite');
       } else if(w.type==='armor' && w.crossPlan && w.crossPlan.length > 0 && w.z >= w.crossPlan[0]) {
         w.crossPlan.shift();
@@ -3325,6 +3480,7 @@ function animateFrame(now) {
         if (w.hp <= 0) {
           kills++;
           rewardKill(w);
+          registerKillCombo(true);
           spawnShards(tmpBody, b.vel, false, 6);
           startWolfDeath(w, b.vel, false);
           activeWolves.splice(j, 1);
@@ -3336,7 +3492,7 @@ function animateFrame(now) {
             ? '甲板减伤'
             : isArb
               ? (w.type === 'armor' ? '重弩破甲' : '重弩命中')
-              : (res.hitWeakFlank ? '侧腹破防!' : '冰冻减速');
+              : (res.hitWeakFlank ? '弱点命中!' : '冰冻减速');
           showPopup(tmpBody, popText, res.hitArmorFront ? 'clang' : (res.hitWeakFlank ? 'weakspot' : 'normal'));
         }
         break;
@@ -3411,40 +3567,13 @@ function animateFrame(now) {
         s.hitWolves.add(w);
         if (s.hitWolves.size === 1) spearsHit++;
 
-        if (w.state === 'howl' && s.isCharged) {
-          w.state = 'run';
-          w.visual.root.rotation.x = 0;
-          showPopup(tmpBody, '呼援已打断', 'headshot');
-        }
-        if(ownedUpgrades.knockback && s.isCharged) {
-          let interrupted = false;
-          for(const other of activeWolves) {
-            if (other.type === 'boss') continue;
-            if (Math.hypot(other.x - w.x, other.z - w.z) < 4.5) {
-              if (other.state === 'blocked' && other.type === 'breaker') {
-                other.state = 'run';
-                other.blockTimer = 0;
-                other.z -= 3.2;
-                interrupted = true;
-              } else if (other.state === 'howl') {
-                other.state = 'run';
-                other.visual.root.rotation.x = 0;
-                other.z -= 2.8;
-                interrupted = true;
-              } else if (other.state === 'run') {
-                other.z -= other.isElite ? 2.4 : 3.8;
-              }
-            }
-          }
-          if (interrupted) showPopup(tmpBody, '震退打断!', 'headshot');
-        }
         if (s.isFlaming) {
           const sharpLv = ownedUpgrades.sharp_spear || 0;
           const isBlast = profile.weapon === 'blast';
           const boomRadius = isBlast ? (s.isCharged ? 2.8 : 2.4) : 3.85;
           const boomDmg = (isBlast ? (s.isCharged ? 1.5 : 1) : 2) + 0.5 * sharpLv;
           const boomMax = isBlast ? (s.isCharged ? 5 : 4) : 5;
-          triggerFlameExplosion(tmpBody.clone(), boomRadius, boomDmg, false, boomMax, s.isCharged);
+          triggerFlameExplosion(tmpBody.clone(), boomRadius, boomDmg, false, boomMax, s.shot, s.isCharged);
           removeAndDispose(s.mesh);
           s.trail.dispose();
           activeSpears.splice(i, 1);
@@ -3454,6 +3583,9 @@ function animateFrame(now) {
 
         const rawHeadshot = dHeadSq <= headR * headR;
         const isAir = w.state === 'pounce' && w.pounceProgress > 0.35;
+        const interrupted=s.isCharged && w.state==='howl' ? breakAction(w) : '';
+        const repelled=s.isCharged ? repel(tmpBody,s.shot) : '';
+        const notice=interrupted||repelled;
         const sharpBonus = ownedUpgrades.sharp_spear || 0;
         const rawDmg = (s.isCharged ? 2 : 1) + sharpBonus;
         const dmgRes = computeDamage(w, {
@@ -3481,12 +3613,13 @@ function animateFrame(now) {
             airKills++;
             unlockAchievement('air_kill');
           }
-          if (s.hitWolves.size >= 2) {
+          s.kills++;
+          if (s.kills >= 2) {
             unlockAchievement('multi_pierce');
           }
 
-          const combo = registerKillCombo();
-          const isBigKill = isHeadshot || isAir || s.isCharged || dmgRes.hitWeakFlank || s.hitWolves.size >= 2;
+          const combo = practice && piercingLesson ? 1 : registerKillCombo();
+          const isBigKill = (isHeadshot && w.isElite) || isAir || s.isCharged || dmgRes.hitWeakFlank || s.kills >= 2;
           const hitPos = isHeadshot ? tmpHead : tmpBody;
           const burstColor = dmgRes.hitWeakFlank ? 0xffae42 : (s.isCharged ? 0xfff0b5 : (isHeadshot ? 0xffd275 : 0x5aefff));
           spawnBurst(hitPos, burstColor, isBigKill ? 34 : 22);
@@ -3495,27 +3628,21 @@ function animateFrame(now) {
           startWolfDeath(w, s.vel, isBigKill);
           activeWolves.splice(j, 1);
 
-          hitstopTimer = dmgRes.hitWeakFlank ? 0.072 : (isBigKill ? 0.068 : 0.036);
-          shakeIntensity = Math.max(shakeIntensity, isBigKill ? 0.14 : 0.08);
-          if (isBigKill) fovPulse = Math.max(fovPulse, dmgRes.hitWeakFlank ? 2.0 : 1.6);
-          if (dmgRes.hitWeakFlank) sound.playWeakspotBreak();
-          else sound.playHit(isHeadshot || s.isCharged, true, combo);
-          triggerHaptic(isBigKill ? 'heavy' : 'medium');
-
-          if (s.hitWolves.size >= 2) {
-            showPopup(tmpHead, `一矛${s.hitWolves.size}杀!`, 'headshot');
+          impact(s.shot,s.kills>=2 ? .12 : isAir ? .11 : isBigKill ? .09 : .04);
+          shakeIntensity=Math.max(shakeIntensity,isBigKill ? .14 : .046);
+          if(isBigKill) fovPulse=Math.max(fovPulse,1.65);
+          if(dmgRes.hitWeakFlank) sound.playWeakspotBreak();
+          else sound.playHit(isHeadshot||s.isCharged,true,combo,!isBigKill);
+          if (s.kills >= 2) {
+            showPopup(tmpHead, `一矛${s.kills}杀!`, 'headshot');
+          } else if(notice && !isAir){
+            showPopup(tmpBody,notice,'weakspot');
           } else if (dmgRes.hitWeakFlank) {
-            showPopup(tmpBody, '侧腹破防!', 'weakspot');
+            showPopup(tmpBody, '弱点命中!', 'weakspot');
           } else if (isAir) {
             showPopup(tmpHead, '空中绝杀!', 'air');
-          } else if (s.isCharged && isHeadshot) {
-            showPopup(tmpHead, '满蓄爆头!', 'headshot');
-          } else if (s.isCharged) {
-            showPopup(tmpHead, '微光贯穿!', 'headshot');
-          } else if (isHeadshot) {
-            showPopup(tmpHead, combo >= 2 ? `精准爆头 · ×${combo}` : '精准爆头!', 'headshot');
-          } else {
-            showPopup(tmpBody, combo >= 2 ? `连杀 ×${combo}` : '击碎', combo >= 3 ? 'headshot' : 'normal');
+          } else if (isHeadshot && w.isElite) {
+            showPopup(tmpHead, '精准爆头!', 'headshot');
           }
           updateHud();
         } else {
@@ -3525,7 +3652,7 @@ function animateFrame(now) {
           if (dmgRes.hitArmorFront) {
             // 正面打铁：清脆“铛！”声 + 银白火星弹开（标枪不插进甲板）
             spawnBurst(tmpBody, 0xd8e8ff, 16);
-            hitstopTimer = 0.024;
+            impact(s.shot,.024);
             shakeIntensity = Math.max(shakeIntensity, 0.05);
             sound.playArmorClang();
             showPopup(tmpBody, '甲板减伤', 'clang');
@@ -3536,12 +3663,12 @@ function animateFrame(now) {
             spawnBurst(tmpBody, 0xffae42, 26);
             spawnShards(tmpBody, s.vel, true, 6);
             shockwaves.push(createFlameShockwave(scene, new THREE.Vector3(w.x, 0.55, w.z), 1.65));
-            hitstopTimer = 0.07;
+            w.lean=.34;
+            impact(s.shot,.085);
             shakeIntensity = Math.max(shakeIntensity, 0.14);
             fovPulse = Math.max(fovPulse, 1.8);
             sound.playWeakspotBreak();
-            triggerHaptic('heavy');
-            showPopup(tmpBody, '侧腹破防!', 'weakspot');
+            showPopup(tmpBody, '弱点命中!', 'weakspot');
             const embedded = createSpearMesh();
             embedded.position.set(0, 0.12, 0.08);
             embedded.rotation.set(0.45, Math.PI, 0.15);
@@ -3551,10 +3678,10 @@ function animateFrame(now) {
             w.slowTimer = 1.6;
             w.z -= 1.2;
             spawnBurst(tmpBody, 0xff8a4d, 14);
-            hitstopTimer = 0.035;
+            impact(s.shot,notice ? .07 : .035);
             shakeIntensity = Math.max(shakeIntensity, 0.09);
             sound.playHit(false, false);
-            showPopup(tmpBody, '重创!', 'elite');
+            showPopup(tmpBody, notice||'重创!', notice?'weakspot':'elite');
 
             const embedded = createSpearMesh();
             embedded.position.set(0, 0.12, 0.08);
@@ -3589,7 +3716,7 @@ function animateFrame(now) {
           const boomRadius = isBlast ? (s.isCharged ? 2.8 : 2.4) : 3.85;
           const boomDmg = (isBlast ? (s.isCharged ? 1.5 : 1) : 2) + 0.5 * sharpLv;
           const boomMax = isBlast ? (s.isCharged ? 5 : 4) : 5;
-          triggerFlameExplosion(s.mesh.position.clone(), boomRadius, boomDmg, false, boomMax, s.isCharged);
+          triggerFlameExplosion(s.mesh.position.clone(), boomRadius, boomDmg, false, boomMax, s.shot, s.isCharged);
           removeAndDispose(s.mesh);
         } else {
           stuckSpears.push(s.mesh);
@@ -3611,13 +3738,21 @@ function animateFrame(now) {
   // ==========================================
   for (let i = dyingWolves.length - 1; i >= 0; i--) {
     const dw = dyingWolves[i];
-    dw.age += rawDt;
+    dw.age += dt;
     const k = Math.min(1, dw.age / dw.duration);
-    dw.visual.root.position.x += dw.vx * rawDt * (1 - k * 0.6);
-    dw.visual.root.position.z += dw.vz * rawDt * (1 - k * 0.6);
-    dw.visual.root.position.y = Math.max(0, dw.visual.root.position.y + dw.vy * rawDt - 14 * rawDt * k);
-    dw.visual.root.rotation.x -= rawDt * 4.5;
-    dw.visual.root.scale.setScalar(dw.baseScale * Math.max(0.05, 1 - k * k * 0.92));
+    dw.visual.root.position.x += dw.vx * dt * (1 - k * 0.6);
+    dw.visual.root.position.z += dw.vz * dt * (1 - k * 0.6);
+    dw.visual.root.position.y = Math.max(0, dw.visual.root.position.y + dw.vy * dt - 6 * dt * k);
+    dw.visual.root.rotation.x -= dt * 3.4;
+    if(!dw.split && k>.46){
+      dw.split=true;
+      const pos=dw.visual.root.position.clone();
+      spawnBurst(pos,0xc0dff2,8);
+      pos.y+=.9;
+      spawnShards(pos,new THREE.Vector3(dw.vx,0,dw.vz),dw.isGold,dw.isGold?10:6);
+      spawnBurst(pos,dw.isGold?0xffcf65:0x70dbff,12);
+    }
+    dw.visual.root.scale.setScalar(dw.baseScale * Math.max(0.05, 1 - THREE.MathUtils.smoothstep(k,.44,1)));
     dw.visual.setFlash(Math.max(0, 1 - k * 1.4));
     if (dw.age >= dw.duration) {
       removeAndDispose(dw.visual.root);
@@ -3643,7 +3778,7 @@ function animateFrame(now) {
   }
 
   for (let i = shockwaves.length - 1; i >= 0; i--) {
-    if (!shockwaves[i].update(rawDt)) {
+    if (!shockwaves[i].update(dt)) {
       shockwaves.splice(i, 1);
     }
   }
@@ -3671,7 +3806,7 @@ function animateFrame(now) {
   }
 
   if (gameState === 'playing') panels.paintEffects({
-    bars: enemyBars(), crystal, tutorial: tutorialTipShown && tutorialStage === 1,
+    combo:killCombo, comboTime:killComboTimer, bars: enemyBars(), crystal, tutorial: tutorialTipShown && tutorialStage === 1,
     lessonAge: Math.max(0,tutorialTipTimer-.7)*1000, intel: lastIntel, flash: damageFlash,
   }, now);
   renderer.render(scene, camera);

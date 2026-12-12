@@ -111,6 +111,23 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   let completed=0,stars=[],challengeLit=false,time=0,sequence=null,pan=0;
   const last=()=>Math.min(completed,posts.length-1);
   const focusOf=i=>i===challenge ? -island.z/5.8 : i;
+  let targetX=0, vx=0, vz=0;
+  function center(i){
+    focus=focusOf(i);
+    targetX=i===challenge?island.x:positions[i].x;
+    vx=vz=0;
+  }
+  // A rounded envelope around explored land. Only the camera can overscroll.
+  function bound(x,z,drag){
+    const near=3.25, far=-last()*5.8-3.25;
+    const minX=completed>=5?-5.1:-3.6, maxX=3.9, r=2.55;
+    const cx=THREE.MathUtils.clamp(x,minX+r,maxX-r);
+    const cz=THREE.MathUtils.clamp(z,far+r,near-r);
+    const len=Math.hypot(x-cx,z-cz);
+    if(len<=r) return [x,z];
+    const d=(r+(drag ? 1.45*Math.tanh((len-r)/2.5) : 0))/len;
+    return [cx+(x-cx)*d,cz+(z-cz)*d];
+  }
   function repaint() {
     targets.length=0;
     stations.forEach(({sprite,paint,target,shard,flame,base},i)=>{
@@ -144,25 +161,39 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   function pick(i) {
     finishSequence();
     selected=i===challenge && completed>=5 ? i : THREE.MathUtils.clamp(i,0,last());
-    focus=focusOf(selected);
+    center(selected);
     repaint();
     onSelect(selected);
   }
   canvas.addEventListener('pointerdown',e=>{
     if(!active || departure || e.isPrimary===false || e.button!==0) return;
     finishSequence();
-    press={id:e.pointerId,x:e.clientX,y:e.clientY,focus,action:mapActionAt(e.clientX,e.clientY)};
+    vx=vz=0;
+    press={id:e.pointerId,x:e.clientX,y:e.clientY,startX:pan,z:-current*5.8,
+      at:performance.now(),action:mapActionAt(e.clientX,e.clientY)};
     try {canvas.setPointerCapture(e.pointerId);} catch {}
   });
   canvas.addEventListener('pointermove',e=>{
-    if(press && !press.action && press.id===e.pointerId)
-      focus=THREE.MathUtils.clamp(press.focus+(e.clientY-press.y)/80,0,last());
+    if(!press || press.action || press.id!==e.pointerId) return;
+    const dx=e.clientX-press.x, dy=e.clientY-press.y;
+    if(!press.drag && Math.hypot(dx,dy)<8) return;
+    const scale=(camera.right-camera.left)/window.innerWidth;
+    // Project screen right/up onto the snowy ground plane.
+    const [x,z]=bound(press.startX-(.917*dx+.506*dy)*scale,
+        press.z+(.399*dx-1.166*dy)*scale,true);
+    const at=performance.now(), dt=Math.max(.008,(at-press.at)/1000);
+    if(press.drag){
+      vx=THREE.MathUtils.clamp(.55*vx+.45*(x-targetX)/dt,-16,16);
+      vz=THREE.MathUtils.clamp(.55*vz+.45*(z+focus*5.8)/dt,-24,24);
+    }
+    press.at=at; press.drag=true; targetX=x; focus=-z/5.8;
   });
   window.addEventListener('pointerup',e=>{
     if(!press || e.pointerId!==press.id) return;
     const start=press;
     press=null;
-    if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>=10) return;
+    if(performance.now()-start.at>80) vx=vz=0;
+    if(start.drag||Math.hypot(e.clientX-start.x,e.clientY-start.y)>=10) return;
     if(start.action) {
       if(mapActionAt(e.clientX,e.clientY)===start.action) start.action();
       return;
@@ -173,7 +204,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     if(hit) pick(hit.object.userData.index);
   });
   function cancelPress(e) {
-    if(press && (e.pointerId===undefined || press.id===e.pointerId)) press=null;
+    if(press && (e.pointerId===undefined || press.id===e.pointerId)) {press=null;vx=vz=0;}
   }
   window.addEventListener('pointercancel',cancelPress);
   canvas.addEventListener('lostpointercapture',cancelPress);
@@ -182,7 +213,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   canvas.addEventListener('wheel',e=>{
     if(!active || departure) return;
     finishSequence();
-    focus=THREE.MathUtils.clamp(focus+Math.sign(e.deltaY)*.6,0,last());
+    focus=-bound(targetX,-focus*5.8-Math.sign(e.deltaY)*3.45,false)[1]/5.8;
   });
 
   function animateLight(dt) {
@@ -242,7 +273,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       revealLandscape(completed,Number(challengeLit && !(options.ignite && from===challenge)),
         mainIgnition ? 0 : 1,mainIgnition ? 0 : 1);
       current=from===challenge && completed>=5 ? focusOf(from) : THREE.MathUtils.clamp(from,0,last());
-      pan=from===challenge && completed>=5 ? island.x : 0;
+      pan=from===challenge && completed>=5 ? island.x : positions[current].x;
       pick(index);
       if(options.ignite) {
         sequence={from,age:0,waiting:options.waiting||(()=>false),done:options.done};
@@ -256,20 +287,32 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     },
     hide(){finishSequence(); active=false; press=null; departure=null;},
     select:pick,
-    depart(callback){if(!departure){finishSequence(); press=null; focus=focusOf(selected); departure=callback;}},
+    depart(callback){if(!departure){finishSequence(); press=null; center(selected); departure=callback;}},
     render(dt) {
       time+=dt;
-      if(!sequence) current=THREE.MathUtils.lerp(current,focus,1-Math.exp(-7*dt));
+      if(!sequence){
+        if(!press?.drag){
+          const [x,z]=bound(targetX+vx*dt,-focus*5.8+vz*dt,false);
+          targetX=x; focus=-z/5.8;
+          const decay=Math.exp(-8*dt);
+          vx*=decay; vz*=decay;
+        }
+        const k=1-Math.exp(-(press?.drag?25:9)*dt);
+        current=THREE.MathUtils.lerp(current,focus,k);
+        pan=THREE.MathUtils.lerp(pan,targetX,k);
+      }
       animateLight(dt);
       const aspect=window.innerWidth/Math.max(1,window.innerHeight);
       if(departure) zoom+=dt*1.4;
       const half=Math.max(5,4.8/aspect)/zoom;
       camera.top=half; camera.bottom=-half; camera.left=-half*aspect; camera.right=half*aspect;
       camera.updateProjectionMatrix();
-      const z=-current*5.8, lower=Math.floor(current);
-      const islandWeight=selected===challenge ? 1-THREE.MathUtils.smoothstep(Math.abs(current-focusOf(challenge)),0,1) : 0;
-      pan=THREE.MathUtils.lerp(pan,island.x*islandWeight,1-Math.exp(-7*dt));
-      const x=pan+THREE.MathUtils.lerp(positions[lower].x,positions[Math.min(lower+1,posts.length-1)].x,current-lower);
+      const z=-current*5.8;
+      if(sequence && sequence.from!==challenge){
+        const f=THREE.MathUtils.clamp(current,0,last()), i=Math.floor(f);
+        pan=THREE.MathUtils.lerp(positions[i].x,positions[Math.min(i+1,last())].x,f-i);
+      }
+      const x=pan;
       camera.position.set(x+5,16,z+13); camera.lookAt(x,0,z+1.5);
       renderer.render(world,camera);
       if(departure && zoom>=1.65) {const go=departure; active=false; press=null; departure=null; go();}

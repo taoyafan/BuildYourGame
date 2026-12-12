@@ -89,6 +89,21 @@ export function buildBattleRoute(scene) {
     fog:false,blending:THREE.AdditiveBlending,toneMapped:false,
   }));
   scene.add(halos);
+  // The haze is behind the spawn line. Keep moving targets and drops crisp.
+  const mist=new THREE.Mesh(new THREE.PlaneGeometry(74,15),new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{tint:{value:new THREE.Color()}},
+    vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 v;uniform vec3 tint;
+      void main(){
+        float crest=.38+.045*sin(v.x*33.)+.029*sin(v.x*63.);
+        float a=(1.-smoothstep(.06,crest+.22,v.y))*.49;
+        gl_FragColor=vec4(tint,a);
+        #include <colorspace_fragment>
+      }`
+  }));
+  mist.position.set(0,6,-37);
+  scene.add(mist);
   let previous, terrain;
   return function setPost(id) {
     if(previous===id) return;
@@ -208,6 +223,40 @@ export function buildBattleRoute(scene) {
     for(let i=0;i<29;i++){
       const x=-28+i*1.94;
       pine(x,-50-random()*6,2.4+random()*5);
+    }
+    mist.material.uniforms.tint.value.setHex(valley?0x8b75ae:0x87b4d2);
+    // A different silhouette at each vanishing point.
+    const far=-45;
+    if(id===1) {
+      for(const x of [-3,2.6]){
+        box(bark,x,0,far,3.3,2.7,3);
+        box(snow,x,2.5,far,4.3,2.1,4,.08,.04);
+        box(gold,x,1,far+1.55,.85,.9,.1);
+        lamps.push(x,1.4,far+1.7);
+      }
+    } else if(id===2) {
+      box(stone,0,.05,far,10,.53,10);
+      for(const s of [-1,1]) for(let j=0;j<3;j++) lantern(s*4,.46,far+j*3);
+    } else if(id===5 || id>=9){
+      for(const s of [-1,1]){
+        cliff(s*6,far,10,4.7);
+        for(let j=0;j<4;j++) round(id===5?0x93e7ff:0xca70ff,s*(2+j*.97),0,far+3,.6,2+j*1.63,.6,.015,5,-s);
+      }
+      if(id>=9){
+        box(0x11132b,0,0,far,7,5,1);
+        for(const s of [-1,1]) face(0xd792ff,[s*.72,2,far+1],[s*2,2.75,far+1],[s*1.7,2,far+1]);
+      }
+    } else if(id===6){
+      for(const s of [-1,1]){ box(bark,s*3.6,0,far,.86,6,1); lantern(s*2.9,0,far+1); }
+      box(beam,0,5.8,far,9.2,1,1); box(snow,0,6.8,far,9.4,.3,1.2);
+    } else {
+      const h=id===8?7:id===4?5:3;
+      for(const s of [-1,1]) tower(s*4.3,far,h);
+      if(id!==8){
+        box(stone,0,h,far,8,1.6,2);
+        box(snow,0,h+1.6,far,8,.23,2.2);
+        for(let j=-2;j<=2;j++) box(slate,j*1.3,h+1.8,far,.72,.67,1.6);
+      }
     }
     halos.geometry.dispose();
     halos.geometry=new THREE.BufferGeometry();

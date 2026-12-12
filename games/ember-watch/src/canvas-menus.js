@@ -84,6 +84,7 @@ function buildPage(el, fallback, symbols) {
         focus:!!n.closest('[data-focus-guide]'), dot:n.dataset.dot==='true',
         disabled:Boolean(n.disabled), run:button || n.onclick ? () => n.click() : null };
       if (n.id==='settings-sound-row') row.icon='sound';
+      if (n.id==='settings-music-row') row.icon='music';
       if (n.id==='settings-haptic-row') row.icon='haptic';
       if (n.matches('.settings-version,.share-save-link,.follow-subtle-btn')) {
         row.caption=true;
@@ -135,7 +136,7 @@ function buildPage(el, fallback, symbols) {
   for (const n of el.children) visit(n);
   if (guide) {
     const action = guide.querySelector('button');
-    field.guide = { text:text(guide.querySelector('p')),
+    field.guide = { optional:guide.dataset.optional==='1', text:text(guide.querySelector('p')),
       target:el.querySelector('[data-focus-guide]')?.dataset.guide,
       action:action ? {title:text(action),run:()=>action.click()} : null };
   }

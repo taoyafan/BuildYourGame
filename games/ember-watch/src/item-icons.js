@@ -1,3 +1,21 @@
+// Shared transparent orthographic atlas. The vector art remains available while loading.
+const atlasIds=[
+  'torch_thrower','frost_hunter','arbalest','collector','drummer',
+  'crow_scout','spike_barricade','flame_gate','snare_traps','frost_pool',
+  'magnet','hook','spear','blast','lance',
+  'knockback','triple_volley','rapid_pierce','sharp_spear','swift_throw',
+  'spear_pouch','torch_haste','torch_radius','campfire_heal','war_rally',
+  'watchtower','wagon','tent',
+];
+let atlas;
+export function loadItemArt(refresh) {
+  if(typeof window==='undefined') return;
+  const image=window.emberHost?.createImage?.() || (typeof Image==='function' ? new Image() : null);
+  if(!image) return;
+  image.onload=()=>{atlas=image;refresh();};
+  image.src='assets/items.png';
+}
+
 // Draw in native icon coordinates: 80 × 64 for items, 40 × 40 for coins.
 export function itemKind(id) {
   if (['spear','blast','lance'].includes(id)) return '武器';
@@ -16,6 +34,11 @@ export function drawCoin(ctx) {
 }
 
 export function drawItemIcon(ctx, id, category = itemKind(id)) {
+  const cell=atlasIds.indexOf(id);
+  if(atlas && cell>=0 && category!=='空' && category!=='锁'){
+    ctx.drawImage(atlas,cell%5*160,Math.floor(cell/5)*128,160,128,0,0,80,64);
+    return;
+  }
   const polygon=(points,color)=>{
     ctx.fillStyle=color; ctx.beginPath(); ctx.moveTo(...points[0]);
     for (const point of points.slice(1)) ctx.lineTo(...point);
@@ -38,6 +61,12 @@ export function drawItemIcon(ctx, id, category = itemKind(id)) {
     polygon([[23,10],[57,10],[54,29],[43,41],[43,50],[55,54],[55,57],[25,57],[25,54],[37,50],[37,41],[26,29]],'#e9b95f');
     polygon([[23,10],[40,10],[40,40],[26,29]],'#ffe5a4');
     polygon([[40,15],[46,23],[40,32],[34,23]],'#875127');
+  } else if(id==='music'){
+    polygon([[27,14],[59,7],[59,17],[27,24]],'#ffd98c');
+    for(const [x,y] of [[28,46],[58,39]]){
+      line([[x,y],[x,y-30]],'#ffd98c',4);
+      ctx.beginPath();ctx.arc(x-6,y,8,0,Math.PI*2);ctx.fillStyle='#ffe5b1';ctx.fill();
+    }
   } else if (id === 'sound') {
     polygon([[11,23],[23,23],[39,10],[39,54],[23,41],[11,41]],'#ffdc93');
     ctx.strokeStyle='#ffe5ae'; ctx.lineCap='round'; ctx.lineWidth=5;

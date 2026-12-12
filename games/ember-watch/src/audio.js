@@ -1,14 +1,17 @@
 /**
  * 纯 Web Audio API 程序化音效（零外部音频文件）
  */
+import { createScore } from './score.js';
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.musicOff=false;
+    this.score=createScore();
   }
 
   unlock() {
-    if (this.muted) return;
+    if (this.muted && this.musicOff) return;
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC || this.unsupported) return;
@@ -98,7 +101,7 @@ class SoundEngine {
     return buf;
   }
 
-  playHit(isHeadshot, isKill, combo = 1) {
+  playHit(isHeadshot, isKill, combo = 1, subtle = false) {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
     const step = Math.min(6, Math.max(0, combo - 1));
@@ -113,7 +116,7 @@ class SoundEngine {
       filter.type = 'highpass';
       filter.frequency.setValueAtTime(isHeadshot ? 1700 : 1200, now);
       const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(isKill ? (isHeadshot ? 0.34 : 0.26) : 0.16, now);
+      ng.gain.setValueAtTime(subtle ? .18 : isKill ? (isHeadshot ? 0.34 : 0.26) : 0.16, now);
       ng.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
       noise.connect(filter);
       filter.connect(ng);
@@ -128,7 +131,7 @@ class SoundEngine {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime((isHeadshot ? 230 : 165) * (1 + step * 0.03), now);
     osc.frequency.exponentialRampToValueAtTime(46, now + 0.14);
-    g.gain.setValueAtTime(isKill ? 0.36 : 0.28, now);
+    g.gain.setValueAtTime(subtle ? .2 : isKill ? 0.36 : 0.28, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
     osc.connect(g);
     g.connect(this.ctx.destination);
@@ -137,7 +140,7 @@ class SoundEngine {
 
     // 暗影碎光清脆高频（击杀或爆头，连杀逐级升调）
     if (isKill || isHeadshot) {
-      const freqs = isHeadshot ? [880, 1320, 1760] : [660, 990];
+      const freqs = subtle ? [990] : isHeadshot ? [880, 1320, 1760] : [660, 990];
       freqs.forEach((f, idx) => {
         const o = this.ctx.createOscillator();
         const og = this.ctx.createGain();
@@ -145,7 +148,7 @@ class SoundEngine {
         const baseF = f * comboMul;
         o.frequency.setValueAtTime(baseF, now + idx * 0.022);
         o.frequency.exponentialRampToValueAtTime(baseF * 1.28, now + idx * 0.022 + 0.16);
-        og.gain.setValueAtTime(0.11, now + idx * 0.022);
+        og.gain.setValueAtTime(subtle ? .07 : .11, now + idx * 0.022);
         og.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.022 + 0.18);
         o.connect(og);
         og.connect(this.ctx.destination);
@@ -345,12 +348,18 @@ class SoundEngine {
     filter.Q.value = 2.4;
     g.gain.setValueAtTime(0.001, now);
     g.gain.linearRampToValueAtTime(0.18, now + 0.12);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+    g.gain.exponentialRampToValueAtTime(.044,now+1);
+    g.gain.exponentialRampToValueAtTime(.001,now+3.5);
     osc.connect(filter);
     filter.connect(g);
     g.connect(this.ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.78);
+    osc.stop(now + 3.55);
+    let ended=false;
+    osc.onended=()=>{ended=true;};
+    return ()=>{
+      if(!ended){osc.stop(this.ctx.currentTime+.015);ended=true;}
+    };
   }
 
   playFenceHit() {

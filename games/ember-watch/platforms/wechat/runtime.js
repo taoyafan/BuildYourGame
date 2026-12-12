@@ -31,6 +31,7 @@ const storage = {
   removeItem(key) { wx.removeStorageSync(key); },
 };
 const host = {
+  createImage:()=>wx.createImage(),
   screenCanvas: screen, createCanvas: offscreen, layers: [],
   report(error) {
     wx.showModal({ title: '微光守望', content: String(error?.message || error).slice(0, 240), showCancel: false });

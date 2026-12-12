@@ -13,7 +13,8 @@ const outRoot = path.join(gameRoot, 'dist', target);
 const pkgDir = path.join(outRoot, 'pkg');
 
 fs.rmSync(pkgDir, { recursive: true, force: true });
-fs.mkdirSync(pkgDir, { recursive: true });
+fs.mkdirSync(path.join(pkgDir,'assets'), { recursive: true });
+fs.copyFileSync(path.join(gameRoot,'assets/items.png'),path.join(pkgDir,'assets/items.png'));
 
 // 1. 将 Three.js + 共享源码打成符合小红书容器规范的经典 IIFE ES2017/Chrome61 单脚本
 await esbuild.build({

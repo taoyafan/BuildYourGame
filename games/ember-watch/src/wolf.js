@@ -727,6 +727,18 @@ export function createProceduralWolf(options = {}) {
 
   return {
     root,
+    fracture(gold) {
+      const glow=new THREE.MeshBasicMaterial({color:gold?0xffd567:0x91eeff,side:THREE.DoubleSide,toneMapped:false});
+      const seams=batch(bChest,glow);
+      for(const side of [-1,1]){
+        const a=[side*.32,.27,-.22], b=[side*.37,.04,-.34], c=[side*.32,-.17,-.12];
+        seams.face(0xffffff,a,b,[side*.38,.083,-.24]);
+        seams.face(0xffffff,b,c,[side*.38,.083,-.24]);
+        seams.face(0xffffff,[0,.2,.37],[side*.13,.06,.42],[side*.2,.12,.41]);
+        seams.face(0xffffff,[side*.2,.12,.41],[side*.13,.06,.42],[side*.29,-.19,.28]);
+      }
+      seams.finish().castShadow=false;
+    },
     attachNode: bChest,
     scaleFactor: isElite ? 1.22 : 1.0,
     update,

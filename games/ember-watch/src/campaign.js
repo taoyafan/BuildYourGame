@@ -34,18 +34,18 @@ export const OUTPOSTS = [
     night('两拨狼群相继进入射程',[...pack(0.4,-1,3),...pack(3.8,1,3)]),
     night('留一矛给赤眸',[elite(0.5,-3),wolf(3,3),wolf(5,-2),elite(7,2)]),
     night('守住混合兽潮',[...pack(0.5,-1,3),elite(4),...strongPack(8)])]],
-  ['石桥南端','震退强化蓝图',[
+  ['石桥南端','霜晶猎手',[
     night('两路在桥口汇合',[...pack(0.4,-1.6,2),...pack(3.8,1.6,3)]),
     night('拒马阻住中央冲锋',[...pack(0.4,0,4),...runners(6)]),
     night('啃障狼压肩后会撕咬木桩',[breaker(0.5),...pack(4,0,4)]),
     night('守住桥口的木桩',[breaker(0.5),breaker(3),...runners(5)])]],
-  ['桥面','霜晶猎手',[
+  ['桥面','震退蓝图 · 首发蓝图位',[
     night('留意桥边的快狼',[...runners(0.5),...pack(4,0,3)]),
-    night('啃障狼正在逼近',[breaker(0.5),...pack(3,0,3),elite(6)]),
+    night('后援上阵，拦住桥边快狼',[...runners(0.5),...pack(3,0,3),breaker(6)]),
     night('侧路正绕过木桩',[breaker(0.5),...runners(2),...runners(5),elite(7)]),
     night('守住桥面最后一波',[breaker(0.5),...runners(2.5),...pack(4.5,0,4),elite(8)])]],
   ['北岸桥头堡','范围标枪 · 挑战模式',[
-    night('招募另一位携带的同伴',[...runners(0.5),...pack(4.2,0,3)]),
+    night('满蓄震退成群的影狼',[...pack(.5,0,3),...runners(4.2)]),
     night('借减速留住领头狼',[...pack(0.5,1,4),...runners(5.2),elite(7.6)]),
     night('两路夹击',[...runners(0.5),breaker(2.4),...strongPack(5.8)]),
     night('桥头堡混战',[breaker(0.5),...runners(3.0),...pack(5.8,-1.5,3),elite(9.2)]),

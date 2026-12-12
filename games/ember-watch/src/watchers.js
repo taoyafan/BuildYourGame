@@ -37,10 +37,25 @@ function makeRaven(material) {
     wings.push(wing);
   }
   body.finish();
-  let dive=0;
-  return {root,triggerThrow(){dive=1;},update(dt,t){
-    dive=Math.max(0,dive-dt*1.8);
-    bird.position.set(0,1.26+.085*Math.sin(t*3),-.66*Math.sin(dive*Math.PI));
+  const home=new THREE.Vector3(0,1.26,0);
+  let path=[], clock=0;
+  bird.position.copy(home);
+  return {root,triggerThrow(){},fly(points){
+    path=[bird.position.clone(),...points.map(p=>p.clone().sub(root.position)),home];
+    clock=0;
+  },update(dt,t){
+    if(path.length){
+      clock+=dt/.16;
+      const leg=Math.floor(clock);
+      if(leg>=path.length-1) {path=[];bird.rotation.y=0;}
+      else {
+        const a=path[leg],b=path[leg+1],k=clock-leg;
+        bird.position.lerpVectors(a,b,k);
+        bird.position.y+=Math.sin(k*Math.PI)*.48;
+        bird.rotation.y=Math.atan2(a.x-b.x,a.z-b.z);
+      }
+    }
+    if(!path.length) bird.position.set(0,1.26+.085*Math.sin(t*3),0);
     wings[0].rotation.z=.43*Math.sin(t*8);
     wings[1].rotation.z=-wings[0].rotation.z;
   }};

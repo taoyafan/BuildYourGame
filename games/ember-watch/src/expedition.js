@@ -31,7 +31,7 @@ export function availableItems(p) {
     tools:['hook', ...(c>=6?['magnet']:[])],
     allies:[
       ...(c>=1?['torch_thrower']:[]),
-      ...(c>=4?['frost_hunter']:[]),
+      ...(c>=3?['frost_hunter']:[]),
       ...p.armory.filter(id=>id==='arbalest'),
       ...(c>=8?['collector']:[]),
       ...(c>=10?['drummer']:[]),
@@ -40,7 +40,7 @@ export function availableItems(p) {
     defenses:[...(c>=2?['spike_barricade']:[]), ...(c>=9?['frost_pool']:[])],
   };
 }
-export function slotCount(p) { return p.cleared >= 4 ? 4 : 1; }
+export function slotCount(p) { return p.cleared >= 3 ? 4 : 1; }
 
 export function blueprintCapacity(p) {
   return p.cleared >= 2 ? 3 : 0;
@@ -49,7 +49,7 @@ export function knownBlueprints(p) {
   const supply = Array.isArray(p.supplyOwned) ? p.supplyOwned : [];
   return [
     ...availableItems(p).defenses,
-    ...(p.cleared >= 3 ? ['knockback'] : []),
+    ...(p.cleared >= 4 || p.legacyKnockback ? ['knockback'] : []),
     ...(supply.includes('snare_traps') ? ['snare_traps'] : []),
     ...(supply.includes('flame_gate') ? ['flame_gate'] : []),
     ...(supply.includes('triple_volley') ? ['triple_volley'] : []),
@@ -59,7 +59,7 @@ export function knownBlueprints(p) {
 function normalize(data = {}) {
   // Retired slot walkthroughs must not swallow the next supply or weapon lesson.
   const guides=[data.guide,...(Array.isArray(data.guideQueue) ? data.guideQueue : [])]
-    .filter(id=>['leader','blueprints','reserve','weapon','supply','endless'].includes(id));
+    .filter(id=>['leader','blueprints','reserve','weapon','frontPlan','magnet','endless'].includes(id));
   const p = {
     cleared: Math.min(10,Math.max(0,Math.floor(Number(data.cleared)||0))),
     stars: Array.from({ length: 10 }, (_, i) => {
@@ -71,6 +71,11 @@ function normalize(data = {}) {
     supplyOwned:['crow_scout','triple_volley','snare_traps','flame_gate'].filter(id=>Array.isArray(data.supplyOwned)&&data.supplyOwned.includes(id)),
     fourthSlot:Boolean(data.thirdSlot && data.fourthSlot),
     extraBlueprint:data.extraBlueprint === true || (!Array.isArray(data.blueprints) && data.cleared >= 3),
+    legacyKnockback: data.cleared===3 && (data.legacyKnockback ?? true),
+    frontPlan:'',
+    supplyLessonDone: data.supplyLessonDone ?? (data.cleared>=4 && !(Array.isArray(data.guideQueue) && data.guideQueue.includes('supply')) && data.guide!=='supply'),
+    magnetHintDone: Boolean(data.magnetHintDone),
+    magnetTried: Boolean(data.magnetTried),
     blueprints:[], seen:Array.isArray(data.seen) ? [...new Set(data.seen.filter(id=>typeof id==='string'))] : [],
     guide:guides.shift() || '', guideQueue:guides,
     armorySeen:Boolean(data.armorySeen),
@@ -86,8 +91,9 @@ function normalize(data = {}) {
     battleSeconds:Math.max(0,Math.floor(Number(data.battleSeconds)||0)),
   };
   const known = knownBlueprints(p);
+  if(p.cleared>=4 && known.includes(data.frontPlan)) p.frontPlan=data.frontPlan;
   p.blueprints = [...new Set(Array.isArray(data.blueprints) ? data.blueprints : known)]
-    .filter(id => known.includes(id)).slice(0,blueprintCapacity(p));
+    .filter(id => id!==p.frontPlan && known.includes(id)).slice(0,blueprintCapacity(p));
   const items = availableItems(p);
   if (!items.weapons.includes(p.weapon)) p.weapon='spear';
   if (!items.tools.includes(p.tool)) p.tool='hook';
@@ -175,13 +181,20 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
   if(first) {
     p.cleared=post;
     p.party=normalize(p).party;
-    const newlyUnlocked = {2:'spike_barricade',3:'knockback',9:'frost_pool'}[post];
+    // First barricade goes in by hand. Later unlocks fill a free wagon space.
+    const newlyUnlocked = {9:'frost_pool'}[post];
+    if(post===4 && !p.frontPlan) {
+      p.frontPlan='knockback';
+      p.blueprints=p.blueprints.filter(id=>id!==p.frontPlan);
+    }
     if (newlyUnlocked && p.blueprints.length < blueprintCapacity(p)) p.blueprints.push(newlyUnlocked);
     const guidesByPost = {
       1: ['leader'],
       2: ['blueprints'],
-      4: ['reserve','supply'],
+      3: ['reserve'],
+      4: ['frontPlan'],
       5: ['weapon', 'endless'],
+      6: ['magnet'],
     }[post];
     if (guidesByPost && guidesByPost.length) {
       p.guide = guidesByPost[0];

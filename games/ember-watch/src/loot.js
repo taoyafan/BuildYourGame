@@ -282,24 +282,21 @@ export function createLootSystem(scene) {
     return started;
   }
 
-  function magnet(centerWorld, radius = 10) {
-    const candidates = crystals.filter((c) => !c.hooked && !c.tutorial && !c.flying);
-    if (!candidates.length) return 0;
-    let center = centerWorld;
-    if (!center) {
-      center = candidates[0].mesh.position;
-    } else if (!candidates.some((c) => c.mesh.position.distanceTo(center) <= radius)) {
-      let nearest = candidates[0];
-      let bestD = nearest.mesh.position.distanceToSquared(center);
-      for (const c of candidates) {
-        const d = c.mesh.position.distanceToSquared(center);
-        if (d < bestD) { bestD = d; nearest = c; }
-      }
-      center = nearest.mesh.position.clone();
-    }
-    let collected = 0;
-    for (const c of candidates) {
-      if (c.mesh.position.distanceTo(center) > radius) continue;
+  function loose() {
+    return crystals.filter(c=>!c.hooked && !c.tutorial && !c.flying);
+  }
+  function nearby(center){
+    const d=c=>(center.x-c.mesh.position.x)**2+(center.z-c.mesh.position.z)**2;
+    return loose().filter(c=>d(c)<=25).sort((a,b)=>d(a)-d(b));
+  }
+  function magnetTarget() {
+    const free=loose();
+    return free.length>=2 && free.find(c=>nearby(c.mesh.position).length>=2);
+  }
+  function magnet(center) {
+    if(!center) return 0;
+    let collected=0;
+    for(const c of nearby(center).slice(0,4)){
       c.flying = {
         t: -collected * 0.055,
         start: c.mesh.position.clone(),
@@ -314,14 +311,14 @@ export function createLootSystem(scene) {
     return collected;
   }
 
-  function pickOneCrystal(onCollect) {
-    const c = crystals.find((item) => !item.hooked && !item.tutorial && !item.flying);
-    if (!c) return null;
-    const pos = c.mesh.position.clone();
-    const value = c.value;
-    removeCrystal(c);
-    onCollect(value, pos);
-    return pos;
+  function gatherForCrow(exclude) {
+    const pickups=loose().filter(c=>c!==exclude && c.life<4.65)
+      .sort((a,b)=>a.life-b.life).slice(0,3);
+    return pickups.map(c=>{
+      const pos=c.mesh.position.clone();
+      removeCrystal(c);
+      return {pos,value:c.value};
+    });
   }
   function count() {
     return crystals.length;
@@ -349,5 +346,5 @@ export function createLootSystem(scene) {
     hookLine.visible = false;
   }
 
-  return { available:c=>crystals.includes(c) && !c.hooked && !c.flying, preserveCrystal, startAutoCollect, magnet, pickOneCrystal, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
+  return { available:c=>crystals.includes(c) && !c.hooked && !c.flying, preserveCrystal, startAutoCollect, magnet, magnetTarget, gatherForCrow, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
 }
