@@ -1,3 +1,4 @@
+import { batch } from './facets.js';
 import { addTerritoryLight } from './sand-light.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
@@ -5,49 +6,7 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 const snow=0xb5d3eb, ice=0x86abc9, shale=0x465979, rock=0x647796;
 const timber=0x804130, beam=0x402837, gold=0xffb53c, windowLight=0xffdc76;
 const tau=2*Math.PI;
-function batch(parent, material) {
-  const points=[], colors=[], tint=new THREE.Color();
-  function face(color,a,b,c,d) {
-    tint.setHex(color);
-    if (color===windowLight || color===gold) tint.multiplyScalar(3.2);
-    points.push(...a,...b,...c);
-    if (d) points.push(...c,...d,...a);
-    for (let i=0;i<(d ? 6 : 3);i++) colors.push(tint.r,tint.g,tint.b);
-  }
-  // Footprints run clockwise in the x/z plane. Each tier can taper or lean.
-  function loft(color,base,tiers) {
-    let prev;
-    for (const [y,scale,dx=0,dz=0] of tiers) {
-      const next=base.map(([x,z])=>[x*scale+dx,y,z*scale+dz]);
-      if (prev) for (let i=0;i<base.length;i++) {
-        const j=(i+1)%base.length;
-        face(color,prev[i],next[i],next[j],prev[j]);
-      }
-      prev=next;
-    }
-    for (let i=2;i<prev.length;i++) face(color,prev[0],prev[i],prev[i-1]);
-  }
-  function box(color,x,y,z,w,h,d,angle=0,taper=1) {
-    const c=Math.cos(angle), s=Math.sin(angle);
-    const base=[[-w,-d],[w,-d],[w,d],[-w,d]].map(([a,b])=>[(a*c-b*s)/2,(b*c+a*s)/2]);
-    loft(color,base,[[y,1,x,z],[y+h,taper,x,z]]);
-  }
-  function round(color,x,y,z,w,h,d,taper=1,n=7,lean=0) {
-    const base=Array.from({length:n},(_,i)=>[w*Math.cos(i*tau/n),d*Math.sin(i*tau/n)]);
-    loft(color,base,[[y,1,x,z],[y+h,taper,x+lean,z]]);
-  }
-  function finish() {
-    const geom=new THREE.BufferGeometry();
-    geom.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
-    geom.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    geom.computeVertexNormals();
-    const mesh=new THREE.Mesh(geom,material);
-    mesh.castShadow=mesh.receiveShadow=true;
-    parent.add(mesh);
-    return mesh;
-  }
-  return { face,loft,box,round,finish };
-}
+const lanterns=new Map([[windowLight,3.2],[gold,3.2]]);
 
 export const island = new THREE.Vector3(-3.45,0,-20.1);
 export function buildSandscape(world,positions) {
@@ -75,7 +34,7 @@ export function buildSandscape(world,positions) {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     return seed/4294967296;
   }
-  let {box,round,face,loft,finish}=batch(world,material);
+  let {box,round,face,loft,finish}=batch(world,material,lanterns);
   function pine(x,z,h) {
     round(beam,x,0,z,h*.056,h*.34,h*.056);
     for (let j=0;j<3;j++) {
@@ -170,7 +129,7 @@ export function buildSandscape(world,positions) {
     }
   }
   finish();
-  ({box,round,face,loft,finish}=batch(world,material));
+  ({box,round,face,loft,finish}=batch(world,material,lanterns));
   box(0x384765,0,-.94,river,3.28,1,12.44);
   for(let i=0;i<16;i++) {
     const z=river+(i-7.5)*.77;
@@ -194,7 +153,7 @@ export function buildSandscape(world,positions) {
   const landmarks=[];
   for (let i=0;i<positions.length;i++) {
     if(i===3) continue;
-    ({box,round,face,loft,finish}=batch(world,material));
+    ({box,round,face,loft,finish}=batch(world,material,lanterns));
     const {x,z}=positions[i];
     const valley=i>=5;
     for(const s of [-1,1]) {
@@ -211,7 +170,7 @@ export function buildSandscape(world,positions) {
       }
     }
     finish();
-    ({box,round,face,loft,finish}=batch(world,material));
+    ({box,round,face,loft,finish}=batch(world,material,lanterns));
     if(i===0) {
       cabin(-2.46,-.83); watchtower(2.32,.12,1.7);
       for(let j=0;j<26;j++) pine(rand()*14-7,3+rand()*5,1.2+rand()*2.7);
@@ -261,7 +220,7 @@ export function buildSandscape(world,positions) {
     landmarks[i]=finish();
   }
   // The challenge beacon has its own silhouette and never counts as a main post.
-  ({box,round,face,loft,finish}=batch(world,material));
+  ({box,round,face,loft,finish}=batch(world,material,lanterns));
   const {x,z}=island;
   round(shale,x,-1.03,z,1.5,1.05,1.4,.9,8);
   round(snow,x,.02,z,1.36,.16,1.27,.94,8);

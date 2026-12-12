@@ -148,6 +148,12 @@ export function createPanelSurface(canvas, onPaint = () => {}) {
     hits=guide.action ? [] : hits.filter(hit=>hit.x>=l && hit.right<=r && hit.y>=t && hit.bottom<=b);
     if (guide.action) button(guide.action,x+(w-144)/2,y+h-45,144,35,'primary');
   }
+  function redDot(x,y) {
+    g.beginPath();
+    g.arc(x,y,4,0,Math.PI*2);
+    g.fillStyle='#ff5952'; g.fill();
+    g.strokeStyle='#591f25'; g.lineWidth=1; g.stroke();
+  }
   function button(row,x,y,w,h,kind='normal',title=row.title,scrolls=false) {
     if (model.guide && row.focus && model.dock) focusArea(x,y,w,h);
     const pressed = gesture?.target === row.run && !gesture?.drag;
@@ -170,6 +176,7 @@ export function createPanelSurface(canvas, onPaint = () => {}) {
     label(title,x+w/2,y+h/2+(arrow ? 7 : 5),pressed ? ink : color,
       arrow ? 25 : kind === 'drawTen' || secondary ? 14 : primary || hot ? 16 : kind === 'tab' ? 13 : 14,650,w-10);
     g.textAlign='left';
+    if (row.dot) redDot(x+w-10,y+9);
     if (scrolls) register(row,x,y,w,h);
     else if (row.run && !row.disabled) hits.push({x,y,right:x+w,bottom:y+h,run:row.run});
   }
@@ -220,17 +227,13 @@ export function createPanelSurface(canvas, onPaint = () => {}) {
     cells.forEach((cell,i)=>{
       const bx=x+i*cw, mid=bx+cw/2;
       const active=cell.selected;
-      const isNew=cell.title.endsWith(' · 新');
       if (active || gesture?.target===cell.run) {
         box(g,bx+3,y+3,cw-6,h-6,6,gradient(g,y,h,'#4c5141','#313c32'),'#c9ac70');
       }
       g.textAlign='center';
-      label(cell.title.replace(/ · 新$/,''),mid,y+h/2+5,active ? '#ffe1a0' : '#bfd0cb',15,650,cw-32);
+      label(cell.title,mid,y+h/2+5,active ? '#ffe1a0' : '#bfd0cb',15,650,cw-32);
       g.textAlign='left';
-      if (isNew) {
-        g.fillStyle='#ffa75b';
-        g.beginPath(); g.arc(mid+25,y+13,3,0,Math.PI*2); g.fill();
-      }
+      if (cell.dot) redDot(mid+25,y+13);
       hits.push({x:bx,y,right:bx+cw,bottom:y+h,run:cell.run});
     });
   }
@@ -340,6 +343,7 @@ export function createPanelSurface(canvas, onPaint = () => {}) {
       label(tag,tagX+6,baseline-1,short ? '#ffc09b' : '#addaff',11,600,tagW-12);
     }
     details.forEach((line,i)=>label(line,tx,baseline+21+i*19,row.disabled ? muted : '#c2d7e9',13,400,tw));
+    if (row.dot) redDot(left+52,cy-20);
     offerPrice(row,priceX,cy);
     register(row,left,y,w,h);
   }
@@ -367,7 +371,7 @@ export function createPanelSurface(canvas, onPaint = () => {}) {
     }
     row.cells.forEach((cell,i)=>{
       const x = left+gutter+i*(cw+gap);
-      const active = cell.focus || cell.selected || gesture?.target === cell.run;
+      const active = !cell.disabled && (cell.focus || cell.selected || gesture?.target === cell.run);
       const locked = cell.icon === 'lock';
       const empty = cell.category === '空';
       const tint = locked ? '#132527' : sigil(cell,y,h,'#1d3135');
@@ -538,9 +542,14 @@ export function createPanelSurface(canvas, onPaint = () => {}) {
       else strip(row.cells,left,fy,inner,36);
       fy+=rowHeight(row)+6;
     }
-    if (model.guide?.target==='supply-wrap') focusArea(left,y+55,inner,drawRows.length ? 130 : 245);
     clipTop = y + header;
     clipBottom = Math.max(clipTop, y + panelH - footer);
+    if (model.guide?.target==='supply-wrap') {
+      offset=0;
+      const start=y+55;
+      const end=Math.min(clipBottom,clipTop+listHeight-7);
+      focusArea(left,start,inner,end-start);
+    }
     limit = Math.max(0, listHeight - (clipBottom - clipTop));
     if (reveal) {
       let pos = bodyH;
@@ -755,7 +764,11 @@ export function createPanelSurface(canvas, onPaint = () => {}) {
     }
 
     const end = y+panelH;
-    drawRows.forEach((row,i)=>drawActionRow(row,left,end-footer+i*(drawHeight+8),inner,drawHeight));
+    drawRows.forEach((row,i)=>{
+      const rowY=end-footer+i*(drawHeight+8);
+      drawActionRow(row,left,rowY,inner,drawHeight);
+      if (row.pulls && model.guide?.target==='recruit-pulls') focusArea(left,rowY,inner,drawHeight);
+    });
     if (map) {
       if (actions.length === 3) {
         const ay = end-footer+2;

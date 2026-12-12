@@ -85,7 +85,13 @@ export function routePanel(p, select, launch) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
   let selected = 0, page = 'map', group = 'all', supplyTab = 'armory', supplyStep = 0, busy = false, message = '';
-  let delayGuide = false;
+  let delayGuide = false, guideFrame = 0;
+  const lessons = {
+    leader: ['starter-section','点「配队」查看刚加入的首发同伴。','火把掷手已加入首发。首发的主武器、副具和同伴一开战就能上场。'],
+    blueprints: ['reserve-bp','点「配队」查看刚获得的拒马蓝图。','拒马已放入后援蓝图。带上的蓝图会出现在营地商店，花晶石就能部署。'],
+    reserve: ['reserve-ally','点「配队」查看后援同伴霜晶猎手。','霜晶猎手已加入后援。可在营地花晶石招入，也可以在出征前换到首发。'],
+  };
+  const packGuide = () => Boolean(lessons[p.guide]) || p.guide === 'weapon';
   let slotPopup = null;
   let recruitResult = null;
   let recruitment = null;
@@ -93,6 +99,8 @@ export function routePanel(p, select, launch) {
   let armedSlot = null, pickedAlly = '', guideNodes = [];
 
   function clearSpotlight() {
+    if (guideFrame) cancelAnimationFrame(guideFrame);
+    guideFrame = 0;
     for (const n of guideNodes) n.remove();
     for (const node of panel.querySelectorAll('[data-focus-guide]')) node.removeAttribute('data-focus-guide');
     guideNodes = [];
@@ -127,13 +135,15 @@ export function routePanel(p, select, launch) {
     clearSpotlight();
     if (panel.hidden || !p.guide || (delayGuide && page === 'map')) return;
     const g = p.guide;
-    requestAnimationFrame(() => {
-      if (panel.hidden || !p.guide || (delayGuide && page === 'map')) return;
-      if (g === 'leader') {
+    guideFrame = requestAnimationFrame(() => {
+      guideFrame = 0;
+      if (panel.hidden || p.guide !== g || (delayGuide && page === 'map')) return;
+      if (lessons[g]) {
+        const [target, prompt, detail] = lessons[g];
         if (page === 'map') {
-          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '点「配队」查看刚加入的首发同伴。');
+          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), prompt);
         } else if (page === 'pack') {
-          showSpotlight(panel.querySelector('[data-guide="starter-section"]'), '主武器、副具和首发同伴开场就会参战。火把掷手已加入首发。', { label: '知道了' });
+          showSpotlight(panel.querySelector('[data-guide="' + target + '"]'), detail, { label: '知道了' });
         }
       } else if (g === 'supply') {
         if (page === 'map') {
@@ -147,7 +157,7 @@ export function routePanel(p, select, launch) {
             });
           } else {
             if (supplyTab !== 'recruit') { supplyTab = 'recruit'; render(); return; }
-            showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「补给」每天免费招募 1 次，也可用金币十连抽，30 抽必出未拥有的传说物品！', { label: '知道了' });
+            showSpotlight(panel.querySelector('[data-guide="recruit-pulls"]'), '「补给」每天免费招募 1 次，也可用金币十连抽，30 抽必出未拥有的传说物品！', { label: '知道了' });
           }
         }
       } else if (g === 'weapon') {
@@ -229,11 +239,11 @@ export function routePanel(p, select, launch) {
     panel.hidden = true;
     launch(selected, daily);
   }
-  function hasSupplyHint() {
-    const today = new Date().toLocaleDateString('en-CA');
-    if (p.cleared >= 4 && p.lastDraw !== today) return true;
-    if (p.cleared >= 7 && p.armory.length === 1 && !p.armorySeen) return true;
-    return false;
+  function supplyHints() {
+    return {
+      daily: p.cleared >= 4 && p.lastDraw !== new Date().toLocaleDateString('en-CA'),
+      armory: p.cleared >= 7 && p.armory.length === 1 && !p.armorySeen,
+    };
   }
   function mapPage(post) {
     if (selected === OUTPOSTS.length) {
@@ -287,20 +297,21 @@ export function routePanel(p, select, launch) {
     }
     const tabs = element(panel, 'div', '', 'kit-tabs');
     const pack = button(tabs, '配队', () => {
-      if (p.guide && ['leader','weapon'].includes(p.guide)) group = 'all';
+      if (packGuide()) group = 'all';
       changePage('pack');
     });
     pack.dataset.guide = 'open-pack';
-    if (['leader','weapon'].includes(p.guide)) pack.classList.add('guide-glow');
+    if (packGuide()) pack.classList.add('guide-glow');
 
     if (p.cleared >= 4) {
-      const sup = button(tabs, hasSupplyHint() ? '补给 · 新' : '补给', () => {
-        const hasNewArmory = p.cleared >= 7 && p.armory.length === 1 && !p.armorySeen;
+      const hints = supplyHints();
+      const sup = button(tabs, '补给', () => {
+        const hasNewArmory = hints.armory;
         supplyTab = (p.guide === 'supply' || hasNewArmory) ? 'armory' : 'recruit';
-        if (hasNewArmory) { p.armorySeen = true; saveExpedition(p); }
         changePage('supply');
       });
       sup.dataset.guide = 'open-supply';
+      if (hints.daily || hints.armory) sup.dataset.dot = 'true';
       if (p.guide === 'supply') sup.classList.add('guide-glow');
     }
     if (p.cleared >= 5) {
@@ -496,28 +507,27 @@ export function routePanel(p, select, launch) {
     wrap.dataset.guide = 'supply-wrap';
     const tabs = element(wrap, 'div', '', 'kit-tabs');
     tabs.dataset.guide = 'supply-tabs';
-    const today = new Date().toLocaleDateString('en-CA');
+    const hints = supplyHints();
     const missingArmory = p.cleared >= 7 && p.armory.length === 1 ? ['lance', 'arbalest'].find(id => !p.armory.includes(id)) : '';
-    const showArmoryNew = Boolean(missingArmory && !p.armorySeen);
-    const showRecruitNew = p.lastDraw !== today || (window.xhs && canClaimFollowGift(p));
-    button(tabs, showArmoryNew ? '军需 · 新' : '军需', () => {
+    const armoryTab = button(tabs, '军需', () => {
       supplyTab = 'armory';
       if (p.guide === 'supply') supplyStep = 0;
       message = '';
-      if (missingArmory && !p.armorySeen) { p.armorySeen = true; saveExpedition(p); }
       render();
     }, supplyTab === 'armory' ? 'chosen' : '');
-    button(tabs, showRecruitNew ? '补给 · 新' : '补给', () => {
+    if (hints.armory) armoryTab.dataset.dot = 'true';
+    const recruitTab = button(tabs, '补给', () => {
       supplyTab = 'recruit';
       if (p.guide === 'supply') supplyStep = 1;
       message = '';
       render();
     }, supplyTab === 'recruit' ? 'chosen' : '');
+    if (hints.daily) recruitTab.dataset.dot = 'true';
 
     if (supplyTab === 'recruit') {
       const recBox = element(wrap, 'div', '', 'supply-box');
       recBox.dataset.guide = 'supply-recruit';
-      const drawn = p.lastDraw === today;
+      const drawn = !hints.daily;
       const poolStatus = getRecruitPoolStatus(p);
 
       // 传说奖池预览
@@ -626,6 +636,10 @@ export function routePanel(p, select, launch) {
         if (recruitment) return;
         const res = doRecruit(p, mode);
         if (!res) return;
+        if (mode === 'daily') {
+          delete recruitTab.dataset.dot;
+          delete pullRow.firstElementChild.dataset.dot;
+        }
         unlockAchievement('first_recruit');
         syncGlobalGold();
         tenGrid.classList.add('hidden');
@@ -651,8 +665,10 @@ export function routePanel(p, select, launch) {
 
       // 主抽卡双大键：左键单抽（今日首抽免费，用完切 40 金币），右键金色主按钮 10 连抽
       const pullRow = element(recBox, 'div', '', 'gacha-pull-row');
+      pullRow.dataset.guide = 'recruit-pulls';
       if (!drawn) {
-        button(pullRow, '今日免费 · 1 抽', () => runRecruit('daily'), 'gacha-pull-btn free');
+        const free = button(pullRow, '今日免费 · 1 抽', () => runRecruit('daily'), 'gacha-pull-btn free');
+        free.dataset.dot = 'true';
       } else {
         button(
           pullRow,
@@ -722,6 +738,11 @@ export function routePanel(p, select, launch) {
           }
         }, p.gold < ARMORY_PRICE);
         card.dataset.price = ARMORY_PRICE;
+        if (hints.armory) {
+          card.dataset.dot = 'true';
+          p.armorySeen = true;
+          saveExpedition(p);
+        }
       }
       for (const id of ['snare_traps', 'flame_gate']) {
         const owned = p.supplyOwned.includes(id);

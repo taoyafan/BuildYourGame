@@ -59,7 +59,7 @@ export function knownBlueprints(p) {
 function normalize(data = {}) {
   // Retired slot walkthroughs must not swallow the next supply or weapon lesson.
   const guides=[data.guide,...(Array.isArray(data.guideQueue) ? data.guideQueue : [])]
-    .filter(id=>['leader','weapon','supply','endless'].includes(id));
+    .filter(id=>['leader','blueprints','reserve','weapon','supply','endless'].includes(id));
   const p = {
     cleared: Math.min(10,Math.max(0,Math.floor(Number(data.cleared)||0))),
     stars: Array.from({ length: 10 }, (_, i) => {
@@ -179,7 +179,8 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
     if (newlyUnlocked && p.blueprints.length < blueprintCapacity(p)) p.blueprints.push(newlyUnlocked);
     const guidesByPost = {
       1: ['leader'],
-      4: ['supply'],
+      2: ['blueprints'],
+      4: ['reserve','supply'],
       5: ['weapon', 'endless'],
     }[post];
     if (guidesByPost && guidesByPost.length) {

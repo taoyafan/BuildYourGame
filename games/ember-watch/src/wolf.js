@@ -1,10 +1,11 @@
+import { batch } from './facets.js';
 import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 /**
  * 程序化生成毛皮方向纹理（颜色微变化 + 凹凸/粗糙度贴图）
  */
-function createFurTextures(isRealistic) {
+function createFurTextures() {
   const size = 256;
   const colorCanvas = textureCanvas();
   colorCanvas.width = size;
@@ -16,19 +17,11 @@ function createFurTextures(isRealistic) {
   bumpCanvas.height = size;
   const bCtx = bumpCanvas.getContext('2d');
 
-  if (isRealistic) {
-    const grad = cCtx.createLinearGradient(0, 0, 0, size);
-    grad.addColorStop(0, '#5a6069');
-    grad.addColorStop(0.5, '#767d87');
-    grad.addColorStop(1, '#9ca3ad');
-    cCtx.fillStyle = grad;
-  } else {
-    const grad = cCtx.createLinearGradient(0, 0, 0, size);
-    grad.addColorStop(0, '#101522');
-    grad.addColorStop(0.55, '#192236');
-    grad.addColorStop(1, '#25334d');
-    cCtx.fillStyle = grad;
-  }
+  const grad = cCtx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, '#5a6069');
+  grad.addColorStop(0.5, '#767d87');
+  grad.addColorStop(1, '#9ca3ad');
+  cCtx.fillStyle = grad;
   cCtx.fillRect(0, 0, size, size);
 
   bCtx.fillStyle = '#808080';
@@ -42,13 +35,8 @@ function createFurTextures(isRealistic) {
     const w = 1 + Math.random() * 1.4;
     const bright = Math.random();
 
-    if (isRealistic) {
-      const v = Math.floor(65 + bright * 120);
-      cCtx.fillStyle = `rgba(${v},${v + 2},${v + 6},0.28)`;
-    } else {
-      const v = Math.floor(20 + bright * 55);
-      cCtx.fillStyle = `rgba(${v},${v + 12},${v + 30},0.22)`;
-    }
+    const v = Math.floor(65 + bright * 120);
+    cCtx.fillStyle = `rgba(${v},${v + 2},${v + 6},0.28)`;
     cCtx.fillRect(x, y, w, len);
 
     const bv = Math.floor(80 + bright * 140);
@@ -113,8 +101,9 @@ function buildLoftedSkinnedMesh(sections, radialSegs, material, flat) {
       const b = a + 1;
       const c = (s + 1) * stride + r;
       const d = c + 1;
-      indices.push(a, c, b);
-      indices.push(b, c, d);
+      // The torso runs toward +Z, the tail toward -Z. Wind both outward.
+      if (sections[s+1].z > sections[s].z) indices.push(a,b,c,b,d,c);
+      else indices.push(a,c,b,b,c,d);
     }
   }
 
@@ -168,12 +157,13 @@ function applyRimLight(material, rimColorHex, rimPower, rimStrength) {
 
 /**
  * 创建程序化骨骼蒙皮狼
- * @param {{ style?: 'shadow' | 'realistic', variant?: 'normal' | 'elite', enableEyeLight?: boolean }} options
+ * @param {{ style?: 'shadow' | 'realistic', variant?: 'normal' | 'elite' | 'boss', enableEyeLight?: boolean }} options
  */
 export function createProceduralWolf(options = {}) {
   const style = options.style || 'shadow';
   const variant = options.variant || 'normal';
-  const isElite = variant === 'elite';
+  const isKing = variant === 'boss';
+  const isElite = variant === 'elite' || isKing;
   const isRealistic = style === 'realistic';
   const flat = !isRealistic;
   const enableEyeLight = options.enableEyeLight ?? true;
@@ -185,20 +175,20 @@ export function createProceduralWolf(options = {}) {
   }
   root.add(rig);
 
-  const { map, bumpMap } = createFurTextures(isRealistic);
+  const { map, bumpMap } = isRealistic ? createFurTextures() : {map:null,bumpMap:null};
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map,
     bumpMap,
     bumpScale: isRealistic ? 0.045 : 0.015,
-    color: isRealistic ? 0xd5dbe3 : (isElite ? 0x26172d : 0x202b44),
+    color: isRealistic ? 0xd5dbe3 : (isElite ? 0x482236 : 0x192d4e),
     roughness: isRealistic ? 0.88 : 0.62,
     metalness: isRealistic ? 0.02 : 0.14,
     flatShading: flat,
   });
 
   if (!isRealistic) {
-    applyRimLight(bodyMat, isElite ? 0xff7052 : 0x6ce5ff, 2.3, isElite ? 1.05 : 0.85);
+    applyRimLight(bodyMat, isElite ? 0xff7052 : 0x6ce5ff, 2.7, isElite ? .68 : .55);
   } else {
     applyRimLight(bodyMat, 0x9ec5e8, 3.2, 0.22);
   }
@@ -207,13 +197,13 @@ export function createProceduralWolf(options = {}) {
     map,
     bumpMap,
     bumpScale: isRealistic ? 0.05 : 0.02,
-    color: isRealistic ? 0xadb5c0 : (isElite ? 0x1a0e21 : 0x141c2e),
+    color: isRealistic ? 0xadb5c0 : (isElite ? 0x2f1729 : 0x101833),
     roughness: isRealistic ? 0.92 : 0.55,
     metalness: isRealistic ? 0.0 : 0.18,
     flatShading: flat,
   });
   if (!isRealistic) {
-    applyRimLight(maneMat, isElite ? 0xff935c : 0x7ef2ff, 2.0, 1.1);
+    applyRimLight(maneMat, isElite ? 0xff935c : 0x7ef2ff, 2.4, .62);
   }
 
   const accentMat = new THREE.MeshStandardMaterial({
@@ -338,6 +328,7 @@ export function createProceduralWolf(options = {}) {
   // 颅骨
   const craniumGeo = new THREE.DodecahedronGeometry(0.18, isRealistic ? 1 : 0);
   craniumGeo.scale(0.92, 0.88, 1.18);
+  if (flat) headGroup.scale.set(1.27,1.19,1.05);
   const cranium = new THREE.Mesh(craniumGeo, bodyMat);
   cranium.position.set(0, 0.03, 0.06);
   cranium.castShadow = true;
@@ -351,6 +342,37 @@ export function createProceduralWolf(options = {}) {
   snout.position.set(0, -0.01, 0.27);
   snout.castShadow = true;
   headGroup.add(snout);
+
+  if (flat) {
+    const ruff=batch(headGroup,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
+    const edge=isElite ? 0xbb4d38 : 0x4073a1;
+    const fur=isElite ? 0x793142 : 0x273e60;
+    for(const s of [-1,1]) {
+      const brow=[s*.052,.114,.189], temple=[s*.169,.144,.121];
+      const cheek=[s*.161,.013,.127], chin=[s*.057,-.065,.228];
+      ruff.face(edge,brow,temple,[s*.182,.164,.031],[s*.043,.157,.102]);
+      ruff.face(fur,temple,cheek,[s*.262,-.039,-.02]);
+      ruff.face(edge,cheek,chin,[s*.213,-.142,.021]);
+      ruff.face(fur,[s*.14,.05,.164],cheek,chin);
+      ruff.face(fur,chin,[s*.05,.022,.364],[s*.14,.05,.164]);
+    }
+    if (isKing) {
+      // A crown of amethyst and a pale blaze distinguish the king at range.
+      const crown=batch(headGroup,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
+      for (const s of [-1,1]) {
+        crown.face(0x963765,[0,.133,.198],[s*.11,.246,.12],[s*.157,.129,.119]);
+        crown.face(0xe59696,[0,.114,.205],[s*.048,.181,.189],[0,.255,.168]);
+        for (let j=0;j<3;j++) {
+          const x=s*(.148+.038*j),y=.15-j*.07;
+          const tip=[s*(.278+j*.061),y+.28-j*.076,-.11];
+          crown.face(0x631e47,[x,y,.08],tip,[x+s*.068,y-.113,.038]);
+          crown.face(0xf37581,[x,y,.08],tip,[x+s*.035,y-.018,.081]);
+        }
+      }
+      crown.finish();
+    }
+    ruff.finish();
+  }
 
   // 鼻尖
   const nose = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), accentMat);
@@ -384,7 +406,7 @@ export function createProceduralWolf(options = {}) {
     earPivot.rotation.set(0.12, side * 0.15, -side * 0.2);
 
     const earGeo = new THREE.ConeGeometry(0.062, 0.21, 4);
-    earGeo.scale(0.75, 1, 0.55);
+    earGeo.scale(flat ? 1.39 : .75, 1, flat ? .96 : .55);
     const ear = new THREE.Mesh(earGeo, maneMat);
     ear.position.set(0, 0.09, 0);
     ear.castShadow = true;
@@ -398,11 +420,11 @@ export function createProceduralWolf(options = {}) {
   const eyes = [];
   for (const side of [-1, 1]) {
     const eyeGeo = new THREE.OctahedronGeometry(0.032, 0);
-    eyeGeo.scale(1.1, 0.65, 0.8);
+    eyeGeo.scale(flat ? 1.46 : 1.1, .64, .8);
     const eye = new THREE.Mesh(eyeGeo, eyeMat);
     eye.position.set(side * 0.092, 0.068, 0.185);
     eye.rotation.y = side * 0.32;
-    eye.rotation.z = -side * 0.18;
+    eye.rotation.z = side * .32;
     headGroup.add(eye);
     eyes.push(eye);
   }
@@ -428,6 +450,7 @@ export function createProceduralWolf(options = {}) {
       upperLen,
       flat ? 6 : 8
     );
+    if (flat) upperGeo.scale(1.33,1,1.43);
     upperGeo.translate(0, -upperLen / 2, 0);
     const upper = new THREE.Mesh(upperGeo, bodyMat);
     upper.castShadow = true;
@@ -438,12 +461,14 @@ export function createProceduralWolf(options = {}) {
     hip.add(knee);
 
     const lowerGeo = new THREE.CylinderGeometry(0.05, 0.036, lowerLen, flat ? 6 : 8);
+    if (flat) lowerGeo.scale(1.21,1,1.24);
     lowerGeo.translate(0, -lowerLen / 2, 0);
     const lower = new THREE.Mesh(lowerGeo, maneMat);
     lower.castShadow = true;
     knee.add(lower);
 
     const pawGeo = new THREE.BoxGeometry(0.085, 0.055, 0.14);
+    if (flat) pawGeo.scale(1.42,1.52,1.33);
     const paw = new THREE.Mesh(pawGeo, accentMat);
     paw.position.set(0, -lowerLen, 0.035);
     paw.castShadow = true;
@@ -481,12 +506,16 @@ export function createProceduralWolf(options = {}) {
   wispGeo.setAttribute('position', new THREE.BufferAttribute(wispPos, 3));
   const wispMat = new THREE.PointsMaterial({
     color: isElite ? 0xff784f : 0x5cecff,
-    size: isElite ? 0.11 : 0.09,
+    size: isElite ? .067 : .051,
     transparent: true,
-    opacity: isRealistic ? 0 : 0.65,
+    opacity: isRealistic ? 0 : .41,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
+  wispMat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(0.1,0.5,distance(gl_PointCoord,vec2(0.5)));');
+  };
   const wisps = new THREE.Points(wispGeo, wispMat);
   rig.add(wisps);
 

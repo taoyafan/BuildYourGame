@@ -1,3 +1,5 @@
+import { batch } from './facets.js';
+import { createWatcher } from './watchers.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 /**
@@ -118,126 +120,15 @@ export function pickUpgradeCards(ownedCounts, count = 3) {
  * 1. 可见同伴：哨台左侧的 Low-Poly 霜晶猎手
  */
 export function createFrostHunterVisual() {
-  return createCompanionVisual({
-    cloak: 0x26486e, trim: 0x8de8ff, trimGlow: 0x3ec8ff, hood: 0x1b3352, aura: 0x72e6ff,
-    weapon: createFrostSpearMesh,
-  });
+  return createWatcher('frost_hunter',createFrostSpearMesh());
 }
 
 export function createTorchThrowerVisual() {
-  return createCompanionVisual({
-    cloak: 0x6e3a22, trim: 0xffb35c, trimGlow: 0xff7a1a, hood: 0x3d2214, aura: 0xff9a3c,
-    weapon: createTorchMesh,
-  });
+  return createWatcher('torch_thrower',createTorchMesh());
 }
 
 export function createSupportAlly(id) {
-  const colors={arbalest:0x315143,collector:0x805932,drummer:0x71354a,crow_scout:0x243b4d};
-  const kit=()=> {
-    const item=new THREE.Group();
-    const mat=new THREE.MeshStandardMaterial({color:id==='collector'?0xd7a54e:id==='crow_scout'?0x66e0d0:0x966844,flatShading:true});
-    const body=new THREE.Mesh(id==='arbalest'?new THREE.BoxGeometry(0.13,0.12,0.8):id==='crow_scout'?new THREE.OctahedronGeometry(0.22,0):new THREE.CylinderGeometry(0.3,0.24,0.42,8),mat);
-    item.add(body);
-    if(id==='arbalest'){
-      const bow=new THREE.Mesh(new THREE.BoxGeometry(0.65,0.07,0.12),mat);
-      bow.position.z=-0.22; item.add(bow);
-    } else if (id==='crow_scout') {
-      const wing=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.05,0.18),mat);
-      wing.position.y=0.05; item.add(wing);
-    }
-    return item;
-  };
-  return createCompanionVisual({cloak:colors[id]||0x3b4d5a, trim:id==='crow_scout'?0x8ef5e4:0xe2bd7c,trimGlow:id==='crow_scout'?0x36b8a8:0xa87639,hood:0x292535,aura:id==='crow_scout'?0x7ff5e0:0xf4c470,weapon:kit});
-}
-function createCompanionVisual(palette) {
-  const root = new THREE.Group();
-
-  const cloakMat = new THREE.MeshStandardMaterial({
-    color: palette.cloak,
-    roughness: 0.78,
-    flatShading: true,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: palette.trim,
-    emissive: palette.trimGlow,
-    emissiveIntensity: 0.75,
-    roughness: 0.35,
-    flatShading: true,
-  });
-  const hoodMat = new THREE.MeshStandardMaterial({
-    color: palette.hood,
-    roughness: 0.82,
-    flatShading: true,
-  });
-
-  // 披风身躯
-  const body = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.32, 6), cloakMat);
-  body.position.y = 0.66;
-  body.castShadow = true;
-  root.add(body);
-
-  // 霜晶肩甲
-  const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.24, 6), trimMat);
-  shoulder.position.y = 1.18;
-  root.add(shoulder);
-
-  // 兜帽头部
-  const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2, 0), hoodMat);
-  head.position.y = 1.46;
-  head.castShadow = true;
-  root.add(head);
-
-  // 右臂 + 冰蓝短矛（可播放举手甩矛动画）
-  const armPivot = new THREE.Group();
-  armPivot.position.set(0.32, 1.18, -0.05);
-  root.add(armPivot);
-
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.45, 5), cloakMat);
-  arm.position.set(0, -0.18, 0);
-  armPivot.add(arm);
-
-  const frostSpear = palette.weapon();
-  frostSpear.scale.setScalar(0.7);
-  frostSpear.position.set(0.06, -0.25, -0.25);
-  frostSpear.rotation.y = Math.PI; // 朝向 -Z 前方
-  armPivot.add(frostSpear);
-
-  // 脚下霜环微光
-  const aura = new THREE.Mesh(
-    new THREE.RingGeometry(0.42, 0.56, 16),
-    new THREE.MeshBasicMaterial({
-      color: palette.aura,
-      transparent: true,
-      opacity: 0.55,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  aura.rotation.x = -Math.PI / 2;
-  aura.position.y = 0.04;
-  root.add(aura);
-
-  let throwAnim = 0;
-
-  function triggerThrow() {
-    throwAnim = 1.0;
-  }
-
-  function update(dt, elapsed) {
-    body.position.y = 0.66 + Math.sin(elapsed * 2.6) * 0.015;
-    if (throwAnim > 0) {
-      throwAnim = Math.max(0, throwAnim - dt * 3.2);
-      const swing = Math.sin(throwAnim * Math.PI);
-      armPivot.rotation.x = -0.35 + swing * 1.45;
-      frostSpear.visible = throwAnim < 0.35;
-    } else {
-      armPivot.rotation.x = -0.25 + Math.sin(elapsed * 2.2) * 0.06;
-      frostSpear.visible = true;
-    }
-  }
-
-  return { root, triggerThrow, update };
+  return createWatcher(id);
 }
 
 /**
@@ -305,89 +196,97 @@ export const FLAME_GATE_CONFIG = {
   height: 10.5,   // 抬满准星 45° 时矛在门处高约 9.2 米，门高必须盖住才穿得过
 };
 
+function stoneMaterial() {
+  return new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
+}
+
+export function createFrostPoolVisual() {
+  const root=new THREE.Group();
+  root.position.set(0,.082,-12);
+  const mat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:.66,depthWrite:false,toneMapped:false});
+  const {face,finish}=batch(root,mat);
+  const point=(i,r)=>[3.5*r*Math.cos(i*Math.PI/10),0,3.1*r*Math.sin(i*Math.PI/10)];
+  for(let i=0;i<20;i++){
+    const a=point(i,.944),b=point(i+1,.944);
+    const inner=point(i,.43+.11*Math.cos(i*2));
+    const next=point(i+1,.43+.11*Math.cos((i+1)*2));
+    face(i%2 ? 0x439ac9 : 0x60bcd4,[0,0,0],inner,next);
+    face([0x89d8fc,0x6eb6ec,0x86d8e8][i%3],inner,a,b,next);
+    face(i%2 ? 0xdbffff : 0x93eaff,a,point(i,1),point(i+1,1),b);
+    if(i%3===0) face(0xecffff,a,point(i+.26,.943),inner);
+  }
+  const sheet=finish();
+  sheet.castShadow=sheet.receiveShadow=false;
+  return root;
+}
+
 export function createFlameGateVisual() {
   const root = new THREE.Group();
   root.position.set(0, 0, FLAME_GATE_CONFIG.z);
 
-  const stoneMat = new THREE.MeshStandardMaterial({
-    color: 0x3b3842,
-    roughness: 0.92,
-    flatShading: true,
-  });
-  const runeMat = new THREE.MeshStandardMaterial({
-    color: 0xff8d3b,
-    emissive: 0xff5a1f,
-    emissiveIntensity: 2.0,
-    roughness: 0.3,
-    flatShading: true,
-  });
-
-  // 左右石柱
-  for (const side of [-1, 1]) {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, FLAME_GATE_CONFIG.height - 0.2, 6), stoneMat);
-    pillar.position.set(side * FLAME_GATE_CONFIG.halfWidth, (FLAME_GATE_CONFIG.height - 0.2) / 2, 0);
-    pillar.castShadow = true;
-    root.add(pillar);
-
-    // 柱身炽热符文环
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.22, 6), runeMat);
-    ring.position.set(side * FLAME_GATE_CONFIG.halfWidth, FLAME_GATE_CONFIG.height * 0.7, 0);
-    root.add(ring);
-  }
-
-  // 顶部横梁
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(FLAME_GATE_CONFIG.halfWidth * 2 + 1.1, 0.42, 0.56), stoneMat);
-  beam.position.set(0, FLAME_GATE_CONFIG.height - 0.15, 0);
-  beam.castShadow = true;
-  root.add(beam);
-
-  // 门框内半透明烈焰幕帘（清晰提示玩家：把矛从这里穿过去！）
-  const curtainMat = new THREE.MeshBasicMaterial({
-    color: 0xff7729,
-    transparent: true,
-    opacity: 0.17,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const curtain = new THREE.Mesh(
-    new THREE.PlaneGeometry(FLAME_GATE_CONFIG.halfWidth * 2 - 0.3, FLAME_GATE_CONFIG.height - 0.5),
-    curtainMat
-  );
-  curtain.position.set(0, (FLAME_GATE_CONFIG.height - 0.5) / 2, 0);
-  root.add(curtain);
-
-  // 横梁顶部跳动的火舌
-  const flameCones = [];
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: 0xff9a38,
-    transparent: true,
-    opacity: 0.9,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  for (let i = -3; i <= 3; i++) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.85, 5), flameMat);
-    cone.position.set(i * (FLAME_GATE_CONFIG.halfWidth * 2 / 7), FLAME_GATE_CONFIG.height + 0.35, 0);
-    root.add(cone);
-    flameCones.push({ cone, phase: i * 1.1 });
-  }
-
-  // 门洞暖红点光源（照亮下方雪地与穿过的影狼）
-  const gateLight = new THREE.PointLight(0xff6b22, 4.6, 16, 1.5);
-  gateLight.position.set(0, FLAME_GATE_CONFIG.height * 0.65, 0.6);
-  root.add(gateLight);
-
-  function update(elapsed) {
-    gateLight.intensity = 4.2 + Math.sin(elapsed * 11) * 0.6;
-    curtainMat.opacity = 0.14 + Math.sin(elapsed * 8) * 0.04;
-    for (const f of flameCones) {
-      const p = elapsed * 13 + f.phase;
-      f.cone.scale.set(1 + Math.sin(p) * 0.12, 0.9 + Math.sin(p * 1.4) * 0.25, 1);
+  const {height:h, halfWidth:w}=FLAME_GATE_CONFIG;
+  const basalt=0x383649, copper=0xc47742, ember=0xff8d2b, snow=0xc8dded;
+  const stone=stoneMaterial();
+  const {box,face,finish}=batch(root,stone);
+  const fire=batch(root,new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:THREE.DoubleSide}));
+  // Light sits along the edges so the central lane keeps its contrast.
+  for(const s of [-1,1]){
+    const x=s*w;
+    box(basalt,x,0,0,.66,h,.72,0,.73);
+    box(0x56475a,x,0,0,1.05,1.53,1,0,.8);
+    box(copper,x,1.48,0,.95,.13,.92);
+    fire.box(ember,x-s*.18,1.61,.37,.058,h-2.36,.03);
+    for (const y of [2.4,h-2.15,h-.58]){
+      box(copper,x,y,0,.84,.29,.85);
+      fire.box(ember,x,y+.12,0,.87,.075,.88);
     }
+    face(copper,[x,h-2.3,.32],[x-s*1.9,h,.32],[x-s*1.3,h,.32],[x,h-1.42,.32]);
+    box(basalt,x,h-.26,0,1.37,.63,1.2,0,.74);
+    box(copper,x,h+.36,0,1.15,.12,1.08);
+    fire.round(0xff6d23,x,h+.48,0,.38,1.06,.34,.025,6,s*.13);
+    fire.round(0xffe792,x,h+.48,.19,.192,.74,.2,.025,6,-s*.08);
+    fire.round(ember,x+s*.27,h+.48,0,.15,.59,.17,.01,6,s*.12);
   }
-
-  return { root, update };
+  box(basalt,0,h-.35,0,w*2,.51,.71);
+  fire.box(ember,0,h-.35,.37,w*2-.56,.068,.06);
+  box(snow,0,h+.16,0,w*2,.13,.79);
+  for(const [size,z,color] of [[.86,.48,copper],[.67,.49,basalt],[.42,.5,ember]]){
+    face(color,[-size,h,z],[0,h+size*1.3,z],[size,h,z],[0,h-size*1.3,z]);
+  }
+  fire.face(0xff9d22,[0,h+.42,.53],[.31,h,.53],[0,h-.42,.53],[-.31,h,.53]);
+  fire.face(0xffedac,[0,h+.22,.54],[.15,h,.54],[0,h-.22,.54],[-.15,h,.54]);
+  fire.finish().castShadow=false;
+  finish();
+  const veil=new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+    uniforms:{time:{value:0}},
+    vertexShader:`
+      varying vec2 v;
+      void main(){
+        v=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 v;
+      uniform float time;
+      void main(){
+        float d=min(min(v.x,1.-v.x),1.-v.y);
+        float wave=sin(v.y*29.-time*3.+v.x*7.)*.12;
+        float light=.012+(.45+wave)*pow(1.-d,19.);
+        gl_FragColor=vec4(1.,.32,.035,light);
+      }`,
+  });
+  const curtain=new THREE.Mesh(new THREE.PlaneGeometry(2*w-.47,h-.26),veil);
+  curtain.position.y=(h-.26)/2;
+  root.add(curtain);
+  const gateLight=new THREE.PointLight(0xff7722,4.6,16,1.5);
+  gateLight.position.set(0,h*.65,.6);
+  root.add(gateLight);
+  function update(elapsed) {
+    gateLight.intensity=4.2+Math.sin(elapsed*8)*.56;
+    veil.uniforms.time.value=elapsed;
+  }
+  return {root,update};
 }
 
 /**
@@ -402,63 +301,26 @@ export function createSpikeBarricadeVisual() {
   const root = new THREE.Group();
   root.position.set(0, 0, BARRICADE_CONFIG.z);
 
-  const woodMat = new THREE.MeshStandardMaterial({
-    color: 0x5c3d26,
-    roughness: 0.9,
-    flatShading: true,
-  });
-  const tipMat = new THREE.MeshStandardMaterial({
-    color: 0xd9c2a3,
-    roughness: 0.75,
-    flatShading: true,
-  });
-
-  // 从正中间拆成左半段与右半段（采用 YXZ 欧拉顺序：先水平偏转再贴地放平，确保整段横木稳躺雪面绝不穿地）
-  const leftHalf = new THREE.Group();
-  leftHalf.rotation.order = 'YXZ';
-  leftHalf.position.set(0, 0.56, 0);
-  const rightHalf = new THREE.Group();
-  rightHalf.rotation.order = 'YXZ';
-  rightHalf.position.set(0, 0.56, 0);
-  root.add(leftHalf);
-  root.add(rightHalf);
-
-  const halfLogLen = 4.65;
-  const leftLog = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, halfLogLen, 6), woodMat);
-  leftLog.rotation.z = Math.PI / 2;
-  leftLog.position.set(-halfLogLen / 2, 0, 0);
-  leftLog.castShadow = true;
-  leftHalf.add(leftLog);
-
-  const rightLog = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, halfLogLen, 6), woodMat);
-  rightLog.rotation.z = Math.PI / 2;
-  rightLog.position.set(halfLogLen / 2, 0, 0);
-  rightLog.castShadow = true;
-  rightHalf.add(rightLog);
-
-  for (let i = -5; i <= 5; i++) {
-    if (i === 0) continue;
-    const x = i * 0.84;
-    const target = i < 0 ? leftHalf : rightHalf;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.095, 1.48, 5), woodMat);
-    spike.position.set(x, 0.06, -0.35);
-    spike.rotation.x = -Math.PI / 3.2;
-    spike.castShadow = true;
-    target.add(spike);
-
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.36, 5), tipMat);
-    tip.position.set(x, 0.47, -0.82);
-    tip.rotation.x = -Math.PI / 3.2;
-    target.add(tip);
-
-    if (i % 2 === 0 || Math.abs(i) === 1) {
-      const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 1.2, 5), woodMat);
-      brace.position.set(x, -0.14, 0.38);
-      brace.rotation.x = Math.PI / 3.5;
-      target.add(brace);
+  const halves=[-1,1].map(s=>{
+    const half=new THREE.Group();
+    half.rotation.order='YXZ';
+    half.position.set(0,.56,0);
+    root.add(half);
+    const {box,round,finish}=batch(half,stoneMaterial());
+    box(0x79412c,s*2.32,0,0,4.64,.25,.29);
+    box(0xb8d9eb,s*2.32,.25,0,4.64,.052,.32);
+    for(let j=0;j<5;j++){
+      const x=s*(.47+j*.92);
+      const h=.86+.13*Math.sin(j*4);
+      round(0x643522,x,-.53,-.08,.23,h,.135,.89,6);
+      round(0xe7c292,x,h-.53,-.08,.21,.24,.122,.03,6);
+      box(0x41404b,x,-.02,.146,.42,.299,.07);
+      box(0xd49857,x,.077,.195,.17,.087,.019);
     }
-  }
-
+    finish();
+    return half;
+  });
+  const [leftHalf,rightHalf]=halves;
   let rattle = 0;
   function triggerRattle() {
     rattle = 1.0;

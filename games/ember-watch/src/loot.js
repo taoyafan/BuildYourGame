@@ -5,21 +5,37 @@ const CRYSTAL_LIFE = 5.0;
 const HOOK_OUT_TIME = 0.18;
 const HOOK_BACK_TIME = 0.32;
 
-const crystalGeo = new THREE.OctahedronGeometry(0.26, 0);
-const glowGeo = new THREE.RingGeometry(0.3, 0.5, 18);
+// A small cut gem with the same cyan crown and dark lower facets as the HUD.
+function cutCrystal() {
+  const positions=[],colors=[];
+  const point=(i,r,y)=>[Math.sin(i*Math.PI/3)*r,y,Math.cos(i*Math.PI/3)*r];
+  function triangle(a,b,c,color) {
+    positions.push(...a,...b,...c);
+    const tint=new THREE.Color(color);
+    for(let n=0;n<3;n++) colors.push(tint.r,tint.g,tint.b);
+  }
+  for(let i=0;i<6;i++) {
+    const l=point(i,.26,.056),r=point(i+1,.26,.056);
+    const a=point(i,.154,.197),b=point(i+1,.154,.197);
+    triangle([0,-.293,0],r,l,[0x1469b6,0x3ae8ff,0x1e96dc][i%3]);
+    triangle(l,r,b,i%2?0x4cddff:0x98faff);
+    triangle(l,b,a,i%2?0xe3ffff:0x52e7ff);
+    triangle(a,b,[0,.2,0],0xdfffff);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  return geo;
+}
+const crystalGeo = cutCrystal();
+const glowGeo = new THREE.RingGeometry(.385,.446,24);
 // 教学晶石专用：醒目竖直光柱；普通晶石用更细通透光柱，防拒马遮挡且不盖狼轮廓
 const beamGeo = new THREE.CylinderGeometry(0.05, 0.16, 3.4, 12, 1, true);
 beamGeo.translate(0, 1.7, 0);
 const thinBeamGeo = new THREE.CylinderGeometry(0.025, 0.08, 2.2, 8, 1, true);
 thinBeamGeo.translate(0, 1.1, 0);
 
-const sharedCrystalMat = new THREE.MeshStandardMaterial({
-  color: 0xffb347,
-  emissive: 0xff7a1a,
-  emissiveIntensity: 1.7,
-  roughness: 0.25,
-  flatShading: true,
-});
+const sharedCrystalMat = new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false});
 const sharedGlowMat = new THREE.MeshBasicMaterial({
   color: 0xffa040,
   transparent: true,
@@ -29,9 +45,9 @@ const sharedGlowMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 const sharedThinBeamMat = new THREE.MeshBasicMaterial({
-  color: 0xffc478,
+  color: 0x7bf5ff,
   transparent: true,
-  opacity: 0.30,
+  opacity: 0.19,
   side: THREE.DoubleSide,
   blending: THREE.AdditiveBlending,
   depthWrite: false,
@@ -78,12 +94,8 @@ export function createLootSystem(scene) {
     const scale = opts.scale ?? 1;
     const life = opts.life ?? CRYSTAL_LIFE;
     const isTut = !!opts.tutorial;
-    const mat = isTut
-      ? new THREE.MeshStandardMaterial({
-          color: 0xffb347, emissive: 0xff7a1a, emissiveIntensity: 1.7,
-          roughness: 0.25, flatShading: true, transparent: true,
-        })
-      : sharedCrystalMat;
+    const mat = isTut ? sharedCrystalMat.clone() : sharedCrystalMat;
+    if (isTut) mat.transparent=true;
     const mesh = new THREE.Mesh(crystalGeo, mat);
     mesh.position.set(cx, 0.5, cz);
     mesh.scale.setScalar(scale);

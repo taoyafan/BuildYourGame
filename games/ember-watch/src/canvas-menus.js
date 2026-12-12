@@ -81,7 +81,7 @@ function buildPage(el, fallback, symbols) {
       title = title.replace(/^[📤🎁📝]\s*/u, '');
       const row = { title, detail, toggle:n.matches('.setting-row') ? detail === '已开启' : undefined, icon:symbol, category:icon?.dataset.category,
         status:text(n.querySelector('.gear-state,.ach-badge,.rank-num,.pool-owned')), selected:n.matches('.chosen,.active,.guide-glow,.main-ten'),
-        focus:!!n.closest('[data-focus-guide]'),
+        focus:!!n.closest('[data-focus-guide]'), dot:n.dataset.dot==='true',
         disabled:Boolean(n.disabled), run:button || n.onclick ? () => n.click() : null };
       if (n.id==='settings-sound-row') row.icon='sound';
       if (n.id==='settings-haptic-row') row.icon='haptic';

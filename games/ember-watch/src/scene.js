@@ -1,3 +1,6 @@
+import { addNightSky } from './battle-landscape.js';
+import { batch } from './facets.js';
+export { buildBattleRoute } from './battle-landscape.js';
 import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
@@ -6,12 +9,12 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
  */
 export const OUTPOST_SLOTS = {
   playerEye: new THREE.Vector3(0, 2.9, 6.2),
-  // 同伴站位（哨台前左右两侧，竖屏 390×844 / FOV 76 下均在画面内）
+  // 同伴沿两侧错开，保留各排纵向距离。
   allies: [
-    new THREE.Vector3(-1.7, 0, 0.1),
-    new THREE.Vector3(1.7, 0, 0.1),
-    new THREE.Vector3(-2.3, 0, -0.7),
-    new THREE.Vector3(2.3, 0, -0.7),
+    new THREE.Vector3(-2.12, 2.72, 0.1),
+    new THREE.Vector3(2.12, 2.72, 0.1),
+    new THREE.Vector3(-2.56, 3.94, -0.7),
+    new THREE.Vector3(2.56, 3.94, -0.7),
   ],
   // 未来塔防/防线建造格（木栅栏、拒马、篝火台、箭塔）
   defenses: [
@@ -49,11 +52,12 @@ export function buildSnowOutpostScene(scene) {
   scene.fog = new THREE.FogExp2(0x101e36, 0.025);
 
   // 冷暖主光源：冷月光 + 半球环境光 + 暖金篝火
-  const hemiLight = new THREE.HemisphereLight(0x88b6ec, 0x182334, 0.72);
+  addNightSky(scene);
+  const hemiLight = new THREE.HemisphereLight(0x99c4f3, 0x43405b, 1.02);
   scene.add(hemiLight);
 
-  const moonLight = new THREE.DirectionalLight(0xaad2ff, 1.5);
-  moonLight.position.set(14, 24, 12);
+  const moonLight = new THREE.DirectionalLight(0xb4e0ff, 1.72);
+  moonLight.position.set(-16, 24, -13);
   moonLight.castShadow = true;
   moonLight.shadow.mapSize.set(1024, 1024);
   moonLight.shadow.camera.near = 2;
@@ -64,6 +68,7 @@ export function buildSnowOutpostScene(scene) {
   moonLight.shadow.camera.top = d;
   moonLight.shadow.camera.bottom = -d;
   moonLight.shadow.bias = -0.0006;
+  moonLight.shadow.normalBias = .036;
   scene.add(moonLight);
 
   // 左右双暖色火盆/篝火（提供强烈的暖色近景安全感与冷暖对比）
@@ -84,7 +89,7 @@ export function buildSnowOutpostScene(scene) {
   for (let i = 0; i < gPos.count; i++) {
     const x = gPos.getX(i);
     const z = gPos.getZ(i);
-    const sideFactor = Math.min(1, Math.max(0, (Math.abs(x) - 5.5) / 11));
+    const sideFactor = Math.min(1, Math.max(0, (Math.abs(x) - 6) / 12));
     const h =
       (Math.sin(x * 0.19) * Math.cos(z * 0.15) * 1.45 + Math.sin(z * 0.42) * 0.18) * sideFactor;
     gPos.setY(i, h);
@@ -93,7 +98,7 @@ export function buildSnowOutpostScene(scene) {
   flatGroundGeo.computeVertexNormals();
   const groundMat = new THREE.MeshStandardMaterial({
     map: createSnowTexture(),
-    color: 0xb6cbe4,
+    color: 0xb0cce3,
     roughness: 0.92,
     metalness: 0.02,
     flatShading: true,
@@ -106,163 +111,84 @@ export function buildSnowOutpostScene(scene) {
   // ==========================================
   // 2. 哨台胸墙 & 火盆（前景代入感）
   // ==========================================
-  const woodMat = new THREE.MeshStandardMaterial({
-    color: 0x4b3322,
-    roughness: 0.92,
-    flatShading: true,
-  });
-  const darkWoodMat = new THREE.MeshStandardMaterial({
-    color: 0x322116,
-    roughness: 0.95,
-    flatShading: true,
-  });
-  const snowCapMat = new THREE.MeshStandardMaterial({
-    color: 0xd0e2f7,
-    roughness: 0.9,
-    flatShading: true,
-  });
-
-  // 哨台前胸墙横木（在镜头底部刚好露出一截，给玩家“站在高台后守营”的空间感）
-  const parapet = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.28), woodMat);
-  parapet.position.set(0, 1.66, 4.7);
-  parapet.castShadow = true;
-  parapet.receiveShadow = true;
-  scene.add(parapet);
-
-  // 两侧火盆（暖金火焰）
-  const flames = [];
-  const brazierMat = new THREE.MeshStandardMaterial({
-    color: 0x2a2f3a,
-    roughness: 0.6,
-    metalness: 0.45,
-    flatShading: true,
-  });
-  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0xff8529 });
-  const flameInnerMat = new THREE.MeshBasicMaterial({ color: 0xffdc73 });
-
-  for (const bx of [-1.15, 1.15]) {
-    const brazier = new THREE.Group();
-    brazier.position.set(bx, 0, 3.0);
-
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 1.1, 6), darkWoodMat);
-    post.position.y = 0.55;
-    brazier.add(post);
-
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.18, 0.24, 6), brazierMat);
-    bowl.position.y = 1.15;
-    brazier.add(bowl);
-
-    const fOuter = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.56, 5), flameOuterMat);
-    fOuter.position.y = 1.48;
-    brazier.add(fOuter);
-
-    const fInner = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 5), flameInnerMat);
-    fInner.position.y = 1.42;
-    brazier.add(fInner);
-
-    scene.add(brazier);
-    flames.push({ fOuter, fInner, phase: bx });
-  }
-
-  // ==========================================
-  // 3. 道路距离标记石（帮助玩家直觉建立 15m / 30m 抛物线深度感）
-  // ==========================================
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: 0x45566d,
-    roughness: 0.9,
-    flatShading: true,
-  });
-  const markerSpots = [
-    [-5.8, -12, 0.9], [5.8, -12, 0.85],
-    [-6.6, -24, 1.2], [6.6, -24, 1.1],
-    [-7.4, -36, 1.4], [7.4, -36, 1.35],
-  ];
-  for (const [rx, rz, rs] of markerSpots) {
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), rockMat);
-    rock.scale.set(1.2, 0.72, 1.0);
-    rock.position.set(rx, rs * 0.3, rz);
-    rock.rotation.set(rx, rz, 0);
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    scene.add(rock);
-  }
-
-  // ==========================================
-  // 4. 低多边形覆雪松林 + 远山剪影
-  // ==========================================
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2a22, roughness: 0.95, flatShading: true });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x193142, roughness: 0.86, flatShading: true });
-
-  function addPineTree(x, z, scale = 1) {
-    const tree = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 1.4, 6), trunkMat);
-    trunk.position.y = 0.7;
-    trunk.castShadow = true;
-    tree.add(trunk);
-
-    for (let tier = 0; tier < 3; tier++) {
-      const r = (1.35 - tier * 0.3) * scale;
-      const h = (1.65 - tier * 0.22) * scale;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), leafMat);
-      cone.position.y = (1.5 + tier * 1.05) * scale;
-      cone.rotation.y = tier * 0.6;
-      cone.castShadow = true;
-      tree.add(cone);
-
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.72, h * 0.42, 6), snowCapMat);
-      cap.position.y = cone.position.y + h * 0.32;
-      cap.rotation.y = cone.rotation.y;
-      tree.add(cap);
+  const iron=0x32293a, brass=0xbb7038, wood=0x6b3934;
+  const stand=batch(scene,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
+  stand.box(wood,0,1.48,4.7,3.2,.23,.27);
+  stand.box(0xafc9e3,0,1.71,4.7,3.22,.066,.28);
+  const flames=[];
+  const glow=textureCanvas();
+  glow.width=glow.height=96;
+  const g=glow.getContext('2d');
+  const falloff=g.createRadialGradient(48,48,0,48,48,48);
+  falloff.addColorStop(0,'#ffe29b'); falloff.addColorStop(.38,'#ff91215c'); falloff.addColorStop(1,'#ff5f0000');
+  g.fillStyle=falloff; g.fillRect(0,0,96,96);
+  const map=new THREE.CanvasTexture(glow);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const outer=new THREE.MeshBasicMaterial({color:0xff6415,toneMapped:false});
+  const inner=new THREE.MeshBasicMaterial({color:0xffda72,toneMapped:false});
+  const shape=new THREE.OctahedronGeometry(1);
+  for(const s of [-1,1]) {
+    const x=s*1.018,z=3;
+    stand.round(wood,x,0,z,.14,1.04,.14,.86,8);
+    stand.round(iron,x,.65,z,.146,.21,.146,.95,8);
+    stand.face(0xffbd50,[x,.68,z+.15],[x+.055,.755,z+.15],[x,.84,z+.15],[x-.055,.755,z+.15]);
+    for (const y of [.59,.86]) stand.round(brass,x,y,z,.15,.05,.15,1,8);
+    stand.round(iron,x,.97,z,.135,.25,.135,2.05,8);
+    stand.round(brass,x,1.22,z,.278,.056,.278,1,8);
+    for(let i=0;i<8;i++) {
+      const a=i*Math.PI/4;
+      stand.box(iron,x+.238*Math.cos(a),1.18,z+.238*Math.sin(a),.052,.18,.052,a,.42);
     }
-
-    tree.position.set(x, 0, z);
-    scene.add(tree);
+    const halo=new THREE.Sprite(new THREE.SpriteMaterial({map,blending:THREE.AdditiveBlending,depthWrite:false}));
+    halo.position.set(x,1.54,z+.16);
+    halo.scale.setScalar(1.27);
+    scene.add(halo);
+    for(let j=0;j<5;j++) {
+      const flame=new THREE.Mesh(shape,j<3?outer:inner);
+      const h=[.295,.186,.155,.205,.107][j], dx=[0,-.122,.12,-.03,.072][j];
+      flame.position.set(x+dx,1.26+h*.75,z+(j<3?0:.104));
+      flame.scale.set(h*.49,h,h*.47);
+      scene.add(flame);
+      flames.push({flame,h,phase:2*s+j*1.7});
+    }
   }
+  stand.finish().receiveShadow=false;
 
-  const treeCoords = [
-    [-7.5, -5], [7.8, -6], [-9.2, -14], [8.8, -15],
-    [-7.8, -21], [8.2, -22], [-10.5, -30], [10.2, -31],
-    [-8.8, -40], [9.4, -41], [-12.5, -48], [12.0, -49],
-    [-13.5, -10], [13.5, -11], [-14.0, -25], [14.5, -26],
-    [-15.5, -37], [15.5, -38], [-6.8, 3.2], [7.0, 3.0],
-  ];
-  for (const [tx, tz] of treeCoords) {
-    const s = 0.9 + Math.abs(Math.sin(tx * 1.7 + tz * 0.3)) * 0.65;
-    addPineTree(tx, tz, s);
-  }
-
-  // 远山剪影（增加宏大纵深感）
-  const mountainMat = new THREE.MeshStandardMaterial({
-    color: 0x162740,
-    roughness: 0.95,
-    flatShading: true,
-  });
-  const peaks = [
-    [-26, -68, 18, 22], [-8, -74, 22, 26], [14, -72, 20, 24], [32, -66, 17, 20],
-  ];
-  for (const [mx, mz, mr, mh] of peaks) {
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 5), mountainMat);
-    peak.position.set(mx, mh * 0.42, mz);
-    peak.rotation.y = mx * 0.2;
-    scene.add(peak);
-  }
-
+  // 3. 雪只出现在哨台外。用相机深度衰减透明度，并限制雪点的屏幕尺寸。
   // ==========================================
-  // 5. 飘雪粒子
-  // ==========================================
-  const snowCount = 320;
+  const snowCount = 330;
   const snowGeo = new THREE.BufferGeometry();
   const snowPos = new Float32Array(snowCount * 3);
   for (let i = 0; i < snowCount; i++) {
     snowPos[i * 3] = (Math.random() - 0.5) * 36;
     snowPos[i * 3 + 1] = Math.random() * 14;
-    snowPos[i * 3 + 2] = -Math.random() * 56 + 6;
+    snowPos[i * 3 + 2] = -Math.random() * 49;
   }
   snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
   const snowPoints = new THREE.Points(
     snowGeo,
-    new THREE.PointsMaterial({ color: 0xe3f2ff, size: 0.085, transparent: true, opacity: 0.68 })
+    new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false,
+      uniforms:{pixelRatio:{value:1}},
+      vertexShader:`
+        uniform float pixelRatio;
+        varying float alpha;
+        void main() {
+          vec4 p=modelViewMatrix*vec4(position,1.);
+          float depth=max(1.,-p.z);
+          alpha=.65*smoothstep(6.,14.,depth)*(1.-smoothstep(29.,52.,depth));
+          gl_Position=projectionMatrix*p;
+          gl_PointSize=clamp(47./depth,1.4,3.1)*pixelRatio;
+        }`,
+      fragmentShader:`
+        varying float alpha;
+        void main() {
+          float r=distance(gl_PointCoord,vec2(.5));
+          gl_FragColor=vec4(.89,.96,1.,alpha*(1.-smoothstep(.12,.5,r)));
+        }`,
+    })
   );
+  snowPoints.onBeforeRender=renderer=>{ snowPoints.material.uniforms.pixelRatio.value=renderer.getPixelRatio(); };
   scene.add(snowPoints);
 
   function updateEnvironment(dt, elapsed) {
@@ -270,10 +196,10 @@ export function buildSnowOutpostScene(scene) {
     leftFireLight.intensity = 4.9 + Math.sin(elapsed * 12) * 0.55 + Math.sin(elapsed * 23) * 0.35;
     rightFireLight.intensity = 3.4 + Math.cos(elapsed * 10.5) * 0.4 + Math.sin(elapsed * 19) * 0.3;
 
-    for (const fl of flames) {
-      const p = elapsed * 14 + fl.phase;
-      fl.fOuter.scale.set(1 + Math.sin(p) * 0.1, 1 + Math.sin(p * 1.3) * 0.18, 1 + Math.cos(p) * 0.1);
-      fl.fInner.scale.set(1 + Math.cos(p * 1.1) * 0.12, 1 + Math.sin(p * 1.7) * 0.2, 1);
+    for (const {flame,h,phase} of flames) {
+      const p=elapsed*8+phase;
+      flame.scale.y=h*(1+.16*Math.sin(p)+.1*Math.cos(p*2.4));
+      flame.rotation.z=.24*Math.sin(p)+.12*Math.cos(2.7*p);
     }
 
     // 飘雪下落

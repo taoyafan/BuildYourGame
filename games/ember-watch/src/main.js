@@ -1,15 +1,16 @@
+import { stationWatcher } from './watchers.js';
 import { createCompositor } from './composite.js';
 import { bindMenuPanels } from './canvas-menus.js';
 import { createGameUI } from './game-ui.js';
 import { webHost } from './web-panels.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
-import { buildBattleRoute, createSandTable } from './frontier.js';
+import { createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
 import { setupDevTools } from './dev-tools.js';
 import { openShareModal, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
-import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
+import { buildSnowOutpostScene, buildBattleRoute, OUTPOST_SLOTS } from './scene.js';
 import {
   createSpearMesh,
   igniteSpearMesh,
@@ -22,7 +23,7 @@ import {
 import {
   UPGRADE_CARDS,
   pickUpgradeCards,
-  createSupportAlly, createFrostHunterVisual,
+  createSupportAlly, createFrostHunterVisual, createFrostPoolVisual,
   createFrostSpearMesh,
   createTorchThrowerVisual,
   createTorchMesh,
@@ -138,10 +139,8 @@ function getBaseFov() {
 // 1. 未来外部模型(.glb)可插拔视觉工厂
 // ==========================================
 function createEnemyVisual(type) {
-  if (type === 'elite') {
-    return createProceduralWolf({ style: 'shadow', variant: 'elite', enableEyeLight: false });
-  }
-  return createProceduralWolf({ style: 'shadow', variant: 'normal', enableEyeLight: false });
+  const variant = type === 'straight' || type === 'strafe' ? 'normal' : type === 'boss' ? 'boss' : 'elite';
+  return createProceduralWolf({ style: 'shadow', variant, enableEyeLight: false });
 }
 
 // ==========================================
@@ -970,8 +969,7 @@ function applyUpgradeCard(cardId, silent = false) {
     runMods.hasFrostHunter = true;
     if (!frostHunter) {
       frostHunter = createFrostHunterVisual();
-      frostHunter.root.position.copy(companionPosition(cardId));
-      scene.add(frostHunter.root);
+      scene.add(stationWatcher(frostHunter,companionPosition(cardId)));
       frostCooldown = 1.0;
     }
   } else if (cardId === 'flame_gate') {
@@ -1004,18 +1002,17 @@ function applyUpgradeCard(cardId, silent = false) {
     runMods.hasTorchThrower = true;
     if (!torchThrower) {
       torchThrower = createTorchThrowerVisual();
-      torchThrower.root.position.copy(companionPosition(cardId));
-      scene.add(torchThrower.root);
+      scene.add(stationWatcher(torchThrower,companionPosition(cardId)));
       torchCooldown = 1.2;
     }
   } else if (['arbalest','collector','drummer','crow_scout'].includes(cardId)) {
     const ally=createSupportAlly(cardId);
-    ally.root.position.copy(companionPosition(cardId));
-    supports.set(cardId,ally); scene.add(ally.root);
+    supports.set(cardId,ally);
+    scene.add(stationWatcher(ally,companionPosition(cardId)));
     if (cardId === 'crow_scout') crowTime = 1.6;
   } else if(cardId==='frost_pool') {
-    icePool=new THREE.Mesh(new THREE.CircleGeometry(1,24),new THREE.MeshBasicMaterial({color:0x78d7f7,transparent:true,opacity:0.45,depthWrite:false}));
-    icePool.position.set(0,0.09,-12); icePool.rotation.x=-Math.PI/2; icePool.scale.set(3.5,3.1,1); scene.add(icePool);
+    icePool=createFrostPoolVisual();
+    scene.add(icePool);
   } else if (cardId === 'snare_traps') {
     runMods.hasSnares = true;
     if (!snareTraps) {
@@ -1333,7 +1330,7 @@ function fireFrostBolt(targetWolf, shooter=frostHunter, kind='frost') {
   if (!shooter) return;
   shooter.triggerThrow();
 
-  const origin = shooter.root.position.clone().add(new THREE.Vector3(0.32, 1.25, -0.35));
+  const origin = shooter.root.position.clone().add(new THREE.Vector3(.26,.96,-.27));
   const distZ = Math.abs(targetWolf.z - origin.z);
   const flightTime = Math.max(0.38, Math.min(1.1, distZ / 22));
   const predZ = Math.min(-2.5, targetWolf.z + targetWolf.speed * 0.55 * flightTime);
@@ -1365,7 +1362,7 @@ function fireTorch(targetWolf) {
   if (!torchThrower) return;
   torchThrower.triggerThrow();
 
-  const origin = torchThrower.root.position.clone().add(new THREE.Vector3(0.32, 1.25, -0.35));
+  const origin = torchThrower.root.position.clone().add(new THREE.Vector3(.26,.96,-.27));
   const flightTime = Math.max(0.45, Math.min(1.2, Math.abs(targetWolf.z - origin.z) / 20));
   const predZ = Math.min(-2.5, targetWolf.z + targetWolf.speed * 0.55 * flightTime);
   const targetPos = new THREE.Vector3(targetWolf.x, 0.3, predZ);
@@ -1591,7 +1588,7 @@ function addEnemyTraits(visual, type) {
 function spawnWolf(cfg) {
   const stats = ENEMY_STATS[cfg.type] || ENEMY_STATS.straight;
   const isElite = cfg.type !== 'straight' && cfg.type !== 'strafe';
-  const visual = createEnemyVisual(isElite ? 'elite' : 'normal');
+  const visual = createEnemyVisual(cfg.type);
   addEnemyTraits(visual,cfg.type);
   visual.root.scale.setScalar(stats.hitScale);
   const startZ = typeof cfg.startZ === 'number' ? cfg.startZ : NORMAL_SPAWN_Z;
@@ -1720,7 +1717,7 @@ function finishPiercingLesson() {
 function clearEntities() {
   for(const ally of supports.values()) removeAndDispose(ally.root);
   supports.clear();
-  if(icePool) { scene.remove(icePool); icePool.geometry.dispose(); icePool.material.dispose(); icePool=null; }
+  if(icePool) { removeAndDispose(icePool); icePool=null; }
   rubbleTime=0; drumTime=0; drumBuff=0; bowTime=0;
   for (const w of activeWolves) {
     removeAndDispose(w.visual.root);
@@ -1761,23 +1758,23 @@ function clearEntities() {
   tutorialEndRing.visible = false;
 
   if (frostHunter) {
-    scene.remove(frostHunter.root);
+    removeAndDispose(frostHunter.root);
     frostHunter = null;
   }
   if (flameGate) {
-    scene.remove(flameGate.root);
+    removeAndDispose(flameGate.root);
     flameGate = null;
   }
   if (spikeBarricade) {
-    scene.remove(spikeBarricade.root);
+    removeAndDispose(spikeBarricade.root);
     spikeBarricade = null;
   }
   if (torchThrower) {
-    scene.remove(torchThrower.root);
+    removeAndDispose(torchThrower.root);
     torchThrower = null;
   }
   if (snareTraps) {
-    scene.remove(snareTraps.root);
+    removeAndDispose(snareTraps.root);
     snareTraps = null;
   }
   loot.clear();

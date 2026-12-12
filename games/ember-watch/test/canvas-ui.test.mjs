@@ -351,15 +351,16 @@ test('first reinforcements leave room for three of each type without slot tutori
     clear(2);
     assert.equal(blueprintCapacity(p),3);
     assert.deepEqual(p.blueprints,['spike_barricade']);
-    assert.equal(p.guide,'');
+    assert.equal(p.guide,'blueprints');
+    advanceGuide(p);
     clear(3);
     assert.deepEqual(p.blueprints,['spike_barricade','knockback']);
     assert.equal(p.guide,'');
     clear(4);
     assert.equal(slotCount(p),4);
     assert.deepEqual(p.party,['torch_thrower','frost_hunter']);
-    assert.equal(p.guide,'supply');
-    assert.deepEqual(p.guideQueue,[]);
+    assert.equal(p.guide,'reserve');
+    assert.deepEqual(p.guideQueue,['supply']);
   } finally {
     setDevSandbox(false);
   }
