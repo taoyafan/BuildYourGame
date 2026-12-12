@@ -16,7 +16,7 @@ function roundControl(g,x,y,id) {
   } else iconAt(g,id,x,y,id === 'settings' ? 27 : 29);
 }
 
-export function drawAtlasHud(g, view, model, islandDirection) {
+export function drawAtlasHud(g, view, model) {
   const {width:w,top} = view;
   const controls = [];
   g.save();
@@ -56,14 +56,6 @@ export function drawAtlasHud(g, view, model, islandDirection) {
       controls.push({x,y:y-4,w:140,h:34,run:action.run});
     }
   });
-  if(model.locator && islandDirection){
-    const x=w-94, y=top+82;
-    box(g,x,y,82,29,14,'#261e42ee','#ae94db');
-    g.fillStyle='#e2ccff';
-    g.font='600 13px '+sans;
-    g.fillText(model.locator.title+' '+islandDirection,x+12,y+15,60);
-    controls.push({x:x-4,y:y-6,w:90,h:41,run:model.locator.run});
-  }
   g.font = 'bold 13px ' + sans;
   const cw = Math.min(w-211,Math.max(56,36+g.measureText(model.coins).width));
   const x = w-96-cw;

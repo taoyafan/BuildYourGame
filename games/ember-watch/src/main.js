@@ -2505,6 +2505,12 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
     openMap();
   }
 });
+function islandProgress(){
+  return {
+    challengeLit:profile.bestEndlessNight>=CHALLENGE_BEACON_STAGE,
+    challengeTried:profile.bestEndlessNight>0 || !!profile.lastEndlessBonusDay,
+  };
+}
 async function openMap(initialPage = 'map', initialGroup = 'all') {
   await ready;
   if(table?.active || gameState==='playing' || panels.key === 'reward') return;
@@ -2514,10 +2520,10 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
   damageFlash=0;
   shakeIntensity=0;
   document.body.classList.add('view-map');
-  if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index),panels.mapActionAt,panels.mapBounds);
+  if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index),panels.mapActionAt);
   panel.setDelayGuide(freshBeacon);
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars,{
-    challengeLit:profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE,
+    ...islandProgress(),
     ignite:freshBeacon,
     waiting:()=>!panel.onMap,
     done:()=>panel.setDelayGuide(false),
@@ -2671,7 +2677,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       Object.assign(profile, next);
       nextFocus = Math.min(9, profile.cleared);
       if (table && table.active) {
-        table.show(nextFocus, profile.cleared, nextFocus, profile.stars, {challengeLit:profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE});
+        table.show(nextFocus, profile.cleared, nextFocus, profile.stars, islandProgress());
       }
       if (panel) panel.render();
     },

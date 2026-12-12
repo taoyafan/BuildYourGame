@@ -61,7 +61,7 @@ export function webHost() {
         summary.textContent = [model.subtitle, model.balance, model.income, model.interestTip].filter(Boolean).join(' · ');
         controls.appendChild(summary);
       }
-      for (const item of [...(model.rows || []).flatMap(row => row.cells || row), ...(model.actions || []), ...(model.navigation || []), ...(model.toolbar || []), ...(model.locator ? [model.locator] : []), ...(model.guide?.action ? [model.guide.action] : [])]) {
+      for (const item of [...(model.rows || []).flatMap(row => row.cells || row), ...(model.actions || []), ...(model.navigation || []), ...(model.toolbar || []), ...(model.guide?.action ? [model.guide.action] : [])]) {
         const node = document.createElement(item.run ? 'button' : 'p');
         node.textContent = item.stats ? item.stats.map(([name,value])=>name+' '+value).join(' · ') : [item.description || item.title, item.detail, item.values, item.status].filter(Boolean).join(' ');
         if (item.run) { node.disabled = Boolean(item.disabled); node.onclick = item.run; }

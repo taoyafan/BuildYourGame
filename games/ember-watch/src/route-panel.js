@@ -277,9 +277,6 @@ export function routePanel(p, select, launch) {
       button(tabs, '返回主线', () => select(Math.min(p.cleared,OUTPOSTS.length-1)));
       return;
     }
-    if(p.cleared>=5 && (p.cleared<7 || p.armory.length)){
-      button(panel, '星辉岛', () => select(OUTPOSTS.length), 'island-locator');
-    }
     heading(panel, ['雪原','石桥','峡谷'][post.id <= 2 ? 0 : post.id <= 5 ? 1 : 2] + ' · 据点 ' + post.id + ' · 共 ' + post.nights.length + ' 夜', post.name, false);
     const intel = [
       '独狼近扑，末夜出现赤眸狼。',
@@ -329,6 +326,7 @@ export function routePanel(p, select, launch) {
       if (hints.daily || hints.armory) sup.dataset.dot = 'true';
       if (p.guide === 'supply') sup.classList.add('guide-glow');
     }
+    if(p.cleared>=5) button(tabs,'挑战',()=>select(OUTPOSTS.length),'',p.cleared>=7 && !p.armory.length);
   }
   function packPage() {
     const fixed = element(panel, 'div', '', 'pack-fixed');

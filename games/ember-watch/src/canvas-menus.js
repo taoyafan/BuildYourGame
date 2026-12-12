@@ -111,7 +111,6 @@ function buildPage(el, fallback, symbols) {
         focus:!!n.closest('[data-focus-guide]'), dot:n.dataset.dot==='true',
         disabled:Boolean(n.disabled), run:button || n.onclick ? () => n.click() : null };
       if(n.matches('.share-act')) row.channel=n.id.slice('share-act-'.length);
-      if(n.matches('.island-locator')) { field.locator=row; return; }
       if(n.dataset.unlocked==='true') row.unlocked=true;
       if (n.id==='settings-sound-row') row.icon='sound';
       if (n.id==='settings-music-row') row.icon='music';
