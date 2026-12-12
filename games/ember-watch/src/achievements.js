@@ -38,12 +38,27 @@ let profile = {
 };
 
 let onUnlockCallback = null;
+let realProfile=null;
+
+// Keep simulated unlocks out of both the cloud profile and later real saves.
+export function setDevAchievements(ids=null) {
+  if(ids===null){
+    if(realProfile) profile=realProfile;
+    realProfile=null;
+    return;
+  }
+  if(!realProfile) realProfile=profile;
+  const unlocked={};
+  for(const id of ids) unlocked[id]=true;
+  profile={schema:PROFILE_SCHEMA,bestWave:0,unlocked};
+}
 
 export function setAchievementUnlockListener(cb) {
   onUnlockCallback = cb;
 }
 
 function saveProfile() {
+  if(realProfile) return;
   if (window.xhs) return saveContainerData(STORAGE_KEY, profile);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch {}
 }

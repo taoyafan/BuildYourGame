@@ -487,6 +487,9 @@ export function createPanelSurface(canvas, onPaint = () => {}) {
       } else label(a.title,tx,y+35,muted,16,550,80);
       hitBox(a,tx-5,y+6,83,46);
     });
+    if(model.rank.sample){
+      g.textAlign='right';label('示例数据',right-37,y+32,gold,11,500,Math.min(56,inner-195));g.textAlign='left';
+    }
     const cx=right-13;
     g.lineWidth=1.8; g.strokeStyle=selected(close)?gold:muted;
     g.beginPath();

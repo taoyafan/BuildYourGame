@@ -6,6 +6,15 @@
 
 const DEV_PASSCODE = 'ew';
 
+export function sampleRanking(board,period){
+  const names=['北辰','林间点灯人','雾凇','白桦','月亮落在雪地里的守夜人','星火','我','小满','远山','云杉','风铃','冬青','雪松','小鹿'];
+  const top=[0,25,14,10,6824,30][board]-(period==='week'?3:period==='month'?1:0);
+  const list=names.map((nickname,i)=>({
+    nickname,rank:i+1,score:Math.max(1,Math.floor(top-i*[0,1,1,.5,397,2][board])),
+  }));
+  return {status:'ok',list,mine:{...list[6],status:'EXACT'}};
+}
+
 export function setupDevTools({
   outposts,
   challengeModifiers,
@@ -22,6 +31,7 @@ export function setupDevTools({
   onSpawnEnemy,
   onCloseSettings,
   onUiPreview,
+  onReview,
 }) {
   const versionEl = document.getElementById('settings-version');
   const versionWrap = versionEl?.parentElement;
@@ -40,21 +50,21 @@ export function setupDevTools({
     const style = document.createElement('style');
     style.textContent = `
       #dev-badge {
-        position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%;
-        transform: translateX(-50%); z-index: 950;
+        position: fixed; top: calc(var(--content-top, 12px) + 78px); left: 0;
+        z-index: 950;
         background: rgba(185, 58, 32, 0.92); color: #fff6e0;
-        border: 1px solid #ffd275; border-radius: 999px;
-        padding: 4px 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.5px;
+        border: 1px solid #ffd275; border-radius: 0 12px 12px 0;
+        padding: 8px 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
         box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: pointer;
       }
       #dev-modal {
         position: fixed; inset: 0; z-index: 980;
         background: rgba(6, 12, 22, 0.78); backdrop-filter: blur(4px);
-        display: flex; align-items: center; justify-content: center; padding: 14px;
+        display: flex; align-items: center; justify-content: center; padding: var(--content-top, 14px) 14px 14px;
       }
       #dev-modal.hidden { display: none; }
       .dev-card {
-        width: min(390px, 100%); max-height: 86vh; overflow-y: auto;
+        width: min(390px, 100%); max-height: min(86vh, calc(100vh - var(--content-top, 12px) - 32px)); overflow-y: auto;
         background: #141e2e; border: 1px solid rgba(255, 210, 117, 0.45);
         border-radius: 14px; padding: 14px; color: #eef4ff; font-size: 13px;
         box-shadow: 0 12px 32px rgba(0,0,0,0.6);
@@ -88,7 +98,7 @@ export function setupDevTools({
     badgeEl = document.createElement('button');
     badgeEl.id = 'dev-badge';
     badgeEl.type = 'button';
-    badgeEl.textContent = 'DEV 沙盒 · 点此调试';
+    badgeEl.textContent = 'DEV';
     badgeEl.onclick = () => openPanel();
     document.body.appendChild(badgeEl);
   }
@@ -164,7 +174,19 @@ export function setupDevTools({
       </div>
       <div class="dev-note">当前处于纯内存沙盒（不写本地/云存档，不上报榜单）。当前已通 ${p.cleared} 关 · 金币 ${p.gold} · 主武器 ${p.weapon}。</div>
       <div class="dev-sec">
-        <div class="dev-sec-title">新 UI 检查直达</div>
+        <div class="dev-sec-title">本轮体验存档 · 每次点击重新载入</div>
+        <div class="dev-row">
+          <button class="dev-btn primary" type="button" data-review="post5">第五据点结算</button>
+          <button class="dev-btn primary" type="button" data-review="fork">双光分路</button>
+          <button class="dev-btn primary" type="button" data-review="newGear">配队新品</button>
+          <button class="dev-btn primary" type="button" data-review="challenge">挑战通关结算</button>
+          <button class="dev-btn primary" type="button" data-review="relit">已点亮再战</button>
+          <button class="dev-btn primary" type="button" data-review="ranks">示例榜单与分享</button>
+        </div>
+        <div class="dev-note">点左侧 DEV 可切换。示例榜单使用虚构数据，沙盘奖杯打开平台榜单。分享只需查看海报，发笔记等操作会调用真实平台。</div>
+      </div>
+      <div class="dev-sec">
+        <div class="dev-sec-title">界面直达</div>
         <div class="dev-row">
           <button class="dev-btn primary" type="button" data-ui="map">沙盘</button>
           <button class="dev-btn primary" type="button" data-ui="pack">配队</button>
@@ -261,32 +283,10 @@ export function setupDevTools({
       modal.classList.add('hidden');
       onExitSandbox();
     };
-    card.querySelectorAll('[data-qa]').forEach((btn) => {
-      btn.onclick = () => {
-        const key = btn.dataset.qa;
+    card.querySelectorAll('[data-review]').forEach(btn=>{
+      btn.onclick=()=>{
         modal.classList.add('hidden');
-        if (key === 'armor71') {
-          onApplyPreset('post7');
-          onJumpStage({ daily: false, postIndex: 6, waveIdx: 0 });
-        } else if (key === 'howler61') {
-          onApplyPreset('post7');
-          onJumpStage({ daily: false, postIndex: 5, waveIdx: 0 });
-        } else if (key === 'frost83') {
-          onApplyPreset('max');
-          onJumpStage({ daily: false, postIndex: 7, waveIdx: 2, preBuy: ['frost_hunter', 'spike_barricade'] });
-        } else if (key === 'c8iron') {
-          onApplyPreset('max');
-          onJumpStage({
-            daily: true, postIndex: 2, waveIdx: 7, modId: 'iron', extraEmbers: 60,
-            preBuy: ['frost_hunter', 'arbalest', 'spike_barricade', 'torch_radius', 'torch_haste'],
-          });
-        } else if (key === 'c10swift') {
-          onApplyPreset('max');
-          onJumpStage({
-            daily: true, postIndex: 2, waveIdx: 9, modId: 'swift', extraEmbers: 80,
-            preBuy: ['frost_hunter', 'arbalest', 'drummer', 'spike_barricade', 'frost_pool', 'torch_radius', 'torch_haste', 'rapid_pierce'],
-          });
-        }
+        onReview(btn.dataset.review);
       };
     });
     card.querySelectorAll('[data-ui]').forEach(btn => {
@@ -340,5 +340,5 @@ export function setupDevTools({
       openPasscodePrompt();
     }
   });
-  return { activate };
+  return { activate, openPanel };
 }

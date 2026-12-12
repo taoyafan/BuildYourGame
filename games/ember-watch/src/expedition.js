@@ -123,6 +123,20 @@ export function setDevSandbox(enabled) { devSandbox = Boolean(enabled); }
 export function isDevSandbox() { return devSandbox; }
 export function makeDevPreset(kind) {
   if (kind === 'fresh') return normalize({});
+  if (['post5','fork','newGear','challenge','relit','ranks'].includes(kind)) {
+    const cleared=kind==='post5'?4:kind==='fork'?5:6;
+    return normalize({
+      cleared, stars:[3,3,2,3,2,3].slice(0,cleared), gold:560,
+      weapon:cleared>=5?'blast':'spear', tool:cleared>=6?'magnet':'hook',
+      party:['torch_thrower','frost_hunter','crow_scout'],
+      frontPlan:'knockback', blueprints:['spike_barricade','snare_traps'],
+      supplyOwned:cleared>=6?['crow_scout','snare_traps']:[],
+      newGear:kind==='newGear'?['crow_scout','magnet','snare_traps']:[],
+      bestEndlessNight:kind==='relit'?10:kind==='challenge'?9:0,
+      lastEndlessBonusDay:kind==='relit'?new Date().toLocaleDateString('en-CA'):'',
+      seen:['elite','breaker','howler','armor','boss'], supplyLessonDone:true,
+    });
+  }
   if (kind === 'ui') return normalize({
     cleared:5, stars:[3,2,3,1,2], gold:500, supplyOwned:['crow_scout'],
     weapon:'blast', tool:'hook', party:['crow_scout','torch_thrower'],

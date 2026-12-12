@@ -341,7 +341,7 @@ export function routePanel(p, select, launch) {
       if(group==='all'||group===kind) for(const id of ids) cards.push({kind,id});
     }
     const fresh=(p.newGear||[]).filter(id=>cards.some(card=>card.id===id));
-    if(fresh.length){
+    if(fresh.length && !panel.hidden){
       highlighted.push(...fresh);
       p.newGear=p.newGear.filter(id=>!fresh.includes(id));
       saveExpedition(p);

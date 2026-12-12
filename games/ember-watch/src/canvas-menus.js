@@ -28,19 +28,20 @@ function buildPage(el, fallback, symbols) {
     return field;
   }
   if (el.id === 'rank-modal') {
-    const achievement=!window.xhs || hidden(el.querySelector('#rank-view'));
+    const showRank=window.xhs || el.dataset.sample==='true';
+    const achievement=!showRank || hidden(el.querySelector('#rank-view'));
     const makeAction=(node,title=text(node))=>({
       title, selected:node.classList.contains('active'), run:()=>node.click(),
     });
     const readTabs=id=>[...el.querySelectorAll(id+' button')].map(node=>makeAction(node));
-    const tabs=window.xhs?readTabs('.modal-tabs'):[];
+    const tabs=showRank?readTabs('.modal-tabs'):[];
     const boards=achievement?[]:readTabs('#board-row');
     const periods=achievement?[]:readTabs('#period-row');
     const summary=[...el.querySelectorAll(achievement?'#ach-summary span':'#my-rank-bar span')]
       .map(node=>text(node).replace(/^(我的排名|最好成绩)：/,''));
     const share=window.xhs?makeAction(el.querySelector(achievement?'#ach-share-btn':'#rank-share-btn'),achievement?'分享成就':'分享榜单'):null;
     const close=makeAction(el.querySelector('#rank-close'),'关闭');
-    field.rank={achievement,tabs,boards,periods,summary,share,close};
+    field.rank={achievement,tabs,boards,periods,summary,share,close,sample:el.dataset.sample==='true'};
     field.title=achievement?'成就':'排行榜';
     field.key+='/'+field.title+'/'+boards.findIndex(a=>a.selected)+'/'+periods.findIndex(a=>a.selected);
     actions.push(...tabs,...boards,...periods,...(share?[share]:[]),close);
