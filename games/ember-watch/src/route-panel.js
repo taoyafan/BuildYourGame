@@ -42,9 +42,7 @@ export function insignia(parent, id, category = itemKind(id)) {
   marker.dataset.category = category;
   parent.appendChild(marker);
 }
-export function rewardIcon(postId) {
-  return ['coin','torch_thrower','spike_barricade','frost_hunter','knockback','blast','magnet',null,'collector','frost_pool','drummer'][postId];
-}
+export { rewardIcon } from './expedition.js';
 const REWARD_INFO = [
   ['新同伴 · 永久解锁', ['火把掷手'], '自动向领头狼投火把，灼伤周围狼群', '已自动加入首发'],
   ['新蓝图 · 永久解锁', ['拒马蓝图'], '营地可架设拒马，拦住中路冲锋', '前往配队，装入后援马车'],
@@ -85,6 +83,7 @@ export function routePanel(p, select, launch) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
   let selected = 0, page = 'map', group = 'all', supplyTab = 'armory', supplyStep = 0, busy = false, message = '';
+  let highlighted=[];
   let delayGuide = false, guideFrame = 0;
   const lessons = {
     leader: ['starter-section','点「配队」查看刚加入的首发同伴。','火把掷手已加入首发。首发的主武器、副具和同伴一开战就能上场。'],
@@ -110,10 +109,12 @@ export function routePanel(p, select, launch) {
   function finishCurrentGuide() {
     if(p.guide==='magnet') p.magnetHintDone=true;
     if(p.guide==='supply') p.supplyLessonDone=true;
-    const next = advanceGuide(p);
+    const returnToFork=p.guide==='weapon' && p.cleared===5;
+    advanceGuide(p);
     supplyStep = 0;
     clearSpotlight();
-    if (next === 'endless') {
+    if (returnToFork) {
+      highlighted=[];
       page = 'map';
       armedSlot = null;
       pickedAlly = '';
@@ -188,16 +189,15 @@ export function routePanel(p, select, launch) {
             });
           }
         }
-      } else if (g === 'endless') {
-        if (page !== 'map') { page = 'map'; render(); return; }
-        const mod = getDailyChallengeMod();
-        showSpotlight(panel.querySelector('[data-guide="open-endless"]'), `「挑战模式」已开放！共 ${CHALLENGE_STAGE_COUNT} 关，今日主题「${mod.name}」，每日首战额外 +15 金币，通关点亮石桥旁的星辉岛。`, { label: '知道了' });
       }
     });
   }
   window.addEventListener('resize', () => { if (guideNodes.length) syncSpotlight(); });
 
   function changePage(next) {
+    if(next==='pack') {
+      group=p.guide==='blueprints'?'blueprints':p.guide==='weapon'?'weapons':p.guide==='magnet'?'tools':'all';
+    } else highlighted=[];
     page = next;
     message = '';
     slotPopup = null;
@@ -231,6 +231,7 @@ export function routePanel(p, select, launch) {
     const card = action ? button(parent, '', action, 'gear-card', disabled) : element(parent, 'div', '', 'gear-card');
     const desc = kit[id];
     card.dataset.item = id;
+    if(page==='pack' && highlighted.includes(id)) card.dataset.unlocked='true';
     const category = itemKind(id);
     const sigil = element(card, 'span', '', 'gear-sigil');
     insignia(sigil,id,category);
@@ -246,7 +247,7 @@ export function routePanel(p, select, launch) {
   }
   function begin(daily) {
     if (busy || (!daily && selected > p.cleared)) return;
-    if (daily && (p.cleared < 5 || (p.cleared >= 7 && !p.armory.length))) return;
+    if (daily && (selected!==OUTPOSTS.length || p.cleared < 5 || (p.cleared >= 7 && !p.armory.length))) return;
     busy = true;
     document.body.classList.remove('subpage-open');
     clearSpotlight();
@@ -265,16 +266,19 @@ export function routePanel(p, select, launch) {
       const lit = p.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
       heading(panel, '挑战 · 共 ' + CHALLENGE_STAGE_COUNT + ' 关', '星辉岛', false);
       element(panel, 'p', mod.name + ' · ' + mod.desc, 'post-intel');
-      element(panel, 'p', '最高 ' + p.bestEndlessNight + ' 关 · ' +
-        (lit ? '岛上烽火已永久点亮' : '通关第 ' + CHALLENGE_BEACON_STAGE + ' 关永久点亮'), 'route-reward');
+      const bonus=p.lastEndlessBonusDay!==new Date().toLocaleDateString('en-CA') ? ' · 首战 +15 金币' : '';
+      element(panel, 'p', '最佳 ' + (p.bestEndlessNight||0) + ' 关 · ' +
+        (lit ? '烽火已点亮' : '第 ' + CHALLENGE_BEACON_STAGE + ' 关点亮烽火') + bonus, 'route-reward');
       const nav = element(panel, 'div', '', 'route-nav');
-      button(nav, '‹', () => select(3), 'step').setAttribute('aria-label', '桥面');
-      button(nav, '开始挑战', () => begin(true), 'march', p.cleared >= 7 && !p.armory.length);
-      button(nav, '›', () => select(4), 'step').setAttribute('aria-label', '北岸桥头堡');
+      button(nav, lit ? '再次挑战' : '出征挑战', () => begin(true), 'march', p.cleared >= 7 && !p.armory.length);
       const tabs = element(panel, 'div', '', 'kit-tabs');
-      button(tabs, '配队', () => changePage('pack'));
+      const pack=button(tabs, '配队', () => changePage('pack'));
+      pack.dataset.guide='open-pack';
       button(tabs, '返回主线', () => select(Math.min(p.cleared,OUTPOSTS.length-1)));
       return;
+    }
+    if(p.cleared>=5 && (p.cleared<7 || p.armory.length)){
+      button(panel, '星辉岛', () => select(OUTPOSTS.length), 'island-locator');
     }
     heading(panel, ['雪原','石桥','峡谷'][post.id <= 2 ? 0 : post.id <= 5 ? 1 : 2] + ' · 据点 ' + post.id + ' · 共 ' + post.nights.length + ' 夜', post.name, false);
     const intel = [
@@ -310,10 +314,7 @@ export function routePanel(p, select, launch) {
       button(nav, '›', () => select(selected + 1), 'step', selected >= Math.min(p.cleared, OUTPOSTS.length - 1)).setAttribute('aria-label', '下一据点');
     }
     const tabs = element(panel, 'div', '', 'kit-tabs');
-    const pack = button(tabs, '配队', () => {
-      if (packGuide()) group = p.guide==='blueprints'?'blueprints':'all';
-      changePage('pack');
-    });
+    const pack = button(tabs, '配队', () => changePage('pack'));
     pack.dataset.guide = 'open-pack';
     if (packGuide()) pack.classList.add('guide-glow');
 
@@ -328,19 +329,23 @@ export function routePanel(p, select, launch) {
       if (hints.daily || hints.armory) sup.dataset.dot = 'true';
       if (p.guide === 'supply') sup.classList.add('guide-glow');
     }
-    if (p.cleared >= 5) {
-      const mod = getDailyChallengeMod();
-      const btn = button(tabs, '挑战模式', () => begin(true), '', !p.armory.length && p.cleared >= 7);
-      btn.dataset.guide = 'open-endless';
-      btn.title = '今日主题：' + mod.name;
-      if (p.guide === 'endless') btn.classList.add('guide-glow');
-    }
   }
   function packPage() {
     const fixed = element(panel, 'div', '', 'pack-fixed');
     heading(fixed, '远征阵容', '守夜人配队', true);
     const items = availableItems(p);
     const knownBp = knownBlueprints(p);
+    const lists = { weapons: items.weapons, tools: items.tools, allies: items.allies, blueprints: knownBp };
+    const cards=[];
+    for(const [kind,ids] of Object.entries(lists)){
+      if(group==='all'||group===kind) for(const id of ids) cards.push({kind,id});
+    }
+    const fresh=(p.newGear||[]).filter(id=>cards.some(card=>card.id===id));
+    if(fresh.length){
+      highlighted.push(...fresh);
+      p.newGear=p.newGear.filter(id=>!fresh.includes(id));
+      saveExpedition(p);
+    }
     const allyCap = slotCount(p);
     const bpCap = blueprintCapacity(p);
 
@@ -370,6 +375,7 @@ export function routePanel(p, select, launch) {
       if (opts.guideId) b.dataset.guide = opts.guideId;
       if (opts.locked) insignia(b, 'lock', '锁');
       else if (opts.itemId) {
+        if(highlighted.includes(opts.itemId)) b.dataset.unlocked='true';
         b.dataset.rarity = ITEM_RARITY[opts.itemId] || 'common';
         insignia(b, opts.itemId);
       } else insignia(b, opts.emptyKind || 'blueprints', '空');
@@ -466,59 +472,58 @@ export function routePanel(p, select, launch) {
 
     // 背包物品列表：仅此处内部滚动
     const scroll = element(panel, 'div', '', 'pack-scroll');
-    const lists = { weapons: items.weapons, tools: items.tools, allies: items.allies, blueprints: knownBp };
-    for (const [kind, ids] of Object.entries(lists)) {
-      if (group !== 'all' && group !== kind) continue;
-      if (!ids.length && group === kind) {
-        element(scroll, 'p', kind === 'allies' ? '点亮雪原哨站，招募首位同伴。' : '点亮林缘营地，领取拒马蓝图。');
-      }
-      for (const id of ids) {
-        if (kind === 'blueprints') {
-          const front=p.frontPlan===id, at=p.blueprints.indexOf(id);
-          itemCard(scroll,id,front?'首发':at>=0?'后援':p.guide==='blueprints'?'装入后援':'',()=>{
-            const slot=armedSlot?.kind;
-            if(slot==='frontPlan'){
-              if(at>=0) p.blueprints.splice(at,1,...(p.frontPlan?[p.frontPlan]:[]));
-              p.frontPlan=front?'':id;
-            } else if(slot==='blueprint'){
-              const to=Math.min(armedSlot.index,p.blueprints.length);
-              const old=p.blueprints[to];
-              if(front) p.frontPlan=old||'';
-              if(at>=0 && old) p.blueprints[at]=old;
-              if(at<0 || old) p.blueprints[to]=id;
-            } else if(front) p.frontPlan='';
-            else if(at>=0) p.blueprints.splice(at,1);
-            else if(p.blueprints.length<bpCap) p.blueprints.push(id);
-            else {slotPopup={text:'先点上方首发或后援蓝图格，再选替换项'};render();return;}
-            armedSlot=null; slotPopup=null; saveExpedition(p); render();
-          });
-        } else if (kind === 'allies') {
-          const at = p.party.indexOf(id);
-          const card = itemCard(scroll, id, at === 0 ? '首发' : at > 0 ? '后援' : '', () => {
-            if (armedSlot && armedSlot.kind === 'ally') {
-              assignAlly(id, armedSlot.index);
-              armedSlot = null;
-            } else {
-              pickedAlly = pickedAlly === id ? '' : id;
-              slotPopup = pickedAlly ? { text: '已选中 ' + ITEM_NAMES[id] + '，点上方首发或后援格放入' } : null;
-            }
-            render();
-          });
-          if (pickedAlly === id) card.classList.add('chosen');
-        } else {
-          const field = kind === 'weapons' ? 'weapon' : 'tool';
-          itemCard(scroll, id, p[field] === id ? '首发' : '', () => {
-            p[field] = id;
+    // Keep the new cards together above the fold for this visit only.
+    if(!cards.length && group!=='all'){
+      element(scroll, 'p', group === 'allies' ? '点亮雪原哨站，招募首位同伴。' : '点亮林缘营地，领取拒马蓝图。');
+    }
+    const priority=id=>highlighted.includes(id)?highlighted.indexOf(id):highlighted.length;
+    cards.sort((a,b)=>priority(a.id)-priority(b.id));
+    for(const {kind,id} of cards){
+      if (kind === 'blueprints') {
+        const front=p.frontPlan===id, at=p.blueprints.indexOf(id);
+        itemCard(scroll,id,front?'首发':at>=0?'后援':p.guide==='blueprints'?'装入后援':'',()=>{
+          const slot=armedSlot?.kind;
+          if(slot==='frontPlan'){
+            if(at>=0) p.blueprints.splice(at,1,...(p.frontPlan?[p.frontPlan]:[]));
+            p.frontPlan=front?'':id;
+          } else if(slot==='blueprint'){
+            const to=Math.min(armedSlot.index,p.blueprints.length);
+            const old=p.blueprints[to];
+            if(front) p.frontPlan=old||'';
+            if(at>=0 && old) p.blueprints[at]=old;
+            if(at<0 || old) p.blueprints[to]=id;
+          } else if(front) p.frontPlan='';
+          else if(at>=0) p.blueprints.splice(at,1);
+          else if(p.blueprints.length<bpCap) p.blueprints.push(id);
+          else {slotPopup={text:'先点上方首发或后援蓝图格，再选替换项'};render();return;}
+          armedSlot=null; slotPopup=null; saveExpedition(p); render();
+        });
+      } else if (kind === 'allies') {
+        const at = p.party.indexOf(id);
+        const card = itemCard(scroll, id, at === 0 ? '首发' : at > 0 ? '后援' : '', () => {
+          if (armedSlot && armedSlot.kind === 'ally') {
+            assignAlly(id, armedSlot.index);
             armedSlot = null;
-            slotPopup = null;
-            saveExpedition(p);
-            if (p.guide === 'weapon' && id === 'blast') {
-              finishCurrentGuide();
-              return;
-            }
-            render();
-          });
-        }
+          } else {
+            pickedAlly = pickedAlly === id ? '' : id;
+            slotPopup = pickedAlly ? { text: '已选中 ' + ITEM_NAMES[id] + '，点上方首发或后援格放入' } : null;
+          }
+          render();
+        });
+        if (pickedAlly === id) card.classList.add('chosen');
+      } else {
+        const field = kind === 'weapons' ? 'weapon' : 'tool';
+        itemCard(scroll, id, p[field] === id ? '首发' : '', () => {
+          p[field] = id;
+          armedSlot = null;
+          slotPopup = null;
+          saveExpedition(p);
+          if (p.guide === 'weapon' && id === 'blast') {
+            finishCurrentGuide();
+            return;
+          }
+          render();
+        });
       }
     }
   }
@@ -624,7 +629,7 @@ export function routePanel(p, select, launch) {
           if (hasLegend) {
             const pickedId = res.newItems[0];
             const pickedName = ITEM_NAMES[pickedId];
-            button(shareSlot, '📤 炫耀欧气', () => {
+            button(shareSlot, '分享招募', () => {
               openShareModal({
                 modalTitle: '炫耀传说出货',
                 accent: 'legendary',
@@ -809,6 +814,7 @@ export function routePanel(p, select, launch) {
     },
     show(initialPage = 'map', initialGroup = 'all', initialSupplyTab = '') {
       busy = false;
+      highlighted=[];
       page = initialPage;
       if(page==='map' && !p.guide && p.cleared>=6 && p.tool==='hook' && !p.magnetHintDone){
         p.guide='magnet';

@@ -181,16 +181,16 @@ function ensureShareModalDom() {
       </div>
       <div class="share-actions">
         <button type="button" class="share-act primary" id="share-act-note">
-          <span class="sa-title">发笔记炫耀</span>
+          <span class="sa-title">发笔记</span>
           <span class="sa-sub" id="share-note-sub">晒战绩图</span>
         </button>
         <button type="button" class="share-act" id="share-act-card">
           <span class="sa-title">发给好友</span>
-          <span class="sa-sub">点卡片即玩</span>
+          <span class="sa-sub">邀请来玩</span>
         </button>
         <button type="button" class="share-act" id="share-act-comment">
-          <span class="sa-title">晒到评论区</span>
-          <span class="sa-sub">带图去 PK</span>
+          <span class="sa-title">发评论</span>
+          <span class="sa-sub">晒战绩</span>
         </button>
       </div>
       <button type="button" class="share-save-link hidden" id="share-act-save">保存战绩海报到相册</button>
@@ -245,7 +245,7 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
   const caps = await getShareCapabilities();
   const hasNoteGift = caps.note && profile && canClaimDailyNoteGift(profile);
   bonusEl.classList.toggle('hidden', !hasNoteGift);
-  bonusEl.textContent = hasNoteGift ? '🎁 今日首次发战绩笔记，立领 10 连抽！' : '';
+  bonusEl.textContent = hasNoteGift ? '今日首次发布战绩笔记，可领 10 连抽' : '';
   noteSub.textContent = hasNoteGift ? '今日送 10 连抽' : '发小红书笔记';
 
   btnNote.hidden = !caps.note;

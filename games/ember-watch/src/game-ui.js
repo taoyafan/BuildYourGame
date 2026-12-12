@@ -8,7 +8,7 @@ export function createGameUI(host) {
   const effects = createBattleEffects(host.layer('effects'));
   const panel = host.layer('panel');
   let state = null, view = host.viewport();
-  let controls = [], hudBottom = 0;
+  let controls = [], hudBottom = 0, islandDirection='';
   const surface = createPanelSurface(panel.canvas, panel.dirty);
   function paintHud() {
     const map = surface.model?.dock;
@@ -20,7 +20,7 @@ export function createGameUI(host) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
-    controls = map ? drawAtlasHud(ctx, view, surface.model) : [];
+    controls = map ? drawAtlasHud(ctx, view, surface.model, islandDirection) : [];
     if (!map) hudBottom = drawBattleHud(ctx, view, state);
     hud.dirty();
   }
@@ -53,6 +53,15 @@ export function createGameUI(host) {
     showHud(active) {
       hud.visible(active || !!surface.model?.dock);
       if (!active) effects.clear();
+    },
+    mapBounds(point,enabled) {
+      const x=(point.x+1)*view.width/2, y=(1-point.y)*view.height/2;
+      const direction=!enabled ? '' : y<view.top+95?'↑':y>surface.dockTop-34?'↓':
+        x<30?'←':x>view.width-30?'→':'';
+      if(direction!==islandDirection){
+        islandDirection=direction;
+        if(surface.model?.dock) paintHud();
+      }
     },
     mapActionAt(x,y) {
       return controls.find(b => x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h)?.run;

@@ -86,10 +86,17 @@ export function drawItemIcon(ctx, id, category = itemKind(id)) {
     ctx.beginPath(); ctx.arc(0,0,15,0,Math.PI*2); ctx.stroke();
     ctx.restore();
   } else if (id === 'share') {
-    line([[57,14],[22,32],[57,51]],'#9cd7d6',5);
-    for (const [x,y] of [[57,14],[22,32],[57,51]]) {
-      ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2); ctx.fillStyle = '#c4eee4'; ctx.fill();
-    }
+    polygon([[6,29],[72,5],[55,60],[36,43],[25,54],[25,38]],'#99cfcf');
+    polygon([[6,29],[72,5],[25,38]],'#e1fff4');
+    polygon([[25,38],[72,5],[33,41],[25,54]],'#468e9d');
+    polygon([[33,41],[72,5],[55,60]],'#b9ede4');
+  } else if (id === 'note') {
+    polygon([[14,7],[58,7],[58,56],[14,56]],'#ffe4ab');
+    for(const y of [18,28,38]) line([[23,y],[y===18?47:35,y]],'#905324',4);
+    polygon([[39,52],[43,41],[65,16],[73,23],[50,48]],'#e8a341');
+  } else if (id === 'comment') {
+    polygon([[8,9],[70,9],[70,47],[40,47],[22,59],[25,47],[8,47]],'#b6e9ec');
+    for(const x of [24,39,54]) {ctx.fillStyle='#265159';ctx.fillRect(x-3,26,6,6);}
   } else if (category==='金币') {
     ctx.beginPath(); ctx.arc(40,32,22,0,Math.PI*2); ctx.fillStyle='#e2b458'; ctx.fill();
     ctx.lineWidth=3; ctx.strokeStyle='#ffe7a6'; ctx.stroke();

@@ -16,7 +16,7 @@ function roundControl(g,x,y,id) {
   } else iconAt(g,id,x,y,id === 'settings' ? 27 : 29);
 }
 
-export function drawAtlasHud(g, view, model) {
+export function drawAtlasHud(g, view, model, islandDirection) {
   const {width:w,top} = view;
   const controls = [];
   g.save();
@@ -32,7 +32,7 @@ export function drawAtlasHud(g, view, model) {
   g.fillText(model.progress,15,top+38,Math.max(136,w-156));
   g.fillStyle = '#c2d2de';
   g.font = '12px ' + sans;
-  g.fillText('上下拖动巡线 · 点旗选据点',15,top+57);
+  g.fillText('拖动沙盘 · 点旗选据点',15,top+57);
   g.shadowColor = 'transparent';
   const cy = top+17;
   model.toolbar.forEach((action,i) => {
@@ -56,6 +56,14 @@ export function drawAtlasHud(g, view, model) {
       controls.push({x,y:y-4,w:140,h:34,run:action.run});
     }
   });
+  if(model.locator && islandDirection){
+    const x=w-94, y=top+82;
+    box(g,x,y,82,29,14,'#261e42ee','#ae94db');
+    g.fillStyle='#e2ccff';
+    g.font='600 13px '+sans;
+    g.fillText(model.locator.title+' '+islandDirection,x+12,y+15,60);
+    controls.push({x:x-4,y:y-6,w:90,h:41,run:model.locator.run});
+  }
   g.font = 'bold 13px ' + sans;
   const cw = Math.min(w-211,Math.max(56,36+g.measureText(model.coins).width));
   const x = w-96-cw;

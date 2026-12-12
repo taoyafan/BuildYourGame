@@ -27,13 +27,40 @@ function buildPage(el, fallback, symbols) {
     actions.push({title:text(close),run:()=>close.click()});
     return field;
   }
-  if (el.id === 'rank-modal' && !window.xhs) field.title = '成就';
+  if (el.id === 'rank-modal') {
+    const achievement=!window.xhs || hidden(el.querySelector('#rank-view'));
+    const makeAction=(node,title=text(node))=>({
+      title, selected:node.classList.contains('active'), run:()=>node.click(),
+    });
+    const readTabs=id=>[...el.querySelectorAll(id+' button')].map(node=>makeAction(node));
+    const tabs=window.xhs?readTabs('.modal-tabs'):[];
+    const boards=achievement?[]:readTabs('#board-row');
+    const periods=achievement?[]:readTabs('#period-row');
+    const summary=[...el.querySelectorAll(achievement?'#ach-summary span':'#my-rank-bar span')]
+      .map(node=>text(node).replace(/^(我的排名|最好成绩)：/,''));
+    const share=window.xhs?makeAction(el.querySelector(achievement?'#ach-share-btn':'#rank-share-btn'),achievement?'分享成就':'分享榜单'):null;
+    const close=makeAction(el.querySelector('#rank-close'),'关闭');
+    field.rank={achievement,tabs,boards,periods,summary,share,close};
+    field.title=achievement?'成就':'排行榜';
+    field.key+='/'+field.title+'/'+boards.findIndex(a=>a.selected)+'/'+periods.findIndex(a=>a.selected);
+    actions.push(...tabs,...boards,...periods,...(share?[share]:[]),close);
+    for(const node of el.querySelector(achievement?'#ach-list':'#rank-list').children){
+      if(node.matches('.empty-msg')) rows.push({empty:true,title:text(node)});
+      else rows.push({
+        title:text(node.querySelector(achievement?'.ach-title':'.rank-name')),
+        detail:text(node.querySelector(achievement?'.ach-desc':'.rank-val')),
+        status:text(node.querySelector(achievement?'.ach-badge':'.rank-num')),
+        done:node.classList.contains('done'),
+      });
+    }
+    return field;
+  }
   const balance = el.querySelector('.balance');
   if (balance) field.balance = text(balance);
   function visit(n) {
     if (hidden(n) || n === guide || n.matches('svg,.kit-heading,.settings-title,.social-head strong,.slot-label')) return;
     if (n.id === 'bonus-ten-close' && !el.querySelector('#bonus-ten-ok').hidden) return;
-    if (!window.xhs && n.matches('.modal-tabs,#rank-share-btn,#ach-share-btn,.gacha-share-slot,.follow-subtle-btn')) return;
+    if (!window.xhs && n.matches('.gacha-share-slot,.follow-subtle-btn')) return;
     if (n.matches('.share-actions')) {
       const start=rows.length;
       for (const child of n.children) visit(child);
@@ -41,7 +68,7 @@ function buildPage(el, fallback, symbols) {
       if (cells.length) rows.push({channels:true,cells});
       return;
     }
-    if (n.matches('.kit-tabs,.modal-tabs,.filter-row,.slot-row,.gacha-pull-row,.gacha-ten-grid,.gacha-pool-row,.gacha-bonus-row')) {
+    if (n.matches('.kit-tabs,.slot-row,.gacha-pull-row,.gacha-ten-grid,.gacha-pool-row,.gacha-bonus-row')) {
       const start = rows.length;
       for (const child of n.children) visit(child);
       const group = rows.splice(start);
@@ -52,7 +79,7 @@ function buildPage(el, fallback, symbols) {
         const reserve = slots && !!n.closest('[data-guide="reserve-section"]');
         const groupName = slots ? (reserve ? '后援' : '首发') : '';
         const subgroup = reserve ? (n.dataset.guide === 'reserve-bp' ? '蓝图' : '同伴') : '';
-        rows.push({ cells, grid, slots, groupName, subgroup, tabs:n.matches('.kit-tabs,.modal-tabs,.filter-row'),
+        rows.push({ cells, grid, slots, groupName, subgroup, tabs:n.matches('.kit-tabs'),
           supplyTabs:n.dataset.guide === 'supply-tabs',
           pool:n.matches('.gacha-pool-row'), pulls:n.matches('.gacha-pull-row'), gifts:n.matches('.gacha-bonus-row'),
           focus:cells.some(c => c.focus) });
@@ -60,11 +87,11 @@ function buildPage(el, fallback, symbols) {
       return;
     }
     const button = n.matches('button,.setting-row,.settings-version,.gacha-stage,.follow-close-btn');
-    const item = n.matches('.gear-card,.pool-card,.ten-cell,.ach-row,.rank-row');
+    const item = n.matches('.gear-card,.pool-card,.ten-cell');
     if (button || item) {
       const icon = n.querySelector('[data-icon]');
-      const head = n.querySelector('.gear-copy strong,.pool-copy strong,.ach-title,.rank-name,.setting-text strong,.sa-title');
-      const detail = [...n.querySelectorAll('.gear-copy small:not(.gear-values),.pool-copy small,.ach-desc,.rank-val,.setting-text small,.sa-sub')].map(text).join(' · ');
+      const head = n.querySelector('.gear-copy strong,.pool-copy strong,.setting-text strong,.sa-title');
+      const detail = [...n.querySelectorAll('.gear-copy small:not(.gear-values),.pool-copy small,.setting-text small,.sa-sub')].map(text).join(' · ');
       let title = text(head) || n.getAttribute('aria-label') || text(n);
       if (n.id === 'settings-close' || n.classList.contains('close-btn')) title = '关闭';
       if (n.matches('.gacha-stage')) {
@@ -76,13 +103,15 @@ function buildPage(el, fallback, symbols) {
       }
       if (!title) return;
       let symbol = icon?.dataset.icon;
-      if (n.matches('.ach-row')) symbol = n.matches('.done') ? 'trophy' : 'lock';
-      if (n.matches('.rank-share-btn,.gacha-share-btn')) symbol = 'share';
+      if (n.matches('.gacha-share-btn')) symbol = 'share';
       title = title.replace(/^[📤🎁📝]\s*/u, '');
       const row = { title, detail, toggle:n.matches('.setting-row') ? detail === '已开启' : undefined, icon:symbol, category:icon?.dataset.category,
-        status:text(n.querySelector('.gear-state,.ach-badge,.rank-num,.pool-owned')), selected:n.matches('.chosen,.active,.guide-glow,.main-ten'),
+        status:text(n.querySelector('.gear-state,.pool-owned')), selected:n.matches('.chosen,.active,.guide-glow,.main-ten'),
         focus:!!n.closest('[data-focus-guide]'), dot:n.dataset.dot==='true',
         disabled:Boolean(n.disabled), run:button || n.onclick ? () => n.click() : null };
+      if(n.matches('.share-act')) row.channel=n.id.slice('share-act-'.length);
+      if(n.matches('.island-locator')) { field.locator=row; return; }
+      if(n.dataset.unlocked==='true') row.unlocked=true;
       if (n.id==='settings-sound-row') row.icon='sound';
       if (n.id==='settings-music-row') row.icon='music';
       if (n.id==='settings-haptic-row') row.icon='haptic';

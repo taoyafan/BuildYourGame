@@ -23,6 +23,14 @@ export const ITEM_NAMES = {
   snare_traps:'捕兽夹蓝图', flame_gate:'烈焰门蓝图',
 };
 
+export function rewardIcon(postId) {
+  return ['coin','torch_thrower','spike_barricade','frost_hunter','knockback','blast','magnet',null,'collector','frost_pool','drummer'][postId];
+}
+
+function markNewGear(p,id) {
+  if(id) p.newGear=[id,...(p.newGear||[]).filter(item=>item!==id)];
+}
+
 export function availableItems(p) {
   const c = p.cleared;
   const supply = Array.isArray(p.supplyOwned) ? p.supplyOwned : [];
@@ -59,7 +67,7 @@ export function knownBlueprints(p) {
 function normalize(data = {}) {
   // Retired slot walkthroughs must not swallow the next supply or weapon lesson.
   const guides=[data.guide,...(Array.isArray(data.guideQueue) ? data.guideQueue : [])]
-    .filter(id=>['leader','blueprints','reserve','weapon','frontPlan','magnet','endless'].includes(id));
+    .filter(id=>['leader','blueprints','reserve','weapon','frontPlan','magnet'].includes(id));
   const p = {
     cleared: Math.min(10,Math.max(0,Math.floor(Number(data.cleared)||0))),
     stars: Array.from({ length: 10 }, (_, i) => {
@@ -72,7 +80,7 @@ function normalize(data = {}) {
     fourthSlot:Boolean(data.thirdSlot && data.fourthSlot),
     extraBlueprint:data.extraBlueprint === true || (!Array.isArray(data.blueprints) && data.cleared >= 3),
     legacyKnockback: data.cleared===3 && (data.legacyKnockback ?? true),
-    frontPlan:'',
+    frontPlan:'', newGear:[],
     supplyLessonDone: data.supplyLessonDone ?? (data.cleared>=4 && !(Array.isArray(data.guideQueue) && data.guideQueue.includes('supply')) && data.guide!=='supply'),
     magnetHintDone: Boolean(data.magnetHintDone),
     magnetTried: Boolean(data.magnetTried),
@@ -95,6 +103,8 @@ function normalize(data = {}) {
   p.blueprints = [...new Set(Array.isArray(data.blueprints) ? data.blueprints : known)]
     .filter(id => id!==p.frontPlan && known.includes(id)).slice(0,blueprintCapacity(p));
   const items = availableItems(p);
+  const owned=new Set([...items.weapons,...items.tools,...items.allies,...known]);
+  if(Array.isArray(data.newGear)) p.newGear=[...new Set(data.newGear)].filter(id=>owned.has(id));
   if (!items.weapons.includes(p.weapon)) p.weapon='spear';
   if (!items.tools.includes(p.tool)) p.tool='hook';
   const previous=Array.isArray(data.party)?data.party:[];
@@ -180,6 +190,7 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
   }
   if(first) {
     p.cleared=post;
+    markNewGear(p,rewardIcon(post));
     p.party=normalize(p).party;
     // First barricade goes in by hand. Later unlocks fill a free wagon space.
     const newlyUnlocked = {9:'frost_pool'}[post];
@@ -193,7 +204,7 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
       2: ['blueprints'],
       3: ['reserve'],
       4: ['frontPlan'],
-      5: ['weapon', 'endless'],
+      5: ['weapon'],
       6: ['magnet'],
     }[post];
     if (guidesByPost && guidesByPost.length) {
@@ -218,6 +229,7 @@ export function advanceGuide(p) {
 export function claimArmory(p,id,price) {
   if(p.cleared<7 || !['lance','arbalest'].includes(id) || p.armory.includes(id) || p.gold<price) return false;
   p.armory.push(id);
+  markNewGear(p,id);
   p.gold-=price;
   if (p.armory.length === 1) p.armorySeen = false;
   p.party=normalize(p).party;
@@ -230,6 +242,7 @@ export function buySupplyItem(p, id) {
   if (!price || p.supplyOwned.includes(id) || p.gold < price) return false;
   p.gold -= price;
   p.supplyOwned.push(id);
+  markNewGear(p,id);
   if ((id === 'snare_traps' || id === 'flame_gate' || id === 'triple_volley') && p.blueprints.length < blueprintCapacity(p)) {
     p.blueprints.push(id);
   }
@@ -296,6 +309,7 @@ export function doRecruit(p, mode = 'daily') {
       } else if (picked === 'triple_volley' && p.blueprints.length < blueprintCapacity(p)) {
         p.blueprints.push(picked);
       }
+      markNewGear(p,picked);
       newItems.push(picked);
       results.push({ type: 'item', id: picked });
     } else {

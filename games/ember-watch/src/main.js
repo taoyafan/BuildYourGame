@@ -1969,9 +1969,11 @@ function endRun(won, withdrawn=false) {
   const challengeWasLit = profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
   const {income,first,endlessBonus,earnedStars,firstPerfect,perfectBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily,fenceHp);
   const totalBattleSec = recordBattleTime(profile, runBattleSec);
+  const firstIslandLight=daily && !challengeWasLit && profile.bestEndlessNight>=CHALLENGE_BEACON_STAGE;
   if (daily) {
-    freshBeacon = profile.cleared >= 5 && !challengeWasLit && profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
-    nextFocus = freshBeacon ? OUTPOSTS.length : Math.min(9, profile.cleared);
+    // A direct retry can defer the island ceremony until the player next opens the map.
+    freshBeacon = profile.cleared>=5 && (firstIslandLight || (freshBeacon && returnFrom===OUTPOSTS.length));
+    nextFocus = profile.cleared >= 5 ? OUTPOSTS.length : Math.min(9,profile.cleared);
     returnFrom = nextFocus;
   } else {
     returnFrom = activePost.id - 1;
@@ -2039,7 +2041,7 @@ function endRun(won, withdrawn=false) {
     const bonus = endlessBonus ? `含首战 +${endlessBonus}` : firstPerfect ? `含首次满星 +${perfectBonus}` : '';
     rows.push({ summary:true, title:'金币 +' + income, detail:bonus,
       stats:[[daily ? '守住关数' : '守住夜数', cleared + ' / ' + WAVES.length], ['击退影狼', kills], ['获得金币', '+' + income]] });
-    if (daily && freshBeacon) rows.push({ note:true, title:'星辉岛的烽火已永久点亮' });
+    if (firstIslandLight) rows.push({ note:true, title:'星辉岛的烽火已永久点亮' });
     if (info && !pick) {
       const icon = choice || rewardIcon(activePost.id) || profile.armory[0];
       const alternate = choice === 'lance' ? 'arbalest' : 'lance';
@@ -2070,7 +2072,7 @@ function endRun(won, withdrawn=false) {
         run: () => openFollowGuide({ profile, onClaimGift: () => launchBonusTenPull('follow10', showResult) }) });
       if (links.length) rows.push({social:true,cells:links});
       actions.push({ title: '返回沙盘', primary: !first, run: () => toMap('map') });
-      if (!first) actions.push({ title: '再战一次', retry:true, run: () => startRun() });
+      if (!first) actions.push({ title: daily ? '再次挑战' : '再战一次', retry:true, run: () => startRun() });
       if (first) actions.push({ title: '前往配队', primary: true, run: () => toMap('pack') });
     }
     panels.show({ key:'reward', title:headline, rows, actions,
@@ -2503,7 +2505,7 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
   damageFlash=0;
   shakeIntensity=0;
   document.body.classList.add('view-map');
-  if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index),panels.mapActionAt);
+  if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index),panels.mapActionAt,panels.mapBounds);
   panel.setDelayGuide(freshBeacon);
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars,{
     challengeLit:profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE,
