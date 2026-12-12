@@ -12,3 +12,8 @@ export function safeInsets(info = {}, buttons = []) {
 export function textureCanvas() {
   return window.emberHost ? window.emberHost.createCanvas() : document.createElement('canvas');
 }
+
+// Keep the text layers sharp without allocating unbounded textures on tablets.
+export function uiPixelRatio(width, height, dpr, cap = 3) {
+  return Math.min(cap,dpr || 1,Math.sqrt(2400000 / Math.max(1,width*height)));
+}

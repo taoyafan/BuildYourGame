@@ -21,6 +21,7 @@ export function setupDevTools({
   onFullHeal,
   onSpawnEnemy,
   onCloseSettings,
+  onUiPreview,
 }) {
   const versionEl = document.getElementById('settings-version');
   const versionWrap = versionEl?.parentElement;
@@ -30,7 +31,7 @@ export function setupDevTools({
   let tapCount = 0;
   let lastTapAt = 0;
   let styleInjected = false;
-  let modalEl = null;
+  let modalEl = null, modalOpenedAt = 0;
   let badgeEl = null;
 
   function injectStyle() {
@@ -82,6 +83,7 @@ export function setupDevTools({
   }
 
   function ensureBadge() {
+    injectStyle();
     if (badgeEl) { badgeEl.style.display = active ? '' : 'none'; return; }
     badgeEl = document.createElement('button');
     badgeEl.id = 'dev-badge';
@@ -98,7 +100,7 @@ export function setupDevTools({
     modalEl.id = 'dev-modal';
     modalEl.className = 'hidden';
     modalEl.addEventListener('click', (e) => {
-      if (e.target === modalEl) modalEl.classList.add('hidden');
+      if (e.target === modalEl && performance.now() - modalOpenedAt > 400) modalEl.classList.add('hidden');
     });
     document.body.appendChild(modalEl);
     return modalEl;
@@ -139,6 +141,7 @@ export function setupDevTools({
     card.querySelector('[data-ok]').onclick = submit;
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
     modal.appendChild(card);
+    modalOpenedAt = performance.now();
     modal.classList.remove('hidden');
     setTimeout(() => input.focus(), 40);
   }
@@ -161,18 +164,21 @@ export function setupDevTools({
       </div>
       <div class="dev-note">当前处于纯内存沙盒（不写本地/云存档，不上报榜单）。当前已通 ${p.cleared} 关 · 金币 ${p.gold} · 主武器 ${p.weapon}。</div>
       <div class="dev-sec">
-        <div class="dev-sec-title">0. 0.4.45 待验收一键直达（自动配好存档）</div>
+        <div class="dev-sec-title">新 UI 检查直达</div>
         <div class="dev-row">
-          <button class="dev-btn primary" type="button" data-qa="armor71">7-1 披甲横穿(无穿甲)</button>
-          <button class="dev-btn primary" type="button" data-qa="howler61">6-1 嚎叫满蓄打断</button>
-          <button class="dev-btn primary" type="button" data-qa="frost83">8-3 霜晶+高血血条</button>
-          <button class="dev-btn primary" type="button" data-qa="c8iron">挑战 C-8 铁甲冲阵</button>
-          <button class="dev-btn primary" type="button" data-qa="c10swift">挑战 C-10 疾风狼王</button>
+          <button class="dev-btn primary" type="button" data-ui="map">沙盘</button>
+          <button class="dev-btn primary" type="button" data-ui="pack">配队</button>
+          <button class="dev-btn primary" type="button" data-ui="supply">补给</button>
+          <button class="dev-btn primary" type="button" data-ui="battle">战斗</button>
+          <button class="dev-btn primary" type="button" data-ui="camp">营地</button>
+          <button class="dev-btn primary" type="button" data-ui="reward">首通结算</button>
+          <button class="dev-btn primary" type="button" data-ui="choice">军备二选一</button>
         </div>
       </div>
       <div class="dev-sec">
         <div class="dev-sec-title">1. 一键预设存档（自动备份原存档）</div>
         <div class="dev-row">
+          <button class="dev-btn primary" type="button" data-preset="ui">新 UI 检测存档</button>
           <button class="dev-btn" type="button" data-preset="fresh">新号白板(0关)</button>
           <button class="dev-btn" type="button" data-preset="post7">7-1 初见(无穿甲)</button>
           <button class="dev-btn primary" type="button" data-preset="max">全解锁顶配(9999金)</button>
@@ -283,6 +289,9 @@ export function setupDevTools({
         }
       };
     });
+    card.querySelectorAll('[data-ui]').forEach(btn => {
+      btn.onclick = () => { modal.classList.add('hidden'); onUiPreview(btn.dataset.ui); };
+    });
     card.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.onclick = () => {
         onApplyPreset(btn.dataset.preset);
@@ -305,9 +314,16 @@ export function setupDevTools({
     });
 
     modal.appendChild(card);
+    modalOpenedAt = performance.now();
     modal.classList.remove('hidden');
   }
 
+  function activate() {
+    if (active) return;
+    active = true;
+    onEnterSandbox();
+    ensureBadge();
+  }
   versionWrap.style.cursor = 'pointer';
   versionWrap.addEventListener('click', () => {
     if (active) {
@@ -324,4 +340,5 @@ export function setupDevTools({
       openPasscodePrompt();
     }
   });
+  return { activate };
 }

@@ -27,12 +27,27 @@ export function drawItemIcon(ctx, id, category = itemKind(id)) {
     for (const point of points.slice(1)) ctx.lineTo(...point);
     ctx.stroke();
   };
-  if (id === 'trophy') {
+  if (id === 'gift') {
+    ctx.fillStyle='#d74c39'; ctx.fillRect(15,26,50,32);
+    ctx.fillStyle='#ff7960'; ctx.fillRect(12,17,56,12);
+    ctx.fillStyle='#ffdc79'; ctx.fillRect(35,17,10,41);
+    line([[39,16],[29,5],[22,6],[20,12],[29,17],[51,17],[60,12],[58,6],[51,5],[41,16]],'#ffdc79',5);
+  } else if (id === 'trophy') {
     line([[26,16],[13,16],[18,30],[32,36]],'#e8ad54',4);
     line([[54,16],[67,16],[62,30],[48,36]],'#e8ad54',4);
     polygon([[23,10],[57,10],[54,29],[43,41],[43,50],[55,54],[55,57],[25,57],[25,54],[37,50],[37,41],[26,29]],'#e9b95f');
     polygon([[23,10],[40,10],[40,40],[26,29]],'#ffe5a4');
     polygon([[40,15],[46,23],[40,32],[34,23]],'#875127');
+  } else if (id === 'sound') {
+    polygon([[11,23],[23,23],[39,10],[39,54],[23,41],[11,41]],'#ffdc93');
+    ctx.strokeStyle='#ffe5ae'; ctx.lineCap='round'; ctx.lineWidth=5;
+    for (const r of [15,26]) {
+      ctx.beginPath(); ctx.arc(39,32,r,-.78,.78); ctx.stroke();
+    }
+  } else if (id === 'haptic') {
+    line([[24,9],[56,9],[56,55],[24,55],[24,9]],'#97e6ea',4);
+    line([[37,47],[43,47]],'#97e6ea',4);
+    for (const x of [12,68]) line([[x,18],[x-4,25],[x+4,36],[x,45]],'#86c2e5',4);
   } else if (id === 'settings') {
     ctx.save();
     ctx.translate(40,32);
@@ -52,16 +67,6 @@ export function drawItemIcon(ctx, id, category = itemKind(id)) {
     ctx.beginPath(); ctx.arc(40,32,16,0,Math.PI*2); ctx.strokeStyle='#9b6f26'; ctx.lineWidth=2; ctx.stroke();
     polygon([[40,19],[50,32],[40,45],[30,32]],'#fff0bd');
     polygon([[40,24],[45,32],[40,40],[35,32]],'#c98d32');
-  } else if (category==='二选一') {
-    // 双军备选择纹章（左长矛 / 右重弩剪影，避免未选前误显示单品矛）
-    ctx.strokeStyle='#e8cf8e'; ctx.lineWidth=2.5;
-    ctx.strokeRect(12,12,24,40);
-    ctx.strokeRect(44,12,24,40);
-    line([[18,46],[30,18]],'#9ce0ff',3.5);
-    polygon([[25,24],[31,15],[32,26]],'#e6f7ff');
-    line([[49,28],[63,28]],'#9ed4b3',3.5);
-    line([[56,18],[56,44]],'#d8b982',3);
-    ctx.fillStyle='#ffe29c'; ctx.beginPath(); ctx.arc(40,32,6,0,Math.PI*2); ctx.fill();
   } else if (category==='锁') {
     ctx.strokeStyle='#7a8b8b'; ctx.lineWidth=4; ctx.lineCap='round';
     ctx.beginPath(); ctx.arc(40,26,9,Math.PI,0); ctx.stroke();

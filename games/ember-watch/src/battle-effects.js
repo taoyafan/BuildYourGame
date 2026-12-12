@@ -1,22 +1,71 @@
-// Transient effects use a separate low-resolution layer so static HUD text stays sharp.
+import { box, sans } from './canvas-art.js';
+
+function aimLesson(g,width,height,age) {
+  const mid=width/2, top=height*.55;
+  const p=age%2200/2200;
+  const t=Math.max(0,Math.min(1,(p-.12)/.43));
+  const travel=68*t*t*(3-2*t);
+  const x=mid+34-travel, y=top+29+travel;
+  g.save();
+  g.globalAlpha=Math.min(1,age/400);
+  g.fillStyle='#ffd98a99';
+  for (let i=0;i<68;i+=7) g.fillRect(mid+33-i,top+28+i,2,4);
+  g.font='600 15px '+sans;
+  const message='按住拖动，让光圈套住狼身，松手投矛';
+  const w=Math.min(width-24,g.measureText(message).width+32);
+  box(g,mid-w/2,top+134,w,40,14,'rgba(8,16,30,.9)','#d6ac60');
+  g.fillStyle='#fff1cd'; g.fillText(message,mid,top+154,w-20);
+  g.globalAlpha*=Math.max(0,Math.min(1,p/.12,(.68-p)/.13));
+  const radius=29*(p<.12 ? .7+.3*p/.12 : 1+.4*Math.max(0,(p-.55)/.13));
+  const halo=g.createRadialGradient(x,y,0,x,y,radius);
+  halo.addColorStop(0,'#ffe8aaf0'); halo.addColorStop(.55,'#ffbe508c'); halo.addColorStop(1,'#ffbe5000');
+  g.fillStyle=halo; g.lineWidth=2; g.strokeStyle='#fff4d2'; g.shadowBlur=18; g.shadowColor='#ffc85a';
+  g.beginPath(); g.arc(x,y,radius,0,2*Math.PI); g.fill(); g.stroke();
+  if (p>.1 && p<.42) {
+    g.globalAlpha*=Math.min((p-.1)/.12,(.42-p)/.2);
+    g.beginPath(); g.arc(x,y,30+(p-.1)*102,0,2*Math.PI); g.stroke();
+  }
+  g.restore();
+}
+
+function crystalLesson(g,view,crystal,now) {
+  const {x,y}=crystal, pulse=(1-Math.cos(now*Math.PI/550))/2;
+  g.save();
+  g.lineWidth=3; g.strokeStyle='#ffe8a0'; g.shadowColor='#ffbc55'; g.shadowBlur=14;
+  g.beginPath(); g.arc(x,y,30+10*pulse,0,Math.PI*2); g.stroke();
+  g.shadowBlur=0;
+  const tx=Math.min(view.width-66,Math.max(66,x)),ty=Math.max(view.top+24,y-68);
+  box(g,tx-60,ty-16,120,32,16,'#ffd98a');
+  g.font='700 15px '+sans; g.fillStyle='#241708'; g.fillText('轻点这颗晶石',tx,ty);
+  g.translate(x,y+6+13*pulse);
+  g.beginPath(); g.moveTo(-4,14); g.lineTo(-4,0);
+  g.bezierCurveTo(-4,-6,3,-6,3,0); g.lineTo(3,7); g.lineTo(13,10);
+  g.quadraticCurveTo(18,12,15,24); g.lineTo(13,29); g.lineTo(-3,29);
+  g.lineTo(-13,16); g.quadraticCurveTo(-15,10,-9,11); g.closePath();
+  g.fillStyle='#ffedc2'; g.lineWidth=2; g.strokeStyle='#392f24'; g.fill(); g.stroke();
+  g.restore();
+}
+
+// Transient text and HUD use the same logical coordinates and pixel density.
 export function createBattleEffects(layer) {
   const popups = [];
   let banner = null, toast = null, previous = '';
-  function paint(view, state, now) {
+  function paint(view, state, now, hudBottom) {
     const { width, height, top } = view;
     if (banner && banner.until <= now) banner = null;
     if (toast && toast.until <= now) toast = null;
     while (popups.length && popups[0].until <= now) popups.shift();
     const { tutorial, crystal, intel, bars, flash } = state;
     const animated = tutorial || popups.length || bars.length || crystal || flash;
-    const key = [width, height, top, banner?.title, toast?.title, intel].join('|');
+    const key = [width, height, view.ratio, view.bottom, top, hudBottom, banner?.title, toast?.title, intel].join('|');
     if (!animated && key === previous) return;
     previous = animated ? '' : key;
     layer.visible(!!(animated || banner || toast || intel));
     const canvas = layer.canvas;
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
+    if (canvas.width !== Math.round(width * view.ratio)) canvas.width = Math.round(width * view.ratio);
+    if (canvas.height !== Math.round(height * view.ratio)) canvas.height = Math.round(height * view.ratio);
     const g = canvas.getContext('2d');
+    g.setTransform(view.ratio,0,0,view.ratio,0,0);
     g.clearRect(0, 0, width, height);
     if (flash > 0) {
       const grad = g.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, Math.hypot(width,height) / 2);
@@ -44,49 +93,22 @@ export function createBattleEffects(layer) {
       g.fillStyle = '#eea967';
       g.fillRect(bar.x - 18, bar.y + 1, 36 * bar.ratio, 3);
     }
-    const y = Math.max(top + 98, height * .2);
+    const y = Math.max(top + 98, height * .2, hudBottom + 21);
     if (toast) note(toast.title, y, '#ffde9f');
-    else if (intel) note(intel, y, '#ffde9f');
     else if (banner) {
-      note(banner.title, y, '#ffdfa2', 17);
+      g.save();
+      g.shadowColor = '#101726';
+      g.shadowBlur = 7;
+      g.shadowOffsetY = 2;
+      g.fillStyle = '#ffe2a2';
+      g.font = 'bold 23px system-ui, "PingFang SC", sans-serif';
+      g.fillText(banner.title,width/2,y,width-36);
+      g.restore();
       if (banner.sub) note(banner.sub, y + 33, '#d5eeed', 12);
     }
-    if (tutorial) {
-      const phase = (now % 1800) / 1800;
-      const x = width / 2 + 27 - phase * 54, y = height * .63 - 23 + phase * 46;
-      g.lineWidth = 2;
-      g.strokeStyle = '#ffe4af';
-      g.beginPath();
-      g.arc(x, y, 11, 0, Math.PI * 2);
-      g.stroke();
-      g.save();
-      g.translate(x, y);
-      g.beginPath();
-      g.moveTo(-4, 13);
-      g.lineTo(-4, 0);
-      g.bezierCurveTo(-4,-6,3,-6,3,0);
-      g.lineTo(3,7);
-      g.lineTo(13,10);
-      g.quadraticCurveTo(18,12,15,24);
-      g.lineTo(13,29);
-      g.lineTo(-3,29);
-      g.lineTo(-13,16);
-      g.quadraticCurveTo(-15,10,-9,11);
-      g.closePath();
-      g.fillStyle = '#ffedc2';
-      g.strokeStyle = '#392f24';
-      g.fill(); g.stroke();
-      g.restore();
-      note('按住拖动，让光圈套住狼身，松手投矛', height * .74, '#f7edcf', 13);
-    }
-    if (crystal) {
-      g.strokeStyle = '#fff0b6';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(crystal.x, crystal.y, 17 + Math.sin(now / 180) * 3, 0, Math.PI * 2);
-      g.stroke();
-      note('轻点这颗晶石', crystal.y - 44, '#ffe1a3', 13, crystal.x);
-    }
+    if (intel) note(intel,height-view.bottom-94,'#ffde9f');
+    if (tutorial) aimLesson(g,width,height,state.lessonAge);
+    if (crystal) crystalLesson(g,view,crystal,now);
     for (const p of popups) {
       const t = (p.until - now) / 750;
       g.globalAlpha = Math.min(1, t * 3);

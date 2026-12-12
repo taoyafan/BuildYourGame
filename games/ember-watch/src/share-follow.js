@@ -7,8 +7,7 @@ import {
   savePosterImage,
 } from './xhs-bridge.js';
 import { canClaimDailyNoteGift, canClaimFollowGift, doRecruit, ITEM_NAMES } from './expedition.js';
-import { sound } from './audio.js';
-import { triggerHaptic } from './xhs-bridge.js';
+import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 
 function drawRoundRect(g, x, y, w, h, r) {
@@ -379,6 +378,7 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
   const closeBtn = modal.querySelector('#follow-close-btn');
 
   const anchor = getFollowAnchor();
+  modal.dataset.anchorMode = anchor.mode;
   if (anchor.rect && anchor.rect.width > 0 && anchor.rect.height > 0) {
     titleEl.textContent = anchor.mode === 'capsule' ? '点右上角「···」关注作者' : '点右上角作者头像关注';
     descEl.textContent = anchor.mode === 'capsule'
@@ -415,7 +415,7 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
     };
   } else {
     giftTitle.textContent = '感谢关注微光守望';
-    giftDesc.textContent = '你已领取过守夜人粉丝礼，后续新据点与活动将第一时间同步。';
+    giftDesc.textContent = profile?.followGiftClaimed ? '已领取粉丝礼，后续新据点与活动将第一时间同步。' : '新据点、新同伴和活动消息将第一时间同步。';
     claimBtn.hidden = true;
   }
 
@@ -431,7 +431,7 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
   modal.classList.remove('hidden');
 }
 
-let bonusTenRaf = null;
+let bonusReveal = null;
 
 /**
  * 在结算页 / 排行榜 / 沙盘等任意页面直接弹出 10 连抽浮层（带完整聚能与爆光动画，轻点可跳过），关闭后留在原页面
@@ -441,7 +441,6 @@ export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
   if (!res) return false;
   unlockAchievement('first_recruit');
   const hasLegend = res.newItems && res.newItems.length > 0;
-  sound.unlock();
 
   let modal = document.getElementById('bonus-ten-modal');
   if (!modal) {
@@ -455,7 +454,6 @@ export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
           <button type="button" class="close-btn" id="bonus-ten-close">×</button>
         </div>
         <div class="gacha-stage" id="bonus-ten-stage">
-          <canvas width="240" height="96" class="gacha-fx" id="bonus-ten-fx" aria-hidden="true"></canvas>
           <div class="recruit-seal" id="bonus-ten-seal"></div>
         </div>
         <div class="gacha-ten-grid hidden" id="bonus-ten-grid"></div>
@@ -468,11 +466,10 @@ export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
     document.body.appendChild(modal);
   }
 
-  if (bonusTenRaf !== null) { cancelAnimationFrame(bonusTenRaf); bonusTenRaf = null; }
+  bonusReveal?.cancel();
 
   const titleEl = modal.querySelector('#bonus-ten-title');
   const stage = modal.querySelector('#bonus-ten-stage');
-  const fxCanvas = modal.querySelector('#bonus-ten-fx');
   const seal = modal.querySelector('#bonus-ten-seal');
   const grid = modal.querySelector('#bonus-ten-grid');
   const summaryEl = modal.querySelector('#bonus-ten-summary');
@@ -505,25 +502,6 @@ export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
     grid.appendChild(cell);
   }
 
-  const ctx = fxCanvas.getContext('2d');
-  const cx = 120, cy = 48;
-  const particles = Array.from({ length: hasLegend ? 52 : 38 }, () => {
-    const ang = Math.random() * Math.PI * 2;
-    const dist = 46 + Math.random() * 64;
-    return {
-      ang, dist,
-      speed: 0.9 + Math.random() * 1.4,
-      size: 2 + Math.random() * 2.5,
-      color: hasLegend ? (Math.random() < 0.55 ? '#ffaa38' : '#fff0b3') : (Math.random() < 0.6 ? '#ffd87a' : '#fff4cc'),
-    };
-  });
-
-  let revealed = false;
-  let finished = false;
-  const start = performance.now();
-  sound.playGachaCharge();
-  triggerHaptic('light');
-
   const showResultGrid = () => {
     seal.classList.remove('gacha-charge');
     stage.classList.add('compact');
@@ -537,82 +515,16 @@ export function openBonusTenPullModal(profile, mode, insigniaFn, onClosed) {
     okBtn.hidden = false;
   };
 
-  const finishAnim = () => {
-    if (finished) return;
-    finished = true;
-    if (bonusTenRaf !== null) { cancelAnimationFrame(bonusTenRaf); bonusTenRaf = null; }
-    stage.onclick = null;
-    ctx.clearRect(0, 0, 240, 96);
-    if (!revealed) {
-      revealed = true;
-      sound.playGachaReveal(hasLegend);
-      triggerHaptic(hasLegend ? 'heavy' : 'medium');
-    }
-    showResultGrid();
-  };
-  stage.onclick = finishAnim;
-
-  const tick = (now) => {
-    if (finished) return;
-    const t = (now - start) / 1000;
-    ctx.clearRect(0, 0, 240, 96);
-    if (t < 0.65) {
-      const k = t / 0.65;
-      for (const pt of particles) {
-        const r = pt.dist * (1 - k * 0.82);
-        const a = pt.ang + k * 2.6 * pt.speed;
-        ctx.globalAlpha = 0.25 + k * 0.75;
-        ctx.fillStyle = pt.color;
-        ctx.beginPath();
-        ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, pt.size * (0.7 + k * 0.5), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 0.2 + k * 0.5;
-      ctx.strokeStyle = hasLegend ? '#ff9d2e' : '#ffd87a';
-      ctx.lineWidth = 2 + k * 3;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 40 - k * 8, 0, Math.PI * 2);
-      ctx.stroke();
-    } else {
-      if (!revealed) {
-        revealed = true;
-        sound.playGachaReveal(hasLegend);
-        triggerHaptic(hasLegend ? 'heavy' : 'medium');
-        showResultGrid();
-      }
-      const b = Math.min(1, (t - 0.65) / 0.65);
-      if (b < 0.85) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(b * 0.7);
-        ctx.globalAlpha = (1 - b / 0.85) * (hasLegend ? 0.55 : 0.32);
-        ctx.fillStyle = hasLegend ? '#ffaa38' : '#ffd87a';
-        for (let i = 0; i < 10; i++) {
-          ctx.rotate((Math.PI * 2) / 10);
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(-7, -110);
-          ctx.lineTo(7, -110);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-      if (b >= 1) { finishAnim(); return; }
-    }
-    ctx.globalAlpha = 1;
-    bonusTenRaf = requestAnimationFrame(tick);
-  };
-  bonusTenRaf = requestAnimationFrame(tick);
+  bonusReveal = startRecruitReveal(stage, res, showResultGrid);
 
   const close = () => {
-    finishAnim();
+    bonusReveal.finish();
     modal.classList.add('hidden');
     if (typeof onClosed === 'function') onClosed();
   };
   modal.querySelector('#bonus-ten-close').onclick = close;
   okBtn.onclick = close;
-  modal.onclick = (e) => { if (e.target === modal && finished) close(); };
+  modal.onclick = (e) => { if (e.target === modal && !stage.recruitFx) close(); };
   modal.classList.remove('hidden');
   return true;
 }

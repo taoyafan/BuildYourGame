@@ -7,6 +7,7 @@ const platformDir = path.dirname(fileURLToPath(import.meta.url));
 const gameRoot = path.resolve(platformDir, '..', '..');
 const version = fs.readFileSync(path.join(gameRoot, 'VERSION'), 'utf8').trim();
 const devTools = process.argv.includes('--dev');
+const uiPreview = devTools && process.argv.includes('--ui-preview');
 const target = process.argv.includes('--taptap') ? 'taptap' : 'xiaohongshu';
 const outRoot = path.join(gameRoot, 'dist', target);
 const pkgDir = path.join(outRoot, 'pkg');
@@ -25,6 +26,7 @@ await esbuild.build({
   legalComments: 'none',
   define: {
     'globalThis.__EMBER_DEV__': devTools ? 'true' : 'false',
+    'globalThis.__EMBER_UI_PREVIEW__': uiPreview ? 'true' : 'false',
   },
   outfile: path.join(pkgDir, 'app.js'),
 });

@@ -132,7 +132,7 @@ function stationMarker(index) {
   return {sprite, paint};
 }
 
-export function createSandTable(renderer,posts,onSelect) {
+export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   const world=new THREE.Scene();
   world.background=new THREE.Color(0x172534);
   world.fog=new THREE.FogExp2(0x172534,0.023);
@@ -190,15 +190,21 @@ export function createSandTable(renderer,posts,onSelect) {
   }
   canvas.addEventListener('pointerdown',e=>{
     if(!active || departure || e.isPrimary===false || e.button!==0) return;
-    press={id:e.pointerId,x:e.clientX,y:e.clientY,focus};
+    press={id:e.pointerId,x:e.clientX,y:e.clientY,focus,action:mapActionAt(e.clientX,e.clientY)};
     try {canvas.setPointerCapture(e.pointerId);} catch {}
   });
   canvas.addEventListener('pointermove',e=>{
-    if(press && press.id===e.pointerId) focus=THREE.MathUtils.clamp(press.focus+(e.clientY-press.y)/80,0,posts.length-1);
+    if(press && !press.action && press.id===e.pointerId) focus=THREE.MathUtils.clamp(press.focus+(e.clientY-press.y)/80,0,posts.length-1);
   });
   window.addEventListener('pointerup',e=>{
     if(!press || e.pointerId!==press.id) return;
     if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<10) {
+      if (press.action) {
+        const action = press.action;
+        press = null;
+        if (mapActionAt(e.clientX,e.clientY) === action) action();
+        return;
+      }
       const rect=canvas.getBoundingClientRect();
       ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera);
       const hit=ray.intersectObjects(targets,false)[0];

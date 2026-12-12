@@ -1,3 +1,6 @@
+import { uiPixelRatio } from './viewport.js';
+import { getFollowAnchor } from './xhs-bridge.js';
+
 export function webHost() {
   const controls = document.createElement('section');
   controls.id = 'game-panel-actions';
@@ -22,7 +25,7 @@ export function webHost() {
     },
     viewport() {
       const css = getComputedStyle(probe);
-      return { width: window.innerWidth, height: window.innerHeight, ratio: Math.min(2, window.devicePixelRatio || 1),
+      return { followAnchor: getFollowAnchor().rect, width: window.innerWidth, height: window.innerHeight, ratio: uiPixelRatio(window.innerWidth,window.innerHeight,window.devicePixelRatio),
         top: parseFloat(css.paddingTop) || 12, bottom: parseFloat(css.paddingBottom) || 0 };
     },
     onResize(resize) {
@@ -48,9 +51,19 @@ export function webHost() {
       controls.textContent = '';
       if (!model) return;
       controls.setAttribute('aria-label', model.title);
-      for (const item of [...(model.rows || []).flatMap(row => row.cells || row), ...(model.actions || [])]) {
+      if (model.stars) {
+        const stars=document.createElement('p');
+        stars.textContent=model.stars+' 星 · 剩 '+model.hearts+' 颗心';
+        controls.appendChild(stars);
+      }
+      if (model.key === 'shop') {
+        const summary = document.createElement('p');
+        summary.textContent = [model.subtitle, model.balance, model.income, model.interestTip].filter(Boolean).join(' · ');
+        controls.appendChild(summary);
+      }
+      for (const item of [...(model.rows || []).flatMap(row => row.cells || row), ...(model.actions || []), ...(model.navigation || []), ...(model.toolbar || []), ...(model.guide?.action ? [model.guide.action] : [])]) {
         const node = document.createElement(item.run ? 'button' : 'p');
-        node.textContent = [item.description || item.title, item.detail, item.status].filter(Boolean).join(' ');
+        node.textContent = item.stats ? item.stats.map(([name,value])=>name+' '+value).join(' · ') : [item.description || item.title, item.detail, item.values, item.status].filter(Boolean).join(' ');
         if (item.run) { node.disabled = Boolean(item.disabled); node.onclick = item.run; }
         controls.appendChild(node);
       }

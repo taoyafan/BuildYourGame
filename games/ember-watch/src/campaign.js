@@ -29,7 +29,7 @@ export const OUTPOSTS = [
     { ...night('守住两拨近狼',[wolf(0.5,-1), ...pack(3,1,2)]),
       piercingPair: {frontX:-0.65, frontZ:-4.0, backZ:-6.5, backSpread:0} },
     night('赤眸影狼可用蓄力或爆头击破',[elite(0.5), ...pack(4,1,2), elite(7)])]],
-  ['林缘营地','拒马蓝图 · 防线位',[
+  ['林缘营地','拒马蓝图',[
     night('火把落在最前的影狼身边',[...pack(0.5,0,3,5).map(w=>({...w,startZ:-17})),wolf(4,-3),wolf(6,3)]),
     night('两拨狼群相继进入射程',[...pack(0.4,-1,3),...pack(3.8,1,3)]),
     night('留一矛给赤眸',[elite(0.5,-3),wolf(3,3),wolf(5,-2),elite(7,2)]),
@@ -39,7 +39,7 @@ export const OUTPOSTS = [
     night('拒马阻住中央冲锋',[...pack(0.4,0,4),...runners(6)]),
     night('啃障狼压肩后会撕咬木桩',[breaker(0.5),...pack(4,0,4)]),
     night('守住桥口的木桩',[breaker(0.5),breaker(3),...runners(5)])]],
-  ['桥面','霜晶猎手 · 第二同伴位',[
+  ['桥面','霜晶猎手',[
     night('留意桥边的快狼',[...runners(0.5),...pack(4,0,3)]),
     night('啃障狼正在逼近',[breaker(0.5),...pack(3,0,3),elite(6)]),
     night('侧路正绕过木桩',[breaker(0.5),...runners(2),...runners(5),elite(7)]),
@@ -68,7 +68,7 @@ export const OUTPOSTS = [
     night('守住两翼',[armor(0.4,{crosses:1}),breaker(2.2),howl(3.6),...strongPack(5.6),elite(8.0,-2)]),
     night('重甲冲阵',[armor(0.5,{crosses:1}),armor(3.8,{crosses:0}),...runners(5.2),howl(7.0),...strongPack(8.4),elite(10.4,2)]),
     night('关隘总攻',[armor(0.4,{crosses:1}),breaker(2.2),howl(4.2),...runners(6.0),...strongPack(8.2),armor(10.5,{crosses:0})])]],
-  ['山口双塔','霜池蓝图 · 第二防线位',[
+  ['山口双塔','霜池蓝图',[
     night('为下一座营地积攒晶石',[...pack(0.5,-2,3),...pack(3.2,2,3)]),
     night('左塔来敌',[breaker(0.5),...runners(2.2),elite(5.2),...pack(6.8,1,3)]),
     night('分兵守住两塔',[howl(0.5),armor(2.2,{crosses:1}),...pack(5.2,1,3),elite(7.6,-2),breaker(9.2)]),
@@ -221,6 +221,17 @@ export const NIGHT_SALARY = 8;
 export const INTEREST_STEP = 10;
 export const INTEREST_PER_STEP = 2;
 export const INTEREST_MAX = 6;
+
+// Use the settlement snapshot, since the current balance changes after each purchase.
+export function campIncomeText(record, firstInterest = false) {
+  const rule = '每存 ' + INTEREST_STEP + ' 晶石，过夜利息 +' + INTEREST_PER_STEP + '（上限 +' + INTEREST_MAX + '）';
+  if (!Number.isFinite(record?.salary)) {
+    return { income: '', interestTip: '每夜固定 +' + NIGHT_SALARY + ' · ' + rule };
+  }
+  const parts = ['拾取 +' + (record.picked || 0), '固定 +' + record.salary, '利息 +' + (record.interest || 0)];
+  if (record.collector > 0) parts.push('采集员 +' + record.collector);
+  return { income: parts.join(' · '), interestTip: firstInterest ? rule : '' };
+}
 
 export const HEADSHOT_BONUS = 1;
 export const AIR_KILL_BONUS = 1;

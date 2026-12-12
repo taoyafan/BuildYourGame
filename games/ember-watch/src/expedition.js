@@ -2,9 +2,6 @@ import { loadContainerData, saveContainerData } from './xhs-bridge.js';
 
 const KEY = 'ember_watch_expedition_1';
 const RUN_CHECKPOINT_KEY = 'ember_watch_run_checkpoint_1';
-export const THIRD_SLOT_PRICE = 90;
-export const FOURTH_SLOT_PRICE = 150;
-export const BLUEPRINT_SLOT_PRICE = 60;
 export const ARMORY_PRICE = 90;
 export const SUPPLY_PRICES = { snare_traps: 120, flame_gate: 180 };
 export const RECRUIT_POOL = ['crow_scout', 'triple_volley'];
@@ -43,10 +40,10 @@ export function availableItems(p) {
     defenses:[...(c>=2?['spike_barricade']:[]), ...(c>=9?['frost_pool']:[])],
   };
 }
-export function slotCount(p) { return p.fourthSlot ? 4 : p.thirdSlot ? 3 : p.cleared>=4 ? 2 : 1; }
+export function slotCount(p) { return p.cleared >= 4 ? 4 : 1; }
 
 export function blueprintCapacity(p) {
-  return Number(p.cleared >= 2) + Number(p.cleared >= 9) + Number(p.extraBlueprint);
+  return p.cleared >= 2 ? 3 : 0;
 }
 export function knownBlueprints(p) {
   const supply = Array.isArray(p.supplyOwned) ? p.supplyOwned : [];
@@ -60,6 +57,9 @@ export function knownBlueprints(p) {
 }
 
 function normalize(data = {}) {
+  // Retired slot walkthroughs must not swallow the next supply or weapon lesson.
+  const guides=[data.guide,...(Array.isArray(data.guideQueue) ? data.guideQueue : [])]
+    .filter(id=>['leader','weapon','supply','endless'].includes(id));
   const p = {
     cleared: Math.min(10,Math.max(0,Math.floor(Number(data.cleared)||0))),
     stars: Array.from({ length: 10 }, (_, i) => {
@@ -72,8 +72,7 @@ function normalize(data = {}) {
     fourthSlot:Boolean(data.thirdSlot && data.fourthSlot),
     extraBlueprint:data.extraBlueprint === true || (!Array.isArray(data.blueprints) && data.cleared >= 3),
     blueprints:[], seen:Array.isArray(data.seen) ? [...new Set(data.seen.filter(id=>typeof id==='string'))] : [],
-    guide:typeof data.guide === 'string' ? data.guide : '',
-    guideQueue:Array.isArray(data.guideQueue) ? data.guideQueue.filter(g=>typeof g==='string') : [],
+    guide:guides.shift() || '', guideQueue:guides,
     armorySeen:Boolean(data.armorySeen),
     interestSeen:Boolean(data.interestSeen),
     followGiftClaimed:Boolean(data.followGiftClaimed),
@@ -108,14 +107,16 @@ export function setDevSandbox(enabled) { devSandbox = Boolean(enabled); }
 export function isDevSandbox() { return devSandbox; }
 export function makeDevPreset(kind) {
   if (kind === 'fresh') return normalize({});
+  if (kind === 'ui') return normalize({
+    cleared:5, stars:[3,2,3,1,2], gold:500, supplyOwned:['crow_scout'],
+    weapon:'blast', tool:'hook', party:['crow_scout','torch_thrower'],
+    blueprints:['spike_barricade','knockback'], recruitPity:12,
+  });
   if (kind === 'post7') {
     return normalize({
       cleared: 6,
       stars: [3, 3, 3, 3, 3, 3, 0, 0, 0, 0],
       gold: 800,
-      thirdSlot: true,
-      fourthSlot: true,
-      extraBlueprint: true,
       armory: [],
       supplyOwned: ['snare_traps', 'flame_gate'],
       weapon: 'blast',
@@ -129,9 +130,6 @@ export function makeDevPreset(kind) {
     cleared: 10,
     stars: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
     gold: 9999,
-    thirdSlot: true,
-    fourthSlot: true,
-    extraBlueprint: true,
     armory: ['lance', 'arbalest'],
     supplyOwned: ['crow_scout', 'triple_volley', 'snare_traps', 'flame_gate'],
     weapon: 'blast',
@@ -181,9 +179,7 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
     if (newlyUnlocked && p.blueprints.length < blueprintCapacity(p)) p.blueprints.push(newlyUnlocked);
     const guidesByPost = {
       1: ['leader'],
-      2: ['blueprints'],
-      3: ['bp_unlock'],
-      4: ['reserve', 'supply'],
+      4: ['supply'],
       5: ['weapon', 'endless'],
     }[post];
     if (guidesByPost && guidesByPost.length) {
@@ -225,33 +221,6 @@ export function buySupplyItem(p, id) {
   }
   saveExpedition(p);
   return true;
-}
-
-export function buySlot(p, kind) {
-  if (kind === 'third') {
-    if (p.thirdSlot || p.cleared < 4 || p.gold < THIRD_SLOT_PRICE) return false;
-    p.gold -= THIRD_SLOT_PRICE;
-    p.thirdSlot = true;
-    p.party = [...new Set([...p.party, ...availableItems(p).allies])].slice(0, slotCount(p));
-    saveExpedition(p);
-    return true;
-  }
-  if (kind === 'fourth') {
-    if (!p.thirdSlot || p.fourthSlot || availableItems(p).allies.length < 4 || p.gold < FOURTH_SLOT_PRICE) return false;
-    p.gold -= FOURTH_SLOT_PRICE;
-    p.fourthSlot = true;
-    p.party = [...new Set([...p.party, ...availableItems(p).allies])].slice(0, 4);
-    saveExpedition(p);
-    return true;
-  }
-  if (kind === 'blueprint') {
-    if (p.extraBlueprint || p.gold < BLUEPRINT_SLOT_PRICE) return false;
-    p.gold -= BLUEPRINT_SLOT_PRICE;
-    p.extraBlueprint = true;
-    saveExpedition(p);
-    return true;
-  }
-  return false;
 }
 
 export function getRecruitPoolStatus(p) {

@@ -38,6 +38,7 @@ import {
   OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_MODIFIERS, createChallengeStages, getDailyChallengeMod,
   ENEMY_STATS,
   NIGHT_SALARY,
+  campIncomeText,
   INTEREST_STEP,
   INTEREST_PER_STEP,
   INTEREST_MAX,
@@ -175,6 +176,9 @@ let autoCollectTriggered=false;
 let qualityTier = 'default'; // 'default' | 'low'
 
 function computeSafePixelRatio() {
+  // WeChat composites the HUD into the screen framebuffer. Keep that surface
+  // at the UI ratio even when the low tier switches off scene shadows.
+  if (window.emberHost) return window.devicePixelRatio || 1;
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
   const maxPixels = qualityTier === 'low' ? 1000000 : 2000000;
@@ -1268,7 +1272,7 @@ function renderShop() {
     const { card, level, price, sold } = offer;
     const badge = card.maxStacks > 1 ? ` · Lv.${level + 1}` : '';
     return {
-      icon: card.id, title: card.name + badge, detail: card.desc(level),
+      icon: card.id, title: card.name + badge, detail: card.desc(level), price, sold, tag:card.tag, missing:price-embers,
       status: sold ? '已购' : embers < price ? `${price} 晶石 · 尚缺 ${price - embers}` : `${card.tag} · ${price} 晶石`,
       disabled: sold || embers < price,
       run: () => {
@@ -1283,7 +1287,7 @@ function renderShop() {
   if (fenceHp < MAX_FENCE_HP) {
     const price = getHealPrice(healBuys);
     rows.push({
-      icon: HEAL_ITEM.id, title: HEAL_ITEM.name, detail: HEAL_ITEM.desc,
+      icon: HEAL_ITEM.id, title: HEAL_ITEM.name, detail: HEAL_ITEM.desc, price, tag:HEAL_ITEM.tag, missing:price-embers,
       status: price + ' 晶石' + (embers < price ? ' · 尚缺 ' + (price - embers) : ''), disabled: embers < price,
       run: () => {
         if (!canBuy() || fenceHp >= MAX_FENCE_HP || embers < price) return;
@@ -1296,11 +1300,11 @@ function renderShop() {
     });
   }
   const actions = [];
-  if (canAbandon()) actions.push({ title: '放弃驻守', run: confirmAbandon });
   if (daily || activePost.id > 2) {
     const available = canRefreshShop();
     actions.push({
       title: available ? `刷新 · ${shopRefreshCost}` : '已无更多可刷',
+      crystalCost: available ? shopRefreshCost : null,
       disabled: !available || embers < shopRefreshCost,
       run: () => {
         if (!canBuy() || !canRefreshShop() || embers < shopRefreshCost) return;
@@ -1315,15 +1319,14 @@ function renderShop() {
   actions.push({ title: `迎战第 ${waveIndex + 2} ${daily ? '关' : '夜'}`, primary: true,
     run: () => { if (gameState === 'shop') { panels.show(null); advanceToNextWave(); } },
   });
-  const income = [];
-  if (lastCampBreakdown) {
-    for (const [key, name] of [['picked','拾取'], ['salary','固定'], ['interest','利息'], ['collector','采集员']]) {
-      if (lastCampBreakdown[key] > 0) income.push(`${name} +${lastCampBreakdown[key]}`);
-    }
-  }
-  const body = [`${daily ? '挑战' : activePost.name} · ${waveIndex + 1}/${WAVES.length}`,
-    income.join(' · '), showInterestTip && '每存 10 晶石过夜 +2 利息（上限 +6）'].filter(Boolean).join('\n');
-  panels.show({ key: 'shop', title: '营地', balance: `${embers} 晶石`, body, rows, actions });
+  if (canAbandon()) actions.push({ title: '放弃驻守', withdraw: true, run: confirmAbandon });
+  panels.show({
+    key: 'shop', title: '营地', balance: `${embers} 晶石`,
+    subtitle: `${daily ? '挑战' : activePost.name} · ${waveIndex + 1}/${WAVES.length}`,
+    waves: daily ? [] : WAVES, completed: waveIndex + 1,
+    ...campIncomeText(lastCampBreakdown, showInterestTip),
+    rows, actions,
+  });
 }
 
 function fireFrostBolt(targetWolf, shooter=frostHunter, kind='frost') {
@@ -1940,39 +1943,43 @@ function endRun(won, withdrawn=false) {
     const pick = first && activePost.id === 7 && !profile.armory.length;
     const rows = [];
     const bonus = endlessBonus ? `含首战 +${endlessBonus}` : firstPerfect ? `含首次满星 +${perfectBonus}` : '';
-    rows.push({ title: `金币 +${income}`, detail: bonus, icon: 'coin', category: '金币' });
-    if (info) {
-      const icon = choice || rewardIcon(activePost.id);
+    rows.push({ summary:true, title:'金币 +' + income, detail:bonus,
+      stats:[[daily ? '守住关数' : '守住夜数', cleared + ' / ' + WAVES.length], ['击退影狼', kills], ['获得金币', '+' + income]] });
+    if (info && !pick) {
+      const icon = choice || rewardIcon(activePost.id) || profile.armory[0];
       const alternate = choice === 'lance' ? 'arbalest' : 'lance';
-      rows.push({ title: choice ? '已收入配队 · ' + ITEM_NAMES[choice] : info.unlocks.join(' · '),
-        detail: choice ? ITEM_NAMES[alternate] + '已上架补给 → 军需' : info.desc,
-        status: choice ? '' : info.where, icon, category: icon === 'armory_choice' ? '二选一' : undefined });
+      rows.push({ unlock:choice ? '永久军备 · 已收入配队' : info.tag, title: choice ? ITEM_NAMES[choice] : info.unlocks.join(' · '),
+        detail: choice ? ITEM_NAMES[alternate] + '已上架「军需」' : info.desc,
+        status: choice ? '' : info.where, icon });
     }
     const actions = [];
     if (pick) {
-      for (const id of ['lance', 'arbalest']) rows.push({
-        icon: id, title: ITEM_NAMES[id], detail: id === 'lance' ? '贯穿正面甲板，直伤披甲兽' : '自动发射重弩，优先射击披甲兽',
+      rows.push({section:true,title:info.tag});
+      const cells=['lance','arbalest'].map(id=>({
+        icon: id, title: ITEM_NAMES[id], detail: id === 'lance' ? '穿透正面护甲\n直接伤害披甲兽' : '自动发射重弩\n优先瞄准披甲兽',
         status: '领取军备', run: () => {
           if (!claimArmory(profile, id, 0)) return;
           choice = id;
           rewardTargetGroup = id === 'lance' ? 'weapons' : 'allies';
           showResult();
         },
-      });
+      }));
+      rows.push({choices:true,cells},{note:true,title:'点选一件领取，另一件可在军需中兑换。'});
     } else {
+      const links=[];
       const withGifts = profile.cleared >= 5;
-      if (window.xhs) rows.push({ icon: 'share', title: won || daily ? '分享战绩' : '邀好友来守',
+      if (window.xhs) links.push({ icon: 'share', title: won || daily ? '分享战绩' : '邀好友来守',
         status: withGifts && canClaimDailyNoteGift(profile) && window.xhs?.miniTool?.postNote ? '发笔记领 10 连抽' : '', run: shareResult });
-      if (window.xhs && !profile.followGiftClaimed) rows.push({ title: '关注作者',
+      if (window.xhs && !profile.followGiftClaimed) links.push({ icon:'gift', title: '关注作者',
         status: withGifts && canClaimFollowGift(profile) ? '领 10 连抽' : '获取新据点与更新',
         run: () => openFollowGuide({ profile, onClaimGift: () => launchBonusTenPull('follow10', showResult) }) });
+      if (links.length) rows.push({social:true,cells:links});
       actions.push({ title: '返回沙盘', primary: !first, run: () => toMap('map') });
       if (!first) actions.push({ title: '再战一次', retry:true, run: () => startRun() });
       if (first) actions.push({ title: '前往配队', primary: true, run: () => toMap('pack') });
     }
-    const stars = won && !daily && earnedStars ? `剩 ${fenceHp} 颗心 · ${'★'.repeat(earnedStars)}${'☆'.repeat(3 - earnedStars)}` : '';
-    panels.show({ key: 'reward', title: headline, rows, actions,
-      body: [`守住 ${cleared}/${WAVES.length} ${daily ? '关' : '夜'} · 击退 ${kills} 只影狼`, stars].filter(Boolean).join('\n') });
+    panels.show({ key:'reward', title:headline, rows, actions,
+      stars:won && !daily ? earnedStars : 0, hearts:fenceHp });
   }
   showResult();
 
@@ -2323,8 +2330,13 @@ function resumeFromCheckpoint(cp) {
   openShop(cp);
 }
 
+let devController;
 const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
   profile=data;
+  if (globalThis.__EMBER_UI_PREVIEW__ === true) {
+    devController.activate();
+    Object.assign(profile, makeDevPreset('ui'));
+  }
   submitMainlineStars();
   panel=routePanel(profile,index=>table.select(index),(index,isDaily)=>{
     activePost=OUTPOSTS[index];
@@ -2391,7 +2403,7 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
   damageFlash=0;
   shakeIntensity=0;
   document.body.classList.add('view-map');
-  if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index));
+  if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index),panels.mapActionAt);
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars);
   panel.show(initialPage, initialGroup);
   submitMainlineStars();
@@ -2467,7 +2479,7 @@ document.getElementById('settings-haptic-row').addEventListener('click', toggleH
 
 if (globalThis.__EMBER_DEV__ !== false) {
   let realProfileBackup = null;
-  setupDevTools({
+  devController = setupDevTools({
     outposts: OUTPOSTS,
     challengeModifiers: CHALLENGE_MODIFIERS,
     challengeCount: CHALLENGE_STAGE_COUNT,
@@ -2535,6 +2547,37 @@ if (globalThis.__EMBER_DEV__ !== false) {
       gameState = 'gameover';
       if (table) table.hide?.();
       openMap();
+    },
+    onUiPreview: (kind) => {
+      panels.show(null);
+      clearEntities();
+      if (table) table.hide?.();
+      if (panel) panel.hide?.();
+      gameState = 'gameover';
+      if (['map','pack','supply'].includes(kind)) {
+        openMap(kind);
+        return;
+      }
+      daily = false;
+      activePost = OUTPOSTS[kind === 'choice' ? 6 : 0];
+      endlessMod = null;
+      WAVES = activePost.nights;
+      setBattleRoute(activePost.id);
+      document.body.classList.remove('view-map');
+      if (kind === 'reward' || kind === 'choice') {
+        profile.cleared = kind === 'choice' ? 6 : 0;
+        profile.armory = [];
+        startRun(WAVES.length-1);
+        kills = 24;
+        endRun(true);
+      } else {
+        startRun(0);
+        if (kind === 'camp') {
+          embers = 22;
+          nightPickedCrystals = 12;
+          openShop();
+        }
+      }
     },
     onAddEmbers: (amount) => {
       embers += amount;
@@ -3624,7 +3667,7 @@ function animateFrame(now) {
 
   if (gameState === 'playing') panels.paintEffects({
     bars: enemyBars(), crystal, tutorial: tutorialTipShown && tutorialStage === 1,
-    intel: lastIntel, flash: damageFlash,
+    lessonAge: Math.max(0,tutorialTipTimer-.7)*1000, intel: lastIntel, flash: damageFlash,
   }, now);
   renderer.render(scene, camera);
 }

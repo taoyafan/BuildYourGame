@@ -10,24 +10,52 @@ const hidden = el => el.hidden || el.classList.contains('hidden') || el.style.di
 const text = el => el?.textContent?.trim() || '';
 function buildPage(el, fallback, symbols) {
   const map = el.dataset.page === 'map';
-  const rows = [], actions = [], intro = [];
+  const rows = [], actions = [];
   const heading = el.querySelector('.kit-heading h2, .social-head strong, .settings-title');
   const guide = el.querySelector('[data-canvas-guide]');
-  const field = { key: el.id + (el.dataset.page || ''), dock: map, title: text(heading) || fallback, rows, actions };
+  const field = { key: el.id + (el.dataset.page || ''), page: el.dataset.page, dock: map, title: text(heading) || fallback, rows, actions };
+  if (el.id === 'follow-modal') {
+    const claim=el.querySelector('#follow-claim-btn'), close=el.querySelector('#follow-close-btn');
+    field.follow={
+      mode:el.dataset.anchorMode,
+      title:text(el.querySelector('#follow-arrow-title')),
+      detail:text(el.querySelector('#follow-arrow-desc')),
+      gift:text(el.querySelector('#follow-gift-title')).replace(/^🎁\s*/u,''),
+      description:text(el.querySelector('#follow-gift-desc')),
+    };
+    if (!hidden(claim)) actions.push({title:text(claim),disabled:claim.disabled,primary:true,run:()=>claim.click()});
+    actions.push({title:text(close),run:()=>close.click()});
+    return field;
+  }
   if (el.id === 'rank-modal' && !window.xhs) field.title = '成就';
   const balance = el.querySelector('.balance');
   if (balance) field.balance = text(balance);
   function visit(n) {
-    if (hidden(n) || n === guide || n.matches('svg,.kit-heading,.settings-title,.social-head strong')) return;
+    if (hidden(n) || n === guide || n.matches('svg,.kit-heading,.settings-title,.social-head strong,.slot-label')) return;
+    if (n.id === 'bonus-ten-close' && !el.querySelector('#bonus-ten-ok').hidden) return;
     if (!window.xhs && n.matches('.modal-tabs,#rank-share-btn,#ach-share-btn,.gacha-share-slot,.follow-subtle-btn')) return;
-    if (n.matches('.kit-tabs,.modal-tabs,.filter-row,.slot-row,.gacha-pull-row,.gacha-ten-grid')) {
+    if (n.matches('.share-actions')) {
+      const start=rows.length;
+      for (const child of n.children) visit(child);
+      const cells=rows.splice(start);
+      if (cells.length) rows.push({channels:true,cells});
+      return;
+    }
+    if (n.matches('.kit-tabs,.modal-tabs,.filter-row,.slot-row,.gacha-pull-row,.gacha-ten-grid,.gacha-pool-row,.gacha-bonus-row')) {
       const start = rows.length;
       for (const child of n.children) visit(child);
       const group = rows.splice(start);
       const grid = n.matches('.gacha-ten-grid');
       while (group.length) {
         const cells = group.splice(0, grid ? 5 : group.length);
-        rows.push({ cells, grid, slots:n.matches('.slot-row'), focus:cells.some(c => c.focus) });
+        const slots = n.matches('.slot-row');
+        const reserve = slots && !!n.closest('[data-guide="reserve-section"]');
+        const groupName = slots ? (reserve ? '后援' : '首发') : '';
+        const subgroup = reserve ? (n.dataset.guide === 'reserve-bp' ? '蓝图' : '同伴') : '';
+        rows.push({ cells, grid, slots, groupName, subgroup, tabs:n.matches('.kit-tabs,.modal-tabs,.filter-row'),
+          supplyTabs:n.dataset.guide === 'supply-tabs',
+          pool:n.matches('.gacha-pool-row'), pulls:n.matches('.gacha-pull-row'), gifts:n.matches('.gacha-bonus-row'),
+          focus:cells.some(c => c.focus) });
       }
       return;
     }
@@ -36,14 +64,13 @@ function buildPage(el, fallback, symbols) {
     if (button || item) {
       const icon = n.querySelector('[data-icon]');
       const head = n.querySelector('.gear-copy strong,.pool-copy strong,.ach-title,.rank-name,.setting-text strong,.sa-title');
-      const detail = [...n.querySelectorAll('.gear-copy small,.pool-copy small,.ach-desc,.rank-val,.setting-text small,.sa-sub')].map(text).join(' · ');
+      const detail = [...n.querySelectorAll('.gear-copy small:not(.gear-values),.pool-copy small,.ach-desc,.rank-val,.setting-text small,.sa-sub')].map(text).join(' · ');
       let title = text(head) || n.getAttribute('aria-label') || text(n);
       if (n.id === 'settings-close' || n.classList.contains('close-btn')) title = '关闭';
       if (n.matches('.gacha-stage')) {
-        if (!n.onclick && !icon) return;
-        const fx = n.querySelector('canvas');
-        rows.push({ title:n.onclick ? '轻点跳过' : '招募', stage:true, icon:icon?.dataset.icon,
-          category:icon?.dataset.category, fx:n.onclick && fx ? fx.getContext('2d').canvas || fx : null,
+        if (n.matches('.compact') || (!n.recruitFx && !icon)) return;
+        rows.push({ title:n.onclick ? '轻点跳过' : '招募', stage:true, unopened:!n.onclick && n.dataset.unopened==='true', icon:icon?.dataset.icon,
+          category:icon?.dataset.category, fx:n.recruitFx,
           run:n.onclick ? () => n.click() : null });
         return;
       }
@@ -56,13 +83,33 @@ function buildPage(el, fallback, symbols) {
         status:text(n.querySelector('.gear-state,.ach-badge,.rank-num,.pool-owned')), selected:n.matches('.chosen,.active,.guide-glow,.main-ten'),
         focus:!!n.closest('[data-focus-guide]'),
         disabled:Boolean(n.disabled), run:button || n.onclick ? () => n.click() : null };
+      if (n.id==='settings-sound-row') row.icon='sound';
+      if (n.id==='settings-haptic-row') row.icon='haptic';
+      if (n.matches('.settings-version,.share-save-link,.follow-subtle-btn')) {
+        row.caption=true;
+        row.link=!n.matches('.settings-version');
+        if (!row.link && globalThis.__EMBER_DEV__===false) row.run=null;
+      }
+      if (n.matches('.pool-card')) row.owned=!!n.querySelector('.pool-owned');
+      if (n.matches('.gacha-share-btn')) row.recruitShare = true;
       if (n.matches('.slot-box')) {
         row.description = title;
         row.title = ITEM_NAMES[symbol] || (symbol === 'lock' ? '未解锁' : '空位');
       }
+      if (n.matches('.gear-card')) {
+        row.gear = true;
+        if (n.dataset.price != null) {
+          row.price=Number(n.dataset.price);
+          row.sold=n.dataset.owned==='true';
+          row.missing=row.price-Number(el.dataset.gold);
+          row.currency='gold';
+        }
+        row.tag = text(n.querySelector('.gear-sigil small'));
+        row.values = text(n.querySelector('.gear-values'));
+      }
       if (symbol === 'lock') row.category = '锁';
-      if (n.classList.contains('return-map') || n.matches('.close-btn,.follow-close-btn') || map && n.closest('.route-nav')) {
-        row.primary = n.classList.contains('march') || n.classList.contains('return-map');
+      if (n.classList.contains('return-map') || n.matches('.close-btn,.follow-close-btn,#bonus-ten-ok') || map && n.closest('.route-nav')) {
+        row.primary = n.id === 'bonus-ten-ok' || n.classList.contains('march') || n.classList.contains('return-map');
         actions.push(row);
       } else rows.push(row);
       return;
@@ -76,8 +123,10 @@ function buildPage(el, fallback, symbols) {
     if (!n.children.length) {
       const value = text(n);
       if (!value) return;
-      if (map && n.matches('.post-intel,.route-reward')) intro.push(value);
-      else rows.push({ title:value, section:n.matches('.slot-label,.gacha-pool-head,h3,.kit-message'),
+      if (map && n.matches('.post-intel,.route-reward')) return;
+      rows.push({ title:value, section:n.matches('.gacha-pool-head,h3,.kit-message,.follow-gift-title'),
+        note:n.matches('.share-bonus-bar,p,.follow-arrow-desc,.follow-gift-desc,.recruit-pity,.slot-toast span'),
+        center:n.matches('.center-text,.share-bonus-bar,.social-status'), pity:n.matches('.recruit-pity'), progress:Number(n.dataset.progress || 0),
         focus:n.matches('.slot-toast span') });
       return;
     }
@@ -85,25 +134,37 @@ function buildPage(el, fallback, symbols) {
   }
   for (const n of el.children) visit(n);
   if (guide) {
-    intro.unshift(text(guide.querySelector('p')));
     const action = guide.querySelector('button');
-    if (action) rows.unshift({ title:text(action), selected:true, run:()=>action.click() });
+    field.guide = { text:text(guide.querySelector('p')),
+      target:el.querySelector('[data-focus-guide]')?.dataset.guide,
+      action:action ? {title:text(action),run:()=>action.click()} : null };
   }
   if (map) {
+    field.gameName = text(document.querySelector('#atlas-header strong'));
     field.progress = text(document.getElementById('atlas-progress'));
     field.subtitle = text(el.querySelector('.kit-heading small'));
-    field.balance = text(document.getElementById('atlas-gold')) + ' 金币';
-    const cells = [
-      { title:'设置', icon:'settings', run:()=>document.getElementById('atlas-settings-btn').click() },
+    field.coins = text(document.getElementById('atlas-gold'));
+    field.toolbar = [
       { title:window.xhs ? '排行榜与成就' : '成就', icon:'trophy', run:()=>document.getElementById('atlas-rank-btn').click() },
+      { title:'设置', icon:'settings', run:()=>document.getElementById('atlas-settings-btn').click() },
     ];
     if (window.xhs && !document.getElementById('atlas-follow-hint').hidden) {
-      cells.push({ title:'关注更新', run:()=>document.getElementById('atlas-follow-hint').click() });
+      field.toolbar.push({ title:'关注领 10 连抽', run:()=>document.getElementById('atlas-follow-hint').click() });
     }
-    rows.push({ cells });
+    const tabs = rows.find(r => r.tabs);
+    if (tabs) {
+      field.navigation = tabs.cells;
+      rows.splice(rows.indexOf(tabs), 1);
+    }
+    field.intel = text(el.querySelector('.post-intel'));
+    field.reward = text(el.querySelector('.route-reward'));
   }
-  field.guide = !!guide;
-  field.body = intro.join('\n');
+  if (field.page === 'pack' || field.page === 'supply') {
+    const reserves = rows.filter(row => row.groupName === '后援');
+    reserves.forEach((row,i) => { row.reserveIndex=i; row.reserveCount=reserves.length; });
+    const tabs = rows.find(r => r.tabs);
+    if (tabs) field.key += '/' + tabs.cells.findIndex(c => c.selected);
+  }
   return field;
 }
 

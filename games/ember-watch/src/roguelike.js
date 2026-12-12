@@ -69,7 +69,7 @@ export const UPGRADE_CARDS = [
     name: '疾风连掷',
     cost: 8,
     maxStacks: 1,
-    desc: () => '取矛冷却从 0.6 秒缩短到 0.35 秒，连续出手更流畅。',
+    desc: () => '取矛冷却由 0.6 秒降至 0.35 秒，可更快连续出手。',
   },
   {
     id: 'spear_pouch',
@@ -78,7 +78,7 @@ export const UPGRADE_CARDS = [
     name: '矛袋',
     cost: 8,
     maxStacks: 2,
-    desc: () => '箭袋上限 +1、回矛速度 +15%，并立即补满 1 支。',
+    desc: () => '矛袋容量 +1，回矛速度 +15%，立即补充 1 支。',
   },
   {
     id: 'torch_thrower',

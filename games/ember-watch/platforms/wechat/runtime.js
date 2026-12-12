@@ -1,5 +1,5 @@
 import { parseHTML, EventTarget, Event, HTMLCanvasElement } from 'linkedom/worker';
-import { safeInsets } from '../../src/viewport.js';
+import { safeInsets, uiPixelRatio } from '../../src/viewport.js';
 import html from 'ember:document';
 
 const { document } = parseHTML(html);
@@ -41,7 +41,7 @@ const host = {
     const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     let capsule;
     try { capsule = wx.getMenuButtonBoundingClientRect?.(); } catch {}
-    return { width: info.windowWidth, height: info.windowHeight, ratio: Math.min(2, info.pixelRatio || 1),
+    return { width: info.windowWidth, height: info.windowHeight, ratio: uiPixelRatio(info.windowWidth,info.windowHeight,info.pixelRatio,2),
       ...safeInsets(info, [capsule]) };
   },
   layer(name) {

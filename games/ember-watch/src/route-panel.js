@@ -1,19 +1,18 @@
 import { itemKind } from './item-icons.js';
 import { OUTPOSTS, CHALLENGE_STAGE_COUNT, getDailyChallengeMod } from './campaign.js';
-import { sound } from './audio.js';
-import { triggerHaptic } from './xhs-bridge.js';
+import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openShareModal, openFollowGuide } from './share-follow.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
-  BLUEPRINT_SLOT_PRICE, FOURTH_SLOT_PRICE, THIRD_SLOT_PRICE, ARMORY_PRICE,
+  ARMORY_PRICE,
   SUPPLY_PRICES, RECRUIT_POOL, RECRUIT_PITY, RECRUIT_SINGLE_COST, RECRUIT_TEN_COST,
   getRecruitPoolStatus, canClaimFollowGift, canClaimDailyNoteGift,
-  saveExpedition, advanceGuide, claimArmory, buySupplyItem, buySlot, doRecruit,
+  saveExpedition, advanceGuide, claimArmory, buySupplyItem, doRecruit,
 } from './expedition.js';
 
 const kit = {
-  spear: '按住拖动瞄准，松手投矛。蓄满可贯穿。',
+  spear: '拖动瞄准，松手投矛，满蓄可贯穿。',
   blast: '命中爆开火焰，灼伤周围狼群。',
   lance: '贯穿正面甲板，直伤披甲兽。',
   hook: '轻点雪地晶石，把晶石钩回手边。',
@@ -44,18 +43,18 @@ export function insignia(parent, id, category = itemKind(id)) {
   parent.appendChild(marker);
 }
 export function rewardIcon(postId) {
-  return ['coin','torch_thrower','spike_barricade','knockback','frost_hunter','blast','magnet','armory_choice','collector','frost_pool','drummer'][postId];
+  return ['coin','torch_thrower','spike_barricade','knockback','frost_hunter','blast','magnet',null,'collector','frost_pool','drummer'][postId];
 }
 const REWARD_INFO = [
   ['新同伴 · 永久解锁', ['火把掷手'], '自动向领头狼投火把，灼伤周围狼群', '已自动加入首发'],
   ['新蓝图 · 永久解锁', ['拒马蓝图'], '营地可架设拒马，拦住中路冲锋', '已自动放入后援'],
-  ['新蓝图 · 永久解锁', ['震退蓝图'], '满蓄命中震退附近敌人，打断啃障与嚎叫', '可在配队页放入后援'],
+  ['新蓝图 · 永久解锁', ['震退蓝图'], '满蓄命中震退附近敌人，打断啃障与嚎叫', '已自动放入后援'],
   ['新同伴 · 永久解锁', ['霜晶猎手'], '自动投出霜晶，减速领头影狼', '可在配队页放入后援'],
   ['新武器 · 永久解锁', ['范围标枪'], '命中爆开火焰，灼伤周围狼群', '可在配队页切换首发'],
   ['新副具 · 永久解锁', ['磁吸器'], '轻点战场，一次吸回落点周围一片晶石', '可在配队页切换首发'],
   ['永久军备 · 二选一', ['贯甲矛 / 重弩手'], '选择一件立刻收入配队，另一件将上架军需', '直接点选领取'],
   ['新同伴 · 永久解锁', ['晶石采集员'], '部署后每夜进营地额外带回 8 晶石', '可在配队页加入首发或后援'],
-  ['新蓝图 · 永久解锁', ['霜池蓝图', '新增 1 个蓝图格'], '经过池面的敌人持续减速', '可在配队页放入后援'],
+  ['新蓝图 · 永久解锁', ['霜池蓝图'], '经过池面的敌人持续减速', '可在配队页放入后援'],
   ['新同伴 · 永久解锁', ['战鼓手'], '周期擂鼓，短时加快同伴攻击', '可在配队页加入首发或后援'],
 ];
 const REWARD_GROUPS = ['allies','blueprints','blueprints','allies','weapons','tools','all','allies','blueprints','allies'];
@@ -86,20 +85,11 @@ export function routePanel(p, select, launch) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
   let selected = 0, page = 'map', group = 'all', supplyTab = 'armory', supplyStep = 0, busy = false, message = '';
-  // slotPopup: { text: string, buyKind?: 'third'|'fourth'|'blueprint', price?: number, canBuy?: boolean } | null
   let slotPopup = null;
   let recruitResult = null;
-  let gachaRaf = null;
+  let recruitment = null;
   // armedSlot: { kind: 'weapon'|'tool'|'ally'|'blueprint', index: number } | null
-  let armedSlot = null, pickedAlly = '', guideNodes = [], gachaBusy = false;
-
-  function stopGachaAnim() {
-    gachaBusy = false;
-    if (gachaRaf !== null) {
-      cancelAnimationFrame(gachaRaf);
-      gachaRaf = null;
-    }
-  }
+  let armedSlot = null, pickedAlly = '', guideNodes = [];
 
   function clearSpotlight() {
     for (const n of guideNodes) n.remove();
@@ -142,33 +132,7 @@ export function routePanel(p, select, launch) {
         if (page === 'map') {
           showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '点「配队」查看刚加入的首发同伴。');
         } else if (page === 'pack') {
-          showSpotlight(panel.querySelector('[data-guide="starter-section"]'), '这是「首发」区：主武器、副具和首发同伴开场就会直接参战。火把掷手已放入首发格。', { label: '知道了' });
-        }
-      } else if (g === 'blueprints') {
-        if (page === 'map') {
-          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '点「配队」查看新解锁的后援蓝图格。');
-        } else if (page === 'pack') {
-          showSpotlight(panel.querySelector('[data-guide="reserve-section"]'), '这是「后援」区：放入后援的蓝图会进入营地商店，每夜花晶石即可架设或生效。拒马蓝图已自动放入后援。', { label: '知道了' });
-        }
-      } else if (g === 'bp_unlock') {
-        if (page === 'map') {
-          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '解锁了「震退蓝图」！点「配队」查看如何扩容后援槽位。');
-        } else if (page === 'pack') {
-          const popEl = panel.querySelector('[data-guide="slot-toast"]');
-          const lockedEl = panel.querySelector('[data-guide="locked-bp"]');
-          if (popEl) {
-            showSpotlight(popEl, '点灰锁格可直接花金币开启新槽位，后续后援同伴格同样在此开启。', { label: '知道了' });
-          } else if (lockedEl) {
-            showSpotlight(lockedEl, '点一下这枚灰锁蓝图格，查看如何扩容后援格子。');
-          } else {
-            finishCurrentGuide();
-          }
-        }
-      } else if (g === 'reserve') {
-        if (page === 'map') {
-          showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '点「配队」查看新解锁的霜晶猎手与后援同伴格。');
-        } else if (page === 'pack') {
-          showSpotlight(panel.querySelector('[data-guide="reserve-ally"]'), '后援区解锁后援同伴，可在营地花晶石招入。', { label: '知道了' });
+          showSpotlight(panel.querySelector('[data-guide="starter-section"]'), '主武器、副具和首发同伴开场就会参战。火把掷手已加入首发。', { label: '知道了' });
         }
       } else if (g === 'supply') {
         if (page === 'map') {
@@ -182,7 +146,7 @@ export function routePanel(p, select, launch) {
             });
           } else {
             if (supplyTab !== 'recruit') { supplyTab = 'recruit'; render(); return; }
-            showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「每日招募」每天免费 1 抽，也可用金币十连抽，30 抽必出未拥有的传说物品！', { label: '知道了' });
+            showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「补给」每天免费招募 1 次，也可用金币十连抽，30 抽必出未拥有的传说物品！', { label: '知道了' });
           }
         }
       } else if (g === 'weapon') {
@@ -251,7 +215,7 @@ export function routePanel(p, select, launch) {
     const body = element(card, 'span', '', 'gear-copy');
     element(body, 'strong', ITEM_NAMES[id]);
     element(body, 'small', desc);
-    if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸 1 伤 · 最多 4 目标' : '普通 1 伤 · 满蓄 2 伤') + ' · 间隔 0.6 秒 · 满蓄 0.9 秒', 'gear-values');
+    if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸1伤 · 最多4目标' : '普通1伤 · 满蓄2伤') + ' · 间隔0.6秒 · 满蓄0.9秒', 'gear-values');
     if (note) element(card, 'b', note, 'gear-state');
     return card;
   }
@@ -306,11 +270,11 @@ export function routePanel(p, select, launch) {
     }
     const tabs = element(panel, 'div', '', 'kit-tabs');
     const pack = button(tabs, '配队', () => {
-      if (p.guide && ['leader','blueprints','bp_unlock','reserve','weapon'].includes(p.guide)) group = p.guide === 'bp_unlock' ? 'blueprints' : 'all';
+      if (p.guide && ['leader','weapon'].includes(p.guide)) group = 'all';
       changePage('pack');
     });
     pack.dataset.guide = 'open-pack';
-    if (['leader','blueprints','bp_unlock','reserve','weapon'].includes(p.guide)) pack.classList.add('guide-glow');
+    if (['leader','weapon'].includes(p.guide)) pack.classList.add('guide-glow');
 
     if (p.cleared >= 4) {
       const sup = button(tabs, hasSupplyHint() ? '补给 · 新' : '补给', () => {
@@ -359,7 +323,7 @@ export function routePanel(p, select, launch) {
       if (opts.locked) cls.push('locked');
       else if (!opts.itemId) cls.push('empty');
       if (opts.chosen) cls.push('chosen');
-      const b = button(parent, '', opts.onClick, cls.join(' '));
+      const b = button(parent, '', opts.locked ? null : opts.onClick, cls.join(' '), !!opts.locked);
       b.setAttribute('aria-label', opts.aria);
       if (opts.guideId) b.dataset.guide = opts.guideId;
       if (opts.locked) insignia(b, 'lock', '锁');
@@ -398,7 +362,10 @@ export function routePanel(p, select, launch) {
       });
     }
 
-    // 后援区：同伴行与蓝图行分开成两行并拉开间距（无多余竖线）；灰锁格点按直接提供花金币解锁
+    // Show the entire row from day one. Spare positions open with the collection.
+    // Preserve any previously purchased empty positions.
+    const allyOpen=Math.max(items.allies.length,p.fourthSlot ? 4 : p.thirdSlot ? 3 : 2);
+    const bpOpen=Math.max(knownBp.length,1+Number(p.extraBlueprint)+Number(p.cleared>=9));
     const hasReserveAlly = allyCap > 1;
     const hasReserveBp = knownBp.length > 0;
     if (hasReserveAlly || hasReserveBp) {
@@ -409,31 +376,12 @@ export function routePanel(p, select, launch) {
       if (hasReserveAlly) {
         const allyRow = element(groupsWrap, 'div', '', 'slot-row');
         allyRow.dataset.guide = 'reserve-ally';
-        for (let i = 1; i <= 3; i++) {
-          const locked = i >= allyCap;
-          const isThird = i === 2;
-          const canBuy = isThird
-            ? (!p.thirdSlot && p.cleared >= 4 && p.gold >= THIRD_SLOT_PRICE)
-            : (p.thirdSlot && !p.fourthSlot && items.allies.length >= 4 && p.gold >= FOURTH_SLOT_PRICE);
-          const price = isThird ? THIRD_SLOT_PRICE : FOURTH_SLOT_PRICE;
-          const unlockTip = isThird
-            ? `开启第 2 个后援同伴格，需 ${THIRD_SLOT_PRICE} 金币`
-            : (p.thirdSlot && items.allies.length >= 4
-              ? `开启第 3 个后援同伴格，需 ${FOURTH_SLOT_PRICE} 金币`
-              : `开启上一格且拥有 4 名同伴后，可花 ${FOURTH_SLOT_PRICE} 金币开启`);
+        for (let i = 1; i < allyCap; i++) {
           slotBox(allyRow, {
-            locked, itemId: locked ? '' : p.party[i], emptyKind: 'allies',
-            aria: locked ? unlockTip : '后援同伴 ' + i,
-            chosen: !locked && armedSlot && armedSlot.kind === 'ally' && armedSlot.index === i,
+            locked:i>=allyOpen, itemId: p.party[i], emptyKind: 'allies',
+            aria: '后援同伴 ' + i,
+            chosen: armedSlot && armedSlot.kind === 'ally' && armedSlot.index === i,
             onClick: () => {
-              if (locked) {
-                const showBuy = isThird ? (!p.thirdSlot && p.cleared >= 4) : (p.thirdSlot && !p.fourthSlot && items.allies.length >= 4);
-                group = 'allies';
-                armedSlot = null;
-                slotPopup = { text: unlockTip, buyKind: showBuy ? (isThird ? 'third' : 'fourth') : '', price, canBuy };
-                render();
-                return;
-              }
               if (pickedAlly) { assignAlly(pickedAlly, i); pickedAlly = ''; armedSlot = null; render(); }
               else armSlot('ally', i, 'allies');
             },
@@ -443,31 +391,12 @@ export function routePanel(p, select, launch) {
       if (hasReserveBp) {
         const bpRow = element(groupsWrap, 'div', '', 'slot-row');
         bpRow.dataset.guide = 'reserve-bp';
-        // 仅有第 1 张蓝图时（第 2 关刚解锁）不显示灰锁蓝图格，等第 3 关拿到第 2 张蓝图时再显示并引导扩容
-        const bpTotalSlots = knownBp.length >= 2 || bpCap > 1 ? 3 : bpCap;
-        let firstLockedTagged = false;
-        for (let i = 0; i < bpTotalSlots; i++) {
-          const locked = i >= bpCap;
-          const canBuySlot = !p.extraBlueprint;
-          const unlockTip = canBuySlot
-            ? `开启新蓝图格，需 ${BLUEPRINT_SLOT_PRICE} 金币（点亮第 9 据点也可免费 +1）`
-            : '点亮第 9 据点（山口双塔）免费开启';
-          const guideId = locked && !firstLockedTagged ? (firstLockedTagged = true, 'locked-bp') : '';
+        for (let i = 0; i < bpCap; i++) {
           slotBox(bpRow, {
-            locked, itemId: locked ? '' : p.blueprints[i], emptyKind: 'blueprints',
-            guideId,
-            aria: locked ? unlockTip : '后援蓝图 ' + (i + 1),
-            chosen: !locked && armedSlot && armedSlot.kind === 'blueprint' && armedSlot.index === i,
-            onClick: () => {
-              if (locked) {
-                group = 'blueprints';
-                armedSlot = null;
-                slotPopup = { text: unlockTip, buyKind: canBuySlot ? 'blueprint' : '', price: BLUEPRINT_SLOT_PRICE, canBuy: canBuySlot && p.gold >= BLUEPRINT_SLOT_PRICE };
-                render();
-                return;
-              }
-              armSlot('blueprint', i, 'blueprints');
-            },
+            locked:i>=bpOpen, itemId: p.blueprints[i], emptyKind: 'blueprints',
+            aria: '后援蓝图 ' + (i + 1),
+            chosen: armedSlot && armedSlot.kind === 'blueprint' && armedSlot.index === i,
+            onClick: () => armSlot('blueprint', i, 'blueprints'),
           });
         }
       }
@@ -477,15 +406,7 @@ export function routePanel(p, select, launch) {
       const pop = element(fixed, 'div', '', 'slot-toast');
       pop.dataset.guide = 'slot-toast';
       element(pop, 'span', slotPopup.text);
-      if (slotPopup.buyKind) {
-        const buyBtn = button(pop, `${slotPopup.price} 金币解锁`, () => {
-          if (buySlot(p, slotPopup.buyKind)) {
-            slotPopup = { text: '已开启新格子！' };
-            render();
-          }
-        }, 'slot-buy-btn', !slotPopup.canBuy);
-        if (!slotPopup.canBuy) buyBtn.textContent = `金币不足 (${p.gold}/${slotPopup.price})`;
-      }
+
     }
 
     const tabs = element(fixed, 'div', '', 'kit-tabs');
@@ -515,7 +436,7 @@ export function routePanel(p, select, launch) {
               p.blueprints.push(id);
               armedSlot = null;
             } else {
-              slotPopup = { text: '蓝图格已满，先点上方蓝图格替换，或点灰锁格扩容' };
+              slotPopup = { text: '蓝图格已满，先点上方蓝图格替换' };
               render();
               return;
             }
@@ -552,7 +473,8 @@ export function routePanel(p, select, launch) {
     }
   }
   function supplyPage() {
-    heading(panel, '前线补给站', '补给', true);
+    heading(panel, '远征物资', '前线补给站', true);
+    panel.dataset.gold = p.gold;
     const wrap = element(panel, 'div', '', 'supply-wrap');
     wrap.dataset.guide = 'supply-wrap';
     const tabs = element(wrap, 'div', '', 'kit-tabs');
@@ -563,11 +485,17 @@ export function routePanel(p, select, launch) {
     const showRecruitNew = p.lastDraw !== today || (window.xhs && canClaimFollowGift(p));
     button(tabs, showArmoryNew ? '军需 · 新' : '军需', () => {
       supplyTab = 'armory';
+      if (p.guide === 'supply') supplyStep = 0;
       message = '';
       if (missingArmory && !p.armorySeen) { p.armorySeen = true; saveExpedition(p); }
       render();
     }, supplyTab === 'armory' ? 'chosen' : '');
-    button(tabs, showRecruitNew ? '每日招募 · 新' : '每日招募', () => { supplyTab = 'recruit'; message = ''; render(); }, supplyTab === 'recruit' ? 'chosen' : '');
+    button(tabs, showRecruitNew ? '补给 · 新' : '补给', () => {
+      supplyTab = 'recruit';
+      if (p.guide === 'supply') supplyStep = 1;
+      message = '';
+      render();
+    }, supplyTab === 'recruit' ? 'chosen' : '');
 
     if (supplyTab === 'recruit') {
       const recBox = element(wrap, 'div', '', 'supply-box');
@@ -577,7 +505,7 @@ export function routePanel(p, select, launch) {
 
       // 传说奖池预览
       const poolWrap = element(recBox, 'div', '', 'gacha-pool-wrap');
-      element(poolWrap, 'div', '传说奖池', 'gacha-pool-head');
+      element(poolWrap, 'div', '每日招募 · 传说奖池', 'gacha-pool-head');
       const poolRow = element(poolWrap, 'div', '', 'gacha-pool-row');
       for (const id of RECRUIT_POOL) {
         const owned = p.supplyOwned.includes(id);
@@ -587,16 +515,11 @@ export function routePanel(p, select, launch) {
         insignia(iconBox, id);
         const copy = element(card, 'div', '', 'pool-copy');
         element(copy, 'strong', ITEM_NAMES[id]);
-        element(copy, 'small', id === 'crow_scout' ? '自动拾晶并啄伤小怪' : '满蓄额外甩出 2 支标枪');
+        element(copy, 'small', id === 'crow_scout' ? '自动拾晶并啄伤小怪' : '满蓄多投 2 支标枪');
         if (owned) element(card, 'em', '已拥有', 'pool-owned');
       }
 
       const stage = element(recBox, 'div', '', 'gacha-stage');
-      const fxCanvas = document.createElement('canvas');
-      fxCanvas.width = 240; fxCanvas.height = 96;
-      fxCanvas.className = 'gacha-fx';
-      fxCanvas.setAttribute('aria-hidden', 'true');
-      stage.appendChild(fxCanvas);
       const seal = element(stage, 'div', '', 'recruit-seal');
       const tenGrid = element(recBox, 'div', '', 'gacha-ten-grid hidden');
       const caption = element(recBox, 'h3', '', 'pack-caption center-text');
@@ -604,6 +527,7 @@ export function routePanel(p, select, launch) {
       const shareSlot = element(recBox, 'div', '', 'gacha-share-slot');
 
       function paintRecruitState(res) {
+        stage.dataset.unopened = res ? 'false' : 'true';
         seal.textContent = '';
         tenGrid.textContent = '';
         shareSlot.textContent = '';
@@ -632,7 +556,7 @@ export function routePanel(p, select, launch) {
               subText.textContent = `同时获得 +${res.totalGold} 金币，传说物品已自动收入配队！`;
             } else {
               caption.textContent = `十连招募完成 · 共获 +${res.totalGold} 金币`;
-              subText.textContent = poolStatus.allOwned ? '传说奖池已全部集齐' : `距保底还差 ${Math.max(1, RECRUIT_PITY - (p.recruitPity || 0))} 抽`;
+              subText.textContent = '';
             }
           } else {
             const first = res.results[0];
@@ -681,126 +605,19 @@ export function routePanel(p, select, launch) {
       }
       paintRecruitState(recruitResult);
 
-      function playGachaAnimation(res, onDone) {
-        stopGachaAnim();
-        const isRare = res.newItems && res.newItems.length > 0;
-        const isTen = res.count === 10;
-        const ctx = fxCanvas.getContext('2d');
-        const cx = 120, cy = 48;
-        const particles = Array.from({ length: isRare ? 52 : isTen ? 38 : 26 }, () => {
-          const ang = Math.random() * Math.PI * 2;
-          const dist = 48 + Math.random() * 64;
-          return {
-            ang, dist,
-            speed: 0.9 + Math.random() * 1.4,
-            size: 2 + Math.random() * 2.6,
-            color: isRare ? (Math.random() < 0.55 ? '#ffaa38' : '#fff0b3') : (Math.random() < 0.6 ? '#ffd87a' : '#fff4cc'),
-          };
-        });
-        let revealed = false;
-        let finished = false;
-        const start = performance.now();
-        tenGrid.classList.add('hidden');
-        stage.classList.remove('compact');
-        seal.classList.add('gacha-charge');
-        caption.textContent = isTen ? '十连征召令开启中…' : '正在开启征召令…';
-        subText.textContent = '轻点可跳过动画';
-        sound.unlock();
-        sound.playGachaCharge();
-        triggerHaptic('light');
-
-        const finishNow = () => {
-          if (finished) return;
-          finished = true;
-          stopGachaAnim();
-          stage.onclick = null;
-          ctx.clearRect(0, 0, 240, 96);
-          recruitResult = res;
-          if (!revealed) {
-            sound.playGachaReveal(isRare);
-            triggerHaptic(isRare ? 'heavy' : 'medium');
-          }
-          onDone();
-        };
-        stage.onclick = finishNow;
-
-        const tick = (now) => {
-          if (finished) return;
-          const t = (now - start) / 1000;
-          ctx.clearRect(0, 0, 240, 96);
-          if (t < 0.65) {
-            const k = t / 0.65;
-            for (const pt of particles) {
-              const r = pt.dist * (1 - k * 0.82);
-              const a = pt.ang + k * 2.6 * pt.speed;
-              ctx.globalAlpha = 0.25 + k * 0.75;
-              ctx.fillStyle = pt.color;
-              ctx.beginPath();
-              ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, pt.size * (0.7 + k * 0.5), 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.globalAlpha = 0.2 + k * 0.5;
-            ctx.strokeStyle = isRare ? '#ff9d2e' : '#ffd87a';
-            ctx.lineWidth = 2 + k * 3;
-            ctx.beginPath();
-            ctx.arc(cx, cy, 44 - k * 8, 0, Math.PI * 2);
-            ctx.stroke();
-          } else {
-            if (!revealed) {
-              revealed = true;
-              sound.playGachaReveal(isRare);
-              triggerHaptic(isRare ? 'heavy' : 'medium');
-              paintRecruitState(res);
-            }
-            const b = Math.min(1, (t - 0.65) / 0.75);
-            if ((isRare || isTen) && b < 0.85) {
-              ctx.save();
-              ctx.translate(cx, cy);
-              ctx.rotate(b * 0.7);
-              ctx.globalAlpha = (1 - b / 0.85) * (isRare ? 0.58 : 0.34);
-              ctx.fillStyle = isRare ? '#ffaa38' : '#ffd87a';
-              const rays = isTen ? 10 : 8;
-              for (let i = 0; i < rays; i++) {
-                ctx.rotate((Math.PI * 2) / rays);
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.lineTo(-7, -116);
-                ctx.lineTo(7, -116);
-                ctx.closePath();
-                ctx.fill();
-              }
-              ctx.restore();
-            }
-            ctx.globalAlpha = Math.max(0, 1 - b);
-            ctx.strokeStyle = isRare ? '#ffae42' : '#ffe29c';
-            ctx.lineWidth = 4 * (1 - b) + 1;
-            ctx.beginPath();
-            ctx.arc(cx, cy, 36 + b * 74, 0, Math.PI * 2);
-            ctx.stroke();
-            for (const pt of particles) {
-              const r = 18 + b * pt.dist * 1.45 * pt.speed;
-              ctx.fillStyle = pt.color;
-              ctx.beginPath();
-              ctx.arc(cx + Math.cos(pt.ang) * r, cy + Math.sin(pt.ang) * r, pt.size * (1 - b * 0.6), 0, Math.PI * 2);
-              ctx.fill();
-            }
-            if (b >= 1) { finishNow(); return; }
-          }
-          ctx.globalAlpha = 1;
-          gachaRaf = requestAnimationFrame(tick);
-        };
-        gachaRaf = requestAnimationFrame(tick);
-      }
-
       const runRecruit = (mode) => {
-        if (gachaBusy) return;
+        if (recruitment) return;
         const res = doRecruit(p, mode);
         if (!res) return;
-        gachaBusy = true;
         unlockAchievement('first_recruit');
         syncGlobalGold();
-        playGachaAnimation(res, () => {
-          gachaBusy = false;
+        tenGrid.classList.add('hidden');
+        shareSlot.textContent = '';
+        caption.textContent = '';
+        subText.textContent = '轻点跳过';
+        recruitment = startRecruitReveal(stage, res, () => {
+          recruitment = null;
+          recruitResult = res;
           render();
         });
       };
@@ -811,6 +628,9 @@ export function routePanel(p, select, launch) {
       } else {
         element(recBox, 'p', '★ 传说已集齐', 'recruit-pity');
       }
+
+      recBox.querySelector('.recruit-pity').dataset.progress =
+        String(poolStatus.allOwned ? 1 : Math.min(1, (p.recruitPity || 0) / RECRUIT_PITY));
 
       // 主抽卡双大键：左键单抽（今日首抽免费，用完切 40 金币），右键金色主按钮 10 连抽
       const pullRow = element(recBox, 'div', '', 'gacha-pull-row');
@@ -876,39 +696,42 @@ export function routePanel(p, select, launch) {
     } else {
       const listBox = element(wrap, 'div', '', 'supply-box');
       listBox.dataset.guide = 'supply-list';
-      element(listBox, 'p', '用守夜积攒的金币兑换防线蓝图与军备；传说物品请在「每日招募」获取。');
+      element(listBox, 'p', '用守夜积攒的金币兑换防线蓝图与军备；传说物品可在「补给」中招募。');
       if (missingArmory) {
-        itemCard(listBox, missingArmory, ARMORY_PRICE + ' 金币', () => {
+        const card = itemCard(listBox, missingArmory, ARMORY_PRICE + ' 金币', () => {
           if (claimArmory(p, missingArmory, ARMORY_PRICE)) {
             message = '已兑换 · ' + ITEM_NAMES[missingArmory];
             render();
           }
         }, p.gold < ARMORY_PRICE);
+        card.dataset.price = ARMORY_PRICE;
       }
       for (const id of ['snare_traps', 'flame_gate']) {
         const owned = p.supplyOwned.includes(id);
         const price = SUPPLY_PRICES[id];
-        itemCard(listBox, id, owned ? '已拥有' : price + ' 金币' + (p.gold < price ? ' · 尚缺 ' + (price - p.gold) : ''), () => {
+        const card = itemCard(listBox, id, owned ? '已拥有' : price + ' 金币' + (p.gold < price ? ' · 尚缺 ' + (price - p.gold) : ''), () => {
           if (owned || p.gold < price) return;
           if (buySupplyItem(p, id)) {
             message = '已兑换 · ' + ITEM_NAMES[id];
             render();
           }
         }, owned || p.gold < price);
+        card.dataset.price = price;
+        card.dataset.owned = String(owned);
       }
     }
   }
 
   function render(index = selected) {
-    stopGachaAnim();
+    recruitment?.cancel();
+    recruitment = null;
     selected = index;
     panel.textContent = '';
     panel.dataset.page = page;
     document.body.classList.toggle('subpage-open', !panel.hidden && page !== 'map');
     const totalStars = Array.isArray(p.stars) ? p.stars.reduce((s, n) => s + (n || 0), 0) : 0;
-    document.getElementById('atlas-progress').textContent = totalStars > 0
-      ? `${p.cleared} / ${OUTPOSTS.length} 已点亮 · ★ ${totalStars} / ${OUTPOSTS.length * 3}`
-      : `${p.cleared} / ${OUTPOSTS.length} 已点亮`;
+    document.getElementById('atlas-progress').textContent =
+      p.cleared + ' / ' + OUTPOSTS.length + ' 已点亮  ·  ★ ' + totalStars + ' / ' + OUTPOSTS.length * 3;
     syncGlobalGold();
     if (page === 'map') mapPage(OUTPOSTS[selected]);
     else {
