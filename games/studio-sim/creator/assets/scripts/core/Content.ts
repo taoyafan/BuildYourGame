@@ -268,12 +268,29 @@ function gainedBlocks(state: any, event: any) {
   return blocks;
 }
 
-// Ready-made names: the form shows one, and leaving the field empty keeps it.
-const STUDIO_NAMES = ['日光工作室', '小灯塔工作室', '纸飞机游戏', '橙子味工作室', '晚风游戏', '星屑工作室', '慢火车游戏', '白鸽工作室', '半盏茶游戏', '山海工作室', '萤火虫游戏', '北窗工作室'];
+// Ready-made names. The picker shows a few at a time; there is no free-text field to moderate.
+const STUDIO_NAMES = ['造游工坊', '日光工作室', '小灯塔工作室', '纸飞机游戏', '橙子味工作室', '晚风游戏', '星屑工作室', '慢火车游戏', '白鸽工作室', '半盏茶游戏', '山海工作室', '萤火虫游戏', '北窗工作室'];
 const TITLE_FIRST = ['星落', '雾港', '回声', '白夜', '潮汐', '灯塔', '风语', '深空', '纸鸢', '霜华', '远航', '浮岛', '琥珀', '钟楼', '萤火', '沙海', '雪原', '花园', '月台', '海盐'];
 const TITLE_LAST = ['物语', '旅人', '回廊', '序章', '日记', '小镇', '彼岸', '方舟', '秘境', '归途', '来信', '之歌'];
 const pickOne = (list: string[]) => list[Math.floor(Math.random() * list.length)];
 export const randomStudioName = () => pickOne(STUDIO_NAMES);
+
+function nameBatch(pool: string[], batch: number, count: number) {
+  if (!pool.length) return [];
+  const start = ((batch % pool.length) + pool.length) % pool.length;
+  return Array.from({ length: Math.min(count, pool.length) }, (_, index) => pool[(start + index) % pool.length]);
+}
+
+export function studioNameChoices(batch = 0, count = 3) {
+  return nameBatch(STUDIO_NAMES, batch, count);
+}
+
+export function titleNameChoices(state: any, batch = 0, count = 3) {
+  const taken = new Set([...(state.projects || []), ...(state.catalog || [])].map((item: any) => item.name));
+  const pool = TITLE_FIRST.flatMap(first => TITLE_LAST.map(last => first + last)).filter(name => !taken.has(name));
+  return nameBatch(pool, batch, count);
+}
+
 export function randomTitle(state: any) {
   const taken = new Set([...state.projects, ...state.catalog].map((item: any) => item.name));
   for (let tries = 0; tries < 20; tries++) {
@@ -1759,7 +1776,7 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
         if (!seen.planMarketTag && ui.marketModal.group === 'theme') return { anchor: 'modal-legend-0', text: '点任意一个类别标签，可以单独看它的走势，再点一次恢复全部。看完关闭行情回到立项。', tap: 'planMarketTag', tapGroup: 'modal-legend' };
         return null;
       }
-      if (!seen.planName) return explain('planName', 'plan-name', '这里是作品名字：可以直接用推荐名，也可以点输入框自己起一个。');
+      if (!seen.planName) return explain('planName', 'plan-name', '这里是作品名字：从几个推荐名里选一个，点「换一批」可以换一组。');
       if (!seen.planTheme && !ui?.draft?.open?.theme) return { anchor: 'axis-theme', text: '点题材的「调整」，可以切换不同题材、或者调整模块等级。', tap: 'planTheme' };
       if (!seen.planLevel) return ui?.draft?.open?.theme
         ? explain('planLevel', 'plan-level', '每个模块都可以选等级：等级越高内容越丰富、市场越大，工作量也越多；2～4 级会在后续逐步开放。')

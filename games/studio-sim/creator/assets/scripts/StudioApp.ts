@@ -1,7 +1,7 @@
 import {
   _decorator, Component, Node, Canvas, Camera, Color, Layers, UITransform, Label,
   view, screen, ResolutionPolicy, Graphics, Sprite, SpriteFrame, resources, ScrollView,
-  Mask, EditBox, Button, HorizontalTextAlignment, VerticalTextAlignment, Texture2D,
+  Mask, Button, HorizontalTextAlignment, VerticalTextAlignment, Texture2D,
   game as engineGame, Game, tween, Tween, UIOpacity, Vec2, Vec3, BlockInputEvents, AudioClip, AudioSource, EventTouch
 } from 'cc';
 import * as core from './core/Studio';
@@ -135,10 +135,6 @@ export class StudioApp extends Component {
   private brickTip: any = null;
   private activeTouches = new Set<number>();
   private renderPending = false;
-  // A text field has the focus. Every render() destroys and rebuilds the whole screen, which also
-  // destroys the EditBox and closes the soft keyboard. On some devices a deferred redraw lands just
-  // as the keyboard opens, so the field looks like it vanishes before the player can type.
-  private editing = false;
   // Wall-clock gap since the last daily redraw, so the fastest speed does not rebuild the whole screen every frame.
   private tickGap = 0;
   // Menus used to give every card, chip, divider and button its own Graphics component. One shared
@@ -233,8 +229,6 @@ export class StudioApp extends Component {
     this.activeTouches.clear();
     this.staffSwipe = null;
     this.music?.pause();
-    // Leaving the app always closes the soft keyboard; do not keep the input guard armed.
-    this.editing = false;
     this.playing = false;
     this.choosingOfficePage = false;
     this.guidePaused = false;
@@ -262,8 +256,7 @@ export class StudioApp extends Component {
       }
     }
     this.activeTouches.delete(id);
-    // If the player is typing, let editing-did-ended decide when to apply the deferred redraw.
-    if (!this.activeTouches.size && this.renderPending && !this.editing) this.scheduleOnce(() => this.render(), 0);
+    if (!this.activeTouches.size && this.renderPending) this.scheduleOnce(() => this.render(), 0);
   }
 
   update(delta: number) {
@@ -1003,11 +996,6 @@ export class StudioApp extends Component {
     }
     const key = this.routes.map((route: any) => route.menu + (route.id || '') + (route.dim || '')).join('>');
     if (key !== this.scrollKey) this.tip = null;
-    // Keep the focused EditBox alive: defer redraws of the same page until editing ends. A route
-    // change still redraws immediately and clears a stale guard (a few platforms do not dispatch
-    // editing-did-ended), so the screen can never stay frozen on an old page.
-    if (this.editing && key === this.scrollKey) { this.renderPending = true; return; }
-    if (this.editing) this.editing = false;
     this.renderPending = false;
     // Any tutorial note on the main screen freezes the clock, forced taps included. Pausing only for
     // "知道了" notes let the days keep running behind tips that asked the player to go and hire someone.
@@ -1838,11 +1826,9 @@ export class StudioApp extends Component {
     const founder = core.ORIGINS[this.draft.founder] ? this.draft.founder : 'code';
     const picks = [...core.CHARACTERS.m, ...core.CHARACTERS.f];
     const art = picks.includes(this.draft.art) ? this.draft.art : (this.draft.art = picks[0]);
-    this.draft.suggested ||= '造游工坊';
     this.text(body, '一间小屋、一张桌子和10万积蓄，你的开始', 0, 0, inner, 24, 14, colors.ink);
-    this.text(body, '输入你的工作室的名字', 0, 26, inner, 22, 13, colors.danger, true);
-    this.input(body, this.draft.suggested, this.draft.name, 50, 42, value => { this.draft.name = value; });
-    let cursor = 100;
+    this.text(body, '选择你的工作室的名字', 0, 26, inner, 22, 13, colors.danger, true);
+    let cursor = this.namePicker(body, 'studio', 50);
     const height = inner * 190 / 350;
     const preview = this.box(body, 'SetupRoom', 0, cursor, inner, height);
     const room = this.art.ready ? this.art.layout!.home : null;
@@ -1886,7 +1872,7 @@ export class StudioApp extends Component {
     });
     // Keep the action above the home indicator while the form remains scrollable on short screens.
     this.button(this.stage, '成立工作室', 20, this.height - this.bottom - 56, inner, 48, () => {
-      this.apply(core.nameCompany(this.state, this.draft.name.trim() || this.draft.suggested, founder, art));
+      this.apply(core.nameCompany(this.state, this.draft.name, founder, art));
       this.resumeAfterMenu = false;
       this.closeMenu();
     }, true);
@@ -1896,16 +1882,12 @@ export class StudioApp extends Component {
   private renderNewProject(body: Node) {
     const inner = this.width - 40;
     const state = this.state;
-    this.draft.suggested = this.draft.suggested || content.randomTitle(state);
     if (!this.draft.axes) this.draft = { ...core.recommendPlan(state), ...this.draft, axes: core.recommendPlan(state).axes };
     if (!this.draft.crew) this.draft.crew = core.defaultCrew(state);
     if (!this.draft.sequel) this.state.planDraft = JSON.parse(JSON.stringify(this.draft));
-    // Same red prompt the studio form puts over its name field: the title is the one thing on this page
-    // the player has to type, and the filled-in suggestion looks like a value they can keep.
-    this.text(body, '输入作品的名字', 0, 0, inner, 22, 13, colors.danger, true);
-    const nameInput = this.input(body, this.draft.suggested, this.draft.name, 26, 48, value => { this.draft.name = value; if (this.state.planDraft && !this.draft.sequel) this.state.planDraft.name = value; });
-    if (nameInput.node.parent) this.anchors.set('plan-name', nameInput.node.parent);
-    let cursor = 90;
+    // Names come from fixed pools so no free text is stored or shown anywhere in the build.
+    this.text(body, '选择作品的名字', 0, 0, inner, 22, 13, colors.danger, true);
+    let cursor = this.namePicker(body, 'title', 26, 'plan-name');
     if (this.draft.sequel) cursor += this.paragraph(body, '系列续作：沿用原作的玩法类型并继承部分关注，其余方向与模块等级可自由调整，玩家期待更高。', cursor, true);
     const formTop = cursor;
     // Every axis comes filled in (what the company has, or a recommendation) and folded into one line;
@@ -3079,37 +3061,34 @@ export class StudioApp extends Component {
     }
   }
 
-  // Only short names go through an EditBox. Feeding a whole save JSON into one made the label lay out
-  // tens of thousands of characters on the UI thread, which is what froze the export screen.
-  private input(parent: Node, placeholder: string, value: string, y: number, height: number, changed: (value: string) => void) {
-    const width = this.width - 40;
-    const field = this.box(parent, 'InputBackground', 0, y, width, height, colors.paper, 8);
-    const node = this.box(field, 'Input', 12, 5, width - 24, height - 10);
-    node.getComponent(UITransform).setAnchorPoint(0.5, 0.5);
-    node.setPosition(width / 2, -height / 2);
-    node.active = false;
-    const edit = node.addComponent(EditBox);
-    edit.inputMode = EditBox.InputMode.SINGLE_LINE;
-    for (const child of [...node.children]) { child.removeFromParent(); child.destroy(); }
-    edit.textLabel = this.text(node, '', -(width - 24) / 2, -(height - 10) / 2, width - 24, height - 10, 15, colors.ink);
-    edit.placeholderLabel = this.text(node, placeholder, -(width - 24) / 2, -(height - 10) / 2, width - 24, height - 10, 15, colors.muted);
-    edit.textLabel.overflow = Label.Overflow.CLAMP;
-    edit.placeholderLabel.overflow = Label.Overflow.CLAMP;
-    edit.maxLength = 24;
-    edit.string = value;
-    node.on(EditBox.EventType.TEXT_CHANGED, (box: EditBox) => changed(box.string));
-    node.on(EditBox.EventType.EDITING_DID_BEGAN, () => { this.editing = true; });
-    // Ending the edit releases the guard and applies any redraw that was deferred while typing.
-    // Both "finished" and "return" are listened to: some platforms only send one of them.
-    const ended = () => {
-      if (!this.editing) return;
-      this.editing = false;
-      if (this.renderPending) this.scheduleOnce(() => this.render(), 0);
-    };
-    node.on(EditBox.EventType.EDITING_DID_ENDED, ended);
-    node.on(EditBox.EventType.EDITING_RETURN, ended);
-    node.active = true;
-    return edit;
+  // Three fixed names at a time, with a fresh batch on demand. Nothing here accepts typed text, so
+  // there is no player-generated content for the WeChat content-safety rules to cover.
+  private namePicker(parent: Node, kind: 'studio' | 'title', y: number, anchor?: string) {
+    const inner = this.width - 40;
+    const draft = this.draft;
+    const batchKey = kind === 'studio' ? 'studioBatch' : 'titleBatch';
+    const batch = draft[batchKey] || 0;
+    const names = kind === 'studio' ? content.studioNameChoices(batch) : content.titleNameChoices(this.state, batch);
+    if (!names.length) names.push(content.randomTitle(this.state));
+    if (!names.includes(draft.name)) draft.name = names[0];
+    if (kind === 'title' && this.state.planDraft && !draft.sequel) this.state.planDraft.name = draft.name;
+    const gap = 6;
+    const cell = (inner - gap * 2) / 3;
+    names.forEach((name, index) => {
+      const selected = draft.name === name;
+      const node = this.button(parent, name, index * (cell + gap), y, cell, 38, () => {
+        draft.name = name;
+        if (kind === 'title' && this.state.planDraft && !draft.sequel) this.state.planDraft.name = name;
+        this.render();
+      }, selected);
+      if (index === 0 && anchor && node.parent) this.anchors.set(anchor, node);
+    });
+    this.button(parent, '换一批', inner - 82, y + 42, 82, 24, () => {
+      draft[batchKey] = batch + 1;
+      draft.name = '';
+      this.render();
+    });
+    return y + 72;
   }
 
   private openMenu(menu: string, id?: string, critical = false, dim?: string, bottom = false) {
@@ -3374,7 +3353,7 @@ export class StudioApp extends Component {
         case 'share': void this.shareMoment(data.headline, data.detail, data.bookId); break;
         case 'rank-retry': void this.loadPlayerRanking(); break;
         case 'form-submit': {
-          const next = core.startProject(this.state, { ...this.draft, name: this.draft.name.trim() || this.draft.suggested });
+          const next = core.startProject(this.state, { ...this.draft, name: this.draft.name });
           this.routes = [];
           this.resumeAfterMenu = false;
           this.apply(next);
