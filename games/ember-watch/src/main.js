@@ -35,7 +35,7 @@ import {
   createFlameShockwave,
 } from './roguelike.js';
 import {
-  OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_MODIFIERS, createChallengeStages, getDailyChallengeMod,
+  OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, CHALLENGE_MODIFIERS, createChallengeStages, getDailyChallengeMod,
   ENEMY_STATS,
   NIGHT_SALARY,
   campIncomeText,
@@ -1874,12 +1874,13 @@ function endRun(won, withdrawn=false) {
   if(gameState!=='playing' && !(withdrawn && gameState==='shop')) return;
   clearRunCheckpoint();
   const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
+  const challengeWasLit = profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
   const {income,first,endlessBonus,earnedStars,firstPerfect,perfectBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily,fenceHp);
   const totalBattleSec = recordBattleTime(profile, runBattleSec);
   if (daily) {
-    nextFocus = Math.min(9, profile.cleared);
+    freshBeacon = profile.cleared >= 5 && !challengeWasLit && profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
+    nextFocus = freshBeacon ? OUTPOSTS.length : Math.min(9, profile.cleared);
     returnFrom = nextFocus;
-    freshBeacon = false;
   } else {
     returnFrom = activePost.id - 1;
     nextFocus = first ? Math.min(9, activePost.id) : returnFrom;
@@ -1945,6 +1946,7 @@ function endRun(won, withdrawn=false) {
     const bonus = endlessBonus ? `含首战 +${endlessBonus}` : firstPerfect ? `含首次满星 +${perfectBonus}` : '';
     rows.push({ summary:true, title:'金币 +' + income, detail:bonus,
       stats:[[daily ? '守住关数' : '守住夜数', cleared + ' / ' + WAVES.length], ['击退影狼', kills], ['获得金币', '+' + income]] });
+    if (daily && freshBeacon) rows.push({ note:true, title:'星辉岛的烽火已永久点亮' });
     if (info && !pick) {
       const icon = choice || rewardIcon(activePost.id) || profile.armory[0];
       const alternate = choice === 'lance' ? 'arbalest' : 'lance';
@@ -2339,13 +2341,13 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
   }
   submitMainlineStars();
   panel=routePanel(profile,index=>table.select(index),(index,isDaily)=>{
-    activePost=OUTPOSTS[index];
     daily=isDaily;
     if (daily) {
       activePost = OUTPOSTS[2];
       endlessMod = getDailyChallengeMod();
       WAVES = createChallengeStages(endlessMod);
     } else {
+      activePost=OUTPOSTS[index];
       endlessMod = null;
       WAVES = activePost.nights;
     }
@@ -2404,7 +2406,13 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
   shakeIntensity=0;
   document.body.classList.add('view-map');
   if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index),panels.mapActionAt);
-  table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars);
+  panel.setDelayGuide(freshBeacon);
+  table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars,{
+    challengeLit:profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE,
+    ignite:freshBeacon,
+    waiting:()=>!panel.onMap,
+    done:()=>panel.setDelayGuide(false),
+  });
   panel.show(initialPage, initialGroup);
   submitMainlineStars();
   freshBeacon=false;
@@ -2496,7 +2504,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       Object.assign(profile, next);
       nextFocus = Math.min(9, profile.cleared);
       if (table && table.active) {
-        table.show(nextFocus, profile.cleared, nextFocus, profile.stars);
+        table.show(nextFocus, profile.cleared, nextFocus, profile.stars, {challengeLit:profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE});
       }
       if (panel) panel.render();
     },

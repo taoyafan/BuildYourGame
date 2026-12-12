@@ -83,6 +83,8 @@ export const OUTPOSTS = [
 ].map(([name,reward,nights],i)=>({ id:i+1,name,reward,nights:nights.map((n,j)=>({...n,name:name+' · 第 '+(j+1)+' 夜'})) }));
 
 export const CHALLENGE_STAGE_COUNT = 10;
+// Keep a permanent beacon even if more challenge stages are added later.
+export const CHALLENGE_BEACON_STAGE = 10;
 export const CHALLENGE_MODIFIERS = [
   { id: 'swift', name: '疾风狼潮', desc: '双翼快狼增多、整体移速略升', speedMul: 1.08 },
   { id: 'iron', name: '铁甲冲阵', desc: '披甲兽提前并更频繁冲阵，考验破甲与侧腹狙击', speedMul: 1.0 },

@@ -1,3 +1,5 @@
+import { CHALLENGE_BEACON_STAGE } from './campaign.js';
+import { buildSandscape, island } from './sandscape.js';
 import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
@@ -99,153 +101,276 @@ export function buildBattleRoute(scene) {
   };
 }
 
-function stationMarker(index) {
-  const canvas = textureCanvas();
-  canvas.width = 128;
-  canvas.height = 144;
-  const ctx = canvas.getContext('2d');
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({map:texture, depthTest:false, depthWrite:false, fog:false}));
-  sprite.userData.index = index;
-  sprite.renderOrder = 4;
-  function paint(cleared, selected, stars = 0) {
-    const done = index < cleared, locked = index > cleared;
-    const ink = selected ? '#ffdc92' : done ? '#a5f1d4' : locked ? '#acb8c5' : '#ffcb7a';
-    ctx.clearRect(0, 0, 128, 144);
-    ctx.fillStyle = locked ? '#344454' : done ? '#184743' : '#543821';
-    ctx.strokeStyle = ink; ctx.lineWidth = selected ? 7 : 3;
-    ctx.beginPath(); ctx.moveTo(64,7); ctx.lineTo(109,31); ctx.lineTo(109,84);
-    ctx.lineTo(64,119); ctx.lineTo(19,84); ctx.lineTo(19,31); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = 'bold 46px sans-serif';
-    ctx.fillText(String(index+1),64,66);
-    if (done && stars > 0) {
-      ctx.font = 'bold 22px sans-serif';
-      ctx.fillStyle = '#ffd666';
-      ctx.fillText('★'.repeat(stars) + '☆'.repeat(3 - stars), 64, 96);
-    } else {
-      ctx.font = 'bold 22px sans-serif'; ctx.fillText(done ? '已亮' : locked ? '锁定' : '可守',64,94);
-    }
-    sprite.scale.set(selected ? 2.45 : 2.1, selected ? 2.76 : 2.36, 1);
-    texture.needsUpdate = true;
+function stationMarker(index,challenge=false) {
+  const canvas=textureCanvas();
+  canvas.width=192; canvas.height=216;
+  const ctx=canvas.getContext('2d');
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,depthTest:false,depthWrite:false,fog:false,toneMapped:false}));
+  sprite.userData.index=index;
+  sprite.renderOrder=4;
+  function paint(lit,selected,stars) {
+    const accent=lit ? '#ffd37a' : challenge ? '#debcff' : '#fff3c8';
+    ctx.clearRect(0,0,192,216);
+    const fill=ctx.createLinearGradient(0,12,0,195);
+    fill.addColorStop(0,challenge ? '#593f80' : lit ? '#1a6363' : '#9a5029');
+    fill.addColorStop(1,challenge ? '#211939' : lit ? '#09273c' : '#4a1e1a');
+    ctx.beginPath(); ctx.moveTo(96,8); ctx.lineTo(171,44); ctx.lineTo(171,137);
+    ctx.lineTo(96,195); ctx.lineTo(21,137); ctx.lineTo(21,44); ctx.closePath();
+    ctx.strokeStyle='#15253a99'; ctx.lineWidth=14; ctx.stroke();
+    ctx.fillStyle=fill; ctx.fill();
+    ctx.strokeStyle=accent; ctx.lineWidth=selected?9:5; ctx.stroke();
+    ctx.textAlign='center'; ctx.fillStyle='#fff5d4';
+    ctx.font=challenge?'bold 51px sans-serif':'bold 74px sans-serif';
+    ctx.fillText(challenge?'挑战':String(index+1),96,103);
+    ctx.fillStyle=accent;
+    ctx.font='bold 35px sans-serif';
+    ctx.fillText(challenge ? (lit?'已亮':CHALLENGE_BEACON_STAGE+' 关') : lit ? '★'.repeat(stars)+'☆'.repeat(3-stars) : '可守',96,148);
+    const size=selected ? 2.15 : 1.81;
+    sprite.scale.set(size,size*1.125,1);
+    texture.needsUpdate=true;
   }
-  return {sprite, paint};
+  return {sprite,paint};
+}
+
+function glowTexture() {
+  const canvas=textureCanvas();
+  canvas.width=canvas.height=96;
+  const g=canvas.getContext('2d'), fill=g.createRadialGradient(48,48,0,48,48,48);
+  fill.addColorStop(0,'#ffefaaff'); fill.addColorStop(.25,'#ffb83391'); fill.addColorStop(1,'#ff850000');
+  g.fillStyle=fill; g.fillRect(0,0,96,96);
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  return texture;
 }
 
 export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   const world=new THREE.Scene();
-  world.background=new THREE.Color(0x172534);
-  world.fog=new THREE.FogExp2(0x172534,0.023);
-  world.add(new THREE.HemisphereLight(0xe7f6ff,0x50513c,2.1));
-  const sun=new THREE.DirectionalLight(0xffd6aa,2.3);
-  sun.position.set(-9,15,7); world.add(sun);
-  const camera=new THREE.OrthographicCamera(-7,7,10,-10,0.1,120);
-  const positions=[], lights=[], targets=[], markers=[];
-  // The road crosses one river. The central station stands on its span.
-  const span = new THREE.Group();
-  bridge(span);
-  span.scale.set(0.86,1.2,1.58);
-  span.position.set(0,.36,-17.4);
-  world.add(span);
-  part(world,'box',0x38576b,0,-.4,-17.4,33,.4,9);
-  for(let i=0;i<posts.length;i++) {
-    const z=-i*5.8, x=i>=2 && i<=4 ? 0 : Math.sin(i*1.1)*2.4;
-    const pos=new THREE.Vector3(x,0,z);
-    positions.push(pos);
-    const crossing = i >= 2 && i <= 4;
-    if(i!==3) part(world,'rock',i<5?0x91a9a9:0x657282,x,-1.3,z,13,3.3,9);
-    if (!crossing) {
-      const g=landmark(i+1);
-      g.position.copy(pos); g.scale.setScalar(0.66); world.add(g);
-    } else if (i===2) {
-      pine(world,-2.8,z+1,1.6);
-    } else if (i===4) {
-      tower(world,-2.4,z); tower(world,2.4,z);
-    }
-    if(i<5 && i!==3) for(let j=0;j<4;j++) pine(world,x+(j%2?4.2:-4),z+j-2,1.6+j*0.24);
-    const marker = stationMarker(i);
-    marker.sprite.position.set(x,2.85,z);
-    markers.push(marker); targets.push(marker.sprite); world.add(marker.sprite);
-    const beacon=part(world,'cone',0xffb450,x,1.4,z,0.48,1.6,0.48);
-    lights.push(beacon);
-    const target=part(world,'log',stone,x,0,z,3.8,3.4,3.8);
-    target.visible=false; target.userData.index=i; targets.push(target);
-    if(i>0 && i!==3 && i!==4) {
-      const prev=positions[i-1], length=pos.distanceTo(prev);
-      const trail=part(world,'box',0xb1976d,(x+prev.x)/2,0.64,(z+prev.z)/2,0.48,0.13,length);
-      trail.rotation.y=Math.atan2(x-prev.x,z-prev.z);
-    }
+  const camera=new THREE.OrthographicCamera(-7,7,10,-10,.1,120);
+  const positions=posts.map((_,i)=>new THREE.Vector3(i>=2 && i<=4 ? 0 : Math.sin(i*1.1)*2.4,.26,-i*5.8));
+  const revealLandscape=buildSandscape(world,positions);
+  const canvas=renderer.domElement, ray=new THREE.Raycaster();
+  const glow=glowTexture();
+  function halo() {
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,transparent:true,depthWrite:false,
+      toneMapped:false,blending:THREE.AdditiveBlending}));
+    s.renderOrder=2; world.add(s);
+    return s;
   }
-  const ring=new THREE.Mesh(new THREE.RingGeometry(1.27,1.39,40),new THREE.MeshBasicMaterial({color:0xffdc92,side:THREE.DoubleSide}));
-  ring.rotation.x=-Math.PI/2; world.add(ring);
-  const ray=new THREE.Raycaster();
-  let current=0, focus=0, selected=0, active=false, press=null, zoom=1, departure=null;
-  const canvas=renderer.domElement;
-  let completed=0, starList=[];
+  function ringAt(radius) {
+    const r=new THREE.Mesh(new THREE.RingGeometry(radius-.07,radius,64),
+      new THREE.MeshBasicMaterial({color:0xffdf84,transparent:true,depthWrite:false,toneMapped:false}));
+    r.rotation.x=-Math.PI/2;
+    world.add(r);
+    return r;
+  }
+  const ring=ringAt(1.17), wave=ringAt(1), spark=halo();
+  const shardShape=new THREE.OctahedronGeometry(.28);
+  const shardMat=new THREE.MeshBasicMaterial({color:0xffc344,toneMapped:false});
+  const targetShape=new THREE.CylinderGeometry(1.4,1.4,1.5,8);
+  const dotShape=new THREE.CylinderGeometry(.095,.095,.045,6);
+  const baseShape=new THREE.CylinderGeometry(.41,.53,.2,8);
+  const baseMat=new THREE.MeshLambertMaterial({color:0x424362,toneMapped:false});
+  const dots=[],targets=[];
+  const challenge=posts.length;
+  const stations=[...positions,island].map((pos,i)=>{
+    const special=i===challenge;
+    const {sprite,paint}=stationMarker(i,special);
+    sprite.position.copy(pos); sprite.position.y=special ? 4.27 : 3.03;
+    const target=new THREE.Mesh(targetShape,shardMat);
+    target.position.copy(pos); target.position.y=.8;
+    target.visible=false; target.userData.index=i;
+    const base=special ? null : new THREE.Mesh(baseShape,baseMat);
+    if(base) {
+      base.position.copy(pos);
+      base.position.y=i>=2 && i<=4 ? .255 : .09;
+      world.add(base);
+    }
+    const shard=new THREE.Mesh(shardShape,shardMat);
+    shard.position.copy(pos); shard.position.y=special?2.26:.68;
+    shard.scale.y=1.68;
+    const flame=halo();
+    flame.position.copy(shard.position);
+    world.add(target,sprite,shard);
+    if(i>0 && !special) {
+      const trail=new THREE.InstancedMesh(dotShape,shardMat,7);
+      const matrix=new THREE.Matrix4(), point=new THREE.Vector3();
+      for(let j=2;j<=8;j++) {
+        point.lerpVectors(positions[i-1],pos,j/10);
+        trail.setMatrixAt(j-2,matrix.makeTranslation(point.x,point.y,point.z));
+      }
+      trail.computeBoundingSphere();
+      dots[i]=trail; world.add(trail);
+    }
+    return {sprite,paint,target,shard,flame,base};
+  });
+  let current=0,focus=0,selected=0,active=false,press=null,zoom=1,departure=null;
+  let completed=0,stars=[],challengeLit=false,time=0,sequence=null,pan=0;
+  const last=()=>Math.min(completed,posts.length-1);
+  const focusOf=i=>i===challenge ? -island.z/5.8 : i;
+  function repaint() {
+    targets.length=0;
+    stations.forEach(({sprite,paint,target,shard,flame,base},i)=>{
+      const special=i===challenge;
+      const open=special ? completed>=5 : i<=completed;
+      const lit=special ? challengeLit : i<completed;
+      sprite.visible=open;
+      if(base) base.visible=open;
+      if(dots[i]) {
+        dots[i].visible=open;
+        dots[i].count=7;
+      }
+      flame.visible=shard.visible=open && (lit || !special);
+      if(!open) return;
+      targets.push(sprite,target);
+      paint(lit,i===selected,stars[i]||0);
+    });
+    ring.position.copy(selected===challenge ? island : positions[selected]);
+    if(selected===challenge) ring.position.y=.22;
+  }
+  function finishSequence() {
+    if(!sequence) return;
+    const done=sequence.done;
+    sequence=null;
+    revealLandscape(completed,Number(challengeLit));
+    wave.visible=spark.visible=false;
+    ring.visible=true;
+    repaint();
+    done?.();
+  }
   function pick(i) {
-    selected=THREE.MathUtils.clamp(i,0,posts.length-1);
-    focus=selected; ring.position.copy(positions[selected]); ring.position.y=.83;
-    markers.forEach((m,index)=>m.paint(completed,index===selected,starList[index]||0));
+    finishSequence();
+    selected=i===challenge && completed>=5 ? i : THREE.MathUtils.clamp(i,0,last());
+    focus=focusOf(selected);
+    repaint();
     onSelect(selected);
   }
   canvas.addEventListener('pointerdown',e=>{
     if(!active || departure || e.isPrimary===false || e.button!==0) return;
+    finishSequence();
     press={id:e.pointerId,x:e.clientX,y:e.clientY,focus,action:mapActionAt(e.clientX,e.clientY)};
     try {canvas.setPointerCapture(e.pointerId);} catch {}
   });
   canvas.addEventListener('pointermove',e=>{
-    if(press && !press.action && press.id===e.pointerId) focus=THREE.MathUtils.clamp(press.focus+(e.clientY-press.y)/80,0,posts.length-1);
+    if(press && !press.action && press.id===e.pointerId)
+      focus=THREE.MathUtils.clamp(press.focus+(e.clientY-press.y)/80,0,last());
   });
   window.addEventListener('pointerup',e=>{
     if(!press || e.pointerId!==press.id) return;
-    if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<10) {
-      if (press.action) {
-        const action = press.action;
-        press = null;
-        if (mapActionAt(e.clientX,e.clientY) === action) action();
-        return;
-      }
-      const rect=canvas.getBoundingClientRect();
-      ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera);
-      const hit=ray.intersectObjects(targets,false)[0];
-      if(hit) pick(hit.object.userData.index);
-    }
+    const start=press;
     press=null;
+    if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>=10) return;
+    if(start.action) {
+      if(mapActionAt(e.clientX,e.clientY)===start.action) start.action();
+      return;
+    }
+    const rect=canvas.getBoundingClientRect();
+    ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera);
+    const hit=ray.intersectObjects(targets,false)[0];
+    if(hit) pick(hit.object.userData.index);
   });
   function cancelPress(e) {
-    if (press && (e.pointerId === undefined || press.id === e.pointerId)) press=null;
+    if(press && (e.pointerId===undefined || press.id===e.pointerId)) press=null;
   }
   window.addEventListener('pointercancel',cancelPress);
   canvas.addEventListener('lostpointercapture',cancelPress);
   window.addEventListener('blur',cancelPress);
   document.addEventListener('visibilitychange',()=>{if(document.hidden) press=null;});
   canvas.addEventListener('wheel',e=>{
-    if(active && !departure) focus=THREE.MathUtils.clamp(focus+Math.sign(e.deltaY)*0.6,0,posts.length-1);
+    if(!active || departure) return;
+    finishSequence();
+    focus=THREE.MathUtils.clamp(focus+Math.sign(e.deltaY)*.6,0,last());
   });
+
+  function animateLight(dt) {
+    const pulse=.5+.5*Math.sin(time*3);
+    ring.material.opacity=.74+.26*pulse;
+    stations.forEach(({shard,flame},i)=>{
+      if(!flame.visible) return;
+      const next=i===completed && i!==challenge;
+      shard.rotation.y=time*1.6;
+      shard.scale.x=shard.scale.z=next ? .52 : 1;
+      shard.scale.y=next ? .95 : 1.68;
+      flame.scale.setScalar(next ? 1.12+.75*pulse : 1.88+.22*pulse);
+      flame.material.opacity=next ? .26+.32*pulse : .8;
+    });
+    if(!sequence) return;
+    if(sequence.waiting()) {
+      stations[sequence.from].shard.scale.setScalar(0);
+      stations[sequence.from].flame.scale.setScalar(0);
+      return;
+    }
+    const {from}=sequence;
+    sequence.age+=dt;
+    const t=sequence.age;
+    const start=stations[from],end=stations[selected];
+    const travel=THREE.MathUtils.smoothstep(t,.48,1.54);
+    const size=THREE.MathUtils.smoothstep(t,0,.34);
+    const spread=THREE.MathUtils.smoothstep(t,0,.93);
+    if(from===challenge) revealLandscape(completed,spread);
+    else revealLandscape(completed,Number(challengeLit),spread,THREE.MathUtils.smoothstep(travel,.25,.98));
+    start.flame.scale.setScalar(size*(2.4+3.4*Math.sin(Math.min(1,t)*Math.PI)));
+    start.shard.scale.multiplyScalar(size);
+    wave.visible=t<.95;
+    wave.position.copy(start.shard.position); wave.position.y=.31;
+    wave.scale.setScalar(.18+2.22*Math.min(1,t/.95));
+    wave.material.opacity=Math.max(0,1-t/.95);
+    if(from!==selected) {
+      current=THREE.MathUtils.lerp(from,selected,travel);
+      end.sprite.visible=end.base.visible=travel>.72;
+      end.flame.visible=end.shard.visible=travel>.82;
+      dots[selected].count=THREE.MathUtils.clamp(Math.floor(travel*10)-1,0,7);
+      spark.visible=t>.35 && travel<1;
+      spark.position.lerpVectors(start.shard.position,end.shard.position,travel);
+      spark.position.y+=.45*Math.sin(Math.PI*travel);
+      spark.scale.setScalar(2.26);
+    }
+    ring.visible=travel>.8;
+    if(t>=1.65) finishSequence();
+  }
   return {
     get active(){return active;},
-    show(index,cleared,from=index,stars=[]) {
-      active=true; completed=cleared; starList=Array.isArray(stars)?stars:[]; press=null; zoom=1; departure=null; current=from;
-      lights.forEach((b,i)=>{b.visible=i<cleared;});
+    show(index,cleared,from=index,ratings=[],options={}) {
+      finishSequence();
+      active=true; completed=cleared; stars=ratings; challengeLit=Boolean(options.challengeLit);
+      press=null; zoom=1; departure=null;
+      wave.visible=spark.visible=false; ring.visible=true;
+      const mainIgnition=options.ignite && from!==challenge;
+      revealLandscape(completed,Number(challengeLit && !(options.ignite && from===challenge)),
+        mainIgnition ? 0 : 1,mainIgnition ? 0 : 1);
+      current=from===challenge && completed>=5 ? focusOf(from) : THREE.MathUtils.clamp(from,0,last());
+      pan=from===challenge && completed>=5 ? island.x : 0;
       pick(index);
+      if(options.ignite) {
+        sequence={from,age:0,waiting:options.waiting||(()=>false),done:options.done};
+        ring.visible=false;
+        if(from!==selected) {
+          const next=stations[selected];
+          next.sprite.visible=next.shard.visible=next.flame.visible=next.base.visible=false;
+          dots[selected].count=0;
+        }
+      }
     },
-    hide() {
-      active=false; press=null; departure=null;
-    },
+    hide(){finishSequence(); active=false; press=null; departure=null;},
     select:pick,
-    depart(callback){ if(!departure) { press=null; focus=selected; departure=callback; } },
+    depart(callback){if(!departure){finishSequence(); press=null; focus=focusOf(selected); departure=callback;}},
     render(dt) {
-      current=THREE.MathUtils.lerp(current,focus,1-Math.exp(-7*dt));
+      time+=dt;
+      if(!sequence) current=THREE.MathUtils.lerp(current,focus,1-Math.exp(-7*dt));
+      animateLight(dt);
       const aspect=window.innerWidth/Math.max(1,window.innerHeight);
       if(departure) zoom+=dt*1.4;
       const half=Math.max(5,4.8/aspect)/zoom;
       camera.top=half; camera.bottom=-half; camera.left=-half*aspect; camera.right=half*aspect;
       camera.updateProjectionMatrix();
       const z=-current*5.8, lower=Math.floor(current);
-      const x=THREE.MathUtils.lerp(positions[lower].x,positions[Math.min(lower+1,posts.length-1)].x,current-lower);
+      const islandWeight=selected===challenge ? 1-THREE.MathUtils.smoothstep(Math.abs(current-focusOf(challenge)),0,1) : 0;
+      pan=THREE.MathUtils.lerp(pan,island.x*islandWeight,1-Math.exp(-7*dt));
+      const x=pan+THREE.MathUtils.lerp(positions[lower].x,positions[Math.min(lower+1,posts.length-1)].x,current-lower);
       camera.position.set(x+5,16,z+13); camera.lookAt(x,0,z+1.5);
       renderer.render(world,camera);
-      if(departure && zoom>=1.65) { const go=departure; active=false; press=null; departure=null; go(); }
+      if(departure && zoom>=1.65) {const go=departure; active=false; press=null; departure=null; go();}
     }
   };
 }

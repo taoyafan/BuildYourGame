@@ -1,5 +1,5 @@
 import { itemKind } from './item-icons.js';
-import { OUTPOSTS, CHALLENGE_STAGE_COUNT, getDailyChallengeMod } from './campaign.js';
+import { OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, getDailyChallengeMod } from './campaign.js';
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openShareModal, openFollowGuide } from './share-follow.js';
@@ -85,6 +85,7 @@ export function routePanel(p, select, launch) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
   let selected = 0, page = 'map', group = 'all', supplyTab = 'armory', supplyStep = 0, busy = false, message = '';
+  let delayGuide = false;
   let slotPopup = null;
   let recruitResult = null;
   let recruitment = null;
@@ -124,10 +125,10 @@ export function routePanel(p, select, launch) {
   }
   function syncSpotlight() {
     clearSpotlight();
-    if (panel.hidden || !p.guide) return;
+    if (panel.hidden || !p.guide || (delayGuide && page === 'map')) return;
     const g = p.guide;
     requestAnimationFrame(() => {
-      if (panel.hidden || !p.guide) return;
+      if (panel.hidden || !p.guide || (delayGuide && page === 'map')) return;
       if (g === 'leader') {
         if (page === 'map') {
           showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '点「配队」查看刚加入的首发同伴。');
@@ -167,7 +168,7 @@ export function routePanel(p, select, launch) {
       } else if (g === 'endless') {
         if (page !== 'map') { page = 'map'; render(); return; }
         const mod = getDailyChallengeMod();
-        showSpotlight(panel.querySelector('[data-guide="open-endless"]'), `「挑战模式」已开放！共 ${CHALLENGE_STAGE_COUNT} 关，今日主题「${mod.name}」，每日首战额外 +15 金币，成绩计入挑战榜。`, { label: '知道了' });
+        showSpotlight(panel.querySelector('[data-guide="open-endless"]'), `「挑战模式」已开放！共 ${CHALLENGE_STAGE_COUNT} 关，今日主题「${mod.name}」，每日首战额外 +15 金币，通关点亮石桥旁的星辉岛。`, { label: '知道了' });
       }
     });
   }
@@ -221,6 +222,7 @@ export function routePanel(p, select, launch) {
   }
   function begin(daily) {
     if (busy || (!daily && selected > p.cleared)) return;
+    if (daily && (p.cleared < 5 || (p.cleared >= 7 && !p.armory.length))) return;
     busy = true;
     document.body.classList.remove('subpage-open');
     clearSpotlight();
@@ -234,7 +236,22 @@ export function routePanel(p, select, launch) {
     return false;
   }
   function mapPage(post) {
-    const open = selected <= p.cleared;
+    if (selected === OUTPOSTS.length) {
+      const mod = getDailyChallengeMod();
+      const lit = p.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
+      heading(panel, '挑战 · 共 ' + CHALLENGE_STAGE_COUNT + ' 关', '星辉岛', false);
+      element(panel, 'p', mod.name + ' · ' + mod.desc, 'post-intel');
+      element(panel, 'p', '最高 ' + p.bestEndlessNight + ' 关 · ' +
+        (lit ? '岛上烽火已永久点亮' : '通关第 ' + CHALLENGE_BEACON_STAGE + ' 关永久点亮'), 'route-reward');
+      const nav = element(panel, 'div', '', 'route-nav');
+      button(nav, '‹', () => select(3), 'step').setAttribute('aria-label', '桥面');
+      button(nav, '开始挑战', () => begin(true), 'march', p.cleared >= 7 && !p.armory.length);
+      button(nav, '›', () => select(4), 'step').setAttribute('aria-label', '北岸桥头堡');
+      const tabs = element(panel, 'div', '', 'kit-tabs');
+      button(tabs, '配队', () => changePage('pack'));
+      button(tabs, '返回主线', () => select(Math.min(p.cleared,OUTPOSTS.length-1)));
+      return;
+    }
     heading(panel, ['雪原','石桥','峡谷'][post.id <= 2 ? 0 : post.id <= 5 ? 1 : 2] + ' · 据点 ' + post.id + ' · 共 ' + post.nights.length + ' 夜', post.name, false);
     const intel = [
       '独狼近扑，末夜出现赤眸狼。',
@@ -265,8 +282,8 @@ export function routePanel(p, select, launch) {
     } else {
       const nav = element(panel, 'div', '', 'route-nav');
       button(nav, '‹', () => select(selected - 1), 'step', selected === 0).setAttribute('aria-label', '上一据点');
-      button(nav, open ? '出　征' : '守住前一据点后开放', () => begin(false), 'march', !open);
-      button(nav, '›', () => select(selected + 1), 'step', selected === OUTPOSTS.length - 1).setAttribute('aria-label', '下一据点');
+      button(nav, '出　征', () => begin(false), 'march');
+      button(nav, '›', () => select(selected + 1), 'step', selected >= Math.min(p.cleared, OUTPOSTS.length - 1)).setAttribute('aria-label', '下一据点');
     }
     const tabs = element(panel, 'div', '', 'kit-tabs');
     const pack = button(tabs, '配队', () => {
@@ -742,6 +759,11 @@ export function routePanel(p, select, launch) {
     syncSpotlight();
   }
   return {
+    get onMap() { return page === 'map' && !panel.hidden; },
+    setDelayGuide(value) {
+      delayGuide = value;
+      if (!value && !busy && !panel.hidden && page === 'map') syncSpotlight();
+    },
     show(initialPage = 'map', initialGroup = 'all', initialSupplyTab = '') {
       busy = false;
       page = initialPage;
