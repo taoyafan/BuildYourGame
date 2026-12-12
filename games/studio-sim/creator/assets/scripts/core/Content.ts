@@ -269,9 +269,27 @@ function gainedBlocks(state: any, event: any) {
 }
 
 // Ready-made names. The picker shows a few at a time; there is no free-text field to moderate.
-const STUDIO_NAMES = ['造游工坊', '日光工作室', '小灯塔工作室', '纸飞机游戏', '橙子味工作室', '晚风游戏', '星屑工作室', '慢火车游戏', '白鸽工作室', '半盏茶游戏', '山海工作室', '萤火虫游戏', '北窗工作室'];
-const TITLE_FIRST = ['星落', '雾港', '回声', '白夜', '潮汐', '灯塔', '风语', '深空', '纸鸢', '霜华', '远航', '浮岛', '琥珀', '钟楼', '萤火', '沙海', '雪原', '花园', '月台', '海盐'];
-const TITLE_LAST = ['物语', '旅人', '回廊', '序章', '日记', '小镇', '彼岸', '方舟', '秘境', '归途', '来信', '之歌'];
+const STUDIO_NAMES = ['造游工坊', '日光工作室', '小灯塔工作室', '纸飞机游戏', '橙子味工作室', '晚风游戏', '星屑工作室', '慢火车游戏', '白鸽工作室', '半盏茶游戏', '山海工作室', '萤火虫游戏', '北窗工作室', '青柠工作室', '夜航船游戏', '白鲸工作室', '拾光游戏', '雨伞工作室', '黑猫游戏', '薄荷工作室', '羽毛笔游戏', '暖炉工作室', '折纸游戏', '岛屿工作室', '葡萄工作室', '月光游戏', '向日葵工作室', '齿轮游戏', '云朵工作室', '琥珀虫游戏'];
+const TITLE_FIRST = ['星落', '雾港', '回声', '白夜', '潮汐', '灯塔', '风语', '深空', '纸鸢', '霜华', '远航', '浮岛', '琥珀', '钟楼', '萤火', '沙海', '雪原', '花园', '月台', '海盐', '雨巷', '孤岛', '晨雾', '暮云', '霜月', '荒野', '流萤', '折光', '晚钟', '青藤', '残雪', '旧梦', '长夜', '晨曦', '行云', '落叶'];
+const TITLE_LAST = ['物语', '旅人', '回廊', '序章', '日记', '小镇', '彼岸', '方舟', '归途', '来信', '之歌', '传奇', '编年', '手记', '迷宫', '行者', '纪事', '篇章', '余响', '图鉴', '面具', '书信', '都市', '边陲'];
+// Imagery tied to each genre/setting tag, so a fantasy run reads as 秘境物语 rather than generic filler.
+const TOPIC_WORDS: Record<string, string[]> = {
+  奇幻: ['秘境', '魔法', '龙鳞', '星辉', '晶石', '咒语'],
+  科幻: ['星舰', '机械', '轨道', '芯片', '合金', '真空'],
+  末日: ['废土', '余烬', '避难', '残阳', '锈城', '灰烬'],
+  悬疑: ['迷雾', '真相', '暗巷', '谜题', '回声', '无声'],
+  武侠: ['江湖', '剑影', '山门', '长风', '刀客', '古道'],
+  校园: ['夏末', '课桌', '社团', '蝉鸣', '校道', '晚自修'],
+  动作: ['疾风', '连击', '拳影', '烈焰'],
+  射击: ['弹幕', '准星', '火线', '狙击'],
+  跳跃: ['云端', '阶梯', '飞跃', '浮台'],
+  策略: ['棋局', '谋略', '阵线', '帷幕'],
+  解谜: ['机关', '密钥', '迷宫', '推理'],
+  经营: ['工坊', '商路', '账本', '契约'],
+  叙事: ['长信', '独白', '篇章', '抉择'],
+  文字: ['墨迹', '书页', '铅字', '行间'],
+  RPG: ['远征', '羁绊', '命运', '成长']
+};
 const pickOne = (list: string[]) => list[Math.floor(Math.random() * list.length)];
 export const randomStudioName = () => pickOne(STUDIO_NAMES);
 
@@ -309,10 +327,11 @@ export function titleNameChoices(state: any, batch = 0, count = 3, draft?: any) 
   const taken = new Set([...(state.projects || []), ...(state.catalog || [])].map((item: any) => item.name));
   const axes = draft?.axes || {};
   const tagsOf = (ids: string[]) => uniq((ids || []).flatMap((id: string) => (core.MODULES as any)[id]?.tags?.slice(0, 1) || []));
-  // Words from the genre and setting the player actually picked, mixed with the generic pool.
-  const topical = uniq([...tagsOf(axes.theme), ...tagsOf(axes.core)]);
+  // Genre/setting tags plus their imagery feed the front; tags may also close a name, generic words never crowd it out.
+  const tags = uniq([...tagsOf(axes.theme), ...tagsOf(axes.core)]);
+  const topical = uniq([...tags, ...tags.flatMap(tag => TOPIC_WORDS[tag] || [])]);
   const fronts = uniq([...topical, ...TITLE_FIRST]);
-  const backs = uniq([...TITLE_LAST, ...topical]);
+  const backs = uniq([...TITLE_LAST, ...tags]);
   const rand = batchRandom(batch);
   const candidates = shuffled(fronts.flatMap(front => backs
     .filter(back => back !== front && (!topical.length || topical.indexOf(front) >= 0 || topical.indexOf(back) >= 0))
