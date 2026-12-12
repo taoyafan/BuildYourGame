@@ -275,20 +275,60 @@ const TITLE_LAST = ['物语', '旅人', '回廊', '序章', '日记', '小镇', 
 const pickOne = (list: string[]) => list[Math.floor(Math.random() * list.length)];
 export const randomStudioName = () => pickOne(STUDIO_NAMES);
 
-function nameBatch(pool: string[], batch: number, count: number) {
-  if (!pool.length) return [];
-  const start = ((batch % pool.length) + pool.length) % pool.length;
-  return Array.from({ length: Math.min(count, pool.length) }, (_, index) => pool[(start + index) % pool.length]);
+// Shuffle seeded by the batch: one batch renders identically on every redraw, while "换一批" jumps to a
+// different, non-adjacent set. A bare Math.random would reshuffle on every render and drop the selection.
+function batchRandom(batch: number) {
+  let s = ((batch + 1) * 2654435761) >>> 0 || 1;
+  return () => {
+    s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
 }
+function shuffled<T>(list: T[], rand: () => number): T[] {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+const uniq = (list: string[]) => Array.from(new Set(list.filter(Boolean)));
 
 export function studioNameChoices(batch = 0, count = 3) {
-  return nameBatch(STUDIO_NAMES, batch, count);
+  const names = shuffled(STUDIO_NAMES, batchRandom(batch)).slice(0, Math.min(count, STUDIO_NAMES.length));
+  // A fresh company still opens on 造游工坊; later batches are free to move on.
+  if (batch === 0) {
+    const at = names.indexOf('造游工坊');
+    if (at > 0) { names.splice(at, 1); names.unshift('造游工坊'); }
+    else if (at < 0) names[0] = '造游工坊';
+  }
+  return names;
 }
 
-export function titleNameChoices(state: any, batch = 0, count = 3) {
+export function titleNameChoices(state: any, batch = 0, count = 3, draft?: any) {
   const taken = new Set([...(state.projects || []), ...(state.catalog || [])].map((item: any) => item.name));
-  const pool = TITLE_FIRST.flatMap(first => TITLE_LAST.map(last => first + last)).filter(name => !taken.has(name));
-  return nameBatch(pool, batch, count);
+  const axes = draft?.axes || {};
+  const tagsOf = (ids: string[]) => uniq((ids || []).flatMap((id: string) => (core.MODULES as any)[id]?.tags?.slice(0, 1) || []));
+  // Words from the genre and setting the player actually picked, mixed with the generic pool.
+  const topical = uniq([...tagsOf(axes.theme), ...tagsOf(axes.core)]);
+  const fronts = uniq([...topical, ...TITLE_FIRST]);
+  const backs = uniq([...TITLE_LAST, ...topical]);
+  const rand = batchRandom(batch);
+  const candidates = shuffled(fronts.flatMap(front => backs
+    .filter(back => back !== front && (!topical.length || topical.indexOf(front) >= 0 || topical.indexOf(back) >= 0))
+    .map(back => ({ name: front + back, front, back }))), rand)
+    .filter(item => !taken.has(item.name));
+  const picked: { name: string; front: string; back: string }[] = [];
+  const usedFront = new Set<string>();
+  const usedBack = new Set<string>();
+  for (const item of candidates) {
+    if (usedFront.has(item.front) || usedBack.has(item.back)) continue;
+    picked.push(item);
+    usedFront.add(item.front);
+    usedBack.add(item.back);
+    if (picked.length >= count) break;
+  }
+  return picked.map(item => item.name);
 }
 
 export function randomTitle(state: any) {

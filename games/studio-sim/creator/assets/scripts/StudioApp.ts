@@ -3068,7 +3068,7 @@ export class StudioApp extends Component {
     const draft = this.draft;
     const batchKey = kind === 'studio' ? 'studioBatch' : 'titleBatch';
     const batch = draft[batchKey] || 0;
-    const names = kind === 'studio' ? content.studioNameChoices(batch) : content.titleNameChoices(this.state, batch);
+    const names = kind === 'studio' ? content.studioNameChoices(batch) : content.titleNameChoices(this.state, batch, 3, draft);
     if (!names.length) names.push(content.randomTitle(this.state));
     if (!names.includes(draft.name)) draft.name = names[0];
     if (kind === 'title' && this.state.planDraft && !draft.sequel) this.state.planDraft.name = draft.name;
