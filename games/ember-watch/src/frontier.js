@@ -1,3 +1,4 @@
+import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 const materialCache = new Map();
@@ -99,7 +100,7 @@ export function buildBattleRoute(scene) {
 }
 
 function stationMarker(index) {
-  const canvas = document.createElement('canvas');
+  const canvas = textureCanvas();
   canvas.width = 128;
   canvas.height = 144;
   const ctx = canvas.getContext('2d');
@@ -229,7 +230,7 @@ export function createSandTable(renderer,posts,onSelect) {
     depart(callback){ if(!departure) { press=null; focus=selected; departure=callback; } },
     render(dt) {
       current=THREE.MathUtils.lerp(current,focus,1-Math.exp(-7*dt));
-      const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);
+      const aspect=window.innerWidth/Math.max(1,window.innerHeight);
       if(departure) zoom+=dt*1.4;
       const half=Math.max(5,4.8/aspect)/zoom;
       camera.top=half; camera.bottom=-half; camera.left=-half*aspect; camera.right=half*aspect;

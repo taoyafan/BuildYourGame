@@ -8,18 +8,29 @@
 ```powershell
 npm --prefix games/ember-watch install
 npm --prefix games/ember-watch run build:xhs
+npm --prefix games/ember-watch run build:taptap
+npm --prefix games/ember-watch run build:wechat
+node --test games/ember-watch/test/canvas-ui.test.mjs
 ```
 
 用任意静态服务器托管 `games/ember-watch` 目录后访问：
 - 可玩 Demo：`index.html`
 - 狼模型与风格预览：`preview-wolf.html`
 
+### 三端共用界面
+
+- 小红书和 TapTap H5 分别生成 `dist/xiaohongshu/pkg` 和 `dist/taptap/pkg`。用静态服务器托管对应目录即可本地检查。
+- 微信小游戏工程生成在 `dist/wechat`。在微信开发者工具中按小游戏导入该目录。默认用 `touristappid`，需要正式项目时在构建前设置环境变量 `WECHAT_APP_ID`。构建不上传。
+- [共用界面](src/game-ui.js)管理 HUD、反馈、面板和安全区。[面板](src/canvas-panel.js)用同一组逻辑坐标绘制并处理输入，[图标](src/item-icons.js)按物品 ID 复用。新增物品时在这里补绘一次即可。
+- [网页宿主](src/web-panels.js)使用透明 Canvas 和可访问的按钮文本。[微信宿主](platforms/wechat/runtime.js)提供触摸、存储、窗口及生命周期，通过 [合成器](src/composite.js)把离屏图层绘入同一个 WebGL 画布。Three.js 场景依赖 WebGL 2。
+- 配队、补给、榜单等现有控制器仍生成隐藏节点。[菜单转换](src/canvas-menus.js)读取标题、图标和动作，微信构建使用 linkedom 提供这些节点。修改菜单结构时同步检查转换和点击。小红书的分享、榜单、关注奖励仅在对应环境显示。
+
 ## 操作说明
 
 - **按住鼠标左键 / 触屏全屏任意位置滑动**：拖动瞄准（固定抛物线，不随按住时间飘移），蓄满 1.25 秒激发「微光贯穿矛」
 - **松手**：甩出微光标枪
 - **快速轻点雪地上的余烬晶石**：甩出拾取钩爪取回晶石（与投矛共用冷却）
-- **Space / R**：结算界面一键重开
+- **Space / R**：结算页有“再战一次”时一键重开
 
 ## 架构与后续扩展预留
 
@@ -30,4 +41,4 @@ npm --prefix games/ember-watch run build:xhs
 - [src/campaign.js](src/campaign.js)：大关「雪原前哨」10 个小关、敌人属性与余烬 / 商店经济参数。
 - [src/loot.js](src/loot.js)：雪地余烬晶石与拾取钩爪。
 - [src/audio.js](src/audio.js)：纯 Web Audio API 程序化音效，零外部音频文件。
-- [src/xhs-bridge.js](src/xhs-bridge.js) & [platforms/xiaohongshu/build.mjs](platforms/xiaohongshu/build.mjs)：小红书小工具容器适配与离线打包脚本，后续微信小游戏、TapTap 分别在 `platforms/<渠道>/` 扩展。
+- [src/xhs-bridge.js](src/xhs-bridge.js) & [platforms/xiaohongshu/build.mjs](platforms/xiaohongshu/build.mjs)：小红书小工具容器适配与离线打包脚本。

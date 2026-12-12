@@ -7,7 +7,8 @@ const platformDir = path.dirname(fileURLToPath(import.meta.url));
 const gameRoot = path.resolve(platformDir, '..', '..');
 const version = fs.readFileSync(path.join(gameRoot, 'VERSION'), 'utf8').trim();
 const devTools = process.argv.includes('--dev');
-const outRoot = path.join(gameRoot, 'dist', 'xiaohongshu');
+const target = process.argv.includes('--taptap') ? 'taptap' : 'xiaohongshu';
+const outRoot = path.join(gameRoot, 'dist', target);
 const pkgDir = path.join(outRoot, 'pkg');
 
 fs.rmSync(pkgDir, { recursive: true, force: true });
@@ -36,12 +37,12 @@ const builtHtml = srcHtml
     '<script defer src="./app.js"></script>'
   )
   .replace('<span id="settings-version"></span>', `<span id="settings-version">${version}</span>`);
-if (builtHtml === srcHtml) {
+if (builtHtml.includes('./src/main.js') || !builtHtml.includes(version)) {
   throw new Error('Failed to replace module script tag or version slot in index.html');
 }
 fs.writeFileSync(path.join(pkgDir, 'index.html'), builtHtml, 'utf8');
 
 const stat = fs.statSync(path.join(pkgDir, 'app.js'));
 console.log(
-  `XHS_BUILD_OK version=${version} devTools=${devTools} app.js=${(stat.size / 1024).toFixed(1)} KiB pkgDir=${pkgDir}`
+  `${target}_BUILD_OK version=${version} devTools=${devTools} app.js=${(stat.size / 1024).toFixed(1)} KiB pkgDir=${pkgDir}`
 );

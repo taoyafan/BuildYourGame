@@ -243,17 +243,15 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
     if (noteConfirmTimer) { clearInterval(noteConfirmTimer); noteConfirmTimer = null; }
   };
 
-  const hasNoteGift = profile ? canClaimDailyNoteGift(profile) : false;
+  const caps = await getShareCapabilities();
+  const hasNoteGift = caps.note && profile && canClaimDailyNoteGift(profile);
   bonusEl.classList.toggle('hidden', !hasNoteGift);
   bonusEl.textContent = hasNoteGift ? '🎁 今日首次发战绩笔记，立领 10 连抽！' : '';
   noteSub.textContent = hasNoteGift ? '今日送 10 连抽' : '发小红书笔记';
 
-  const caps = await getShareCapabilities();
-  const inXhs = caps.note || caps.card || caps.comment;
-  // 容器内按真实能力显隐；非容器预览时保留三按钮以便自测并提示需在小红书打开
-  btnNote.hidden = inXhs && !caps.note;
-  btnCard.hidden = inXhs && !caps.card;
-  btnComment.hidden = inXhs && !caps.comment;
+  btnNote.hidden = !caps.note;
+  btnCard.hidden = !caps.card;
+  btnComment.hidden = !caps.comment;
   btnSave.classList.toggle('hidden', !caps.album);
 
   btnConfirmCancel.onclick = () => {
@@ -350,9 +348,7 @@ function ensureFollowModalDom() {
   modal.id = 'follow-modal';
   modal.className = 'follow-overlay hidden';
   modal.innerHTML = `
-    <div class="follow-ring hidden" id="follow-ring"></div>
     <div class="follow-arrow-box" id="follow-arrow-box">
-      <div class="follow-arrow-up" id="follow-arrow-up">▲</div>
       <div class="follow-arrow-title" id="follow-arrow-title"></div>
       <div class="follow-arrow-desc" id="follow-arrow-desc"></div>
     </div>
@@ -375,9 +371,6 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
   const modal = ensureFollowModalDom();
   if (followTimer) { clearInterval(followTimer); followTimer = null; }
 
-  const ring = modal.querySelector('#follow-ring');
-  const box = modal.querySelector('#follow-arrow-box');
-  const arrowUp = modal.querySelector('#follow-arrow-up');
   const titleEl = modal.querySelector('#follow-arrow-title');
   const descEl = modal.querySelector('#follow-arrow-desc');
   const giftTitle = modal.querySelector('#follow-gift-title');
@@ -387,39 +380,11 @@ export function openFollowGuide({ profile, onClaimGift } = {}) {
 
   const anchor = getFollowAnchor();
   if (anchor.rect && anchor.rect.width > 0 && anchor.rect.height > 0) {
-    const r = anchor.rect;
-    // 胶囊容器的「···」位于左半边；老容器直接高亮作者头像
-    const targetLeft = anchor.mode === 'capsule' ? r.left : r.left;
-    const targetWidth = anchor.mode === 'capsule' ? Math.max(36, r.width * 0.5) : r.width;
-    const cx = targetLeft + targetWidth * 0.5;
-    ring.style.left = `${Math.max(4, targetLeft - 4)}px`;
-    ring.style.top = `${Math.max(4, r.top - 4)}px`;
-    ring.style.width = `${targetWidth + 8}px`;
-    ring.style.height = `${r.height + 8}px`;
-    ring.classList.remove('hidden');
-
-    const boxW = Math.min(280, window.innerWidth - 28);
-    const boxLeft = Math.max(14, Math.min(window.innerWidth - boxW - 14, cx - boxW * 0.65));
-    box.style.left = `${boxLeft}px`;
-    box.style.right = 'auto';
-    box.style.top = `${r.bottom + 14}px`;
-    box.style.width = `${boxW}px`;
-    box.style.transform = 'none';
-    arrowUp.style.display = 'block';
-    arrowUp.style.left = `${Math.max(18, Math.min(boxW - 26, cx - boxLeft - 8))}px`;
-
-    titleEl.textContent = anchor.mode === 'capsule' ? '点击上方「···」关注作者' : '点击上方作者头像关注';
+    titleEl.textContent = anchor.mode === 'capsule' ? '点右上角「···」关注作者' : '点右上角作者头像关注';
     descEl.textContent = anchor.mode === 'capsule'
       ? '在展开菜单中点作者旁的「关注」，第一时间收到新据点与新同伴更新！'
       : '点右上角人物图标即可关注作者，第一时间收到新据点与更新！';
   } else {
-    ring.classList.add('hidden');
-    box.style.left = '50%';
-    box.style.right = 'auto';
-    box.style.top = 'calc(var(--content-top, 18px) + 12px)';
-    box.style.width = 'min(300px, calc(100vw - 28px))';
-    box.style.transform = 'translateX(-50%)';
-    arrowUp.style.display = 'none';
     titleEl.textContent = '点右上角「···」关注作者';
     descEl.textContent = '在右上角更多菜单（或旧版人物图标）中关注作者，新据点与新同伴更新不错过！';
   }

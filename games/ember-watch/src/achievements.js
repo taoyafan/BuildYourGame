@@ -43,8 +43,16 @@ export function setAchievementUnlockListener(cb) {
   onUnlockCallback = cb;
 }
 
+function saveProfile() {
+  if (window.xhs) return saveContainerData(STORAGE_KEY, profile);
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch {}
+}
+
 export async function initProfile() {
   const res = await loadContainerData(STORAGE_KEY);
+  if (!window.xhs) {
+    try { res.data = JSON.parse(localStorage.getItem(STORAGE_KEY)); res.available = true; } catch {}
+  }
   if (res.available && res.data && typeof res.data === 'object') {
     const saved = res.data;
     const unlocked = Object.assign({}, saved.unlocked && typeof saved.unlocked === 'object' ? saved.unlocked : {}, profile.unlocked);
@@ -75,7 +83,7 @@ export function unlockAchievement(id) {
   const meta = ACHIEVEMENTS.find((a) => a.id === id);
   if (!meta) return false;
   profile.unlocked[id] = true;
-  saveContainerData(STORAGE_KEY, profile);
+  saveProfile();
   if (typeof onUnlockCallback === 'function') {
     onUnlockCallback(meta);
   }
@@ -92,5 +100,5 @@ export function recordWaveCleared(waveNum) {
   if (waveNum >= 3) unlockAchievement('wave_3');
   if (waveNum >= 5) unlockAchievement('clear_5');
   if (waveNum >= 10) unlockAchievement('clear_10');
-  if (changed) saveContainerData(STORAGE_KEY, profile);
+  if (changed) saveProfile();
 }

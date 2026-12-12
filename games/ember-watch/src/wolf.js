@@ -1,3 +1,4 @@
+import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 /**
@@ -5,12 +6,12 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
  */
 function createFurTextures(isRealistic) {
   const size = 256;
-  const colorCanvas = document.createElement('canvas');
+  const colorCanvas = textureCanvas();
   colorCanvas.width = size;
   colorCanvas.height = size;
   const cCtx = colorCanvas.getContext('2d');
 
-  const bumpCanvas = document.createElement('canvas');
+  const bumpCanvas = textureCanvas();
   bumpCanvas.width = size;
   bumpCanvas.height = size;
   const bCtx = bumpCanvas.getContext('2d');

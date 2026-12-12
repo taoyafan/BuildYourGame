@@ -1,3 +1,4 @@
+import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 /**
@@ -23,7 +24,7 @@ export const OUTPOST_SLOTS = {
 };
 
 function createSnowTexture() {
-  const c = document.createElement('canvas');
+  const c = textureCanvas();
   c.width = c.height = 256;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#cad9ef';

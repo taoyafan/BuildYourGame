@@ -11,10 +11,16 @@ class SoundEngine {
     if (this.muted) return;
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ctx = new AC();
+      if (!AC || this.unsupported) return;
+      try {
+        const ctx = new AC();
+        const nodes = ['createGain','createBuffer','createBufferSource','createBiquadFilter','createOscillator'];
+        if (nodes.every(name => typeof ctx[name] === 'function')) this.ctx = ctx;
+        else this.unsupported = true;
+      } catch { this.unsupported = true; }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      this.ctx.resume?.()?.catch(() => {});
     }
   }
 

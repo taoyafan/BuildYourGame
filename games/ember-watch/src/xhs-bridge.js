@@ -1,3 +1,4 @@
+import { safeInsets } from './viewport.js';
 /**
  * 小红书小工具容器适配桥接（遵循在线文档版本判断与降级规范，普通浏览器静默降级）
  */
@@ -69,14 +70,6 @@ export async function applySafeAreaLayout() {
   }
   try {
     const info = await miniTool.getWindowInfo();
-    const safeArea = (info && info.safeArea) || {};
-    const safeTop = safeArea.top || 0;
-    const winH = (info && info.windowHeight) || 0;
-    const safeBottom = winH > 0 && typeof safeArea.bottom === 'number'
-      ? Math.max(0, winH - safeArea.bottom)
-      : 0;
-    document.documentElement.style.setProperty('--content-bottom', `${Math.ceil(safeBottom)}px`);
-
     const menuButtons = (info && info.menuButtons) || {};
     const capsule = menuButtons.capsule;
     const hasCapsule = isVisibleRect(capsule);
@@ -107,10 +100,9 @@ export async function applySafeAreaLayout() {
     const rects = hasCapsule
       ? [capsule]
       : [menuButtons.back, menuButtons.me, menuButtons.share].filter(isVisibleRect);
-    const contentTop = rects.reduce((top, rect) => Math.max(top, rect.bottom), safeTop);
-    if (contentTop > 0) {
-      document.documentElement.style.setProperty('--content-top', `${Math.ceil(contentTop + 8)}px`);
-    }
+    const { top, bottom } = safeInsets(info || {}, rects);
+    document.documentElement.style.setProperty('--content-top', top + 'px');
+    document.documentElement.style.setProperty('--content-bottom', bottom + 'px');
   } catch (_) {
     // 忽略旧端或非容器报错
   }
@@ -213,7 +205,7 @@ export async function savePosterImage(dataUrl) {
  * 游戏局内防熄屏（客户端 9.55+ 支持，失败静默忽略）
  */
 export async function setKeepScreenOn(enabled) {
-  const miniTool = getMiniTool();
+  const miniTool = window.emberHost || getMiniTool();
   if (!miniTool || typeof miniTool.setKeepScreenOn !== 'function') return;
   try {
     await miniTool.setKeepScreenOn({ keepScreenOn: Boolean(enabled) });
@@ -235,7 +227,7 @@ export function isHapticsEnabled() {
  */
 export function triggerHaptic(type = 'light') {
   if (!hapticsEnabled) return;
-  const miniTool = getMiniTool();
+  const miniTool = window.emberHost || getMiniTool();
   if (!miniTool || typeof miniTool.vibrateShort !== 'function') return;
   try {
     const res = miniTool.vibrateShort({ type });

@@ -1,9 +1,13 @@
+import { createCompositor } from './composite.js';
+import { bindMenuPanels } from './canvas-menus.js';
+import { createGameUI } from './game-ui.js';
+import { webHost } from './web-panels.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { buildBattleRoute, createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
 import { setupDevTools } from './dev-tools.js';
 import { openShareModal, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
-import { routePanel, rewardInfo, rewardGroup, paintReward, paintCoinBadge, insignia } from './route-panel.js';
+import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, OUTPOST_SLOTS } from './scene.js';
 import {
@@ -42,7 +46,6 @@ import {
   BOSS_SUMMON_COUNT,
   BOSS_CRYSTAL_COUNT,
   BOSS_CRYSTAL_BONUS,
-  SHOP_OFFER_COUNT,
   SHOP_REFRESH_BASE,
   SHOP_REFRESH_STEP,
   HEAL_ITEM,
@@ -55,8 +58,6 @@ import { createLootSystem } from './loot.js';
 import { sound } from './audio.js';
 import {
   applySafeAreaLayout,
-  getFollowUiMode,
-  getFollowAnchor,
   setKeepScreenOn,
   triggerHaptic,
   setHapticsEnabled,
@@ -80,36 +81,14 @@ import {
   recordWaveCleared,
 } from './achievements.js';
 
-function updateFollowTipText(mode) {
-  const tipEl = document.getElementById('follow-tip');
-  if (tipEl) {
-    tipEl.textContent =
-      mode === 'capsule'
-        ? '点右上角「···」关注作者，第一时间获取新据点与更新！'
-        : '点右上角人物图标关注作者，第一时间获取新据点与更新！';
-  }
-  syncAtlasFollowHint();
-}
-
 function syncAtlasFollowHint() {
   const hint = document.getElementById('atlas-follow-hint');
   if (!hint) return;
-  const canGift = profile ? canClaimFollowGift(profile) : false;
+  const canGift = window.xhs && profile ? canClaimFollowGift(profile) : false;
   if (!canGift) {
     hint.hidden = true;
     return;
   }
-  const anchor = getFollowAnchor();
-  if (anchor.rect && anchor.rect.width > 0) {
-    const rightGap = Math.max(8, window.innerWidth - anchor.rect.left + 8);
-    hint.style.right = `${Math.ceil(rightGap)}px`;
-    hint.style.top = `${Math.max(8, Math.round(anchor.rect.top + (anchor.rect.height - 26) / 2))}px`;
-  } else {
-    hint.style.right = '14px';
-    hint.style.top = '10px';
-  }
-  hint.textContent = '🎁 关注领 10 连抽 ↗';
-  hint.classList.remove('dimmed');
   hint.hidden = false;
 }
 
@@ -121,7 +100,7 @@ function launchBonusTenPull(mode, onClosed) {
   });
 }
 
-applySafeAreaLayout().then(updateFollowTipText);
+applySafeAreaLayout();
 window.addEventListener('resize', syncAtlasFollowHint);
 const historyReady = initProfile();
 
@@ -204,31 +183,30 @@ function computeSafePixelRatio() {
 }
 
 function showFatalFallback(msg) {
+  if (window.emberHost) return window.emberHost.report(msg);
   const titleEl = document.getElementById('overlay-title');
   const descEl = document.getElementById('overlay-desc');
-  const btnEl = document.getElementById('start-btn');
   const ovEl = document.getElementById('overlay');
   if (titleEl) titleEl.textContent = '3D 渲染暂不可用';
   if (descEl) descEl.textContent = msg;
-  if (btnEl) btnEl.style.display = 'none';
   if (ovEl) ovEl.classList.remove('hidden');
 }
 
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: window.emberHost?.screenCanvas, antialias: true, powerPreference: 'high-performance' });
 } catch (err) {
-  showFatalFallback('当前设备暂不支持 WebGL 3D 渲染，请在较新版本的小红书 App 或浏览器中打开。');
+  showFatalFallback('当前设备暂不支持 WebGL 3D 渲染，请更新客户端或更换设备后再试。');
   throw err;
 }
 
 renderer.setPixelRatio(computeSafePixelRatio());
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(window.innerWidth, window.innerHeight, !window.emberHost);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
-document.getElementById('stage').appendChild(renderer.domElement);
+if (!window.emberHost) document.getElementById('stage').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const { updateEnvironment } = buildSnowOutpostScene(scene);
@@ -280,41 +258,12 @@ scene.add(tutorialEndRing);
 const tmpMark = new THREE.Vector3();
 
 // ==========================================
-// 4. DOM UI 引用
+// 4. 共用 Canvas 界面与菜单控制器
 // ==========================================
-const elWave = document.getElementById('hud-wave');
-const elKills = document.getElementById('hud-kills');
-const elHearts = document.getElementById('hud-hearts');
-const elEmber = document.getElementById('hud-ember');
-const elBossBar = document.getElementById('boss-bar');
-const elBossFill = document.getElementById('boss-fill');
-const elShopOverlay = document.getElementById('shop-overlay');
-const elShopTitle = document.getElementById('shop-title');
-const elShopSub = document.getElementById('shop-sub');
-const elShopItems = document.getElementById('shop-items');
-const elShopRefresh = document.getElementById('shop-refresh');
-const elShopGo = document.getElementById('shop-go');
-const elQuiver = document.getElementById('hud-quiver');
-const elBuilds = document.getElementById('hud-builds');
-const elBanner = document.getElementById('wave-banner');
-const elBannerTitle = document.getElementById('banner-title');
-const elBannerSub = document.getElementById('banner-sub');
-const elDamageFlash = document.getElementById('damage-flash');
-const elPopupLayer = document.getElementById('popup-layer');
-const elUpgradeOverlay = document.getElementById('upgrade-overlay');
-const elUpgradeTitle = document.getElementById('upgrade-title');
-const elUpgradeCards = document.getElementById('upgrade-cards');
-const elOverlay = document.getElementById('overlay');
-const elOverlayTitle = document.getElementById('overlay-title');
-const elOverlayDesc = document.getElementById('overlay-desc');
-const elOverlayStats = document.getElementById('overlay-stats');
-const elFollowTip = document.getElementById('follow-tip');
-const elTutorialTip = document.getElementById('tutorial-tip');
-const elCrystalMark = document.getElementById('crystal-mark');
-const elStartBtn = document.getElementById('start-btn');
-const elRankBtn = document.getElementById('rank-btn');
-const elMuteBtn = document.getElementById('mute-btn');
-const elAchToast = document.getElementById('ach-toast');
+const panels = createGameUI(window.emberHost || webHost());
+bindMenuPanels(panels);
+const composite = window.emberHost ? createCompositor(renderer, window.emberHost.layers) : null;
+let bossHealth = null;
 const elRankModal = document.getElementById('rank-modal');
 const elRankClose = document.getElementById('rank-close');
 const elTabRank = document.getElementById('tab-rank');
@@ -329,16 +278,11 @@ const elAchSummary = document.getElementById('ach-summary');
 const elAchList = document.getElementById('ach-list');
 
 // 成就解锁金色 Toast 队列
-let achToastTimer = null;
 setAchievementUnlockListener((meta) => {
   // 新成就解锁瞬间即上报榜 2，便于观测首杀后中途退出等新手漏斗
   const snap = getProfileSnapshot();
   if (snap.unlockedCount > 0) submitRankScore(2, snap.unlockedCount);
-  if (!elAchToast) return;
-  elAchToast.textContent = `🏅 成就解锁：${meta.icon} ${meta.name}`;
-  elAchToast.classList.add('show');
-  if (achToastTimer) clearTimeout(achToastTimer);
-  achToastTimer = setTimeout(() => elAchToast.classList.remove('show'), 2600);
+  panels.effects.toast('成就解锁 · ' + meta.name);
 });
 
 // 排行榜与成就弹窗交互
@@ -448,7 +392,6 @@ function openRankModal(tab = 'rank') {
   }
 }
 
-elRankBtn.addEventListener('click', () => openRankModal('rank'));
 elRankClose.addEventListener('click', () => elRankModal.classList.add('hidden'));
 elTabRank.addEventListener('click', () => openRankModal('rank'));
 elTabAch.addEventListener('click', () => openRankModal('ach'));
@@ -556,7 +499,6 @@ let headshots = 0;
 let airKills = 0;
 let spearsThrown = 0;
 let spearsHit = 0;
-let runsPlayed = 0;
 
 // 第一关教学：1 = 投矛教学未毕业，2 = 已毕业（钩爪 + 正常战斗），0 = 非教学关
 let tutorialStage = 0;
@@ -589,7 +531,6 @@ let quiver = BASE_QUIVER_MAX;
 let quiverRegen = 0;
 let embers = 0;
 let embersEarned = 0;
-let crystalsHooked = 0;
 let shopOffers = [];
 const offeredBlueprints = new Set();
 let shopRefreshCost = SHOP_REFRESH_BASE;
@@ -699,43 +640,17 @@ function spawnShards(pos, dirVec, isGold = false, count = 7) {
   }
 }
 
-function disposeWolfHpBar(w) {
-  if (w && w.hpBarEl) {
-    w.hpBarEl.remove();
-    w.hpBarEl = null;
-    w.hpFillEl = null;
-  }
-}
-
-function syncEnemyHpBars() {
+function enemyBars() {
+  const bars = [];
   for (const w of activeWolves) {
-    if (w.maxHp < 3 || w.type === 'boss') continue;
-    if (w.hp >= w.maxHp) {
-      if (w.hpBarEl) w.hpBarEl.style.display = 'none';
-      continue;
-    }
-    if (!w.hpBarEl) {
-      const bar = document.createElement('div');
-      bar.className = 'enemy-hp-bar';
-      const fill = document.createElement('div');
-      fill.className = 'enemy-hp-fill';
-      bar.appendChild(fill);
-      elPopupLayer.appendChild(bar);
-      w.hpBarEl = bar;
-      w.hpFillEl = fill;
-    }
+    if (w.maxHp < 3 || w.type === 'boss' || w.hp >= w.maxHp) continue;
     tmpProj.set(w.x, 1.65 * w.hitScale, w.z).project(camera);
-    if (tmpProj.z > 1 || tmpProj.z < -1) {
-      w.hpBarEl.style.display = 'none';
-      continue;
-    }
-    const px = (tmpProj.x * 0.5 + 0.5) * window.innerWidth;
-    const py = (-tmpProj.y * 0.5 + 0.5) * window.innerHeight;
-    w.hpBarEl.style.display = '';
-    w.hpBarEl.style.left = `${px.toFixed(1)}px`;
-    w.hpBarEl.style.top = `${py.toFixed(1)}px`;
-    w.hpFillEl.style.width = `${Math.max(0, Math.min(100, (w.hp / w.maxHp) * 100)).toFixed(1)}%`;
+    if (Math.abs(tmpProj.z) > 1) continue;
+    bars.push({ x: (tmpProj.x * .5 + .5) * window.innerWidth,
+      y: (.5 - tmpProj.y * .5) * window.innerHeight,
+      ratio: Math.max(0, Math.min(1, w.hp / w.maxHp)) });
   }
+  return bars;
 }
 
 // 统一伤害公式：攻击端声明 { rawDmg, isAoe, pierceArmor, isHeadshot, isArbalest }，受击端统一结算
@@ -755,7 +670,6 @@ function computeDamage(w, { rawDmg, isAoe = false, pierceArmor = false, isHeadsh
 }
 
 function startWolfDeath(w, knockDir, isGold = false) {
-  disposeWolfHpBar(w);
   const dx = knockDir ? knockDir.x : 0;
   const dz = knockDir ? knockDir.z : -1;
   const len = Math.hypot(dx, dz) || 1;
@@ -912,17 +826,9 @@ function showPopup(worldPos, text, kind = 'normal') {
   const x = (tmpProj.x * 0.5 + 0.5) * window.innerWidth;
   const y = (-tmpProj.y * 0.5 + 0.5) * window.innerHeight;
 
-  const div = document.createElement('div');
-  div.className = `popup ${kind}`;
-  div.textContent = text;
-  div.style.left = `${x}px`;
-  div.style.top = `${y}px`;
-  elPopupLayer.appendChild(div);
-  setTimeout(() => div.remove(), 750);
+  panels.effects.popup(x, y, text, kind);
 }
 
-let bannerTimeout = null;
-const enemyIntel = document.getElementById('enemy-intel');
 let lastIntel = '';
 function updateEnemyIntel() {
   let hint = '';
@@ -944,15 +850,9 @@ function updateEnemyIntel() {
   }
   if (hint === lastIntel) return;
   lastIntel = hint;
-  enemyIntel.textContent = hint;
-  enemyIntel.hidden = !hint;
 }
 function showWaveBanner(title, sub) {
-  elBannerTitle.textContent = title;
-  elBannerSub.textContent = sub;
-  elBanner.classList.add('show');
-  if (bannerTimeout) clearTimeout(bannerTimeout);
-  bannerTimeout = setTimeout(() => elBanner.classList.remove('show'), 3200);
+  panels.effects.showBanner(title, sub);
 }
 
 // ==========================================
@@ -1021,14 +921,7 @@ function spawnSingleSpear(origin, velocity, isCharged) {
   });
 }
 
-function updateQuiverHud() {
-  if (!elQuiver) return;
-  let html = '';
-  for (let i = 0; i < runMods.quiverMax; i++) {
-    html += `<span class="q-spear${i < quiver ? '' : ' empty'}"></span>`;
-  }
-  elQuiver.innerHTML = html;
-}
+
 
 function throwSpear() {
   if (gameState !== 'playing' || reloadTimer > 0 || quiver <= 0) return;
@@ -1049,7 +942,7 @@ function throwSpear() {
 
   spearsThrown++;
   quiver--;
-  updateQuiverHud();
+  updateHud();
   reloadTimer = runMods.throwCooldown;
   throwKick = isCharged ? 1.35 : 1.0;
   if (isCharged) shakeIntensity = Math.max(shakeIntensity, 0.055);
@@ -1059,21 +952,7 @@ function throwSpear() {
 // ==========================================
 // 8. 肉鸽强化系统（同伴 / 烈焰门 / 拒马 / 光锥 / 贯穿 / 齐射）
 // ==========================================
-function renderBuildChips() {
-  if (!elBuilds) return;
-  elBuilds.innerHTML = '';
-  for (const card of UPGRADE_CARDS) {
-    const lv = ownedUpgrades[card.id] || 0;
-    if (lv <= 0) continue;
-    const chip = document.createElement('div');
-    chip.className = 'build-chip';
-    insignia(chip, card.id);
-    const label = document.createElement('span');
-    label.textContent = lv > 1 ? `${card.name} Lv.${lv}` : card.name;
-    chip.appendChild(label);
-    elBuilds.appendChild(chip);
-  }
-}
+
 
 function companionPosition(id) {
   const slot=profile.party.indexOf(id);
@@ -1116,7 +995,7 @@ function applyUpgradeCard(cardId, silent = false) {
   } else if (cardId === 'spear_pouch') {
     runMods.quiverMax++;
     quiver = Math.min(runMods.quiverMax, quiver + 1);
-    updateQuiverHud();
+    updateHud();
   } else if (cardId === 'torch_thrower') {
     runMods.hasTorchThrower = true;
     if (!torchThrower) {
@@ -1141,7 +1020,7 @@ function applyUpgradeCard(cardId, silent = false) {
     }
   }
 
-  renderBuildChips();
+  updateHud();
   if (!silent) {
     sound.playUpgradePick();
     triggerHaptic('medium');
@@ -1159,44 +1038,27 @@ function openUpgradeModal() {
   resetAimGesture();
   aimGuide.update(camera.position, tmpDir, false, 0, false);
 
-  elUpgradeTitle.textContent = `第 ${waveIndex + 1} 关精英奖励 · 免费三选一`;
-  elUpgradeCards.innerHTML = '';
-
-  for (const card of choices) {
-    const curLv = ownedUpgrades[card.id] || 0;
-    const btn = document.createElement('button');
-    btn.className = 'u-card';
-    btn.type = 'button';
-    const lvlBadge = card.maxStacks > 1 ? ` Lv.${curLv + 1}` : '';
-    btn.innerHTML = `
-      <div class="u-icon">${card.icon}</div>
-      <div class="u-body">
-        <div class="u-head">
-          <span class="u-name">${card.name}${lvlBadge}</span>
-          <span class="u-tag">${card.tag}</span>
-        </div>
-        <div class="u-desc">${card.desc(curLv)}</div>
-      </div>
-    `;
-    btn.addEventListener('click', () => {
-      elUpgradeOverlay.classList.add('hidden');
-      applyUpgradeCard(card.id);
-      openShop();
-    });
-    elUpgradeCards.appendChild(btn);
-  }
-
-  elUpgradeOverlay.classList.remove('hidden');
+  panels.show({
+    key: 'upgrade',
+    title: '精英奖励',
+    body: `第 ${waveIndex + 1} 关 · 选择一项免费强化`,
+    rows: choices.map(card => {
+      const level = ownedUpgrades[card.id] || 0;
+      return {
+        icon: card.id, title: card.name, detail: card.desc(level),
+        status: card.maxStacks > 1 ? `${card.tag} · Lv.${level + 1}` : card.tag,
+        run: () => {
+          if (gameState !== 'upgrade') return;
+          applyUpgradeCard(card.id);
+          openShop();
+        },
+      };
+    }),
+  });
 }
 
 function hideTutorialTip() {
-  if (!elTutorialTip) return;
-  elTutorialTip.classList.add('done');
-  window.setTimeout(() => {
-    if (!elTutorialTip || !elTutorialTip.classList.contains('done')) return;
-    elTutorialTip.classList.add('hidden');
-    elTutorialTip.classList.remove('done');
-  }, 420);
+  tutorialTipShown = false;
 }
 
 function advanceToNextWave() {
@@ -1220,7 +1082,6 @@ function advanceToNextWave() {
   gameState = 'playing';
   quiver = runMods.quiverMax;
   quiverRegen = 0;
-  updateQuiverHud();
   updateHud();
   const night = WAVES[waveIndex];
   if (night.piercingPair) {
@@ -1348,18 +1209,20 @@ function persistRunCheckpoint() {
     spearsHit,
     ownedUpgrades: { ...ownedUpgrades },
     offeredBlueprints: [...offeredBlueprints],
+    shopOffers: shopOffers.map(({ card, price, level, sold }) => ({ id: card.id, price, level, sold })),
+    shopRefreshCost,
     runBattleSec: Math.floor(runBattleSec),
   });
 }
 
-function openShop(fromResume = false) {
+function openShop(checkpoint = null) {
   gameState = 'shop';
   resetAimGesture();
   clearStuckSpears();
   loot.clear();
   aimGuide.update(camera.position, tmpDir, false, 0, false);
   showInterestTip = false;
-  if (!fromResume) {
+  if (!checkpoint) {
     const interest = Math.min(INTEREST_MAX, Math.floor(embers / INTEREST_STEP) * INTEREST_PER_STEP);
     const salary = NIGHT_SALARY;
     const collectorBonus = ownedUpgrades.collector ? 8 : 0;
@@ -1378,131 +1241,90 @@ function openShop(fromResume = false) {
       collector: collectorBonus,
     };
   }
-  shopRefreshCost = SHOP_REFRESH_BASE;
-  rollShopOffers();
-  elShopTitle.textContent = '营地';
-  elShopGo.textContent = `迎战第 ${waveIndex + 2} ${daily ? '关' : '夜'}`;
-  const shopProg = document.getElementById('shop-progress');
-  if (shopProg) {
-    if (daily) {
-      shopProg.innerHTML = '';
-    } else {
-      let nodes = '';
-      for (let i = 0; i < WAVES.length; i++) {
-        const kind = WAVES[i].kind;
-        const cls = ['lv-node'];
-        if (kind === 'elite' || kind === 'boss') cls.push(kind);
-        if (i <= waveIndex) cls.push('done');
-        else if (i === waveIndex + 1) cls.push('cur');
-        nodes += `<span class="${cls.join(' ')}"></span>`;
-      }
-      shopProg.innerHTML = `<span>${activePost.name} ${waveIndex + 1}/${WAVES.length}</span>${nodes}`;
-    }
+  const saved = Array.isArray(checkpoint?.shopOffers) && checkpoint.shopOffers.length
+    ? checkpoint.shopOffers.map(entry => ({
+      ...entry, card: UPGRADE_CARDS.find(card => card.id === entry?.id),
+    })) : [];
+  if (saved.length && saved.every(o => o.card && Number.isFinite(o.price) && o.price >= 0 && Number.isInteger(o.level) && o.level >= 0)) {
+    shopOffers = saved;
+    shopRefreshCost = Math.max(SHOP_REFRESH_BASE, Number(checkpoint.shopRefreshCost) || SHOP_REFRESH_BASE);
+  } else {
+    shopRefreshCost = SHOP_REFRESH_BASE;
+    rollShopOffers();
   }
-  document.getElementById('withdraw').hidden = !canAbandon();
   shopOpenedAt = performance.now();
   renderShop();
-  elShopOverlay.classList.remove('hidden');
   persistRunCheckpoint();
-}
-
-function makeShopRow(cardId, name, tag, desc, cost, sold) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'u-card' + (sold ? ' sold' : embers < cost ? ' poor' : '');
-  btn.disabled = sold || embers < cost;
-  btn.innerHTML = `
-    <div class="u-icon"></div>
-    <div class="u-body">
-      <div class="u-head">
-        <span class="u-name">${name}</span>
-        <span class="u-tag">${tag}</span>
-      </div>
-      <div class="u-desc">${desc}</div>
-    </div>
-    <div class="u-price">${sold ? '已购' : `${cost} 💎`}</div>
-  `;
-  insignia(btn.querySelector('.u-icon'), cardId);
-  return btn;
 }
 
 function renderShop() {
-  elShopSub.textContent = `💎 ${embers}`;
-  const incomeEl = document.getElementById('shop-income');
-  if (incomeEl) {
-    if (lastCampBreakdown) {
-      const parts = [];
-      if (lastCampBreakdown.picked > 0) parts.push(`拾取 +${lastCampBreakdown.picked}`);
-      if (lastCampBreakdown.salary > 0) parts.push(`固定 +${lastCampBreakdown.salary}`);
-      if (lastCampBreakdown.interest > 0) parts.push(`利息 +${lastCampBreakdown.interest}`);
-      if (lastCampBreakdown.collector > 0) parts.push(`采集员 +${lastCampBreakdown.collector}`);
-      incomeEl.textContent = parts.join(' · ');
-    } else {
-      incomeEl.textContent = '';
+  const canBuy = () => gameState === 'shop' && performance.now() - shopOpenedAt >= 500;
+  function afterPurchase() {
+    updateHud();
+    persistRunCheckpoint();
+    renderShop();
+  }
+  const rows = shopOffers.map(offer => {
+    const { card, level, price, sold } = offer;
+    const badge = card.maxStacks > 1 ? ` · Lv.${level + 1}` : '';
+    return {
+      icon: card.id, title: card.name + badge, detail: card.desc(level),
+      status: sold ? '已购' : embers < price ? `${price} 晶石 · 尚缺 ${price - embers}` : `${card.tag} · ${price} 晶石`,
+      disabled: sold || embers < price,
+      run: () => {
+        if (!canBuy() || offer.sold || embers < price) return;
+        embers -= price;
+        offer.sold = true;
+        applyUpgradeCard(card.id);
+        afterPurchase();
+      },
+    };
+  });
+  if (fenceHp < MAX_FENCE_HP) {
+    const price = getHealPrice(healBuys);
+    rows.push({
+      icon: HEAL_ITEM.id, title: HEAL_ITEM.name, detail: HEAL_ITEM.desc,
+      status: price + ' 晶石' + (embers < price ? ' · 尚缺 ' + (price - embers) : ''), disabled: embers < price,
+      run: () => {
+        if (!canBuy() || fenceHp >= MAX_FENCE_HP || embers < price) return;
+        embers -= price;
+        healBuys++;
+        fenceHp++;
+        sound.playUpgradePick();
+        afterPurchase();
+      },
+    });
+  }
+  const actions = [];
+  if (canAbandon()) actions.push({ title: '放弃驻守', run: confirmAbandon });
+  if (daily || activePost.id > 2) {
+    const available = canRefreshShop();
+    actions.push({
+      title: available ? `刷新 · ${shopRefreshCost}` : '已无更多可刷',
+      disabled: !available || embers < shopRefreshCost,
+      run: () => {
+        if (!canBuy() || !canRefreshShop() || embers < shopRefreshCost) return;
+        const previous = shopOffers.map(offer => offer.card.id);
+        embers -= shopRefreshCost;
+        shopRefreshCost += SHOP_REFRESH_STEP;
+        rollShopOffers(previous);
+        afterPurchase();
+      },
+    });
+  }
+  actions.push({ title: `迎战第 ${waveIndex + 2} ${daily ? '关' : '夜'}`, primary: true,
+    run: () => { if (gameState === 'shop') { panels.show(null); advanceToNextWave(); } },
+  });
+  const income = [];
+  if (lastCampBreakdown) {
+    for (const [key, name] of [['picked','拾取'], ['salary','固定'], ['interest','利息'], ['collector','采集员']]) {
+      if (lastCampBreakdown[key] > 0) income.push(`${name} +${lastCampBreakdown[key]}`);
     }
   }
-  const campHint = document.getElementById('camp-hint');
-  campHint.textContent = showInterestTip ? '每存 10 晶石过夜 +2 利息（上限 +6）' : '';
-  campHint.hidden = !campHint.textContent;
-  elShopItems.innerHTML = '';
-  for (const offer of shopOffers) {
-    const card = offer.card;
-    const curLv = offer.level;
-    const lvlBadge = card.maxStacks > 1 ? ' Lv.' + (curLv + 1) : '';
-    const price = offer.price;
-    const btn = makeShopRow(card.id, card.name + lvlBadge, card.tag, card.desc(curLv), price, offer.sold);
-    btn.addEventListener('click', () => {
-      if (performance.now() - shopOpenedAt < 500) return;
-      if (offer.sold || embers < price) return;
-      embers -= price;
-      offer.sold = true;
-      applyUpgradeCard(card.id);
-      updateHud();
-      renderShop();
-      persistRunCheckpoint();
-    });
-    elShopItems.appendChild(btn);
-  }
-  if (fenceHp < MAX_FENCE_HP) {
-    const healCost = getHealPrice(healBuys);
-    const healBtn = makeShopRow(HEAL_ITEM.id, HEAL_ITEM.name, HEAL_ITEM.tag, HEAL_ITEM.desc, healCost, false);
-    healBtn.addEventListener('click', () => {
-      if (performance.now() - shopOpenedAt < 500) return;
-      if (embers < healCost || fenceHp >= MAX_FENCE_HP) return;
-      embers -= healCost;
-      healBuys++;
-      fenceHp++;
-      sound.playUpgradePick();
-      updateHud();
-      renderShop();
-      persistRunCheckpoint();
-    });
-    elShopItems.appendChild(healBtn);
-  }
-  elShopRefresh.hidden=activePost.id<=2 && !daily;
-  const refreshable = canRefreshShop();
-  elShopRefresh.textContent = refreshable ? `刷新 · ${shopRefreshCost} 💎` : '已无更多可刷';
-  elShopRefresh.disabled = !refreshable || embers < shopRefreshCost;
-  elShopRefresh.style.opacity = elShopRefresh.disabled ? '0.45' : '1';
+  const body = [`${daily ? '挑战' : activePost.name} · ${waveIndex + 1}/${WAVES.length}`,
+    income.join(' · '), showInterestTip && '每存 10 晶石过夜 +2 利息（上限 +6）'].filter(Boolean).join('\n');
+  panels.show({ key: 'shop', title: '营地', balance: `${embers} 晶石`, body, rows, actions });
 }
-
-elShopRefresh.addEventListener('click', () => {
-  if (performance.now() - shopOpenedAt < 500) return;
-  if (gameState !== 'shop' || !canRefreshShop() || embers < shopRefreshCost) return;
-  const prevIds = shopOffers.map((o) => o.card.id);
-  embers -= shopRefreshCost;
-  shopRefreshCost += SHOP_REFRESH_STEP;
-  rollShopOffers(prevIds);
-  updateHud();
-  renderShop();
-  persistRunCheckpoint();
-});
-
-elShopGo.addEventListener('click', () => {
-  if (gameState !== 'shop') return;
-  elShopOverlay.classList.add('hidden');
-  advanceToNextWave();
-});
 
 function fireFrostBolt(targetWolf, shooter=frostHunter, kind='frost') {
   if (!shooter) return;
@@ -1585,7 +1407,8 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
   }
   if (w.type === 'boss') {
     unlockAchievement('boss_kill');
-    elBossBar.classList.add('hidden');
+    bossHealth = null;
+    updateHud();
   }
 }
 
@@ -1656,7 +1479,8 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
 // 未死亡的受伤：更新狼王血条，半血召唤狼群
 function onWolfHurt(w) {
   if (w.type !== 'boss') return;
-  elBossFill.style.width = `${Math.max(0, (w.hp / w.maxHp) * 100)}%`;
+  bossHealth = Math.max(0, w.hp / w.maxHp);
+  updateHud();
   if (!w.summoned && w.hp <= w.maxHp / 2) {
     w.summoned = true;
     showWaveBanner('狼王召唤狼群！', '');
@@ -1680,7 +1504,6 @@ function damageFence(wolfIndex) {
     w.visual.root.rotation.y = 0;
   } else if (w) {
     spawnBurst(new THREE.Vector3(w.x, 2.0, 3.8), 0xff5a45, 22);
-    disposeWolfHpBar(w);
     removeAndDispose(w.visual.root);
     activeWolves.splice(wolfIndex, 1);
   }
@@ -1690,11 +1513,7 @@ function damageFence(wolfIndex) {
   sound.playFenceHit();
   triggerHaptic('heavy');
   updateHud();
-  if (elHearts) {
-    elHearts.classList.remove('hit');
-    void elHearts.offsetWidth;
-    elHearts.classList.add('hit');
-  }
+
 
   if (fenceHp <= 0) {
     endRun(false);
@@ -1806,8 +1625,6 @@ function spawnWolf(cfg) {
     crossTargetX: laneX,
     crossDuration: 2.1,
     crossProgress: 0,
-    hpBarEl: null,
-    hpFillEl: null,
     summoned: false,
     snared: false,
     blockSource: '',
@@ -1832,8 +1649,8 @@ function spawnWolf(cfg) {
   };
   activeWolves.push(wolf);
   if (cfg.type === 'boss') {
-    elBossFill.style.width = '100%';
-    elBossBar.classList.remove('hidden');
+    bossHealth = 1;
+    updateHud();
   }
   return wolf;
 }
@@ -1903,7 +1720,6 @@ function clearEntities() {
   if(icePool) { scene.remove(icePool); icePool.geometry.dispose(); icePool.material.dispose(); icePool=null; }
   rubbleTime=0; drumTime=0; drumBuff=0; bowTime=0;
   for (const w of activeWolves) {
-    disposeWolfHpBar(w);
     removeAndDispose(w.visual.root);
   }
   activeWolves.length = 0;
@@ -1962,33 +1778,19 @@ function clearEntities() {
     snareTraps = null;
   }
   loot.clear();
-  elBossBar.classList.add('hidden');
+  bossHealth = null;
+  updateHud();
 }
 
 function updateHud() {
-  let nodes = '';
-  for (let i = 0; i < WAVES.length; i++) {
-    const kind = WAVES[i].kind;
-    const cls = ['lv-node'];
-    if (kind === 'elite' || kind === 'boss') cls.push(kind);
-    if (i < waveIndex) cls.push('done');
-    else if (i === waveIndex) cls.push('cur');
-    nodes += `<span class="${cls.join(' ')}"></span>`;
-  }
-  if (daily) {
-    elWave.textContent = `挑战 · 第 ${waveIndex + 1} 关 / 共 ${WAVES.length} 关`;
-  } else {
-    elWave.innerHTML = `${activePost.name} ${Math.min(waveIndex + 1, WAVES.length)}/${WAVES.length} ${nodes}`;
-  }
-  elKills.textContent = `击退 ${kills}`;
-  if (elEmber) elEmber.textContent = `💎 ${embers}`;
-  if (elHearts) {
-    let hearts = '';
-    for (let i = 0; i < MAX_FENCE_HP; i++) {
-      hearts += `<span class="heart${i < fenceHp ? '' : ' lost'}">❤</span>`;
-    }
-    elHearts.innerHTML = hearts;
-  }
+  panels.updateHud({
+    stage: `${daily ? '挑战' : activePost.name} · ${Math.min(waveIndex + 1, WAVES.length)}/${WAVES.length}`,
+    kills, embers, hp: fenceHp, maxHp: MAX_FENCE_HP, night: waveIndex, waves: WAVES,
+    quiver, quiverMax: runMods.quiverMax, boss: bossHealth,
+    builds: UPGRADE_CARDS.filter(card => ownedUpgrades[card.id] > 0).map(card => ({
+      id: card.id, name: card.name, level: ownedUpgrades[card.id],
+    })),
+  });
 }
 
 function startRun(startWaveIdx = 0) {
@@ -2017,7 +1819,6 @@ function startRun(startWaveIdx = 0) {
   quiverRegen = 0;
   embers = 0;
   embersEarned = 0;
-  crystalsHooked = 0;
   torchCooldown = 1.6;
   crowTime = 1.8;
   runBattleSec = 0;
@@ -2026,8 +1827,7 @@ function startRun(startWaveIdx = 0) {
   lastCampBreakdown = null;
   showInterestTip = false;
   autoCollectTriggered = false;
-  updateQuiverHud();
-  renderBuildChips();
+  updateHud();
 
   gameState = 'playing';
   waveIndex = Math.max(0, Math.min(WAVES.length - 1, startWaveIdx));
@@ -2040,7 +1840,6 @@ function startRun(startWaveIdx = 0) {
   airKills = 0;
   spearsThrown = 0;
   spearsHit = 0;
-  runsPlayed++;
 
   // 第一关从教学段开始：投矛未毕业前不扣心、不刷随机晶石
   tutorialStage = activePost.id===1 && !daily && waveIndex===0 ? 1 : 0;
@@ -2051,25 +1850,15 @@ function startRun(startWaveIdx = 0) {
   hookTutorialTimer = 0;
   hookTutorialDone = false;
   hookTutorialCleared = false;
-  if (elCrystalMark) elCrystalMark.classList.add('hidden');
-  if (elTutorialTip) {
-    elTutorialTip.classList.add('hidden');
-    elTutorialTip.classList.remove('done');
-  }
-
+  panels.effects.clear();
   resetAimGesture();
   reloadTimer = 0;
   hitstopTimer = 0;
   shakeIntensity = 0;
   damageFlash = 0;
-  elDamageFlash.style.opacity = '0';
 
-  elOverlay.classList.add('hidden');
-  if (elFollowTip) elFollowTip.classList.add('hidden');
-  elUpgradeOverlay.classList.add('hidden');
-  elShopOverlay.classList.add('hidden');
+  panels.show(null);
   resetAimCenter();
-  document.getElementById('pause-btn').hidden=false;
   updateHud();
   styleWeapon(heldSpearMesh,profile.weapon);
   if(!tutorialStage && profile.party[0]) applyUpgradeCard(profile.party[0]);
@@ -2105,182 +1894,87 @@ function endRun(won, withdrawn=false) {
   setKeepScreenOn(false);
   resetAimGesture();
   aimGuide.update(camera.position, tmpDir, false, 0, false);
-  elUpgradeOverlay.classList.add('hidden');
-  elShopOverlay.classList.add('hidden');
-  elBossBar.classList.add('hidden');
+  panels.show(null);
+  bossHealth = null;
+  updateHud();
 
   const headline = withdrawn ? '放弃驻守' : won ? (daily ? '挑战通关' : '烽火已点亮') : (daily ? '挑战结束' : '守夜结束');
-  document.getElementById('reward-headline').textContent = headline;
-  const starsEl = document.getElementById('reward-stars');
-  if (starsEl) {
-    starsEl.textContent = won && !daily && earnedStars > 0
-      ? `剩 ${fenceHp} 颗心 · ${'★'.repeat(earnedStars)}${'☆'.repeat(3 - earnedStars)}`
-      : '';
-  }
-  const rewardStats = document.getElementById('reward-stats');
-  rewardStats.textContent = '';
-  const waveStatLabel = `${cleared} / ${WAVES.length}`;
-  for (const [name, value] of [[daily ? '守住关数' : '守住夜数', waveStatLabel], ['击退影狼', kills]]) {
-    const cell = document.createElement('div');
-    const label = document.createElement('span'), count = document.createElement('b');
-    label.textContent = name; count.textContent = value; cell.appendChild(label); cell.appendChild(count);
-    rewardStats.appendChild(cell);
-  }
-
-  const needArmoryPick = first && activePost.id === 7 && !profile.armory.length;
+  let choice = '';
+  const info = first ? rewardInfo(activePost.id) : null;
   rewardTargetGroup = first ? rewardGroup(activePost.id) : 'all';
-  const medalEl = document.querySelector('.reward-medal');
-  medalEl.hidden = needArmoryPick;
-  if (!needArmoryPick) paintReward(medalEl, first ? activePost.id : 0);
-  const info = first ? rewardInfo(activePost.id) : { tag: '', unlocks: [], desc: '', where: '' };
-  document.getElementById('reward-tag').textContent = info.tag;
-  document.getElementById('reward-caption').textContent = '';
-  document.getElementById('unlock-title').textContent = '';
-  const unlockList = document.getElementById('unlock-list');
-  unlockList.textContent = '';
-  if (first && info.unlocks.length) {
-    for (const line of info.unlocks) {
-      const div = document.createElement('div');
-      div.className = 'unlock-line';
-      div.textContent = line;
-      unlockList.appendChild(div);
+  function shareResult() {
+    const totalStars = profile.stars.reduce((s, n) => s + (n || 0), 0);
+    const starText = won && !daily && earnedStars > 0 ? '★'.repeat(earnedStars) + '☆'.repeat(3 - earnedStars) : '';
+    const shareHeadline = daily
+      ? (won ? `挑战 ${CHALLENGE_STAGE_COUNT} 关全通！` : `挑战守至第 ${cleared} 关`)
+      : (won ? `点亮「${activePost.name}」` : `止步「${activePost.name}」第 ${cleared} 夜`);
+    openShareModal({
+      modalTitle: won || daily ? '分享守夜战绩' : '邀请好友一起守夜',
+      accent: (won && (daily || earnedStars === 3)) ? 'legendary' : 'normal',
+      badge: daily ? '挑战模式' : (won ? '据点告捷' : '雪夜求援'),
+      headline: shareHeadline,
+      subline: starText ? `${starText} · 剩 ${fenceHp} 颗心` : `击退 ${kills} 只暗影狼`,
+      stats: [
+        { label: daily ? '守住关数' : '守住夜数', value: `${cleared}/${WAVES.length}` },
+        { label: '击退影狼', value: kills },
+        { label: '主线总星', value: `★${totalStars}` },
+      ],
+      tagline: won ? '抛物线投矛守雪夜，你能打几星？' : '这波狼群太猛了，快来帮我守一局！',
+      noteTitle: daily ? `微光守望挑战守住${cleared}关！` : `微光守望${won ? '通关' : '激战'}${activePost.name}`,
+      noteContent: daily
+        ? `刚在微光守望挑战模式守住 ${cleared}/${WAVES.length} 关、击退 ${kills} 只影狼！你能撑几关？ #微光守望`
+        : `我在微光守望${won ? '守住了' : '激战'}「${activePost.name}」${starText ? '（' + starText + '）' : ''}，击退 ${kills} 只影狼！ #微光守望`,
+      commentText: daily
+        ? `我在微光守望挑战模式守住 ${cleared}/${WAVES.length} 关，击退 ${kills} 只影狼，来 PK！`
+        : `微光守望「${activePost.name}」${won ? '已点亮' : '差一点'}，击退 ${kills} 只影狼！`,
+    }, {
+      profile,
+      onNoteReward: () => launchBonusTenPull('note10', showResult),
+    });
+  }
+  function toMap(page) {
+    panels.show(null);
+    openMap(page, rewardTargetGroup);
+  }
+  function showResult() {
+    const pick = first && activePost.id === 7 && !profile.armory.length;
+    const rows = [];
+    const bonus = endlessBonus ? `含首战 +${endlessBonus}` : firstPerfect ? `含首次满星 +${perfectBonus}` : '';
+    rows.push({ title: `金币 +${income}`, detail: bonus, icon: 'coin', category: '金币' });
+    if (info) {
+      const icon = choice || rewardIcon(activePost.id);
+      const alternate = choice === 'lance' ? 'arbalest' : 'lance';
+      rows.push({ title: choice ? '已收入配队 · ' + ITEM_NAMES[choice] : info.unlocks.join(' · '),
+        detail: choice ? ITEM_NAMES[alternate] + '已上架补给 → 军需' : info.desc,
+        status: choice ? '' : info.where, icon, category: icon === 'armory_choice' ? '二选一' : undefined });
     }
-  }
-  document.getElementById('unlock-guide').textContent = info.desc;
-  document.getElementById('unlock-where').textContent = info.where;
-
-  const choiceBox = document.getElementById('reward-choice');
-  choiceBox.textContent = '';
-  const packBtn = document.getElementById('reward-pack');
-  const nextBtn = document.getElementById('reward-next');
-  packBtn.hidden = !first;
-  packBtn.disabled = needArmoryPick;
-  nextBtn.disabled = needArmoryPick;
-  nextBtn.classList.toggle('secondary', first);
-  if (needArmoryPick) {
-    nextBtn.textContent = '请先选择一件军备';
-    const pickDesc = {
-      lance: '贯穿正面甲板，直伤披甲兽',
-      arbalest: '自动发射重弩，优先射击披甲兽',
-    };
-    for (const id of ['lance', 'arbalest']) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'reward-pick-btn';
-      insignia(btn, id);
-      const copy = document.createElement('span');
-      copy.className = 'rp-copy';
-      const strong = document.createElement('strong');
-      strong.textContent = ITEM_NAMES[id];
-      const small = document.createElement('small');
-      small.textContent = pickDesc[id];
-      copy.appendChild(strong);
-      copy.appendChild(small);
-      btn.appendChild(copy);
-      btn.onclick = () => {
-        if (!claimArmory(profile, id, 0)) return;
-        const other = id === 'lance' ? 'arbalest' : 'lance';
-        rewardTargetGroup = id === 'lance' ? 'weapons' : 'allies';
-        choiceBox.textContent = '';
-        unlockList.textContent = '';
-        const chosen = document.createElement('div');
-        chosen.className = 'unlock-line';
-        chosen.textContent = '已收入配队 · ' + ITEM_NAMES[id];
-        unlockList.appendChild(chosen);
-        document.getElementById('unlock-where').textContent = ITEM_NAMES[other] + '已上架补给 → 军需';
-        medalEl.hidden = false;
-        medalEl.textContent = '';
-        insignia(medalEl, id);
-        packBtn.disabled = false;
-        nextBtn.disabled = false;
-        const socialEl = document.getElementById('reward-social');
-        if (socialEl) socialEl.hidden = false;
-        nextBtn.textContent = '返回沙盘';
-      };
-      choiceBox.appendChild(btn);
-    }
-  } else {
-    nextBtn.textContent = '返回沙盘';
-  }
-
-  const goldEl = document.getElementById('reward-gold');
-  goldEl.textContent = '';
-  paintCoinBadge(goldEl, 18);
-  const goldSpan = document.createElement('span');
-  const extraTag = endlessBonus > 0
-    ? `（含首战 +${endlessBonus}）`
-    : firstPerfect
-      ? `（含首次满星 +${perfectBonus}）`
-      : '';
-  goldSpan.textContent = `金币 +${income}${extraTag}`;
-  goldEl.appendChild(goldSpan);
-
-  const elRewardSocial = document.getElementById('reward-social');
-  if (elRewardSocial) elRewardSocial.hidden = needArmoryPick;
-  const elRewardShare = document.getElementById('reward-share');
-  const elRewardFollow = document.getElementById('reward-follow');
-  // 送礼文案等招募教程走过之后再显示（第 5 关起），第四关结算与前三关一致
-  const rewardGiftReady = Boolean(profile && profile.cleared >= 5);
-  if (elRewardShare) {
-    const hasNoteGift = rewardGiftReady && canClaimDailyNoteGift(profile);
-    elRewardShare.classList.toggle('has-gift', hasNoteGift);
-    elRewardShare.textContent = won || daily
-      ? (hasNoteGift ? '📤 分享战绩 · 发笔记领 10 连抽' : '📤 分享战绩')
-      : (hasNoteGift ? '📤 邀好友来守 · 发笔记领 10 连抽' : '📤 邀好友来守');
-    elRewardShare.onclick = () => {
-      const totalStars = profile.stars.reduce((s, n) => s + (n || 0), 0);
-      const starText = won && !daily && earnedStars > 0 ? '★'.repeat(earnedStars) + '☆'.repeat(3 - earnedStars) : '';
-      const shareHeadline = daily
-        ? (won ? `挑战 ${CHALLENGE_STAGE_COUNT} 关全通！` : `挑战守至第 ${cleared} 关`)
-        : (won ? `点亮「${activePost.name}」` : `止步「${activePost.name}」第 ${cleared} 夜`);
-      openShareModal({
-        modalTitle: won || daily ? '分享守夜战绩' : '邀请好友一起守夜',
-        accent: (won && (daily || earnedStars === 3)) ? 'legendary' : 'normal',
-        badge: daily ? '挑战模式' : (won ? '据点告捷' : '雪夜求援'),
-        headline: shareHeadline,
-        subline: starText ? `${starText} · 剩 ${fenceHp} 颗心` : `击退 ${kills} 只暗影影狼`,
-        stats: [
-          { label: daily ? '守住关数' : '守住夜数', value: `${cleared}/${WAVES.length}` },
-          { label: '击退影狼', value: kills },
-          { label: '主线总星', value: `★${totalStars}` },
-        ],
-        tagline: won ? '抛物线投矛守雪夜，你能打几星？' : '这波狼群太猛了，快来帮我守一局！',
-        noteTitle: daily ? `微光守望挑战守住${cleared}关！` : `微光守望${won ? '通关' : '激战'}${activePost.name}`,
-        noteContent: daily
-          ? `刚在微光守望挑战模式守住 ${cleared}/${WAVES.length} 关、击退 ${kills} 只影狼！你能撑几关？ #微光守望`
-          : `我在微光守望${won ? '守住了' : '激战'}「${activePost.name}」${starText ? '（' + starText + '）' : ''}，击退 ${kills} 只影狼！ #微光守望`,
-        commentText: daily
-          ? `我在微光守望挑战模式守住 ${cleared}/${WAVES.length} 关，击退 ${kills} 只影狼，来 PK！`
-          : `微光守望「${activePost.name}」${won ? '已点亮' : '差一点'}，击退 ${kills} 只影狼！`,
-      }, {
-        profile,
-        onNoteReward: () => launchBonusTenPull('note10', () => {
-          elRewardShare.classList.remove('has-gift');
-          elRewardShare.textContent = won || daily ? '📤 分享战绩' : '📤 邀好友来守';
-        }),
-      });
-    };
-  }
-  if (elRewardFollow) {
-    const hasFollowGift = rewardGiftReady && canClaimFollowGift(profile);
-    elRewardFollow.hidden = Boolean(profile.followGiftClaimed);
-    elRewardFollow.classList.toggle('weak', !won && !hasFollowGift);
-    elRewardFollow.textContent = hasFollowGift ? '🎁 关注作者 · 领 10 连抽' : '关注作者 · 获取新据点与更新';
-    elRewardFollow.onclick = () => {
-      openFollowGuide({
-        profile,
-        onClaimGift: () => {
-          launchBonusTenPull('follow10', () => {
-            elRewardFollow.hidden = true;
-          });
+    const actions = [];
+    if (pick) {
+      for (const id of ['lance', 'arbalest']) rows.push({
+        icon: id, title: ITEM_NAMES[id], detail: id === 'lance' ? '贯穿正面甲板，直伤披甲兽' : '自动发射重弩，优先射击披甲兽',
+        status: '领取军备', run: () => {
+          if (!claimArmory(profile, id, 0)) return;
+          choice = id;
+          rewardTargetGroup = id === 'lance' ? 'weapons' : 'allies';
+          showResult();
         },
       });
-    };
+    } else {
+      const withGifts = profile.cleared >= 5;
+      if (window.xhs) rows.push({ icon: 'share', title: won || daily ? '分享战绩' : '邀好友来守',
+        status: withGifts && canClaimDailyNoteGift(profile) && window.xhs?.miniTool?.postNote ? '发笔记领 10 连抽' : '', run: shareResult });
+      if (window.xhs && !profile.followGiftClaimed) rows.push({ title: '关注作者',
+        status: withGifts && canClaimFollowGift(profile) ? '领 10 连抽' : '获取新据点与更新',
+        run: () => openFollowGuide({ profile, onClaimGift: () => launchBonusTenPull('follow10', showResult) }) });
+      actions.push({ title: '返回沙盘', primary: !first, run: () => toMap('map') });
+      if (!first) actions.push({ title: '再战一次', retry:true, run: () => startRun() });
+      if (first) actions.push({ title: '前往配队', primary: true, run: () => toMap('pack') });
+    }
+    const stars = won && !daily && earnedStars ? `剩 ${fenceHp} 颗心 · ${'★'.repeat(earnedStars)}${'☆'.repeat(3 - earnedStars)}` : '';
+    panels.show({ key: 'reward', title: headline, rows, actions,
+      body: [`守住 ${cleared}/${WAVES.length} ${daily ? '关' : '夜'} · 击退 ${kills} 只影狼`, stars].filter(Boolean).join('\n') });
   }
-
-  document.getElementById('reward-screen').hidden=false;
-  document.getElementById('pause-btn').hidden=true;
-  elOverlay.classList.add('hidden');
+  showResult();
 
   if (daily) {
     if (cleared >= 5) unlockAchievement('endless_5');
@@ -2440,6 +2134,13 @@ function tryHook(target, clientX, clientY) {
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (gameState !== 'playing' || e.isPrimary === false || e.button !== 0) return;
+  const control = panels.controlAt(e.clientX, e.clientY);
+  if (control) {
+    resetAimGesture();
+    if (control === 'pause') pauseBattle();
+    else openSettings();
+    return;
+  }
   resetAimGesture();
   aimPointerId = e.pointerId;
   pressedCrystal=loot.findTapTarget(camera,e.clientX,e.clientY,IS_TOUCH_DEVICE ? 40 : 24,true);
@@ -2463,7 +2164,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (renderer.domElement.setPointerCapture) {
     try {
       renderer.domElement.setPointerCapture(e.pointerId);
-    } catch (_) {}
+    } catch {}
   }
 });
 
@@ -2501,31 +2202,27 @@ window.addEventListener('pointerup', (e) => {
 });
 
 function cancelAim(e) {
-  if (e.pointerId === aimPointerId) resetAimGesture();
+  if (e.pointerId === undefined || e.pointerId === aimPointerId) resetAimGesture();
 }
 window.addEventListener('pointercancel', cancelAim);
 renderer.domElement.addEventListener('lostpointercapture', cancelAim);
 window.addEventListener('blur', resetAimGesture);
 
-const fieldOverlay = document.getElementById('field-overlay');
 let fieldOrigin='playing';
 function fieldCard(title, body, action, accept, backLabel='', backAction=null) {
   fieldOrigin=gameState;
   gameState='reading';
   resetAimGesture();
-  fieldOverlay.hidden=false;
-  document.getElementById('field-title').textContent=title;
-  document.getElementById('field-body').textContent=body;
-  const close=()=>{
-    fieldOverlay.hidden=true;
-    gameState=fieldOrigin;
-  };
-  const ok=document.getElementById('field-ok');
-  ok.textContent=action;
-  ok.onclick=()=>{ close(); if(accept) accept(); };
-  const back=document.getElementById('field-back');
-  back.hidden=!backLabel; back.textContent=backLabel;
-  back.onclick=()=>{ close(); if(backAction) backAction(); };
+  function finish(callback) {
+    panels.show(null);
+    gameState = fieldOrigin;
+    if (gameState === 'shop') renderShop();
+    if (callback) callback();
+  }
+  const actions = [];
+  if (backLabel) actions.push({ title: backLabel, run: () => finish(backAction) });
+  actions.push({ title: action, primary: true, run: () => finish(accept) });
+  panels.show({ key: 'field', title, body, actions });
 }
 // 新玩家在第一个据点还不知道沙盘存在，不提供放弃，避免误触；已通关过第一关或处于 Dev 沙盒时允许随时放弃
 const canAbandon=()=>daily || activePost.id>1 || (profile && profile.cleared>=1) || isDevSandbox();
@@ -2533,20 +2230,9 @@ function confirmAbandon() {
   // 高亮主按钮默认继续留守，暗色次按钮才是放弃，防止误触
   fieldCard('放弃驻守？','已守住的夜数和金币照常结算，下次从第一夜开始。',gameState==='shop'?'留在营地':'继续留守',null,'放弃驻守',()=>endRun(false,true));
 }
-document.getElementById('pause-btn').onclick=()=>{
+function pauseBattle() {
   if (gameState==='playing') fieldCard('守夜暂停','狼群与晶石均已暂停。','继续守夜',null,canAbandon()?'放弃驻守':'',confirmAbandon);
-};
-document.getElementById('withdraw').onclick=()=>{
-  if (gameState==='shop') confirmAbandon();
-};
-document.getElementById('reward-pack').onclick=()=>{
-  document.getElementById('reward-screen').hidden=true;
-  openMap('pack', rewardTargetGroup);
-};
-document.getElementById('reward-next').onclick=()=>{
-  document.getElementById('reward-screen').hidden=true;
-  openMap('map');
-};
+}
 const bestiary={
   elite:['赤眸狼','能扛普通一矛，爆头或蓄满可一击击破。'],
   breaker:['啃障狼','会啃拒马，第三口就拆毁。'],
@@ -2616,9 +2302,7 @@ function resumeFromCheckpoint(cp) {
   tutorialStage = 0;
   hookTutorialDone = true;
   hookTutorialCleared = true;
-  elOverlay.classList.add('hidden');
-  elUpgradeOverlay.classList.add('hidden');
-  document.getElementById('pause-btn').hidden = false;
+  panels.show(null);
   resetAimCenter();
   styleWeapon(heldSpearMesh, profile.weapon);
   if (cp.ownedUpgrades && typeof cp.ownedUpgrades === 'object') {
@@ -2629,7 +2313,6 @@ function resumeFromCheckpoint(cp) {
     }
   }
   quiver = runMods.quiverMax;
-  updateQuiverHud();
   updateHud();
   if (daily && waveIndex === WAVES.length - 1) {
     gameState = 'playing';
@@ -2637,7 +2320,7 @@ function resumeFromCheckpoint(cp) {
     return;
   }
   setKeepScreenOn(true);
-  openShop(true);
+  openShop(cp);
 }
 
 const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
@@ -2701,14 +2384,12 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
 });
 async function openMap(initialPage = 'map', initialGroup = 'all') {
   await ready;
-  if(table?.active || gameState==='playing' || !document.getElementById('reward-screen').hidden) return;
+  if(table?.active || gameState==='playing' || panels.key === 'reward') return;
   gameState='map';
   resetAimGesture();
   syncAtlasFollowHint();
   damageFlash=0;
   shakeIntensity=0;
-  elDamageFlash.style.opacity='0';
-  elOverlay.classList.add('hidden');
   document.body.classList.add('view-map');
   if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index));
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars);
@@ -2716,23 +2397,17 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
   submitMainlineStars();
   freshBeacon=false;
 }
-elStartBtn.addEventListener('click', () => openMap());
-document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal('rank'));
+document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal(window.xhs ? 'rank' : 'ach'));
 const SETTINGS_STORAGE_KEY = 'ember_watch_settings_1';
-const ICON_SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9.2 9.2 0 0 1 0 13"/></svg>';
-const ICON_SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
-const ICON_HAPTIC_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="4" width="9" height="16" rx="2"/><line x1="11" y1="17" x2="13" y2="17"/><path d="M4.2 8.5c-.9 2-.9 5 0 7"/><path d="M19.8 8.5c.9 2 .9 5 0 7"/></svg>';
-const ICON_HAPTIC_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="4" width="9" height="16" rx="2"/><line x1="3" y1="3" x2="21" y2="21"/></svg>';
-
 function saveUserSettings() {
   const payload = { muted: Boolean(sound.muted), haptics: isHapticsEnabled() };
-  try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload)); } catch (_) {}
+  try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload)); } catch {}
   saveContainerData(SETTINGS_STORAGE_KEY, payload);
 }
 
 async function initUserSettings() {
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)); } catch (_) {}
+  try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)); } catch {}
   const remote = await loadContainerData(SETTINGS_STORAGE_KEY);
   if (remote && remote.data && typeof remote.data === 'object') saved = remote.data;
   if (saved) {
@@ -2742,36 +2417,12 @@ async function initUserSettings() {
   syncSettingsPanel();
 }
 
-function syncMuteButtons() {
-  const on = !sound.muted;
-  const soundToggle = document.getElementById('settings-sound');
-  const soundRow = document.getElementById('settings-sound-row');
-  const soundIcon = document.getElementById('settings-sound-icon');
-  const soundState = document.getElementById('settings-sound-state');
-  if (soundToggle) {
-    soundToggle.classList.toggle('on', on);
-    soundToggle.setAttribute('aria-checked', String(on));
-  }
-  if (soundRow) soundRow.classList.toggle('off', !on);
-  if (soundIcon) soundIcon.innerHTML = on ? ICON_SOUND_ON : ICON_SOUND_OFF;
-  if (soundState) soundState.textContent = on ? '已开启' : '已关闭';
-}
 const elSettingsModal = document.getElementById('settings-modal');
 let settingsOrigin = null;
 function syncSettingsPanel() {
-  syncMuteButtons();
-  const on = isHapticsEnabled();
-  const hapticToggle = document.getElementById('settings-haptic');
-  const hapticRow = document.getElementById('settings-haptic-row');
-  const hapticIcon = document.getElementById('settings-haptic-icon');
-  const hapticState = document.getElementById('settings-haptic-state');
-  if (hapticToggle) {
-    hapticToggle.classList.toggle('on', on);
-    hapticToggle.setAttribute('aria-checked', String(on));
+  for (const [name, enabled] of [['sound', !sound.muted], ['haptic', isHapticsEnabled()]]) {
+    document.getElementById('settings-' + name + '-state').textContent = enabled ? '已开启' : '已关闭';
   }
-  if (hapticRow) hapticRow.classList.toggle('off', !on);
-  if (hapticIcon) hapticIcon.innerHTML = on ? ICON_HAPTIC_ON : ICON_HAPTIC_OFF;
-  if (hapticState) hapticState.textContent = on ? '已开启' : '已关闭';
 }
 function openSettings() {
   if (!elSettingsModal.classList.contains('hidden')) return;
@@ -2795,7 +2446,7 @@ function closeSettings() {
 }
 function toggleSoundSetting() {
   sound.muted = !sound.muted;
-  syncMuteButtons();
+  syncSettingsPanel();
   saveUserSettings();
   if (!sound.muted) { sound.unlock(); sound.playUpgradePick(); }
 }
@@ -2844,8 +2495,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       }
       setDevSandbox(false);
       nextFocus = Math.min(9, profile.cleared);
-      document.getElementById('reward-screen').hidden = true;
-      elShopOverlay.classList.add('hidden');
+      panels.show(null);
       if (gameState !== 'map') {
         clearEntities();
         gameState = 'gameover';
@@ -2854,8 +2504,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       openMap();
     },
     onJumpStage: ({ daily: isDaily, postIndex, waveIdx, modId, extraEmbers = 0, preBuy = [] }) => {
-      document.getElementById('reward-screen').hidden = true;
-      elShopOverlay.classList.add('hidden');
+      panels.show(null);
       if (table) table.hide?.();
       if (panel) panel.hide?.();
       document.body.classList.remove('view-map');
@@ -2881,8 +2530,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       updateHud();
     },
     onBackToMap: () => {
-      document.getElementById('reward-screen').hidden = true;
-      elShopOverlay.classList.add('hidden');
+      panels.show(null);
       clearEntities();
       gameState = 'gameover';
       if (table) table.hide?.();
@@ -2892,12 +2540,11 @@ if (globalThis.__EMBER_DEV__ !== false) {
       embers += amount;
       embersEarned += amount;
       updateHud();
-      if (gameState === 'shop') renderShopCards?.();
+      if (gameState === 'shop') renderShop();
     },
     onClearWave: () => {
       if (gameState !== 'playing') return;
       for (const w of activeWolves) {
-        disposeWolfHpBar(w);
         removeAndDispose(w.visual.root);
       }
       activeWolves.length = 0;
@@ -2927,20 +2574,24 @@ if (globalThis.__EMBER_DEV__ !== false) {
 }
 initUserSettings();
 window.addEventListener('keydown', (e) => {
-  if (!document.getElementById('reward-screen').hidden || !elRankModal.classList.contains('hidden') || !elSettingsModal.classList.contains('hidden')) return;
+  if (!elRankModal.classList.contains('hidden') || !elSettingsModal.classList.contains('hidden')) return;
+  if (panels.key === 'reward' && ['Space', 'KeyR'].includes(e.code)) {
+    e.preventDefault();
+    if (!e.repeat) panels.retry();
+    return;
+  }
   if ((e.code === 'Space' || e.code === 'KeyR') && (gameState === 'gameover' || gameState === 'victory' || gameState === 'title')) {
     e.preventDefault();
     openMap();
   }
 });
 
-elMuteBtn.addEventListener('click', openSettings);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(computeSafePixelRatio());
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(window.innerWidth, window.innerHeight, !window.emberHost);
   applySafeAreaLayout();
 });
 
@@ -2972,6 +2623,7 @@ document.addEventListener('visibilitychange', () => {
     stopLoop();
   } else {
     isPaused = false;
+    if (sound.ctx) sound.unlock();
     startLoop();
   }
 });
@@ -2991,6 +2643,8 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 let runtimeErrorShown = false;
 function showRuntimeError(err) {
   if (runtimeErrorShown) return;
+  console.error(err);
+  if (window.emberHost) window.emberHost.report(err);
   runtimeErrorShown = true;
   const bar = document.getElementById('error-banner');
   const msg = document.getElementById('error-banner-msg');
@@ -3004,9 +2658,7 @@ document.getElementById('error-banner-back')?.addEventListener('click', () => {
   const bar = document.getElementById('error-banner');
   if (bar) bar.hidden = true;
   gameState = 'gameover';
-  elShopOverlay.classList.add('hidden');
-  elUpgradeOverlay.classList.add('hidden');
-  document.getElementById('reward-screen').hidden = true;
+  panels.show(null);
   openMap('map');
 });
 window.addEventListener('error', (e) => {
@@ -3024,12 +2676,17 @@ function animate(now) {
   rafId = requestAnimationFrame(animate);
   try {
     animateFrame(now);
+    if (composite) {
+      if (gameState === 'reading' || gameState === 'victory' || gameState === 'gameover') renderer.render(scene, camera);
+      composite();
+    }
   } catch (err) {
     showRuntimeError(err);
   }
 }
 
 function animateFrame(now) {
+  panels.showHud(gameState === 'playing');
   const rawDt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   const elapsed = now * 0.001;
@@ -3046,7 +2703,7 @@ function animateFrame(now) {
       qualityTier = 'low';
       renderer.shadowMap.enabled = false;
       renderer.setPixelRatio(computeSafePixelRatio());
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setSize(window.innerWidth, window.innerHeight, !window.emberHost);
     }
   } else if (slowFrames > 0) {
     slowFrames = Math.max(0, slowFrames - 1);
@@ -3064,7 +2721,6 @@ function animateFrame(now) {
   // 受伤红闪衰减
   if (damageFlash > 0) {
     damageFlash = Math.max(0, damageFlash - rawDt * 1.8);
-    elDamageFlash.style.opacity = String(damageFlash);
   }
 
   // 镜头微震衰减
@@ -3089,7 +2745,7 @@ function animateFrame(now) {
       // 空手时补到的矛也走一遍取矛动作
       if (quiver === 0) reloadTimer = Math.max(reloadTimer, runMods.throwCooldown);
       quiver++;
-      updateQuiverHud();
+      updateHud();
     }
   } else {
     quiverRegen = 0;
@@ -3183,18 +2839,13 @@ function animateFrame(now) {
   }
 
   const tutCrystal = gameState === 'playing' ? loot.tutorialCrystal() : null;
-  if (tutCrystal && elCrystalMark) {
+  let crystal = null;
+  if (tutCrystal) {
     tmpMark.copy(tutCrystal.mesh.position).project(camera);
-    if (tmpMark.z < 1) {
-      const px = (tmpMark.x * 0.5 + 0.5) * window.innerWidth;
-      const py = (-tmpMark.y * 0.5 + 0.5) * window.innerHeight;
-      elCrystalMark.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
-      elCrystalMark.classList.remove('hidden');
-    } else {
-      elCrystalMark.classList.add('hidden');
-    }
-  } else if (elCrystalMark) {
-    elCrystalMark.classList.add('hidden');
+    if (tmpMark.z < 1) crystal = {
+      x: (tmpMark.x * .5 + .5) * window.innerWidth,
+      y: (.5 - tmpMark.y * .5) * window.innerHeight,
+    };
   }
 
   // 更新 3D 肉鸽实体（烈焰门、尖刺拒马、霜晶猎手）
@@ -3244,7 +2895,6 @@ function animateFrame(now) {
         embers += value;
         embersEarned += value;
         nightPickedCrystals += value;
-        crystalsHooked++;
         spawnBurst(pos, 0x7ff5e0, 14);
         showPopup(pos, `+${value} 晶石`, 'headshot');
         sound.playUpgradePick();
@@ -3267,7 +2917,6 @@ function animateFrame(now) {
           if (near.hp <= 0) {
             kills++;
             rewardKill(near);
-            disposeWolfHpBar(near);
             removeAndDispose(near.visual.root);
             const idx = activeWolves.indexOf(near);
             if (idx >= 0) activeWolves.splice(idx, 1);
@@ -3311,7 +2960,6 @@ function animateFrame(now) {
     embers += value;
     embersEarned += value;
     nightPickedCrystals += value;
-    crystalsHooked++;
     showPopup(pos, `+${value} 晶石`, 'headshot');
     sound.playUpgradePick();
     triggerHaptic('light');
@@ -3325,7 +2973,6 @@ function animateFrame(now) {
     tutorialTipTimer += dt;
     if (!tutorialTipShown && tutorialTipTimer >= 0.7) {
       tutorialTipShown = true;
-      if (elTutorialTip) elTutorialTip.classList.remove('hidden');
     }
     if (kills > 0) {
       tutorialStage = 2;
@@ -3975,7 +3622,10 @@ function animateFrame(now) {
     b.mat.opacity = b.life / b.maxLife;
   }
 
-  syncEnemyHpBars();
+  if (gameState === 'playing') panels.paintEffects({
+    bars: enemyBars(), crystal, tutorial: tutorialTipShown && tutorialStage === 1,
+    intel: lastIntel, flash: damageFlash,
+  }, now);
   renderer.render(scene, camera);
 }
 
