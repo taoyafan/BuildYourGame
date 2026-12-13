@@ -1,5 +1,5 @@
 import { parseHTML, EventTarget, Event, HTMLCanvasElement } from 'linkedom/worker';
-import { safeInsets, uiPixelRatio } from '../../src/viewport.js';
+import { gameInsets, uiPixelRatio } from '../../src/viewport.js';
 import html from 'ember:document';
 
 const { document } = parseHTML(html);
@@ -51,7 +51,7 @@ const host = {
     let capsule;
     try { capsule = wx.getMenuButtonBoundingClientRect?.(); } catch {}
     return { width: info.windowWidth, height: info.windowHeight, ratio: uiPixelRatio(info.windowWidth,info.windowHeight,info.pixelRatio,2),
-      ...safeInsets(info, [capsule]) };
+      ...gameInsets(info, [capsule]) };
   },
   layer(name) {
     const layer = { name, canvas: offscreen(), shown: false, clip: 0, changed: true,

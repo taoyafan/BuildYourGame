@@ -1,4 +1,4 @@
-import { uiPixelRatio } from './viewport.js';
+import { gameInsets, uiPixelRatio } from './viewport.js';
 import { getFollowAnchor } from './xhs-bridge.js';
 
 export function webHost() {
@@ -25,8 +25,11 @@ export function webHost() {
     },
     viewport() {
       const css = getComputedStyle(probe);
+      const safeTop = parseFloat(css.paddingTop) || 0;
+      const hostTop = parseFloat(css.getPropertyValue('--content-top'));
+      const top = hostTop > 0 ? Math.max(hostTop, safeTop + 8) : gameInsets({safeArea:{top:safeTop}}).top;
       return { followAnchor: getFollowAnchor().rect, width: window.innerWidth, height: window.innerHeight, ratio: uiPixelRatio(window.innerWidth,window.innerHeight,window.devicePixelRatio),
-        top: parseFloat(css.paddingTop) || 12, bottom: parseFloat(css.paddingBottom) || 0 };
+        top, bottom: parseFloat(css.paddingBottom) || 0 };
     },
     onResize(resize) {
       window.addEventListener('resize', resize);

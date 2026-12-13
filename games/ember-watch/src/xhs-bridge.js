@@ -1,4 +1,4 @@
-import { safeInsets } from './viewport.js';
+import { gameInsets } from './viewport.js';
 /**
  * 小红书小工具容器适配桥接（遵循在线文档版本判断与降级规范，普通浏览器静默降级）
  */
@@ -100,7 +100,7 @@ export async function applySafeAreaLayout() {
     const rects = hasCapsule
       ? [capsule]
       : [menuButtons.back, menuButtons.me, menuButtons.share].filter(isVisibleRect);
-    const { top, bottom } = safeInsets(info || {}, rects);
+    const { top, bottom } = gameInsets(info || {}, rects);
     document.documentElement.style.setProperty('--content-top', top + 'px');
     document.documentElement.style.setProperty('--content-bottom', bottom + 'px');
   } catch (_) {
