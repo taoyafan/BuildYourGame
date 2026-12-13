@@ -30,10 +30,10 @@ node --test games/ember-watch/test/canvas-ui.test.mjs games/ember-watch/test/tap
 TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)。这里仅填写公开的客户端标识，不存放账户凭据；字段为空时不调用相应平台能力，普通浏览器仍可正常游玩。
 
 - `achievementIds`：将 [游戏内成就 ID](src/achievements.js) 映射到后台配置好的 TapTap **普通成就 ID**。读取旧存档和新解锁时同步，本地保存和提示不依赖平台。
-- `weeklyChallengeLeaderboardId`：填公开「挑战周榜」的客户端榜单 ID。后台设置每周重置、整数、分数越高越前并保留本期最佳；玩家从沙盘的成就面板打开周榜。只上报非主动撤退的挑战结算关数，不回填历史分数。
+- `leaderboardIds`：按进度、成就数、挑战、时长（秒）、星数填写公开榜的客户端 ID。每项的 `all`、`week`、`month` 分别对应永久、按周重置、按月重置的独立榜单，均使用整数、降序并保留当期最佳。缺少或重复的 ID 不显示；完整配置需要 15 个不同榜单。TapTap 与小红书各用各的数据，共用同一个游戏内界面。启动只向总榜同步本地记录；挑战的周/月榜只使用当次结算成绩。
 - `resultShareTemplateId`：填已审核通过的分享模板 ID。玩家在战绩结算点击「分享守夜」时打开 TapTap 原生分享面板；卡片内容使用平台模板，不发放分享奖励。
 
-`dist/taptap/pkg` 在普通浏览器打开时没有宿主注入的 `tap`，不会显示 TapTap 分享或周榜入口。正式配置后用 TapTap 宿主自测。参阅 [H5 接入文档](https://developer.taptap.cn/minigameapidoc/dev/engine/h5-adaptation/)。
+`dist/taptap/pkg` 在普通浏览器打开时没有宿主注入的 `tap`，不会显示 TapTap 分享或排行榜入口。正式配置后用 TapTap 宿主自测。参阅 [H5 接入文档](https://developer.taptap.cn/minigameapidoc/dev/engine/h5-adaptation/)。
 
 ## 美术和音乐
 

@@ -1,5 +1,11 @@
 {
   "achievementIds": {},
-  "weeklyChallengeLeaderboardId": "",
+  "leaderboardIds": {
+    "progress":     { "all": "", "week": "", "month": "" },
+    "achievements": { "all": "", "week": "", "month": "" },
+    "challenge":    { "all": "", "week": "", "month": "" },
+    "duration":     { "all": "", "week": "", "month": "" },
+    "stars":        { "all": "", "week": "", "month": "" }
+  },
   "resultShareTemplateId": ""
 }

@@ -3,7 +3,8 @@ import { createCompositor } from './composite.js';
 import { bindMenuPanels } from './canvas-menus.js';
 import { createGameUI } from './game-ui.js';
 import { webHost } from './web-panels.js';
-import { createTapTapIntegration } from './taptap-bridge.js';
+import { createTapTapFeatures } from './taptap-bridge.js';
+import { createTapTapLeaderboards } from './taptap-leaderboard.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
@@ -267,13 +268,11 @@ const tmpMark = new THREE.Vector3();
 // 4. 共用 Canvas 界面与菜单控制器
 // ==========================================
 const tapTap = globalThis.__EMBER_TAPTAP__ === true
-  ? createTapTapIntegration(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__, CHALLENGE_STAGE_COUNT) : null;
+  ? createTapTapFeatures(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__) : null;
+const tapRanks = globalThis.__EMBER_TAPTAP__ === true && !window.xhs
+  ? createTapTapLeaderboards(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__?.leaderboardIds) : null;
 const panels = createGameUI(window.emberHost || webHost());
-bindMenuPanels(panels, {
-  openChallengeWeekRank: tapTap?.canOpenChallengeLeaderboard
-    ? () => tapTap.openChallengeLeaderboard(() => panels.effects.toast('挑战周榜暂不可用'))
-    : null,
-});
+bindMenuPanels(panels, { tapTapRanks:Boolean(tapRanks) });
 const composite = window.emberHost ? createCompositor(renderer, window.emberHost.layers) : null;
 let bossHealth = null;
 const elRankModal = document.getElementById('rank-modal');
@@ -295,13 +294,34 @@ setAchievementUnlockListener((meta) => {
   const snap = getProfileSnapshot();
   if (snap.unlockedCount > 0) submitRankScore(2, snap.unlockedCount);
   panels.effects.toast('成就解锁 · ' + meta.name);
-  if (!isDevSandbox()) tapTap?.syncAchievements(snap.unlocked);
+  if (!isDevSandbox()) {
+    tapTap?.syncAchievements(snap.unlocked);
+    tapRanks?.submitScores({ achievements:snap.unlockedCount });
+  }
 });
 
 // 排行榜与成就弹窗交互
 let activeRankPeriod = 'all';
 let activeRankBoard = 1;
 let shareableRank = null;
+let rankRequest = 0;
+
+function syncTapTapRankFilters() {
+  if (!tapRanks) return;
+  const available = RANK_BOARDS.map(board => board.id).filter(id => tapRanks.periodsForBoard(id).length);
+  if (!available.includes(activeRankBoard)) activeRankBoard = available[0];
+  const periods = tapRanks.periodsForBoard(activeRankBoard);
+  if (!periods.includes(activeRankPeriod)) activeRankPeriod = periods[0];
+  for (const btn of elBoardRow.querySelectorAll('button[data-board]')) {
+    const id = Number(btn.dataset.board);
+    btn.hidden = !available.includes(id);
+    btn.classList.toggle('active', id === activeRankBoard);
+  }
+  for (const btn of elPeriodRow.querySelectorAll('button[data-period]')) {
+    btn.hidden = !periods.includes(btn.dataset.period);
+    btn.classList.toggle('active', btn.dataset.period === activeRankPeriod);
+  }
+}
 
 function renderAchView() {
   const snap = getProfileSnapshot();
@@ -341,18 +361,36 @@ function formatRankVal(score, boardMeta) {
   return `${score} ${boardMeta.unit}`;
 }
 
+function rankMessage(message) {
+  const label = document.createElement('div');
+  label.className = 'empty-msg';
+  label.textContent = message;
+  elRankList.textContent = '';
+  elRankList.appendChild(label);
+}
+
+function myRankSummary(rank, score) {
+  elMyRankBar.textContent = '';
+  for (const text of ['我的排名：' + rank, '最好成绩：' + score]) {
+    const label = document.createElement('span');
+    label.textContent = text;
+    elMyRankBar.appendChild(label);
+  }
+}
+
 async function renderRankView() {
   shareableRank = null;
+  const request = ++rankRequest;
   const board = activeRankBoard;
   const period = activeRankPeriod;
   const boardMeta = RANK_BOARDS.find((b) => b.id === board) || RANK_BOARDS[0];
-  elRankList.innerHTML = '<div class="empty-msg">正在读取榜单…</div>';
-  elMyRankBar.innerHTML = '<span>我的排名：--</span><span>最好成绩：--</span>';
+  rankMessage('正在读取榜单…');
+  myRankSummary('--', '--');
 
-  const res = await fetchRankBoard(board, period);
-  if (board !== activeRankBoard || period !== activeRankPeriod) return;
+  const res = await (tapRanks ? tapRanks.fetchBoard(board, period) : fetchRankBoard(board, period));
+  if (request !== rankRequest) return;
   if (res.status !== 'ok') {
-    elRankList.innerHTML = `<div class="empty-msg">${res.message}</div>`;
+    rankMessage(res.message);
     return;
   }
 
@@ -360,18 +398,21 @@ async function renderRankView() {
   let myRankText = '未上榜';
   let myScoreText = '--';
   if (mine.status === 'EXACT') {
-    myRankText = `第 ${mine.rank} 名`;
-    myScoreText = formatRankVal(mine.score, boardMeta);
+    myRankText = '第 ' + mine.rank + ' 名';
+    if (mine.score != null) myScoreText = formatRankVal(mine.score, boardMeta);
     if (mine.rank > 0) {
       shareableRank = { board: boardMeta.name, period, position: mine.rank, score: myScoreText };
     }
   } else if (mine.status === 'OVER_LIMIT') {
-    myRankText = '500+ 名';
+    myRankText = (tapRanks ? mine.rankDisplay : '500+') + ' 名';
+    if (tapRanks && mine.score != null) myScoreText = formatRankVal(mine.score, boardMeta);
+  } else if (mine.status === 'UNAVAILABLE') {
+    myRankText = '暂不可用';
   }
-  elMyRankBar.innerHTML = `<span>我的排名：${myRankText}</span><span>最好成绩：${myScoreText}</span>`;
+  myRankSummary(myRankText, myScoreText);
 
   if (!res.list || res.list.length === 0) {
-    elRankList.innerHTML = '<div class="empty-msg">本期还没有守夜人上榜，打一局抢占榜首吧！</div>';
+    rankMessage('本期还没有守夜人上榜，打一局抢占榜首吧！');
     return;
   }
 
@@ -382,7 +423,7 @@ async function renderRankView() {
     const nick = item.nickname || '神秘守夜人';
     const numSpan = document.createElement('span');
     numSpan.className = 'rank-num';
-    numSpan.textContent = `#${item.rank}`;
+    numSpan.textContent = '#' + (tapRanks ? item.rankDisplay : item.rank);
     const nameSpan = document.createElement('span');
     nameSpan.className = 'rank-name';
     nameSpan.textContent = nick;
@@ -404,13 +445,16 @@ function openRankModal(tab = 'rank') {
   elRankView.classList.toggle('hidden', !isRank);
   elAchView.classList.toggle('hidden', isRank);
   if (isRank) {
+    syncTapTapRankFilters();
     renderRankView();
   } else {
+    rankRequest++;
     renderAchView();
   }
 }
 
 function closeRankModal(){
+  rankRequest++;
   elRankModal.classList.add('hidden');
 }
 elRankClose.addEventListener('click', closeRankModal);
@@ -419,7 +463,7 @@ elTabAch.addEventListener('click', () => openRankModal('ach'));
 
 elPeriodRow.addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-period]');
-  if (!btn) return;
+  if (!btn || btn.hidden) return;
   activeRankPeriod = btn.dataset.period;
   elPeriodRow.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
@@ -428,8 +472,9 @@ elPeriodRow.addEventListener('click', (e) => {
 
 elBoardRow.addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-board]');
-  if (!btn) return;
+  if (!btn || btn.hidden) return;
   activeRankBoard = Number(btn.dataset.board) || 1;
+  syncTapTapRankFilters();
   elBoardRow.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
   renderRankView();
@@ -2063,11 +2108,17 @@ function endRun(won, withdrawn=false) {
     if(sound.musicOff || sound.scoreFailed) sound.playGameOver();
   }
 
-  // TapTap 周榜只读取本局结算，不回填历史最高成绩。
-  if (!isDevSandbox()) tapTap?.submitChallengeResult({ isChallenge: daily, withdrawn, cleared });
-  // 小红书继续使用各榜原有规则。
   const clearedWaves = cleared;
   const snap = getProfileSnapshot();
+  if (!isDevSandbox()) tapRanks?.submitScores({
+    progress: !daily && clearedWaves > 0 ? progressNight(clearedWaves) : 0,
+    achievements: snap.unlockedCount,
+    // Periodic challenge ranks only receive the current, non-withdrawn result.
+    challenge: daily && !withdrawn && clearedWaves <= CHALLENGE_STAGE_COUNT ? clearedWaves : 0,
+    duration: totalBattleSec,
+    stars: !daily && won ? totalMainlineStars() : 0,
+  });
+  // 小红书继续使用各榜原有规则。
   if (!daily && clearedWaves > 0) {
     submitRankScore(1, progressNight(clearedWaves));
     if (won) submitMainlineStars();
@@ -2084,8 +2135,12 @@ function endRun(won, withdrawn=false) {
   }
 }
 
+function totalMainlineStars() {
+  return profile.stars.reduce((total, best) => total + best, 0);
+}
+
 function submitMainlineStars() {
-  const stars = profile.stars.reduce((total, best) => total + best, 0);
+  const stars = totalMainlineStars();
   if (stars > 0) submitRankScore(5, stars);
 }
 
@@ -2158,6 +2213,10 @@ function submitWaveRanks(clearedWaves, isDaily) {
   else submitRankScore(1, progressNight(clearedWaves));
   const totalSec = (profile.battleSeconds || 0) + Math.max(0, Math.floor(runBattleSec || 0));
   if (totalSec > 0) submitRankScore(4, totalSec);
+  if (!isDevSandbox()) tapRanks?.submitScores({
+    progress: isDaily ? 0 : progressNight(clearedWaves),
+    duration: totalSec,
+  });
 }
 const tapRaycaster = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -2411,7 +2470,18 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
     Object.assign(profile, makeDevPreset('max'));
     devController.openPanel();
   }
-  if (!isDevSandbox()) tapTap?.syncAchievements(getProfileSnapshot().unlocked);
+  if (!isDevSandbox()) {
+    const snap = getProfileSnapshot();
+    tapTap?.syncAchievements(snap.unlocked);
+    // Backfill the TapTap save only to permanent boards, never a fresh week or month.
+    tapRanks?.submitScores({
+      progress: snap.bestWave,
+      achievements: snap.unlockedCount,
+      challenge: profile.bestEndlessNight <= CHALLENGE_STAGE_COUNT ? profile.bestEndlessNight : 0,
+      duration: profile.battleSeconds,
+      stars: totalMainlineStars(),
+    }, ['all']);
+  }
   submitMainlineStars();
   panel=routePanel(profile,index=>table.select(index),(index,isDaily)=>{
     daily=isDaily;
@@ -2496,7 +2566,7 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
   submitMainlineStars();
   freshBeacon=false;
 }
-document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal(window.xhs ? 'rank' : 'ach'));
+document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal(window.xhs || tapRanks ? 'rank' : 'ach'));
 const SETTINGS_STORAGE_KEY = 'ember_watch_settings_1';
 function saveUserSettings() {
   if(isDevSandbox()) return;

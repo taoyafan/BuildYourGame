@@ -12,9 +12,8 @@ function invoke(action, onFailure = ignore) {
 }
 
 // The host supplies the SDK; absence or failure must never block the local game.
-export function createTapTapIntegration(sdk, config, challengeStageCount) {
+export function createTapTapFeatures(sdk, config) {
   if (!sdk) return null;
-  const boardId = idString(config?.weeklyChallengeLeaderboardId);
   const templateId = idString(config?.resultShareTemplateId);
   const achievementIds = Object.entries(config?.achievementIds || {})
     .map(([localId, nativeId]) => [localId, idString(nativeId)])
@@ -22,7 +21,6 @@ export function createTapTapIntegration(sdk, config, challengeStageCount) {
   const pendingAchievements = new Set();
   const syncedAchievements = new Set();
   let achievementManager;
-  let leaderboardManager;
 
   function getAchievements() {
     if (achievementManager) return achievementManager;
@@ -45,17 +43,7 @@ export function createTapTapIntegration(sdk, config, challengeStageCount) {
     return achievementManager;
   }
 
-  function getLeaderboard() {
-    if (leaderboardManager) return leaderboardManager;
-    if (!boardId || typeof sdk.getLeaderboardManager !== 'function') return null;
-    invoke(() => { leaderboardManager = sdk.getLeaderboardManager(); });
-    return leaderboardManager;
-  }
-
   return {
-    get canOpenChallengeLeaderboard() {
-      return Boolean(boardId && typeof sdk.getLeaderboardManager === 'function');
-    },
     syncAchievements(unlocked) {
       if (!unlocked) return;
       for (const [localId, nativeId] of achievementIds) {
@@ -67,6 +55,40 @@ export function createTapTapIntegration(sdk, config, challengeStageCount) {
         invoke(() => manager.unlockAchievement({ achievementId: nativeId }),
           () => pendingAchievements.delete(nativeId));
       }
+    },
+    resultShareAction(onFailure = ignore) {
+      if (!templateId || typeof sdk.showShareboard !== 'function') return null;
+      return {
+        icon: 'share',
+        title: '分享守夜',
+        run: () => invoke(() => sdk.showShareboard({
+          templateId,
+          sceneParam: 'source=settlement',
+          fail: onFailure,
+        }), onFailure),
+      };
+    },
+  };
+}
+
+// Retain the 0.6.12 integration entry point. The game bundles only createTapTapFeatures.
+export function createTapTapIntegration(sdk, config, challengeStageCount) {
+  const features = createTapTapFeatures(sdk, config);
+  if (!features) return null;
+  const boardId = idString(config?.weeklyChallengeLeaderboardId);
+  let leaderboardManager;
+
+  function getLeaderboard() {
+    if (leaderboardManager) return leaderboardManager;
+    if (!boardId || typeof sdk.getLeaderboardManager !== 'function') return null;
+    invoke(() => { leaderboardManager = sdk.getLeaderboardManager(); });
+    return leaderboardManager;
+  }
+
+  return {
+    ...features,
+    get canOpenChallengeLeaderboard() {
+      return Boolean(boardId && typeof sdk.getLeaderboardManager === 'function');
     },
     submitChallengeResult({ isChallenge, withdrawn, cleared }) {
       // Submit this settlement only. TapTap determines the active week and keeps its best score.
@@ -90,18 +112,6 @@ export function createTapTapIntegration(sdk, config, challengeStageCount) {
         collection: 'public',
         callback: { onSuccess: ignore, onFailure },
       }), onFailure);
-    },
-    resultShareAction(onFailure = ignore) {
-      if (!templateId || typeof sdk.showShareboard !== 'function') return null;
-      return {
-        icon: 'share',
-        title: '分享守夜',
-        run: () => invoke(() => sdk.showShareboard({
-          templateId,
-          sceneParam: 'source=settlement',
-          fail: onFailure,
-        }), onFailure),
-      };
     },
   };
 }

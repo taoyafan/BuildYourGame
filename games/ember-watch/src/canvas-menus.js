@@ -28,12 +28,12 @@ function buildPage(el, fallback, symbols) {
     return field;
   }
   if (el.id === 'rank-modal') {
-    const showRank=window.xhs;
+    const showRank=window.xhs || symbols.tapTapRanks;
     const achievement=!showRank || hidden(el.querySelector('#rank-view'));
     const makeAction=(node,title=text(node))=>({
       title, selected:node.classList.contains('active'), run:()=>node.click(),
     });
-    const readTabs=id=>[...el.querySelectorAll(id+' button')].map(node=>makeAction(node));
+    const readTabs=id=>[...el.querySelectorAll(id+' button')].filter(node=>!hidden(node)).map(node=>makeAction(node));
     const tabs=showRank?readTabs('.modal-tabs'):symbols.openChallengeWeekRank
       ? [makeAction(el.querySelector('#tab-ach')), { title:'挑战周榜', run:symbols.openChallengeWeekRank }]
       : [];
@@ -177,7 +177,7 @@ function buildPage(el, fallback, symbols) {
     field.subtitle = text(el.querySelector('.kit-heading small'));
     field.coins = text(document.getElementById('atlas-gold'));
     field.toolbar = [
-      { title:window.xhs ? '排行榜与成就' : '成就', icon:'trophy', run:()=>document.getElementById('atlas-rank-btn').click() },
+      { title:window.xhs || symbols.tapTapRanks ? '排行榜与成就' : '成就', icon:'trophy', run:()=>document.getElementById('atlas-rank-btn').click() },
       { title:'设置', icon:'settings', run:()=>document.getElementById('atlas-settings-btn').click() },
     ];
     if (window.xhs && !document.getElementById('atlas-follow-hint').hidden) {
@@ -200,10 +200,10 @@ function buildPage(el, fallback, symbols) {
   return field;
 }
 
-export function bindMenuPanels(ui, { openChallengeWeekRank = null } = {}) {
+export function bindMenuPanels(ui, { tapTapRanks = false, openChallengeWeekRank = null } = {}) {
   let selected = null;
   const observed = new Set();
-  const symbols = { refresh, openChallengeWeekRank };
+  const symbols = { refresh, tapTapRanks, openChallengeWeekRank };
   const Observer = window.MutationObserver || document.defaultView.MutationObserver;
   const observer = new Observer(refresh);
   function refresh() {
