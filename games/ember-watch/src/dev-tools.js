@@ -6,15 +6,6 @@
 
 const DEV_PASSCODE = 'ew';
 
-export function sampleRanking(board,period){
-  const names=['北辰','林间点灯人','雾凇','白桦','月亮落在雪地里的守夜人','星火','我','小满','远山','云杉','风铃','冬青','雪松','小鹿'];
-  const top=[0,25,14,10,6824,30][board]-(period==='week'?3:period==='month'?1:0);
-  const list=Array.from({length:100},(_,i)=>({
-    nickname:names[i] || '守夜人 '+(i+1),rank:i+1,score:Math.max(1,Math.floor(top-i*[0,1,1,.5,397,2][board])),
-  }));
-  return {status:'ok',list,mine:{...list[6],status:'EXACT'}};
-}
-
 export function setupDevTools({
   outposts,
   challengeModifiers,
@@ -31,7 +22,6 @@ export function setupDevTools({
   onSpawnEnemy,
   onCloseSettings,
   onUiPreview,
-  onReview,
 }) {
   const versionEl = document.getElementById('settings-version');
   const versionWrap = versionEl?.parentElement;
@@ -174,19 +164,6 @@ export function setupDevTools({
       </div>
       <div class="dev-note">当前处于纯内存沙盒（不写本地/云存档，不上报榜单）。当前已通 ${p.cleared} 关 · 金币 ${p.gold} · 主武器 ${p.weapon}。</div>
       <div class="dev-sec">
-        <div class="dev-sec-title">本轮体验存档 · 每次点击重新载入</div>
-        <div class="dev-row">
-          <button class="dev-btn primary" type="button" data-review="post5">第五据点结算</button>
-          <button class="dev-btn primary" type="button" data-review="fork">双光分路</button>
-          <button class="dev-btn primary" type="button" data-review="newGear">配队新品</button>
-          <button class="dev-btn primary" type="button" data-review="challenge">挑战通关结算</button>
-          <button class="dev-btn primary" type="button" data-review="relit">已点亮再战</button>
-          <button class="dev-btn primary" type="button" data-review="ranks">百人示例榜单</button>
-          <button class="dev-btn primary" type="button" data-review="reserves">多后援营地</button>
-        </div>
-        <div class="dev-note">点左侧 DEV 可切换。示例榜单使用虚构数据，沙盘奖杯打开平台榜单。分享只需查看海报，发笔记等操作会调用真实平台。</div>
-      </div>
-      <div class="dev-sec">
         <div class="dev-sec-title">界面直达</div>
         <div class="dev-row">
           <button class="dev-btn primary" type="button" data-ui="map">沙盘</button>
@@ -201,9 +178,7 @@ export function setupDevTools({
       <div class="dev-sec">
         <div class="dev-sec-title">1. 一键预设存档（自动备份原存档）</div>
         <div class="dev-row">
-          <button class="dev-btn primary" type="button" data-preset="ui">新 UI 检测存档</button>
           <button class="dev-btn" type="button" data-preset="fresh">新号白板(0关)</button>
-          <button class="dev-btn" type="button" data-preset="post7">7-1 初见(无穿甲)</button>
           <button class="dev-btn primary" type="button" data-preset="max">全解锁顶配(9999金)</button>
         </div>
       </div>
@@ -284,12 +259,6 @@ export function setupDevTools({
       modal.classList.add('hidden');
       onExitSandbox();
     };
-    card.querySelectorAll('[data-review]').forEach(btn=>{
-      btn.onclick=()=>{
-        modal.classList.add('hidden');
-        onReview(btn.dataset.review);
-      };
-    });
     card.querySelectorAll('[data-ui]').forEach(btn => {
       btn.onclick = () => { modal.classList.add('hidden'); onUiPreview(btn.dataset.ui); };
     });

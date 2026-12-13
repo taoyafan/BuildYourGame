@@ -6,7 +6,7 @@ import { webHost } from './web-panels.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
-import { setupDevTools, sampleRanking } from './dev-tools.js';
+import { setupDevTools } from './dev-tools.js';
 import { openShareModal, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { progressStory, achievementStory, battleStory } from './share-content.js';
 import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
@@ -294,7 +294,6 @@ setAchievementUnlockListener((meta) => {
 let activeRankPeriod = 'all';
 let activeRankBoard = 1;
 let shareableRank = null;
-let sampleBoard=false;
 
 function renderAchView() {
   const snap = getProfileSnapshot();
@@ -342,9 +341,8 @@ async function renderRankView() {
   elRankList.innerHTML = '<div class="empty-msg">正在读取榜单…</div>';
   elMyRankBar.innerHTML = '<span>我的排名：--</span><span>最好成绩：--</span>';
 
-  const sample=sampleBoard;
-  const res = globalThis.__EMBER_DEV__!==false && sample ? sampleRanking(board,period) : await fetchRankBoard(board, period);
-  if (board !== activeRankBoard || period !== activeRankPeriod || sample!==sampleBoard) return;
+  const res = await fetchRankBoard(board, period);
+  if (board !== activeRankBoard || period !== activeRankPeriod) return;
   if (res.status !== 'ok') {
     elRankList.innerHTML = `<div class="empty-msg">${res.message}</div>`;
     return;
@@ -356,7 +354,7 @@ async function renderRankView() {
   if (mine.status === 'EXACT') {
     myRankText = `第 ${mine.rank} 名`;
     myScoreText = formatRankVal(mine.score, boardMeta);
-    if (!sample && mine.rank > 0) {
+    if (mine.rank > 0) {
       shareableRank = { board: boardMeta.name, period, position: mine.rank, score: myScoreText };
     }
   } else if (mine.status === 'OVER_LIMIT') {
@@ -405,8 +403,6 @@ function openRankModal(tab = 'rank') {
 }
 
 function closeRankModal(){
-  sampleBoard=false;
-  delete elRankModal.dataset.sample;
   elRankModal.classList.add('hidden');
 }
 elRankClose.addEventListener('click', closeRankModal);
@@ -2398,7 +2394,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
   profile=data;
   if (globalThis.__EMBER_UI_PREVIEW__ === true) {
     devController.activate();
-    Object.assign(profile, makeDevPreset('ui'));
+    Object.assign(profile, makeDevPreset('max'));
     devController.openPanel();
   }
   submitMainlineStars();
@@ -2594,48 +2590,6 @@ if (globalThis.__EMBER_DEV__ !== false) {
       }
       setDevSandbox(true);
       setDevAchievements(Object.keys(getProfileSnapshot().unlocked));
-    },
-    onReview: async kind=>{
-      if(!profile || !isDevSandbox()) return;
-      resetDevScene();
-      Object.assign(profile,makeDevPreset(kind==='reserves' ? 'max' : kind));
-      setDevAchievements(['wave_1','wave_3','clear_5','first_kill','headshot_5','first_recruit']);
-      nextFocus=returnFrom=Math.min(profile.cleared,OUTPOSTS.length-1);
-      if(kind==='reserves'){
-        activePost=OUTPOSTS[8];
-        WAVES=activePost.nights;
-        setBattleRoute(activePost.id);
-        startRun(0);
-        embers=75;
-        lastCampBreakdown=null;
-        const ids=[profile.party[1],profile.blueprints[0],profile.party[2]];
-        openShop({shopOffers:ids.map(id=>({
-          id, level:0, sold:false, price:getCardPrice(UPGRADE_CARDS.find(card=>card.id===id),ownedUpgrades),
-        }))});
-        return;
-      }
-      if(kind==='post5' || kind==='challenge'){
-        daily=kind==='challenge';
-        activePost=OUTPOSTS[daily?2:4];
-        endlessMod=daily?getDailyChallengeMod():null;
-        WAVES=daily?createChallengeStages(endlessMod):activePost.nights;
-        setBattleRoute(activePost.id);
-        startRun(WAVES.length-1);
-        kills=daily?96:32;
-        endRun(true);
-        return;
-      }
-      if(kind==='fork'){
-        freshBeacon=true;
-        returnFrom=4;
-      }
-      if(kind==='relit') nextFocus=returnFrom=OUTPOSTS.length;
-      await openMap(kind==='newGear'?'pack':'map');
-      if(kind==='ranks'){
-        sampleBoard=true;
-        elRankModal.dataset.sample='true';
-        openRankModal('rank');
-      }
     },
     onApplyPreset: (kind) => {
       if (!profile) return;
