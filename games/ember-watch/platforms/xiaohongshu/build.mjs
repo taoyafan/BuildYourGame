@@ -9,6 +9,9 @@ const version = fs.readFileSync(path.join(gameRoot, 'VERSION'), 'utf8').trim();
 const devTools = process.argv.includes('--dev');
 const uiPreview = devTools && process.argv.includes('--ui-preview');
 const target = process.argv.includes('--taptap') ? 'taptap' : 'xiaohongshu';
+const tapConfig = target === 'taptap'
+  ? JSON.parse(fs.readFileSync(path.join(gameRoot, 'platforms/taptap/config.json'), 'utf8'))
+  : null;
 const outRoot = path.join(gameRoot, 'dist', target);
 const pkgDir = path.join(outRoot, 'pkg');
 
@@ -34,6 +37,7 @@ await esbuild.build({
   legalComments: 'none',
   define: {
     'globalThis.__EMBER_TAPTAP__': target === 'taptap' ? 'true' : 'false',
+    'globalThis.__EMBER_TAPTAP_CONFIG__': JSON.stringify(tapConfig),
     'globalThis.__EMBER_DEV__': devTools ? 'true' : 'false',
     'globalThis.__EMBER_UI_PREVIEW__': uiPreview ? 'true' : 'false',
   },

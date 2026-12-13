@@ -8,6 +8,7 @@ import { campIncomeText } from '../src/campaign.js';
 import { createPanelSurface } from '../src/canvas-panel.js';
 import { safeInsets } from '../src/viewport.js';
 import { createGameUI } from '../src/game-ui.js';
+import { createTapTapIntegration } from '../src/taptap-bridge.js';
 
 const capsule = { width: 90, height: 32, bottom: 80 };
 const view = { width:320, height:568, ratio:2, top:88, bottom:24 };
@@ -30,6 +31,29 @@ test('safe area covers the capsule, legacy buttons and home indicator', () => {
   assert.equal(safeInsets(info,[{...capsule,bottom:65}, {...capsule,width:0}]).top,73);
   assert.equal(safeInsets(info,[null]).top,34);
   assert.equal(safeInsets().top,12);
+});
+
+test('the TapTap share card opens from a real result panel click only', () => {
+  const canvas = recorder();
+  const surface = createPanelSurface(canvas);
+  surface.resize({...view,width:375,height:812});
+  let opened = 0;
+  const feature = createTapTapIntegration({showShareboard: () => opened++}, {
+    resultShareTemplateId: 'mock-approved-template',
+  }, 10);
+  const action = feature.resultShareAction();
+  surface.show({key:'reward',title:'挑战结束',rows:[{social:true,cells:[action]}],
+    actions:[{title:'返回沙盘',run:()=>{}}]});
+  assert.equal(opened, 0);
+  const pos = canvas.labels.get('分享守夜');
+  assert.ok(pos);
+  surface.down(1,...pos);
+  surface.cancel();
+  surface.up(1,...pos);
+  assert.equal(opened, 0);
+  surface.down(1,...pos);
+  surface.up(1,...pos);
+  assert.equal(opened, 1);
 });
 
 test('scroll, cancel, disabled controls and a changed page never trigger the old action', () => {

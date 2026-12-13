@@ -34,7 +34,9 @@ function buildPage(el, fallback, symbols) {
       title, selected:node.classList.contains('active'), run:()=>node.click(),
     });
     const readTabs=id=>[...el.querySelectorAll(id+' button')].map(node=>makeAction(node));
-    const tabs=showRank?readTabs('.modal-tabs'):[];
+    const tabs=showRank?readTabs('.modal-tabs'):symbols.openChallengeWeekRank
+      ? [makeAction(el.querySelector('#tab-ach')), { title:'挑战周榜', run:symbols.openChallengeWeekRank }]
+      : [];
     const boards=achievement?[]:readTabs('#board-row');
     const periods=achievement?[]:readTabs('#period-row');
     const summary=[...el.querySelectorAll(achievement?'#ach-summary span':'#my-rank-bar span')]
@@ -198,10 +200,10 @@ function buildPage(el, fallback, symbols) {
   return field;
 }
 
-export function bindMenuPanels(ui) {
+export function bindMenuPanels(ui, { openChallengeWeekRank = null } = {}) {
   let selected = null;
   const observed = new Set();
-  const symbols = { refresh };
+  const symbols = { refresh, openChallengeWeekRank };
   const Observer = window.MutationObserver || document.defaultView.MutationObserver;
   const observer = new Observer(refresh);
   function refresh() {

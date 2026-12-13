@@ -3,6 +3,7 @@ import { createCompositor } from './composite.js';
 import { bindMenuPanels } from './canvas-menus.js';
 import { createGameUI } from './game-ui.js';
 import { webHost } from './web-panels.js';
+import { createTapTapIntegration } from './taptap-bridge.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
@@ -265,8 +266,14 @@ const tmpMark = new THREE.Vector3();
 // ==========================================
 // 4. 共用 Canvas 界面与菜单控制器
 // ==========================================
+const tapTap = globalThis.__EMBER_TAPTAP__ === true
+  ? createTapTapIntegration(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__, CHALLENGE_STAGE_COUNT) : null;
 const panels = createGameUI(window.emberHost || webHost());
-bindMenuPanels(panels);
+bindMenuPanels(panels, {
+  openChallengeWeekRank: tapTap?.canOpenChallengeLeaderboard
+    ? () => tapTap.openChallengeLeaderboard(() => panels.effects.toast('挑战周榜暂不可用'))
+    : null,
+});
 const composite = window.emberHost ? createCompositor(renderer, window.emberHost.layers) : null;
 let bossHealth = null;
 const elRankModal = document.getElementById('rank-modal');
@@ -288,6 +295,7 @@ setAchievementUnlockListener((meta) => {
   const snap = getProfileSnapshot();
   if (snap.unlockedCount > 0) submitRankScore(2, snap.unlockedCount);
   panels.effects.toast('成就解锁 · ' + meta.name);
+  if (!isDevSandbox()) tapTap?.syncAchievements(snap.unlocked);
 });
 
 // 排行榜与成就弹窗交互
@@ -2024,6 +2032,10 @@ function endRun(won, withdrawn=false) {
       const withGifts = profile.cleared >= 5;
       if (window.xhs) links.push({ icon: 'share', title: won || daily ? '分享战绩' : '邀好友来守',
         status: withGifts && canClaimDailyNoteGift(profile) && window.xhs?.miniTool?.postNote ? '发笔记领 10 连抽' : '', run: shareResult });
+      if (!window.xhs && !withdrawn && !isDevSandbox()) {
+        const tapShare = tapTap?.resultShareAction(() => panels.effects.toast('暂时无法打开分享'));
+        if (tapShare) links.push(tapShare);
+      }
       if (window.xhs && !profile.followGiftClaimed) links.push({ icon:'gift', title: '关注作者',
         status: withGifts && canClaimFollowGift(profile) ? '领 10 连抽' : '获取新据点与更新',
         run: () => openFollowGuide({ profile, onClaimGift: () => launchBonusTenPull('follow10', showResult) }) });
@@ -2051,7 +2063,9 @@ function endRun(won, withdrawn=false) {
     if(sound.musicOff || sound.scoreFailed) sound.playGameOver();
   }
 
-  // 主线进度沿用累计夜数，挑战只上报当前关数上限以内的成绩。
+  // TapTap 周榜只读取本局结算，不回填历史最高成绩。
+  if (!isDevSandbox()) tapTap?.submitChallengeResult({ isChallenge: daily, withdrawn, cleared });
+  // 小红书继续使用各榜原有规则。
   const clearedWaves = cleared;
   const snap = getProfileSnapshot();
   if (!daily && clearedWaves > 0) {
@@ -2397,6 +2411,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
     Object.assign(profile, makeDevPreset('max'));
     devController.openPanel();
   }
+  if (!isDevSandbox()) tapTap?.syncAchievements(getProfileSnapshot().unlocked);
   submitMainlineStars();
   panel=routePanel(profile,index=>table.select(index),(index,isDaily)=>{
     daily=isDaily;

@@ -10,7 +10,7 @@ npm --prefix games/ember-watch install
 npm --prefix games/ember-watch run build:xhs
 npm --prefix games/ember-watch run build:taptap
 npm --prefix games/ember-watch run build:wechat
-node --test games/ember-watch/test/canvas-ui.test.mjs
+node --test games/ember-watch/test/canvas-ui.test.mjs games/ember-watch/test/taptap-bridge.test.mjs
 ```
 
 用任意静态服务器托管 `games/ember-watch` 目录后访问：
@@ -24,6 +24,16 @@ node --test games/ember-watch/test/canvas-ui.test.mjs
 - [共用界面](src/game-ui.js)管理 HUD、反馈、面板和安全区。[面板](src/canvas-panel.js)用同一组逻辑坐标绘制并处理输入，[图标](src/item-icons.js)按物品 ID 复用。新增物品时在这里补绘一次即可。
 - [网页宿主](src/web-panels.js)使用透明 Canvas 和可访问的按钮文本。[微信宿主](platforms/wechat/runtime.js)提供触摸、存储、窗口及生命周期，通过 [合成器](src/composite.js)把离屏图层绘入同一个 WebGL 画布。Three.js 场景依赖 WebGL 2。
 - 配队、补给、榜单等现有控制器仍生成隐藏节点。[菜单转换](src/canvas-menus.js)读取标题、图标和动作，微信构建使用 linkedom 提供这些节点。修改菜单结构时同步检查转换和点击。小红书的分享、榜单、关注奖励仅在对应环境显示。
+
+### TapTap H5 功能配置
+
+TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)。这里仅填写公开的客户端标识，不存放账户凭据；字段为空时不调用相应平台能力，普通浏览器仍可正常游玩。
+
+- `achievementIds`：将 [游戏内成就 ID](src/achievements.js) 映射到后台配置好的 TapTap **普通成就 ID**。读取旧存档和新解锁时同步，本地保存和提示不依赖平台。
+- `weeklyChallengeLeaderboardId`：填公开「挑战周榜」的客户端榜单 ID。后台设置每周重置、整数、分数越高越前并保留本期最佳；玩家从沙盘的成就面板打开周榜。只上报非主动撤退的挑战结算关数，不回填历史分数。
+- `resultShareTemplateId`：填已审核通过的分享模板 ID。玩家在战绩结算点击「分享守夜」时打开 TapTap 原生分享面板；卡片内容使用平台模板，不发放分享奖励。
+
+`dist/taptap/pkg` 在普通浏览器打开时没有宿主注入的 `tap`，不会显示 TapTap 分享或周榜入口。正式配置后用 TapTap 宿主自测。参阅 [H5 接入文档](https://developer.taptap.cn/minigameapidoc/dev/engine/h5-adaptation/)。
 
 ## 美术和音乐
 

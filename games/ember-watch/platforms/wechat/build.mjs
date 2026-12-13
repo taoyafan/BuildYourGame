@@ -22,7 +22,7 @@ await build({ ...options, entryPoints:['src/main.js'], outfile:path.join(out,'ga
   define:{ performance:'GameGlobal.emberRuntime.clock', requestAnimationFrame:'GameGlobal.emberRuntime.frame',
     window:'GameGlobal.emberRuntime.window', document:'GameGlobal.emberRuntime.document',
     localStorage:'GameGlobal.emberRuntime.localStorage', navigator:'GameGlobal.emberRuntime.navigator',
-    'globalThis.__EMBER_DEV__':'false' },
+    'globalThis.__EMBER_DEV__':'false', 'globalThis.__EMBER_TAPTAP__':'false' },
 });
 await fs.writeFile(path.join(out,'game.js'), "require('./runtime.js');\nrequire('./game-core.js');\n");
 await fs.writeFile(path.join(out,'game.json'), JSON.stringify({deviceOrientation:'portrait'}, null, 2));
