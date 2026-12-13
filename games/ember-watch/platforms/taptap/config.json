@@ -1,11 +1,11 @@
 {
   "achievementIds": {},
   "leaderboardIds": {
-    "progress":     { "all": "", "week": "", "month": "" },
-    "achievements": { "all": "", "week": "", "month": "" },
-    "challenge":    { "all": "", "week": "", "month": "" },
-    "duration":     { "all": "", "week": "", "month": "" },
-    "stars":        { "all": "", "week": "", "month": "" }
+    "progress":     { "all": "fntrxxagulc63x5oql", "week": "g4ob23kvayih3977gc", "month": "xukb1e4nf6a5v3o3ll" },
+    "achievements": { "all": "0a4shg6et37yrv2wok", "week": "mz8jo6xtlqjydz5t2r", "month": "gsxg6sqw0ijfpjw3oe" },
+    "challenge":    { "all": "wwtedgpek369y26xna", "week": "x9wmt8e5z9tof8gm2c", "month": "gtt85tdc2ogons5cjl" },
+    "duration":     { "all": "tg9cs6q97n507ue7xu", "week": "p3buuw380ijchlznon", "month": "g9d48xoyc6e4oedy9s" },
+    "stars":        { "all": "dcjrpw7a9u78mt4cvj", "week": "53v0mnxmvl2gorcdp5", "month": "36kx5dv238ajaftzbn" }
   },
   "resultShareTemplateId": ""
 }
