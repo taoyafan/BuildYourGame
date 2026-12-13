@@ -40,21 +40,26 @@ export function iconAt(g, id, cx, cy, size, category) {
 }
 
 // In battle, current is the active night. In camp it is the upcoming one.
-export function waveMarkers(g, waves, current, left, cy, width) {
+export function waveMarkers(g, waves, current, left, cy, width, isolateGlow = false) {
   if (!waves.length) return;
   const step=width/waves.length;
+  const pending = isolateGlow ? '#8195ac' : '#536783';
+  const pendingBoss = isolateGlow ? '#c3636d' : '#b0545b';
   g.save();
   waves.forEach(({kind},i)=>{
     const cx=left+(i+.5)*step;
     const active=i===current, boss=kind==='boss';
-    // Only the current marker casts a shadow. Some native canvases keep
-    // drawing the previous shadow when just resetting shadowBlur to zero.
-    if (active) {
+    // Native canvas can retain a shadow even after resetting shadowBlur.
+    if (isolateGlow && active) {
       g.save();
       g.shadowBlur=4;
       g.shadowColor=boss ? '#ff7875' : '#ffda8f';
     }
-    g.fillStyle=i<current ? '#ffcf7a' : boss ? (active ? '#ff7771' : '#c3636d') : active ? '#fff9e6' : '#8195ac';
+    g.fillStyle=i<current ? '#ffcf7a' : boss ? (active ? '#ff7771' : pendingBoss) : active ? '#fff9e6' : pending;
+    if (!isolateGlow) {
+      g.shadowBlur=active ? 6 : 0;
+      g.shadowColor=boss ? '#ff7875' : '#ffda8f';
+    }
     if (step<6) {
       g.fillRect(cx-step*.4,cy-3,Math.max(1,step*.8),6);
     } else if (kind==='elite') {
@@ -62,9 +67,10 @@ export function waveMarkers(g, waves, current, left, cy, width) {
       g.moveTo(cx,cy-4); g.lineTo(cx+4,cy); g.lineTo(cx,cy+4); g.lineTo(cx-4,cy);
       g.closePath(); g.fill();
     } else {
-      g.beginPath(); g.arc(cx,cy,Math.min(step*.44,boss ? 4.5 : active ? 4 : 3.25),0,Math.PI*2); g.fill();
+      const radius = boss ? 4.5 : isolateGlow && active ? 4 : 3.25;
+      g.beginPath(); g.arc(cx,cy,isolateGlow ? Math.min(step*.44,radius) : radius,0,Math.PI*2); g.fill();
     }
-    if (active) g.restore();
+    if (isolateGlow && active) g.restore();
   });
   g.restore();
 }

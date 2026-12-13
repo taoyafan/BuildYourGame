@@ -31,9 +31,14 @@ const storage = {
   removeItem(key) { wx.removeStorageSync(key); },
 };
 const host = {
-  // Native Canvas may fall back to 10px for intermediate weights like 650.
-  // Use the same supported font for measuring and painting each label.
-  panelFont: (size, weight) => (weight >= 600 ? 'bold ' : '') + size + 'px sans-serif',
+  // Only the native WeChat canvas needs these text and shadow workarounds.
+  canvasStyle: {
+    // Intermediate weights like 650 can fall back to 10px on device.
+    font: (size, weight) => (weight >= 600 ? 'bold ' : '') + size + 'px sans-serif',
+    outlineOnly: true, isolateMarkerGlow: true,
+    buttonSize: 15, slotSize: 14, slotHintWidth: 44, progressSize: 13,
+    guide: { size: 15, lineHeight: 22, inset: 28, buttonWidth: 150, buttonHeight: 39 },
+  },
   createImage:()=>wx.createImage(),
   screenCanvas: screen, createCanvas: offscreen, layers: [],
   report(error) {

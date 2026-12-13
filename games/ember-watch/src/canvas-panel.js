@@ -29,14 +29,17 @@ function wrap(ctx, text, width, tokens) {
 }
 
 // All dimensions and hit regions use logical screen pixels.
-export function createPanelSurface(canvas, onPaint = () => {}, panelFont) {
+export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   const g = canvas.getContext('2d');
+  const { buttonSize = 14, slotSize = 13, progressSize = 12 } = style;
+  const outlineFill = style.outlineOnly ? null : 'transparent';
+  const guideLayout = style.guide ?? { size: 14, lineHeight: 21, inset: 24, buttonWidth: 144, buttonHeight: 35 };
   let view = { width: 1, height: 1, ratio: 1, top: 0, bottom: 0 };
   let model = null, offset = 0, limit = 0, gesture = null, hits = [];
   let clipTop = 0, clipBottom = 0;
 
   function type(size, weight = 400) {
-    g.font = panelFont ? panelFont(size, weight) : weight + ' ' + size + 'px ' + sans;
+    g.font = style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
   }
   function label(value, x, y, color, size, weight, maxWidth) {
     type(size, weight);
@@ -54,7 +57,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, panelFont) {
     g.save();
     g.globalAlpha=alpha;
     g.lineWidth=1.6;
-    box(g,x+1,y+1,w-2,h-2,7,null,color);
+    box(g,x+1,y+1,w-2,h-2,7,outlineFill,color);
     g.clip();
     if(k<1){
       const cx=x-52+k*(w+104);
@@ -121,7 +124,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, panelFont) {
       g.save();
       g.lineWidth=2;
       g.shadowColor='#ffbc47'; g.shadowBlur=9+pulse*8;
-      box(g,rect.left-pad,rect.top-pad,rect.width+2*pad,rect.height+2*pad,99,null,'#ffda85');
+      box(g,rect.left-pad,rect.top-pad,rect.width+2*pad,rect.height+2*pad,99,outlineFill,'#ffda85');
       g.restore();
     }
     const w=Math.min(300,width-32), x=Math.min(width-w-16,Math.max(16,pointer-w/2));
@@ -159,17 +162,21 @@ export function createPanelSurface(canvas, onPaint = () => {}, panelFont) {
     g.fillRect(0,0,width,t); g.fillRect(0,b,width,height-b);
     g.fillRect(0,t,l,b-t); g.fillRect(r,t,width-r,b-t);
     g.save();
-    // Two strokes instead of a shadowed transparent fill. Keep the item and
-    // its click target untouched on native 2D canvases.
-    g.lineWidth=5;
-    box(g,l,t,r-l,b-t,8,null,'rgba(255,185,64,.28)');
+    if (style.outlineOnly) {
+      g.lineWidth=5;
+      box(g,l,t,r-l,b-t,8,null,'rgba(255,185,64,.28)');
+    }
     g.lineWidth=2;
-    box(g,l,t,r-l,b-t,8,null,'#ffda85');
+    if (!style.outlineOnly) {
+      g.shadowColor='#ffc04c'; g.shadowBlur=12;
+    }
+    box(g,l,t,r-l,b-t,8,outlineFill,'#ffda85');
     g.restore();
     const mid=(l+r)/2, w=Math.min(305,width-32);
-    type(15,500);
+    const {size,lineHeight,inset,buttonWidth,buttonHeight}=guideLayout;
+    type(size,500);
     const lines=wrap(g,guide.text,w-28,offerTokens);
-    const h=lines.length*22+23+(guide.action ? 48 : 0);
+    const h=lines.length*lineHeight+23+(guide.action ? buttonHeight+9 : 0);
     const above=b+h+40>height-bottom && t-top>h+30;
     const x=Math.min(width-w-14,Math.max(14,mid-w/2));
     const y=above ? t-31-h : Math.min(height-bottom-h-6,b+31);
@@ -178,10 +185,10 @@ export function createPanelSurface(canvas, onPaint = () => {}, panelFont) {
     g.lineTo(mid-8,tipY+(above ? -12 : 12)); g.lineTo(mid+8,tipY+(above ? -12 : 12)); g.fill();
     box(g,x,y,w,h,10,'#1d3138','#deb971');
     g.textAlign='center';
-    lines.forEach((line,i)=>label(line,x+w/2,y+26+i*22,'#ffedcb',15,500,w-28));
+    lines.forEach((line,i)=>label(line,x+w/2,y+26+i*lineHeight,'#ffedcb',size,500,w-inset));
     g.textAlign='left';
     hits=guide.action && !guide.optional ? [] : hits.filter(hit=>hit.x>=l && hit.right<=r && hit.y>=t && hit.bottom<=b);
-    if (guide.action) button(guide.action,x+(w-150)/2,y+h-49,150,39,'primary');
+    if (guide.action) button(guide.action,x+(w-buttonWidth)/2,y+h-buttonHeight-10,buttonWidth,buttonHeight,'primary');
   }
   function redDot(x,y) {
     g.beginPath();
@@ -209,7 +216,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, panelFont) {
     const arrow = kind === 'step';
     g.textAlign='center';
     label(title,x+w/2,y+h/2+(arrow ? 7 : 5),pressed ? ink : color,
-      arrow ? 25 : kind === 'drawTen' || secondary ? 14 : primary || hot ? 17 : kind === 'tab' ? 14 : 15,650,w-10);
+      arrow ? 25 : kind === 'drawTen' || secondary ? 14 : primary || hot ? buttonSize+2 : kind === 'tab' ? buttonSize-1 : buttonSize,650,w-10);
     g.textAlign='left';
     if (row.dot) redDot(x+w-10,y+9);
     if (scrolls) register(row,x,y,w,h);
@@ -231,7 +238,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, panelFont) {
     g.shadowColor = 'rgba(0,9,13,.52)'; g.shadowBlur = 14; g.shadowOffsetY = 4;
     box(g,x,y,w,h,12,mat,'#aa905c');
     g.restore();
-    box(g,x+4,y+4,w-8,h-8,9,null,'rgba(220,191,124,.19)');
+    box(g,x+4,y+4,w-8,h-8,9,outlineFill,'rgba(220,191,124,.19)');
     const cx = x+w/2;
     g.fillStyle = gold;
     g.beginPath(); g.moveTo(cx,y+1); g.lineTo(cx+5,y+4);
@@ -346,12 +353,12 @@ export function createPanelSurface(canvas, onPaint = () => {}, panelFont) {
       }
     });
     const waves=model.waves || [];
-    type(13);
-    const dots=waves.length*13;
+    type(progressSize);
+    const dots=waves.length*progressSize;
     const textW=Math.min(w-dots-8,g.measureText(model.subtitle).width);
     const x=mid-(textW+dots+(dots ? 6 : 0))/2;
-    label(model.subtitle,x,y+71,'#bacedc',13,400,textW);
-    waveMarkers(g,waves,model.completed,x+textW+6,y+67,dots);
+    label(model.subtitle,x,y+71,'#bacedc',progressSize,400,textW);
+    waveMarkers(g,waves,model.completed,x+textW+6,y+67,dots,style.isolateMarkerGlow);
     if (withdraw) {
       const pressed=gesture?.target===withdraw.run && !gesture.drag;
       g.textAlign='center';
@@ -433,8 +440,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, panelFont) {
       if(reserve) wagon={x:left+18,y:mid};
       iconAt(g,reserve?'wagon':'watchtower',left+18,mid,36);
       g.textAlign='center';
-      label(reserve?'后援':'首发',left+56,mid-2,color,14,750,36);
-      label(reserve?'营地部署':'开场生效',left+56,mid+13,muted,11,500,44);
+      label(reserve?'后援':'首发',left+56,mid-2,color,slotSize,750,36);
+      label(reserve?'营地部署':'开场生效',left+56,mid+13,muted,slotSize-3,500,style.slotHintWidth ?? 42);
       g.textAlign='left';
     }
     if(reserve) label(row.subgroup,left+81,cy+4,'#b8ccca',11,550,24);

@@ -9,7 +9,7 @@ export function createGameUI(host) {
   const panel = host.layer('panel');
   let state = null, view = host.viewport();
   let controls = [], hudBottom = 0;
-  const surface = createPanelSurface(panel.canvas, panel.dirty, host.panelFont);
+  const surface = createPanelSurface(panel.canvas, panel.dirty, host.canvasStyle);
   function paintHud() {
     const map = surface.model?.dock;
     if (!state && !map) return;
@@ -21,7 +21,7 @@ export function createGameUI(host) {
     ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
     controls = map ? drawAtlasHud(ctx, view, surface.model) : [];
-    if (!map) hudBottom = drawBattleHud(ctx, view, state);
+    if (!map) hudBottom = drawBattleHud(ctx, view, state, host.canvasStyle);
     hud.dirty();
   }
   function updateLayout() {

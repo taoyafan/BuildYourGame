@@ -141,7 +141,7 @@ function drawResources(g,view,state) {
   }
   g.restore();
 }
-export function drawBattleHud(g, view, state) {
+export function drawBattleHud(g, view, state, style) {
   const {width,top} = view;
   g.save();
   g.textBaseline = 'middle';
@@ -161,7 +161,7 @@ export function drawBattleHud(g, view, state) {
   const chip = titleW+track+25;
   pill(g,12,cy-15,chip,30);
   text(state.stage,22,cy,ivory,12,titleW);
-  waveMarkers(g,state.waves,state.night,29+titleW,cy,track);
+  waveMarkers(g,state.waves,state.night,29+titleW,cy,track,style?.isolateMarkerGlow);
   pill(g,18+chip,cy-15,kw,30);
   text(kill,28+chip,cy,'#e1ecfb',12,kw-18);
   let x=12, y=top+45;
