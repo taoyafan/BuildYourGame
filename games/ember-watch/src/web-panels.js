@@ -42,10 +42,10 @@ export function webHost() {
       panel.addEventListener('pointerdown', e => {
         if (e.isPrimary === false || e.button !== 0) return;
         panel.setPointerCapture(e.pointerId);
-        surface.down(e.pointerId, e.clientX, e.clientY);
+        surface.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       });
-      panel.addEventListener('pointermove', e => surface.move(e.pointerId, e.clientX, e.clientY));
-      panel.addEventListener('pointerup', e => surface.up(e.pointerId, e.clientX, e.clientY));
+      panel.addEventListener('pointermove', e => surface.move(e.pointerId, e.clientX, e.clientY, e.timeStamp));
+      panel.addEventListener('pointerup', e => surface.up(e.pointerId, e.clientX, e.clientY, e.timeStamp));
       panel.addEventListener('pointercancel', surface.cancel);
       // Normal pointerup also releases capture. Let its inertia finish.
       panel.addEventListener('lostpointercapture', e => surface.cancelPointer(e.pointerId));
