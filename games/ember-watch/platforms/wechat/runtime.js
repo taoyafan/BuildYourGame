@@ -31,6 +31,9 @@ const storage = {
   removeItem(key) { wx.removeStorageSync(key); },
 };
 const host = {
+  // Native Canvas may fall back to 10px for intermediate weights like 650.
+  // Use the same supported font for measuring and painting each label.
+  panelFont: (size, weight) => (weight >= 600 ? 'bold ' : '') + size + 'px sans-serif',
   createImage:()=>wx.createImage(),
   screenCanvas: screen, createCanvas: offscreen, layers: [],
   report(error) {

@@ -9,7 +9,7 @@ export function createGameUI(host) {
   const panel = host.layer('panel');
   let state = null, view = host.viewport();
   let controls = [], hudBottom = 0;
-  const surface = createPanelSurface(panel.canvas, panel.dirty);
+  const surface = createPanelSurface(panel.canvas, panel.dirty, host.panelFont);
   function paintHud() {
     const map = surface.model?.dock;
     if (!state && !map) return;

@@ -12,8 +12,11 @@ export function box(ctx, x, y, w, h, r, fill, edge) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
+  // Outline-only boxes must never paint over the content inside the path.
+  if (fill != null) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
   if (edge) {
     ctx.strokeStyle = edge;
     ctx.stroke();
@@ -44,9 +47,14 @@ export function waveMarkers(g, waves, current, left, cy, width) {
   waves.forEach(({kind},i)=>{
     const cx=left+(i+.5)*step;
     const active=i===current, boss=kind==='boss';
-    g.fillStyle=i<current ? '#ffcf7a' : boss ? (active ? '#ff7771' : '#b0545b') : active ? '#fff9e6' : '#536783';
-    g.shadowBlur=active ? 6 : 0;
-    g.shadowColor=boss ? '#ff7875' : '#ffda8f';
+    // Only the current marker casts a shadow. Some native canvases keep
+    // drawing the previous shadow when just resetting shadowBlur to zero.
+    if (active) {
+      g.save();
+      g.shadowBlur=4;
+      g.shadowColor=boss ? '#ff7875' : '#ffda8f';
+    }
+    g.fillStyle=i<current ? '#ffcf7a' : boss ? (active ? '#ff7771' : '#c3636d') : active ? '#fff9e6' : '#8195ac';
     if (step<6) {
       g.fillRect(cx-step*.4,cy-3,Math.max(1,step*.8),6);
     } else if (kind==='elite') {
@@ -54,8 +62,9 @@ export function waveMarkers(g, waves, current, left, cy, width) {
       g.moveTo(cx,cy-4); g.lineTo(cx+4,cy); g.lineTo(cx,cy+4); g.lineTo(cx-4,cy);
       g.closePath(); g.fill();
     } else {
-      g.beginPath(); g.arc(cx,cy,boss ? 4.5 : 3.25,0,Math.PI*2); g.fill();
+      g.beginPath(); g.arc(cx,cy,Math.min(step*.44,boss ? 4.5 : active ? 4 : 3.25),0,Math.PI*2); g.fill();
     }
+    if (active) g.restore();
   });
   g.restore();
 }
