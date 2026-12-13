@@ -32,10 +32,6 @@ function ensureShareModalDom() {
           <span class="sa-title">发笔记</span>
           <span class="sa-sub" id="share-note-sub">晒战绩图</span>
         </button>
-        <button type="button" class="share-act" id="share-act-image">
-          <span class="sa-title" data-icon="poster">发海报</span>
-          <span class="sa-sub">战绩图片</span>
-        </button>
         <button type="button" class="share-act" id="share-act-card">
           <span class="sa-title">邀好友</span>
           <span class="sa-sub">游戏卡片</span>
@@ -77,7 +73,6 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
   const statusEl = modal.querySelector('#share-status');
   const btnNote = modal.querySelector('#share-act-note');
   const btnCard = modal.querySelector('#share-act-card');
-  const btnImage = modal.querySelector('#share-act-image');
   const btnComment = modal.querySelector('#share-act-comment');
   const btnSave = modal.querySelector('#share-act-save');
   const actionsWrap = modal.querySelector('.share-actions');
@@ -101,7 +96,7 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
   noteSub.textContent = hasNoteGift ? '送十连抽' : '图文笔记';
 
   btnNote.hidden = !caps.note;
-  btnImage.hidden = btnCard.hidden = !caps.card;
+  btnCard.hidden = !caps.card;
   btnComment.hidden = !caps.comment;
   btnSave.classList.toggle('hidden', !caps.album);
 
@@ -154,23 +149,19 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
     }
   };
 
-  async function sendToFriends(imageData) {
+  btnCard.onclick = async () => {
     statusEl.textContent = '正在打开分享面板…';
-    const res = await shareWithFriends(imageData);
+    const res = await shareWithFriends();
     if (res.ok) {
       statusEl.textContent = '';
     } else if (res.reason === 'unsupported') {
       statusEl.textContent = '请在小红书 App（9.53+）全屏模式中分享给好友。';
-    } else if (res.errCode === 15501) {
-      statusEl.textContent = '海报暂时发不出去，可以先保存到相册。';
     } else if (res.errCode === 15503) {
       statusEl.textContent = '今日分享次数已达上限，明天再来吧。';
     } else {
       statusEl.textContent = '暂时无法拉起好友分享（模拟器不支持，请真机体验）。';
     }
-  }
-  btnImage.onclick = () => sendToFriends(dataUrl);
-  btnCard.onclick = () => sendToFriends();
+  };
 
   btnComment.onclick = async () => {
     statusEl.textContent = '正在前往评论区…';

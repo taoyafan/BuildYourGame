@@ -47,7 +47,7 @@ node --test games/ember-watch/test/canvas-ui.test.mjs
 
 从 0.6.4 起，战斗使用[影狼原图](store/0.6.3/originals/square.png)，营地、招募和成就使用[拾晶鸦原图](store/0.6.4/originals/camp.png)。[assets/share/](assets/share/) 下的两张 900 × 900 JPEG 仅随小红书构建分发，打开分享面板时按场景加载。
 
-[分享文案](src/share-content.js)按实际战绩生成笔记标题、正文与评论。[海报绘制](src/share-poster.js)合成 900 × 1200 图片，用于笔记、评论、发海报和保存到相册。「邀好友」沿用[小红书原生卡片](src/xhs-bridge.js)。
+[分享文案](src/share-content.js)按实际战绩生成笔记标题、正文与评论。[海报绘制](src/share-poster.js)合成 900 × 1200 图片，用于笔记、评论和保存到相册。「邀好友」发送可打开游戏的[小红书原生卡片](src/xhs-bridge.js)。
 
 ### 游戏内资源
 

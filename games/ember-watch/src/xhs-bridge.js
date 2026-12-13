@@ -134,13 +134,11 @@ export async function getShareCapabilities() {
   };
 }
 
-export async function shareWithFriends(imageData) {
+export async function shareWithFriends() {
   const caps = await getShareCapabilities();
   if (!caps.card) return { ok: false, reason: 'unsupported' };
   try {
-    await getMiniTool().share(imageData
-      ? { type: 'image', image_resource: imageData }
-      : { type: 'card' });
+    await getMiniTool().share({ type: 'card' });
     return { ok: true };
   } catch (err) {
     return { ok: false, errCode: err && err.errCode, message: (err && err.errMsg) || '' };
