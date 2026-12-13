@@ -43,6 +43,12 @@ node --test games/ember-watch/test/canvas-ui.test.mjs
 
 截图取自 0.6.3 游戏渲染画面，按文件名前缀依次展示狼王、沙盘、北岸桥头堡、配队、蓄力瞄准和营地。界面或玩法变化后请从新版游戏重新取景，按版本另存并更新本表。上传回执、二维码和临时素材留在仓库外或已忽略的 `dist/` 中。
 
+### 小红书分享海报
+
+从 0.6.4 起，战斗使用[影狼原图](store/0.6.3/originals/square.png)，营地、招募和成就使用[拾晶鸦原图](store/0.6.4/originals/camp.png)。[assets/share/](assets/share/) 下的两张 900 × 900 JPEG 仅随小红书构建分发，打开分享面板时按场景加载。
+
+[分享文案](src/share-content.js)按实际战绩生成笔记标题、正文与评论。[海报绘制](src/share-poster.js)合成 900 × 1200 图片，用于笔记、评论、发海报和保存到相册。「邀好友」沿用[小红书原生卡片](src/xhs-bridge.js)。
+
 ### 游戏内资源
 
 - 在游戏目录运行 `node tools/render-items.mjs`，从同伴、设施模型与专用道具模型重新绘制透明图集 [assets/items.png](assets/items.png)。格位顺序与 [src/item-icons.js](src/item-icons.js) 对应。三端构建均携带同一张图集。

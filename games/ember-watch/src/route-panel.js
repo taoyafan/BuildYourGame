@@ -3,6 +3,7 @@ import { OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, getDailyChalle
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openShareModal, openFollowGuide } from './share-follow.js';
+import { recruitStory, progressStory } from './share-content.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   ARMORY_PRICE,
@@ -625,25 +626,8 @@ export function routePanel(p, select, launch) {
             }
           }
           if (hasLegend) {
-            const pickedId = res.newItems[0];
-            const pickedName = ITEM_NAMES[pickedId];
             button(shareSlot, '分享招募', () => {
-              openShareModal({
-                modalTitle: '炫耀传说出货',
-                accent: 'legendary',
-                badge: '传说降临',
-                headline: pickedName,
-                subline: res.count === 10 ? '十连招募一发入魂！' : '单抽奇迹降临！',
-                stats: [
-                  { label: '稀有度', value: '传说' },
-                  { label: '已点亮据点', value: `${p.cleared}/10` },
-                  { label: '累计星数', value: `★${(p.stars || []).reduce((a, b) => a + (b || 0), 0)}` },
-                ],
-                tagline: `我在微光守望抽到了传说「${pickedName}」！`,
-                noteTitle: `欧气爆棚！抽到传说${pickedName}`,
-                noteContent: `刚在微光守望招募出传说「${pickedName}」，快来试试你的手气！ #微光守望`,
-                commentText: `哈哈我刚在微光守望抽到了传说「${pickedName}」，吸一口欧气！`,
-              }, {
+              openShareModal({ modalTitle: '分享招募结果', ...recruitStory(res) }, {
                 profile: p,
                 onNoteReward: () => runRecruit('note10'),
               });
@@ -723,22 +707,7 @@ export function routePanel(p, select, launch) {
       }
       if (window.xhs?.miniTool?.postNote && canClaimDailyNoteGift(p)) {
         button(bonusRow, '📝 发笔记领 10 连抽', () => {
-          const totalStars = (p.stars || []).reduce((a, b) => a + (b || 0), 0);
-          openShareModal({
-            modalTitle: '发笔记领今日 10 连抽',
-            badge: '守夜人招募',
-            headline: `已点亮 ${p.cleared} 座据点`,
-            subline: totalStars > 0 ? `累计斩获 ★ ${totalStars} 星` : '雪原前线持续守夜中',
-            stats: [
-              { label: '主线进度', value: `${p.cleared}/10` },
-              { label: '累计星数', value: `★${totalStars}` },
-              { label: '挑战最高', value: `第${p.bestEndlessNight || 0}关` },
-            ],
-            tagline: '抛物线投矛守雪夜，你能守住几关？',
-            noteTitle: `微光守望守夜记录 · 已过${p.cleared}关`,
-            noteContent: `我在微光守望已经点亮 ${p.cleared} 座据点、斩获 ${totalStars} 星！你也来试试抛物线投矛守雪夜～ #微光守望`,
-            commentText: `我已经点亮微光守望 ${p.cleared} 座据点、斩获 ${totalStars} 星，来 PK！`,
-          }, {
+          openShareModal({ modalTitle: '分享守夜记录', ...progressStory(p) }, {
             profile: p,
             onNoteReward: () => runRecruit('note10'),
           });

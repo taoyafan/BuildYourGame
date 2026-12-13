@@ -8,6 +8,7 @@ import { createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
 import { setupDevTools, sampleRanking } from './dev-tools.js';
 import { openShareModal, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
+import { progressStory, achievementStory, battleStory } from './share-content.js';
 import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, buildBattleRoute, OUTPOST_SLOTS } from './scene.js';
@@ -292,6 +293,7 @@ setAchievementUnlockListener((meta) => {
 // 排行榜与成就弹窗交互
 let activeRankPeriod = 'all';
 let activeRankBoard = 1;
+let shareableRank = null;
 let sampleBoard=false;
 
 function renderAchView() {
@@ -333,6 +335,7 @@ function formatRankVal(score, boardMeta) {
 }
 
 async function renderRankView() {
+  shareableRank = null;
   const board = activeRankBoard;
   const period = activeRankPeriod;
   const boardMeta = RANK_BOARDS.find((b) => b.id === board) || RANK_BOARDS[0];
@@ -353,6 +356,9 @@ async function renderRankView() {
   if (mine.status === 'EXACT') {
     myRankText = `第 ${mine.rank} 名`;
     myScoreText = formatRankVal(mine.score, boardMeta);
+    if (!sample && mine.rank > 0) {
+      shareableRank = { board: boardMeta.name, period, position: mine.rank, score: myScoreText };
+    }
   } else if (mine.status === 'OVER_LIMIT') {
     myRankText = '500+ 名';
   }
@@ -428,24 +434,7 @@ elBoardRow.addEventListener('click', (e) => {
 const elRankShareBtn = document.getElementById('rank-share-btn');
 if (elRankShareBtn) {
   elRankShareBtn.addEventListener('click', () => {
-    const totalStars = profile && Array.isArray(profile.stars) ? profile.stars.reduce((s, n) => s + (n || 0), 0) : 0;
-    const cleared = (profile && profile.cleared) || 0;
-    const bestCh = (profile && profile.bestEndlessNight) || 0;
-    openShareModal({
-      modalTitle: '分享榜单 · 邀好友冲榜',
-      badge: '烽火全服榜',
-      headline: `主线 ${cleared}/10 · ★${totalStars}`,
-      subline: bestCh > 0 ? `挑战模式最高第 ${bestCh} 关` : '正在冲刺全服排行',
-      stats: [
-        { label: '主线据点', value: `${cleared}/10` },
-        { label: '主线总星', value: `★${totalStars}` },
-        { label: '挑战最高', value: `第${bestCh}关` },
-      ],
-      tagline: '抛物线投矛守雪夜，敢来榜上比一比吗？',
-      noteTitle: `微光守望已过${cleared}关·${totalStars}星`,
-      noteContent: `我在微光守望已经点亮 ${cleared}/10 座据点、拿到 ${totalStars} 星（挑战最高第 ${bestCh} 关）！欢迎来排行榜切磋～ #微光守望`,
-      commentText: `我在微光守望主线 ${cleared}/10、总星 ★${totalStars}，挑战最高第 ${bestCh} 关，谁来超越我！`,
-    }, {
+    openShareModal({ modalTitle: '分享榜单', ...progressStory(profile, shareableRank) }, {
       profile,
       onNoteReward: () => launchBonusTenPull('note10'),
     });
@@ -455,23 +444,7 @@ if (elRankShareBtn) {
 const elAchShareBtn = document.getElementById('ach-share-btn');
 if (elAchShareBtn) {
   elAchShareBtn.addEventListener('click', () => {
-    const snap = getProfileSnapshot();
-    const totalStars = profile && Array.isArray(profile.stars) ? profile.stars.reduce((s, n) => s + (n || 0), 0) : 0;
-    openShareModal({
-      modalTitle: '炫耀守夜成就',
-      badge: '守夜人勋章',
-      headline: `已达成 ${snap.unlockedCount} / ${snap.totalCount} 成就`,
-      subline: totalStars > 0 ? `累计主线 ★ ${totalStars} 星` : '雪原前线荣耀记录',
-      stats: [
-        { label: '成就解锁', value: `${snap.unlockedCount}/${snap.totalCount}` },
-        { label: '点亮据点', value: `${(profile && profile.cleared) || 0}/10` },
-        { label: '累计星数', value: `★${totalStars}` },
-      ],
-      tagline: '你能解锁微光守望的全部守夜成就吗？',
-      noteTitle: `微光守望解锁${snap.unlockedCount}项成就`,
-      noteContent: `刚在微光守望解锁了 ${snap.unlockedCount}/${snap.totalCount} 项成就！抛物线投矛塔防超上头～ #微光守望`,
-      commentText: `我在微光守望已经解锁 ${snap.unlockedCount}/${snap.totalCount} 项成就啦！`,
-    }, {
+    openShareModal({ modalTitle: '分享成就', ...achievementStory(getProfileSnapshot()) }, {
       profile,
       onNoteReward: () => launchBonusTenPull('note10'),
     });
@@ -2010,30 +1983,10 @@ function endRun(won, withdrawn=false) {
   const info = first ? rewardInfo(activePost.id) : null;
   rewardTargetGroup = first ? rewardGroup(activePost.id) : 'all';
   function shareResult() {
-    const totalStars = profile.stars.reduce((s, n) => s + (n || 0), 0);
-    const starText = won && !daily && earnedStars > 0 ? '★'.repeat(earnedStars) + '☆'.repeat(3 - earnedStars) : '';
-    const shareHeadline = daily
-      ? (won ? `挑战 ${CHALLENGE_STAGE_COUNT} 关全通！` : `挑战守至第 ${cleared} 关`)
-      : (won ? `点亮「${activePost.name}」` : `止步「${activePost.name}」第 ${cleared} 夜`);
     openShareModal({
-      modalTitle: won || daily ? '分享守夜战绩' : '邀请好友一起守夜',
-      accent: (won && (daily || earnedStars === 3)) ? 'legendary' : 'normal',
-      badge: daily ? '挑战模式' : (won ? '据点告捷' : '雪夜求援'),
-      headline: shareHeadline,
-      subline: starText ? `${starText} · 剩 ${fenceHp} 颗心` : `击退 ${kills} 只暗影狼`,
-      stats: [
-        { label: daily ? '守住关数' : '守住夜数', value: `${cleared}/${WAVES.length}` },
-        { label: '击退影狼', value: kills },
-        { label: '主线总星', value: `★${totalStars}` },
-      ],
-      tagline: won ? '抛物线投矛守雪夜，你能打几星？' : '这波狼群太猛了，快来帮我守一局！',
-      noteTitle: daily ? `微光守望挑战守住${cleared}关！` : `微光守望${won ? '通关' : '激战'}${activePost.name}`,
-      noteContent: daily
-        ? `刚在微光守望挑战模式守住 ${cleared}/${WAVES.length} 关、击退 ${kills} 只影狼！你能撑几关？ #微光守望`
-        : `我在微光守望${won ? '守住了' : '激战'}「${activePost.name}」${starText ? '（' + starText + '）' : ''}，击退 ${kills} 只影狼！ #微光守望`,
-      commentText: daily
-        ? `我在微光守望挑战模式守住 ${cleared}/${WAVES.length} 关，击退 ${kills} 只影狼，来 PK！`
-        : `微光守望「${activePost.name}」${won ? '已点亮' : '差一点'}，击退 ${kills} 只影狼！`,
+      modalTitle: '分享守夜战绩',
+      ...battleStory({ daily, won, withdrawn, place: activePost.name, cleared,
+        total: WAVES.length, kills, earnedStars, firstIslandLight }),
     }, {
       profile,
       onNoteReward: () => launchBonusTenPull('note10', showResult),

@@ -90,6 +90,12 @@ export function drawItemIcon(ctx, id, category = itemKind(id)) {
     polygon([[6,29],[72,5],[25,38]],'#e1fff4');
     polygon([[25,38],[72,5],[33,41],[25,54]],'#468e9d');
     polygon([[33,41],[72,5],[55,60]],'#b9ede4');
+  } else if (id === 'poster') {
+    ctx.fillStyle='#d4f6ff'; ctx.fillRect(8,6,64,52);
+    ctx.fillStyle='#276088'; ctx.fillRect(13,11,54,40);
+    ctx.fillStyle='#ffd378'; ctx.beginPath(); ctx.arc(52,22,7,0,Math.PI*2); ctx.fill();
+    polygon([[13,44],[30,22],[50,51],[13,51]],'#90d9ef');
+    polygon([[31,51],[53,32],[67,46],[67,51]],'#f0fbff');
   } else if (id === 'note') {
     polygon([[14,7],[58,7],[58,56],[14,56]],'#ffe4ab');
     for(const y of [18,28,38]) line([[23,y],[y===18?47:35,y]],'#905324',4);
