@@ -27,7 +27,10 @@ export function webHost() {
       const css = getComputedStyle(probe);
       const safeTop = parseFloat(css.paddingTop) || 0;
       const hostTop = parseFloat(css.getPropertyValue('--content-top'));
-      const top = hostTop > 0 ? Math.max(hostTop, safeTop + 8) : gameInsets({safeArea:{top:safeTop}}).top;
+      const inset = hostTop > 0 ? Math.max(hostTop, safeTop + 8) : gameInsets({safeArea:{top:safeTop}}).top;
+      // TapTap H5 can report zero safe inset even with the capsule at y=46..78.
+      // Keep the entire hit area clear without adding a second row on notched screens.
+      const top = globalThis.__EMBER_TAPTAP__ ? Math.max(96, inset) : inset;
       return { followAnchor: getFollowAnchor().rect, width: window.innerWidth, height: window.innerHeight, ratio: uiPixelRatio(window.innerWidth,window.innerHeight,window.devicePixelRatio),
         top, bottom: parseFloat(css.paddingBottom) || 0 };
     },
@@ -44,7 +47,8 @@ export function webHost() {
       panel.addEventListener('pointermove', e => surface.move(e.pointerId, e.clientX, e.clientY));
       panel.addEventListener('pointerup', e => surface.up(e.pointerId, e.clientX, e.clientY));
       panel.addEventListener('pointercancel', surface.cancel);
-      panel.addEventListener('lostpointercapture', surface.cancel);
+      // Normal pointerup also releases capture. Let its inertia finish.
+      panel.addEventListener('lostpointercapture', e => surface.cancelPointer(e.pointerId));
       panel.addEventListener('wheel', e => { e.preventDefault(); surface.scroll(e.deltaY); }, { passive: false });
       document.addEventListener('visibilitychange', surface.cancel);
       window.addEventListener('blur', surface.cancel);

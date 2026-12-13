@@ -2598,9 +2598,22 @@ if (globalThis.__EMBER_DEV__ !== false) {
     onReview: async kind=>{
       if(!profile || !isDevSandbox()) return;
       resetDevScene();
-      Object.assign(profile,makeDevPreset(kind));
+      Object.assign(profile,makeDevPreset(kind==='reserves' ? 'max' : kind));
       setDevAchievements(['wave_1','wave_3','clear_5','first_kill','headshot_5','first_recruit']);
       nextFocus=returnFrom=Math.min(profile.cleared,OUTPOSTS.length-1);
+      if(kind==='reserves'){
+        activePost=OUTPOSTS[8];
+        WAVES=activePost.nights;
+        setBattleRoute(activePost.id);
+        startRun(0);
+        embers=75;
+        lastCampBreakdown=null;
+        const ids=[profile.party[1],profile.blueprints[0],profile.party[2]];
+        openShop({shopOffers:ids.map(id=>({
+          id, level:0, sold:false, price:getCardPrice(UPGRADE_CARDS.find(card=>card.id===id),ownedUpgrades),
+        }))});
+        return;
+      }
       if(kind==='post5' || kind==='challenge'){
         daily=kind==='challenge';
         activePost=OUTPOSTS[daily?2:4];

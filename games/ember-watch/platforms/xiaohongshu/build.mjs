@@ -33,6 +33,7 @@ await esbuild.build({
   sourcemap: false,
   legalComments: 'none',
   define: {
+    'globalThis.__EMBER_TAPTAP__': target === 'taptap' ? 'true' : 'false',
     'globalThis.__EMBER_DEV__': devTools ? 'true' : 'false',
     'globalThis.__EMBER_UI_PREVIEW__': uiPreview ? 'true' : 'false',
   },

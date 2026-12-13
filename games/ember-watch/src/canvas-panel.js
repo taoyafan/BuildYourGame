@@ -289,8 +289,37 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     });
   }
 
-  let wagonAt=0, loadAt=0, cargoStart=null, wagon=null, handoff=null;
+  let loadAt=0, cargoStart=null, wagon=null;
+  const arrivals=new Map(), flights=[];
+  const flightMs=480, glintMs=180;
+  let arrivalFrame=0;
+  function syncArrivals(next) {
+    if(next?.key!=='shop') { arrivals.clear(); return; }
+    // A purchase rebuilds the rows. Keep the timing of unchanged stock.
+    const ids=(next.rows || []).filter(row=>row.reserve && !row.sold).map(row=>row.icon);
+    for(const id of arrivals.keys()) if(!ids.includes(id)) arrivals.delete(id);
+    arrivalFrame=performance.now();
+    let order=0;
+    for(const id of ids) {
+      if(arrivals.has(id)) continue;
+      arrivals.set(id,{elapsed:-100*order, bend:Math.min(24,order*10)});
+      order++;
+    }
+  }
+  function drawCargo(item, start, end, k) {
+    const t=k*k*(3-2*k), arc=Math.sin(k*Math.PI);
+    const cx=start.x+(end.x-start.x)*t-(item.bend || 0)*arc, cy=start.y+(end.y-start.y)*t-24*arc;
+    g.save();
+    g.globalAlpha=Math.min(1,(1-k)*5);
+    g.shadowColor='#ffe2a1';g.shadowBlur=12;
+    iconAt(g,item.id,cx,cy,43+10*arc);
+    g.restore();
+  }
   function campHeading(left,y,w) {
+    // A slow first 3D frame must not consume the entire delivery animation.
+    const now=performance.now(), dt=Math.min(50,now-arrivalFrame);
+    arrivalFrame=now;
+    for(const arrival of arrivals.values()) arrival.elapsed+=dt;
     g.save();
     const ground=y+69;
     box(g,left,y+10,w,65,10,gradient(g,y,70,'#101c34','#41698a'));
@@ -419,7 +448,22 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     if(row.reserve){
       box(g,left+37,cy+7,21,17,5,'#142335','#ad8e54');
       iconAt(g,'wagon',left+47,cy+15,20);
-      if(!handoff && !row.sold) handoff={x:left+31,y:cy,id:row.icon};
+      const arrival=arrivals.get(row.icon);
+      if(camp && !row.sold && arrival && typeof requestAnimationFrame==='function'){
+        const {elapsed}=arrival;
+        if(elapsed<flightMs+glintMs){
+          if(animation===null) animation=requestAnimationFrame(paint);
+          if(elapsed>=0 && elapsed<flightMs && cy>=clipTop && cy<=clipBottom){
+            flights.push({x:left+31,y:cy,id:row.icon,k:elapsed/flightMs,bend:arrival.bend});
+          } else if(elapsed>=flightMs){
+            g.save();
+            g.globalAlpha=.86*(1-(elapsed-flightMs)/glintMs);
+            g.lineWidth=2;
+            box(g,left+1,y+1,w-2,h-2,12,null,gold);
+            g.restore();
+          }
+        }
+      }
     }
     if (row.dot) redDot(left+52,cy-20);
     offerPrice(row,priceX,cy);
@@ -481,6 +525,40 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     label(action.title,x+32,y+26,'#d0f4e6',13,650,w-41);
   }
 
+  // Sample the end of a flick, not the entire drag. A pause before release
+  // should leave the row under the finger stationary.
+  let rankVelocity=0, rankTime=0;
+  function dragRank(y,release=false) {
+    const now=performance.now(), samples=gesture.samples;
+    const prev=samples[samples.length-1];
+    if(y!==prev.y) {
+      if(samples.length>1 && (y-prev.y)*(prev.y-samples[samples.length-2].y)<0)
+        samples.splice(0,samples.length-1);
+      samples.push({y,at:now});
+    }
+    while(samples.length>2 && samples[1].at<now-80) samples.shift();
+    offset=Math.max(0,Math.min(limit,gesture.offset+gesture.y-y));
+    if(release) {
+      const first=samples[0], last=samples[samples.length-1];
+      const speed=(first.y-last.y)/Math.max(12,last.at-first.at);
+      const freshness=Math.max(0,1-(now-last.at)/80);
+      rankTime=now;
+      rankVelocity=Math.max(-9,Math.min(9,speed*freshness));
+      if(Math.abs(rankVelocity)<.08) rankVelocity=0;
+    }
+    if(animation===null) animation=requestAnimationFrame(paint);
+  }
+  function coastRank() {
+    const now=performance.now(), dt=now-rankTime;
+    rankTime=now;
+    if(dt>160) { rankVelocity=0; return; }
+    // Integrate exponential friction in logical pixels per millisecond.
+    const tau=320, decay=Math.exp(-dt/tau);
+    offset+=rankVelocity*tau*(1-decay);
+    rankVelocity*=decay;
+    if(offset<=0 || offset>=limit || Math.abs(rankVelocity)<.035) rankVelocity=0;
+    else animation=requestAnimationFrame(paint);
+  }
   function paintRank(x,y,w,h) {
     const {achievement,tabs,boards,periods,summary,share,close}=model.rank;
     const left=x+16, right=x+w-16, inner=right-left, bottom=y+h;
@@ -529,20 +607,24 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     }
     clipTop=y+(achievement?59:141);
     clipBottom=bottom-78;
-    const entries=model.rows.map(row=>{
+    // Scores have a fixed row height. Lay out just the visible slice while scrolling.
+    const rowHeight=48, uniform=!achievement && !model.rows[0]?.empty;
+    const entries=uniform ? null : model.rows.map(row=>{
       if(row.empty){ type(14);return {row,lines:wrap(g,row.title,inner-36),height:clipBottom-clipTop}; }
-      if(!achievement) return {row,height:48};
       type(12);
       const lines=wrap(g,row.detail,inner-50);
       return {row,lines,height:42+lines.length*17};
     });
-    const total=entries.reduce((sum,e)=>sum+e.height,0);
+    const total=uniform ? model.rows.length*rowHeight : entries.reduce((sum,e)=>sum+e.height,0);
     limit=Math.max(0,total-(clipBottom-clipTop));
+    if(rankVelocity) coastRank();
     offset=Math.max(0,Math.min(offset,limit));
     g.save();
     g.beginPath();g.rect(left,clipTop,inner,clipBottom-clipTop);g.clip();
-    let cursor=clipTop-offset;
-    for(const {row,lines,height} of entries){
+    const first=uniform ? Math.floor(offset/rowHeight) : 0;
+    let cursor=clipTop-offset+first*rowHeight;
+    for(let i=first;i<model.rows.length && cursor<clipBottom;i++){
+      const row=model.rows[i], height=uniform ? rowHeight : entries[i].height, lines=entries?.[i].lines;
       const top=cursor, cy=top+height/2;
       cursor+=height;
       if(cursor<clipTop || top>=clipBottom) continue;
@@ -647,7 +729,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   function paint() {
     if (animation !== null) { cancelAnimationFrame(animation); animation = null; }
     hits=[]; dockTop=0; spotlight=null;
-    wagon=null;handoff=null;
+    wagon=null;flights.length=0;
     const { width, height, ratio, top, bottom } = view;
     g.setTransform(ratio,0,0,ratio,0,0);
     g.clearRect(0,0,width,height);
@@ -1017,19 +1099,12 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       });
     }
     if (model.guide) paintGuide(model.guide);
-    if(wagon && typeof requestAnimationFrame==='function'){
-      const at=performance.now();
-      const loading=pack && loadAt && cargoStart;
-      const item=loading?cargoStart:camp?handoff:null;
-      const k=Math.max(0,(at-(loading?loadAt:wagonAt))/620);
-      if(item && k<1){
-        const t=k*k*(3-2*k), start=loading?item:wagon, end=loading?wagon:item;
-        const cx=start.x+(end.x-start.x)*t, cy=start.y+(end.y-start.y)*t-24*Math.sin(k*Math.PI);
-        g.save();
-        g.globalAlpha=Math.min(1,(1-k)*5);
-        g.shadowColor='#ffe2a1';g.shadowBlur=12;
-        iconAt(g,item.id,cx,cy,43+10*Math.sin(k*Math.PI));
-        g.restore();
+    if(wagon && camp) {
+      for(const item of flights) drawCargo(item,wagon,item,item.k);
+    } else if(wagon && pack && loadAt && cargoStart && typeof requestAnimationFrame==='function'){
+      const k=Math.max(0,(performance.now()-loadAt)/620);
+      if(k<1){
+        drawCargo(cargoStart,cargoStart,wagon,k);
         if(animation===null) animation=requestAnimationFrame(paint);
       }
     }
@@ -1040,7 +1115,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     get dockTop() { return dockTop; },
     get model() { return model; },
     show(next) {
-      if(next?.key==='shop' && model?.key!=='shop') wagonAt=performance.now();
+      rankVelocity=0;
+      syncArrivals(next);
       if(next?.page!=='pack') {loadAt=0;cargoStart=null;unlockAt=null;}
       else if(next.rows.some(r=>r.unlocked) && (unlockAt===null || model?.guide && !next.guide ||
         next.rows.some(r=>r.unlocked && !model?.rows?.some(old=>old.unlocked && old.icon===r.icon)))) {
@@ -1055,6 +1131,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       paint();
     },
     resize(next) {
+      rankVelocity=0;
       view = next;
       const w = Math.max(1, Math.round(next.width * next.ratio)), h = Math.max(1, Math.round(next.height * next.ratio));
       if (canvas.width !== w) canvas.width = w;
@@ -1064,7 +1141,10 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     },
     down(id, x, y) {
       if (!model || gesture) return;
+      rankVelocity=0;
       gesture = { id, x, y, offset, target: hit(x, y)?.run, drag: false, list: !model.follow && !model.guide && y >= clipTop && y < clipBottom };
+      if(model.rank && !model.rank.achievement && gesture.list && limit && typeof requestAnimationFrame==='function')
+        gesture.samples=[{y,at:performance.now()}];
       if (gesture.target) paint();
     },
     move(id, x, y) {
@@ -1073,16 +1153,19 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
         gesture.drag = true;
         if (gesture.target && !(gesture.list && limit)) paint();
       }
-      if (gesture.drag && gesture.list && limit) { offset = gesture.offset + gesture.y - y; paint(); }
+      if (gesture.drag && gesture.samples) dragRank(y);
+      else if (gesture.drag && gesture.list && limit) { offset = gesture.offset + gesture.y - y; paint(); }
     },
     up(id, x, y) {
       if (gesture?.id !== id) return;
       const { target, drag, x: startX, y: startY } = gesture;
+      if(drag && gesture.samples) dragRank(y,true);
       gesture = null;
       if (target) paint();
       if (!drag && target && Math.hypot(x - startX, y - startY) <= 7 && hit(x,y)?.run === target) target();
     },
-    cancel() { if (gesture) { gesture = null; paint(); } },
-    scroll(dy) { if (!model?.guide && limit) { offset += dy; paint(); } },
+    cancelPointer(id) { if(gesture?.id===id) this.cancel(); },
+    cancel() { if (gesture || rankVelocity) { rankVelocity=0; gesture = null; paint(); } },
+    scroll(dy) { if (!model?.guide && limit) { rankVelocity=0; offset += dy; paint(); } },
   };
 }

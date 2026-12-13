@@ -9,8 +9,8 @@ const DEV_PASSCODE = 'ew';
 export function sampleRanking(board,period){
   const names=['北辰','林间点灯人','雾凇','白桦','月亮落在雪地里的守夜人','星火','我','小满','远山','云杉','风铃','冬青','雪松','小鹿'];
   const top=[0,25,14,10,6824,30][board]-(period==='week'?3:period==='month'?1:0);
-  const list=names.map((nickname,i)=>({
-    nickname,rank:i+1,score:Math.max(1,Math.floor(top-i*[0,1,1,.5,397,2][board])),
+  const list=Array.from({length:100},(_,i)=>({
+    nickname:names[i] || '守夜人 '+(i+1),rank:i+1,score:Math.max(1,Math.floor(top-i*[0,1,1,.5,397,2][board])),
   }));
   return {status:'ok',list,mine:{...list[6],status:'EXACT'}};
 }
@@ -181,7 +181,8 @@ export function setupDevTools({
           <button class="dev-btn primary" type="button" data-review="newGear">配队新品</button>
           <button class="dev-btn primary" type="button" data-review="challenge">挑战通关结算</button>
           <button class="dev-btn primary" type="button" data-review="relit">已点亮再战</button>
-          <button class="dev-btn primary" type="button" data-review="ranks">示例榜单与分享</button>
+          <button class="dev-btn primary" type="button" data-review="ranks">百人示例榜单</button>
+          <button class="dev-btn primary" type="button" data-review="reserves">多后援营地</button>
         </div>
         <div class="dev-note">点左侧 DEV 可切换。示例榜单使用虚构数据，沙盘奖杯打开平台榜单。分享只需查看海报，发笔记等操作会调用真实平台。</div>
       </div>
