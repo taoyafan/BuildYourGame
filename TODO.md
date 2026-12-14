@@ -4,8 +4,8 @@
 
 ## 当前实验
 
-- 一笔复刻：验证首笔完成、主动下一题和传播意愿，再决定继续、改一次或停止。
-- 微光守望（[experiment.md](games/ember-watch/experiment.md)）：3D 迎面暗影狼群 + 按住蓄力抛物线甩矛（Three.js）。先做雪原微高台单局原型验证压迫感、手感与重开欲，预留肉鸽、招人与塔防骨架。
+- 一笔复刻（[experiment.md](games/one-stroke/experiment.md)）：验证首笔完成、主动下一题和传播意愿，再决定继续、改一次或停止。
+- 微光守望（[experiment.md](games/ember-watch/experiment.md)）：3D 迎面暗影狼群 + 蓄力抛物线投掷（Three.js），已完成 10 据点主线、挑战模式与三端（小红书 / TapTap / 微信）构建，当前推进 TapTap 平台联调与体验数据验证。
 
 ## 基础设施待办
 

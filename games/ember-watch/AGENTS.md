@@ -1,0 +1,36 @@
+# AGENTS.md
+
+「微光守望（Ember Watch）」专属工作约定。通用规范（文档与 TODO、测试与产物验证、本机路径）见根目录 [AGENTS.md](../../AGENTS.md) 与 [hosts/](../../hosts/)。
+
+## 项目概览
+
+3D 风格化 Low-Poly 守营原型（Three.js，依赖 WebGL 2），同一套源码构建小红书小工具、TapTap H5 与微信小游戏三端产物。
+
+- 入口与流程：[src/main.js](src/main.js)、[src/campaign.js](src/campaign.js)、[src/roguelike.js](src/roguelike.js)
+- 场景与实体：[src/scene.js](src/scene.js)、[src/battle-landscape.js](src/battle-landscape.js)、[src/wolf.js](src/wolf.js)、[src/spear.js](src/spear.js)、[src/watchers.js](src/watchers.js)、[src/loot.js](src/loot.js)
+- 三端共用 UI：[src/game-ui.js](src/game-ui.js)、[src/canvas-panel.js](src/canvas-panel.js)、[src/canvas-menus.js](src/canvas-menus.js)、[src/item-icons.js](src/item-icons.js)、[src/composite.js](src/composite.js)
+- 平台适配：[src/web-panels.js](src/web-panels.js)、[src/xhs-bridge.js](src/xhs-bridge.js)、[src/share-actions.js](src/share-actions.js)、[platforms/](platforms/)
+
+## 构建与资源
+
+以下命令在仓库根目录执行：
+
+```powershell
+npm --prefix games/ember-watch install
+npm --prefix games/ember-watch run build:xhs      # 产物：dist/xiaohongshu/pkg
+npm --prefix games/ember-watch run build:taptap   # 产物：dist/taptap/pkg
+npm --prefix games/ember-watch run build:wechat   # 产物：dist/wechat（正式项目设置 WECHAT_APP_ID）
+```
+
+- 物品图集：在 `games/ember-watch/` 目录运行 `node tools/render-items.mjs` 重新生成 [assets/items.png](assets/items.png)，格位顺序与 [src/item-icons.js](src/item-icons.js) 对应；新增物品需同步补绘。
+- 本地预览：用静态服务器托管 `games/ember-watch/`（或对应 `dist/*/pkg`）后打开 `index.html`。
+
+## 改动与联调注意点
+
+- **共用菜单转换**：配队、补给、榜单等控制器生成隐藏节点，由 [src/canvas-menus.js](src/canvas-menus.js) 转换为 Canvas 界面（微信端用 `linkedom` 承载）。修改菜单结构时同步检查转换与点击逻辑。
+- **TapTap 配置**：公开客户端 ID 维护在 [platforms/taptap/config.json](platforms/taptap/config.json)（不存凭据）；字段留空时自动隐藏对应入口，普通浏览器无宿主 `tap` 对象时同样不展示平台入口，须在 TapTap 宿主真机联调。
+- **微信导入**：微信开发者工具路径见 [hosts/](../../hosts/) 对应主机文件；更新 `dist/wechat` 后完整重启工具再导入。
+
+## 版本号同步
+
+改动程序代码时，同步递增 [VERSION](VERSION) 与 [package.json](package.json) 中的 `version` 字段（纯文档改动不递增）。
