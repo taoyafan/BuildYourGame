@@ -173,17 +173,17 @@ export function drawBattleHud(g, view, state, style) {
     if (state.boss > 0) box(g,bx+72,y+10,(w-84)*state.boss,6,3,'#fc8277');
     y+=31;
   }
-  const dense = state.builds.length > (width<380 ? 6 : 8);
   for (const item of state.builds) {
-    const level = item.level>1 ? ' ×'+item.level : '';
-    const name = dense ? level : item.name+level;
-    g.font = '600 11px '+sans;
-    const w = 31+Math.ceil(g.measureText(name).width)+(name?6:0);
-    if (x+w>width-10) { x=12; y+=27; }
-    pill(g,x,y,w,23,'rgba(226,184,103,.45)');
-    iconAt(g,item.id,x+15,y+11,25);
-    if (name) text(name,x+29,y+11,gold,11,w-32);
-    x+=w+5;
+    const w=33;
+    if (x+w>width-10) { x=12; y+=26; }
+    pill(g,x,y,w,23,item.evolved?'#f3c46e':'rgba(226,184,103,.45)');
+    iconAt(g,item.id,x+15,y+11,24);
+    if (item.level || item.evolved) {
+      pill(g,x+21,y+9,13,13,item.evolved?'#e4be74':'#748996');
+      text(item.evolved?'✦':String(item.level),x+24,y+16,item.evolved?'#ffdc82':'#d6e7e8',9,8);
+    }
+    if (item.ready) text('瞬蓄',x+38,y+11,'#ffe7a9',11,35);
+    x+=w+(item.ready?45:5);
   }
   drawResources(g,view,state);
   g.restore();

@@ -2,118 +2,185 @@ import { batch } from './facets.js';
 import { createWatcher } from './watchers.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
-/**
- * 肉鸽机制卡（cost：篝火商店余烬价格，可叠加卡每级同价）
- */
-function campCard(id,name,icon,tag,cost,maxStacks,description) {
-  return {id,name,icon,tag,cost,maxStacks,desc:()=>description};
-}
-export const UPGRADE_CARDS = [
-  campCard('torch_radius','扩散火把','☄','火把强化',8,2,'爆炸半径扩大，最多命中目标 +1（满级 5 只）。'),
-  campCard('torch_haste','迅投火把','☄','火把强化',8,3,'缩短投火间隔（最多叠加 3 级）。'),
-  campCard('knockback','震退','✴','强化蓝图',12,1,'满蓄命中震退附近狼群，可打断扑击、啃障与呼援。'),
-  campCard('frost_pool','霜池','❄','防线',12,1,'雪道中段的池面持续减缓过境敌人。'),
-  campCard('arbalest','重弩手','➶','同伴',16,1,'优先射击披甲兽，对披甲兽造成 2 点破甲伤（普通目标 1 伤）。'),
-  campCard('collector','晶石采集员','✦','同伴',16,1,'每守完一夜，额外带回 8 晶石。'),
-  campCard('drummer','战鼓手','♫','同伴',16,1,'周期性擂鼓，加快全体同伴出手。'),
-  campCard('crow_scout','拾晶鸦','🐦','同伴',16,1,'每次拾取最多 3 颗晶石。独立啄击，每拾 3 颗强化下一击。'),
-  campCard('sharp_spear','锋锐磨矛','⚔','进阶强化',14,99,'直击标枪伤害 +1（范围爆炸 +0.5），可无限叠加。'),
-  campCard('war_rally','全军鼓舞','🚩','进阶强化',14,99,'全体同伴攻击速度 +10%，可无限叠加。'),
-  {
-    id: 'frost_hunter',
-    tag: '可见同伴',
-    icon: '❄️',
-    name: '霜晶猎手',
-    cost: 16,
-    maxStacks: 1,
-    desc: () => '优先狙击未减速影狼并溅射冰霜减速周围目标。',
-  },
-  {
-    id: 'flame_gate',
-    tag: '物理联动',
-    icon: '🔥',
-    name: '附魔烈焰门',
-    cost: 12,
-    maxStacks: 1,
-    desc: () => '雪道中段立起烈焰拱门；你的标枪穿门即点燃，命中或落地爆开范围火海！',
-  },
-  {
-    id: 'spike_barricade',
-    tag: '防线控场',
-    icon: '🪵',
-    name: '尖刺拒马',
-    cost: 12,
-    maxStacks: 1,
-    desc: () => '雪道前方架起尖刺木拒马，将冲锋影狼拦停聚团约 3 秒，方便一矛全收。',
-  },
-  {
-    id: 'rapid_pierce',
-    tag: '蓄力质变',
-    icon: '⚡',
-    name: '极速蓄力',
-    cost: 12,
-    maxStacks: 1,
-    desc: () => '蓄满时间缩至 0.55 秒，微光贯穿矛可连穿 4 只影狼！',
-  },
-  {
-    id: 'triple_volley',
-    tag: '强化蓝图',
-    icon: '🔱',
-    name: '三连齐射',
-    cost: 16,
-    maxStacks: 1,
-    desc: () => '满蓄松手时额外甩出 2 支伴随标枪，仅耗 1 支矛。',
-  },
-  {
-    id: 'swift_throw',
-    tag: '出手节奏',
-    icon: '💨',
-    name: '疾风连掷',
-    cost: 8,
-    maxStacks: 1,
-    desc: () => '取矛冷却由 0.6 秒降至 0.35 秒，可更快连续出手。',
-  },
-  {
-    id: 'spear_pouch',
-    tag: '弹药储备',
-    icon: '🏹',
-    name: '矛袋',
-    cost: 8,
-    maxStacks: 2,
-    desc: () => '矛袋容量 +1，回矛速度 +15%，立即补充 1 支。',
-  },
-  {
-    id: 'torch_thrower',
-    tag: '可见同伴',
-    icon: '☄️',
-    name: '火把掷手',
-    cost: 16,
-    maxStacks: 1,
-    desc: () => '定时投出火把在狼群中炸开小范围火焰。',
-  },
-  {
-    id: 'snare_traps',
-    tag: '防线控场',
-    icon: '🪤',
-    name: '捕兽夹',
-    cost: 12,
-    maxStacks: 1,
-    desc: () => '雪道中段埋下 3 个捕兽夹，踩中的影狼被夹住约 2 秒，夹子 5 秒后重新张开。',
-  },
-];
+// This is the single source of truth for in-run prices, effects and player-facing copy.
+export const BUILD = {
+  spear: { pierceStep:.65, pierceMax:1.95, forkArea:1.55, instantWindow:5, instantCooldown:2.4 },
+  torch_thrower:{ rangePerLevel:.35, tempoPerLevel:.17, burnDmg:.36, burnTick:.5, burnTime:2, blastPush:1.5 },
+  frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:.9, freezeCooldown:4.8, brittle:.18 },
+  arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:3, shatterDamage:1.25, shatterRadius:2.6 },
+  drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.18, rallyDuration:2.8, rallyInterval:5 },
+  collector:{ income:5, perLevel:1, loot:2, lootCap:4, interestRate:.12, interestCap:4 },
+  crow_scout:{ perLevel:.26, cadence:4, resonance:.12, resonanceTime:3.2, diveDamage:1, divePush:.8 },
+  spike_barricade:{ thorn:.72, biteThorn:1.25, fracturePush:2.4, fractureStun:.85 },
+  frost_pool:{ slipTime:.48, poison:.45, poisonInterval:.75 },
+  flame_gate:{ echoDamage:.55, chainDmg:1.2, chainRadius:2.3 },
+  snare_traps:{ armorRelease:2.8, breakDamage:1, firstHitBonus:.65 },
+  icefire:{ damage:1.1, radius:2.5, cooldown:1.8 },
+  spear_assist:{ cooldown:3.4 },
+  defense_resonance:{ damage:.14 },
+  crystal_war:{ step:12, bonus:.06, cap:.18 },
+};
+const pct = value => Math.round(value * 100) + '%';
+const early = (id,name,tag,cost,maxStacks,description,unit=id,tier='normal',kind='deploy') =>
+  ({id,unit,icon:unit,tag,cost,maxStacks,name,tier,kind,desc:typeof description==='function'?description:()=>description});
+export const SPEAR_BASICS = ['swift_throw','rapid_pierce','spear_pouch'];
+export const ALLY_IDS = ['torch_thrower','frost_hunter','arbalest','drummer','collector','crow_scout'];
+export const DEFENSE_IDS = ['spike_barricade','frost_pool','flame_gate','snare_traps'];
 
-/**
- * 从未满级的卡池中随机抽取 3 张不重复卡牌
- */
-export function pickUpgradeCards(ownedCounts, count = 3) {
-  const pool = UPGRADE_CARDS.filter((c) => (ownedCounts[c.id] || 0) < c.maxStacks);
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = pool[i];
-    pool[i] = pool[j];
-    pool[j] = tmp;
+const UNIT_BASES = {
+  spear: '主武器沿用当前标枪；从营地购入两种不同的基础强化，即可选择本局质变。',
+  torch_thrower: '瞄准靠前敌人，投火把炸伤附近影狼。',
+  frost_hunter: '优先攻击尚未减速的敌人，让附近影狼放慢。',
+  arbalest: '优先攻击披甲兽，破甲并造成 2 伤。',
+  drummer: '周期性擂鼓，提高场上同伴的攻击频率。',
+  collector: '守完一夜额外带回 '+BUILD.collector.income+' 晶石。',
+  crow_scout: '自动拾晶并啄击；每拾 3 颗强化下一击。',
+  spike_barricade: '拦住冲中路的影狼；啃障狼可将其咬断。',
+  frost_pool: '减缓穿过雪道中段的敌人。',
+  flame_gate: '穿门标枪被点燃，命中或落地会爆炸。',
+  snare_traps: '夹住过境影狼，松开后自动复位。',
+};
+const BASICS = {
+  torch_thrower:['炽焰投术', '爆炸范围和投掷频率随等级提升。'],
+  frost_hunter:['寒霜棱刺', '扩张减速溅射范围，延长减速时间。'],
+  arbalest:['重型箭匣', '提高射击频率和对披甲兽的伤害。'],
+  drummer:['激昂鼓点', '擂鼓更频繁，鼓舞时同伴出手更快。'],
+  collector:['加急矿车', '每级每夜多带回 '+BUILD.collector.perLevel+' 晶石。'],
+  crow_scout:['疾掠鸦群', '每级多拾 1 颗晶石，并提高啄击伤害。'],
+};
+const VARIANTS = {
+  spear:[
+    ['pierce','穿星递增','满蓄贯穿每多命中一只，伤害额外 +'+BUILD.spear.pierceStep+'；范围标枪也能贯穿。'],
+    ['snipe','狙击瞬蓄','爆头击杀后，'+BUILD.spear.instantWindow+' 秒内下一支矛无需蓄力。']],
+  torch_thrower:[
+    ['tar','焦油火海','落点燃烧 '+BUILD.torch_thrower.burnTime+' 秒，踏入的狼持续受伤。'],
+    ['blast','震爆火把','火把炸退附近敌人，可打断嚎叫与啃咬。']],
+  frost_hunter:[
+    ['freeze','极寒冻结','每隔数秒，下一枚冰矛短暂冻结命中点附近的狼。'],
+    ['brittle','碎冰易伤','减速中的敌人额外承受 '+pct(BUILD.frost_hunter.brittle)+' 伤害。']],
+  arbalest:[
+    ['line','穿甲贯箭','弩矢可穿过至多 '+BUILD.arbalest.pierceHits+' 名敌人。'],
+    ['shatter','爆裂弩矢','重弩击破披甲兽时，在附近迸出穿甲破片。']],
+  drummer:[
+    ['fury','战意狂潮','鼓舞期间，全队额外造成 '+pct(BUILD.drummer.damage)+' 伤害。'],
+    ['volley','齐鸣号令','擂鼓时，在场输出同伴各追加 1 次攻击。']],
+  collector:[
+    ['mine','战地掘金','击破精英或每第 5 个敌人时掉落额外晶石，每夜最多 '+BUILD.collector.lootCap+'。'],
+    ['vault','利息金库','进营地额外获得结余 '+pct(BUILD.collector.interestRate)+' 的晶石，上限 '+BUILD.collector.interestCap+'。']],
+  crow_scout:[
+    ['chorus','鸦羽共鸣','每拾 '+BUILD.crow_scout.cadence+' 颗晶石，全队短暂提高 '+pct(BUILD.crow_scout.resonance)+' 伤害。'],
+    ['dive','俯冲收割','优先扑击残血或近身的狼，追加伤害并将其击退。']],
+  spike_barricade:[
+    ['thorns','灼热倒刺','拦住的敌人脱离时受伤；啃障狼每次啃咬受额外反伤。'],
+    ['fracture','崩裂震退','拒马折断时震退全场普通敌人并短暂打断动作。']],
+  frost_pool:[
+    ['slip','冰面滑倒','普通敌人首次踏入霜池时会打滑停顿。'],
+    ['poison','刺骨寒毒','影狼在霜池内持续受到冰伤。']],
+  flame_gate:[
+    ['echo','双倍炽矛','每次满蓄投矛首次穿门，额外分出一支半伤火矛。'],
+    ['chain','连环引燃','穿门火矛首个击杀引发二次爆炸，每次投矛只触发一回。']],
+  snare_traps:[
+    ['break','破甲重夹','捕兽夹造成伤害并暂时破掉披甲兽正面减伤。'],
+    ['volatile','诱爆夹','敌人被夹期间首次受击额外承受 '+pct(BUILD.snare_traps.firstHitBonus)+' 伤害。']],
+};
+const WEAPON_NAMES = {spear:'标枪',torch_thrower:'火把掷手',frost_hunter:'霜晶猎手',arbalest:'重弩手',drummer:'战鼓手',
+  collector:'采集员',crow_scout:'拾晶鸦',spike_barricade:'拒马',frost_pool:'霜池',flame_gate:'烈焰门',snare_traps:'捕兽夹'};
+
+export const SYNERGIES = [
+  { id:'icefire', unit:'flame_gate', name:'冰火骤裂', cost:13,
+    desc:'火焰命中减速敌人时溅出额外冰火伤害；有短冷却。',
+    ready:has=>(has('frost_hunter')||has('frost_pool'))&&(has('torch_thrower')||has('flame_gate')) },
+  { id:'spear_assist', unit:'spear', name:'标枪协击', cost:13,
+    desc:'满蓄矛命中后，1 名有攻击能力的同伴追击，轮流出手；有短冷却。',
+    ready:has=>ALLY_IDS.filter(has).length>=2 && ['torch_thrower','frost_hunter','arbalest','crow_scout'].some(has) },
+  { id:'defense_resonance', unit:'spike_barricade', name:'防线共鸣', cost:12,
+    desc:'被防线控制或烈焰门灼伤的敌人额外承受 '+pct(BUILD.defense_resonance.damage)+' 伤害。',
+    ready:has=>DEFENSE_IDS.filter(has).length>=2 },
+  { id:'crystal_war', unit:'collector', name:'以富养战', cost:11,
+    desc:'每留 '+BUILD.crystal_war.step+' 晶石提高全队 '+pct(BUILD.crystal_war.bonus)+' 伤害，上限 '+pct(BUILD.crystal_war.cap)+'。',
+    ready:has=>has('collector')||has('crow_scout') },
+];
+export const availableSynergies = deployed => SYNERGIES.filter(card=>card.ready(id=>deployed.has(id)));
+const basic = (id,name,unit,cost,levels,description) => early(id,name,'基础强化',cost,levels,description,unit,'normal','basic');
+export const UPGRADE_CARDS = [
+  basic('swift_throw','疾风连掷','spear',8,1,'缩短每次取矛间隔，便于短按快投。'),
+  basic('rapid_pierce','极速蓄力','spear',11,1,'缩短蓄满时间，满蓄矛可贯穿 4 只狼。'),
+  basic('spear_pouch','矛袋','spear',8,2,'容量 +1，回矛更快，并立即补充一支。'),
+  ...ALLY_IDS.map(id=>early(id,id==='collector'?'晶石采集员':WEAPON_NAMES[id],'同伴',12,1,UNIT_BASES[id])),
+  ...DEFENSE_IDS.map(id=>early(id,id==='spike_barricade'?'尖刺拒马':id==='flame_gate'?'附魔烈焰门':WEAPON_NAMES[id],'防线',11,1,UNIT_BASES[id])),
+  early('knockback','震退','强化蓝图',12,1,'满蓄命中可震退附近狼群并打断特殊动作。'),
+  early('triple_volley','三连齐射','强化蓝图',15,1,'满蓄时多投两支伴随标枪，只消耗一支矛。'),
+  ...Object.entries(BASICS).map(([unit,[name,desc]])=>basic(unit+'_training',name,unit,8,2,desc)),
+  ...Object.entries(VARIANTS).map(([unit,choices])=>({
+    ...early(unit+'_evolution','进阶 · '+WEAPON_NAMES[unit],'二选一',unit==='spear'?16:DEFENSE_IDS.includes(unit)?12:15,1,
+      choices.map(choice=>choice[1]).join(' / '),unit,'evolution','evolution'),
+    choices:choices.map(([id,name,desc])=>({id,name,desc})),
+  })),
+  ...SYNERGIES.map(c=>({...early(c.id,c.name,'联动',c.cost,1,c.desc,c.unit,'synergy','synergy'),ready:c.ready})),
+  early('sharp_spear','锋锐磨矛','余量强化',14,9,'标枪直击伤害 +1，爆炸伤害 +0.5。','spear','normal','fallback'),
+  early('war_rally','全军鼓舞','余量强化',14,9,'同伴攻击频率提高 10%。','drummer','normal','fallback'),
+];
+export const CAMP_CARDS = new Map(UPGRADE_CARDS.map(card=>[card.id,card]));
+export function getBuildInfo(id) {
+  const unit = ['spear','blast','lance'].includes(id) ? 'spear' : id;
+  if (!VARIANTS[unit]) return null;
+  return { core:UNIT_BASES[unit], basic:unit==='spear'
+    ? SPEAR_BASICS.map(key=>CAMP_CARDS.get(key)) : CAMP_CARDS.has(unit+'_training')?[CAMP_CARDS.get(unit+'_training')]:[],
+    evolution:CAMP_CARDS.get(unit+'_evolution') };
+}
+export function campCandidates({owned, choices, party, plans, allowAdvanced, allowEvolution = ()=>true, late = false}) {
+  const has = id => Boolean(owned[id]);
+  const carried = new Set([...party,...plans]);
+  const eligible = card => {
+    if ((owned[card.id] || 0)>=card.maxStacks) return false;
+    if (card.kind==='deploy') return carried.has(card.id);
+    if (card.kind==='basic') return card.unit==='spear' || (has(card.unit) && (allowAdvanced || card.unit==='torch_thrower'));
+    if (!allowAdvanced) return false;
+    if (card.kind==='evolution') {
+      if (choices[card.unit] || !allowEvolution(card.unit)) return false;
+      return card.unit==='spear' ? SPEAR_BASICS.filter(has).length>=2 :
+        has(card.unit) && (DEFENSE_IDS.includes(card.unit) || owned[card.unit+'_training']>=2);
+    }
+    return card.kind==='synergy' && card.ready(has);
+  };
+  const cards=UPGRADE_CARDS.filter(eligible);
+  if (allowAdvanced && (!cards.length || late)) {
+    cards.push(...UPGRADE_CARDS.filter(card=>card.kind==='fallback' && eligibleFallback(card,owned,has)));
   }
-  return pool.slice(0, Math.min(count, pool.length));
+  return cards;
+}
+function eligibleFallback(card,owned,has) {
+  return (owned[card.id]||0)<card.maxStacks && (card.id==='sharp_spear' || ALLY_IDS.some(has));
+}
+export function rollCampCards(cards, {count=3, firstVisits=false, previous=[], pinned=[], owned={}, rng=Math.random}={}) {
+  const ids = new Set(cards.map(card=>card.id));
+  const selection = [...new Set(pinned)].filter(id=>ids.has(id)).slice(0,count);
+  const weight = card => {
+    const started=SPEAR_BASICS.some(id=>owned[id]>0);
+    const base=card.kind==='evolution'?11 : card.kind==='synergy'?4.8 : card.kind==='basic'?
+      (card.unit==='spear'?(started?4.2:2.1):owned[card.id]?6.5:3.8) : card.kind==='fallback' ? .65 : 1.9;
+    return base*(previous.includes(card.id) ? .33 : 1);
+  };
+  const take = rule => {
+    const available=cards.filter(card=>!selection.includes(card.id) && rule(card));
+    let cursor=rng()*available.reduce((total,card)=>total+weight(card),0);
+    for (const card of available) {
+      cursor-=weight(card);
+      if (cursor<0) { selection.push(card.id); return true; }
+    }
+    if (!available.length) return false;
+    selection.push(available[available.length-1].id); return true;
+  };
+  const isDeployment=card=>card && (ALLY_IDS.includes(card.id)||DEFENSE_IDS.includes(card.id));
+  if (firstVisits && selection.length<count && !selection.some(id=>isDeployment(CAMP_CARDS.get(id)))) take(isDeployment);
+  while (selection.length<count && take(()=>true)) {}
+  if (previous.length && selection.every(id=>previous.includes(id))) {
+    const fresh=cards.filter(card=>!selection.includes(card.id)&&!previous.includes(card.id));
+    let i=selection.length-1;
+    while (i>=0 && pinned.includes(selection[i])) i--;
+    if (fresh.length && i>=0) selection[i]=fresh[Math.floor(rng()*fresh.length)].id;
+  }
+  return selection;
 }
 
 /**

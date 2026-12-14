@@ -70,9 +70,15 @@ export function webHost() {
       }
       for (const item of [...(model.rows || []).flatMap(row => row.cells || row), ...(model.actions || []), ...(model.navigation || []), ...(model.toolbar || []), ...(model.guide?.action ? [model.guide.action] : [])]) {
         const node = document.createElement(item.run ? 'button' : 'p');
-        node.textContent = item.stats ? item.stats.map(([name,value])=>name+' '+value).join(' · ') : [item.description || item.title, item.detail, item.values, item.status].filter(Boolean).join(' ');
+        node.textContent = item.stats ? item.stats.map(([name,value])=>name+' '+value).join(' · ') : [item.description || item.title, item.detail, item.values, item.status, item.damage ? item.amount+' 伤害 · '+Math.round(item.fraction*100)+'%' : '', ...(item.tags||[])].filter(Boolean).join(' ');
         if (item.run) { node.disabled = Boolean(item.disabled); node.onclick = item.run; }
         controls.appendChild(node);
+        if (item.info?.run) {
+          const details=document.createElement('button');
+          details.textContent=item.title+'详情';
+          details.onclick=item.info.run;
+          controls.appendChild(details);
+        }
       }
     },
   };

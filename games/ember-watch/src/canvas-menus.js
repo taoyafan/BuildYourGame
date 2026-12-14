@@ -4,7 +4,7 @@ import { ITEM_NAMES } from './expedition.js';
 // The same controllers handle unlocks, recruitment, store purchases and guide progression.
 const definitions = [
   ['bonus-ten-modal','招募结果'], ['follow-modal','关注作者'], ['share-modal','分享战绩'],
-  ['settings-modal','设置'], ['rank-modal','排行榜与成就'], ['route-panel','远征'],
+  ['settings-modal','设置'], ['rank-modal','排行榜与成就'], ['build-detail-modal','构筑详情'], ['route-panel','远征'],
 ];
 const hidden = el => el.hidden || el.classList.contains('hidden') || el.style.display === 'none';
 const text = el => el?.textContent?.trim() || '';
@@ -64,6 +64,10 @@ function buildPage(el, fallback, symbols) {
   function visit(n) {
     if (hidden(n) || n === guide || n.matches('svg,.kit-heading,.settings-title,.social-head strong,.slot-label')) return;
     if (n.id === 'bonus-ten-close' && !el.querySelector('#bonus-ten-ok').hidden) return;
+    if (n.matches('.formation-line')) {
+      rows.push({formation:true,tags:[...n.children].map(text)});
+      return;
+    }
     if (n.matches('.share-actions')) {
       // Channel buttons are already filtered by the platform share adapter.
       const start=rows.length;
@@ -96,7 +100,7 @@ function buildPage(el, fallback, symbols) {
     if (button || item) {
       const icon = n.querySelector('[data-icon]');
       const head = n.querySelector('.gear-copy strong,.pool-copy strong,.setting-text strong,.sa-title');
-      const detail = [...n.querySelectorAll('.gear-copy small:not(.gear-values),.pool-copy small,.setting-text small,.sa-sub')].map(text).join(' · ');
+      const detail = [...n.querySelectorAll('.gear-copy small:not(.gear-values):not(.gear-evolution),.pool-copy small,.setting-text small,.sa-sub')].map(text).join(' · ');
       let title = text(head) || n.getAttribute('aria-label') || text(n);
       if (n.id === 'settings-close' || n.classList.contains('close-btn')) title = '关闭';
       if (n.matches('.gacha-stage')) {
@@ -136,11 +140,14 @@ function buildPage(el, fallback, symbols) {
         if (n.dataset.price != null) {
           row.price=Number(n.dataset.price);
           row.sold=n.dataset.owned==='true';
-          row.missing=row.price-Number(el.dataset.gold);
-          row.currency='gold';
+          row.currency=n.dataset.currency || 'gold';
+          row.missing=row.price-Number(row.currency==='ticket'?el.dataset.tickets:el.dataset.gold);
         }
         row.tag = text(n.querySelector('.gear-sigil small'));
         row.values = text(n.querySelector('.gear-values'));
+        const evo=text(n.querySelector('.gear-evolution'));
+        if (evo) row.values=evo;
+        if (typeof n.openBuildDetail==='function') row.info={title:'详情',run:n.openBuildDetail};
       }
       if (symbol === 'lock') row.category = '锁';
       if (n.classList.contains('return-map') || n.matches('.close-btn,.follow-close-btn,#bonus-ten-ok') || map && n.closest('.route-nav')) {

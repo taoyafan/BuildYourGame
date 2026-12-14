@@ -3,11 +3,13 @@ import { OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, getDailyChalle
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openFollowGuide } from './share-follow.js';
+import { getBuildInfo, availableSynergies } from './roguelike.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   ARMORY_PRICE,
   SUPPLY_PRICES, RECRUIT_POOL, RECRUIT_PITY, RECRUIT_SINGLE_COST, RECRUIT_TEN_COST,
-  getRecruitPoolStatus, canClaimFollowGift,
+  getRecruitPoolStatus, canClaimFollowGift, beijingDay, setRecruitFocus, recruitFocusInfo,
+  TRAINING_PRICES, TRAINING_TRACKS, buyTraining,
   saveExpedition, advanceGuide, claimArmory, buySupplyItem, doRecruit,
 } from './expedition.js';
 
@@ -165,13 +167,13 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         if (page === 'supply') {
           if (supplyStep === 0) {
             if (supplyTab !== 'armory') { supplyTab = 'armory'; render(); return; }
-            showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「军需」里可用金币直接兑换防线蓝图「捕兽夹」与「烈焰门」，后续还可补全旧矿道军备。', {
+            showSpotlight(panel.querySelector('[data-guide="supply-wrap"]'), '「军需」里可用招募券直接兑换防线蓝图「捕兽夹」与「烈焰门」，后续还可补全旧矿道军备。', {
               label: '下一步 · 看招募',
               onClick: () => { supplyStep = 1; supplyTab = 'recruit'; render(); },
             });
           } else {
             if (supplyTab !== 'recruit') { supplyTab = 'recruit'; render(); return; }
-            showSpotlight(panel.querySelector('[data-guide="recruit-pulls"]'), '「补给」每天免费招募 1 次，也可用金币十连抽，30 抽必出未拥有的传说物品！', { label: '知道了' });
+            showSpotlight(panel.querySelector('[data-guide="recruit-pulls"]'), '「补给」每天免费招募 1 次，也可用招募券抽卡；点击奖池中的传说可设为心愿。', { label: '知道了' });
           }
         }
       } else if (g === 'weapon') {
@@ -224,8 +226,32 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     element(titles, 'h2', title);
     if (balance) {
       const bal = element(bar, 'b', '', 'balance');
-      element(bal, 'span', p.gold + ' 金币');
+      element(bal, 'span', typeof balance==='string'?balance:p.gold + ' 金币');
     }
+  }
+  function openBuildDetails(id) {
+    const info=getBuildInfo(id);
+    if (!info) return;
+    let modal=document.getElementById('build-detail-modal');
+    if (!modal) {
+      modal=element(document.body,'div','','social-modal hidden');
+      modal.id='build-detail-modal';
+    }
+    modal.textContent='';
+    const heading=element(modal,'div','','social-head');
+    element(heading,'strong',ITEM_NAMES[id]);
+    const close=()=>modal.classList.add('hidden');
+    button(heading,'关闭',close,'close-btn');
+    element(modal,'h3','基础能力');
+    element(modal,'p',info.core);
+    if (itemKind(id)==='武器') element(modal,'p',kit[id]);
+    if (info.basic.length) {
+      element(modal,'h3','营地基础强化');
+      for (const ability of info.basic) element(modal,'p',ability.name+' · '+ability.desc());
+    }
+    element(modal,'h3','质变 · 本局二选一');
+    for (const branch of info.evolution.choices) element(modal,'p',branch.name+' · '+branch.desc);
+    modal.classList.remove('hidden');
   }
   function itemCard(parent, id, note, action, disabled = false) {
     const card = action ? button(parent, '', action, 'gear-card', disabled) : element(parent, 'div', '', 'gear-card');
@@ -242,6 +268,13 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     element(body, 'strong', ITEM_NAMES[id]);
     element(body, 'small', desc);
     if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸1伤 · 最多4目标' : '普通1伤 · 满蓄2伤') + ' · 间隔0.6秒 · 满蓄0.9秒', 'gear-values');
+    if (page==='pack' && p.cleared>=4) {
+      const info=getBuildInfo(id);
+      if (info) {
+        element(body,'small','质变：'+info.evolution.choices.map(branch=>branch.name).join(' / '),'gear-evolution');
+        card.openBuildDetail=()=>openBuildDetails(id);
+      }
+    }
     if (note) element(card, 'b', note, 'gear-state');
     return card;
   }
@@ -256,7 +289,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
   }
   function supplyHints() {
     return {
-      daily: p.cleared >= 4 && p.lastDraw !== new Date().toLocaleDateString('en-CA'),
+      daily: p.cleared >= 4 && p.lastDraw !== beijingDay(),
       armory: p.cleared >= 7 && p.armory.length === 1 && !p.armorySeen,
     };
   }
@@ -455,6 +488,13 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       }
     }
 
+    if (p.cleared>=4) {
+      const synergies=availableSynergies(new Set([...p.party,p.frontPlan,...p.blueprints]));
+      if (synergies.length) {
+        const line=element(fixed,'div','','formation-line');
+        for (const item of synergies) element(line,'span',item.name);
+      }
+    }
     if (slotPopup) {
       const pop = element(fixed, 'div', '', 'slot-toast');
       pop.dataset.guide = 'slot-toast';
@@ -526,8 +566,9 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     }
   }
   function supplyPage() {
-    heading(panel, '远征物资', '前线补给站', true);
-    panel.dataset.gold = p.gold;
+    heading(panel, '远征物资', '前线补给站', supplyTab==='training'?p.gold+' 金币':p.tickets+' 招募券');
+    panel.dataset.gold=p.gold;
+    panel.dataset.tickets=p.tickets;
     const wrap = element(panel, 'div', '', 'supply-wrap');
     wrap.dataset.guide = 'supply-wrap';
     const tabs = element(wrap, 'div', '', 'kit-tabs');
@@ -548,8 +589,27 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       render();
     }, supplyTab === 'recruit' ? 'chosen' : '');
     if (hints.daily) recruitTab.dataset.dot = 'true';
+    if (p.cleared>=4) button(tabs,'操练',()=>{
+      supplyTab='training'; message=''; render();
+    },supplyTab==='training'?'chosen':'');
 
-    if (supplyTab === 'recruit') {
+    if (supplyTab === 'training') {
+      const trainingBox=element(wrap,'div','','supply-box');
+      element(trainingBox,'p','金币用于操练。加成限主线，不影响星辉岛榜单。');
+      for (const [id,track] of Object.entries(TRAINING_TRACKS)) {
+        const level=p.training[id]||0, price=TRAINING_PRICES[level];
+        const card=button(trainingBox,'',()=>{
+          if (buyTraining(p,id)) { message=track.name+'已升至 '+(level+1)+' 级'; render(); }
+        },'gear-card',!price||p.gold<price);
+        const sigil=element(card,'div','','gear-sigil');
+        insignia(sigil,track.icon);
+        const copy=element(card,'div','','gear-copy');
+        element(copy,'strong',track.name+' · '+(price?'Lv.'+level:'已满级'));
+        element(copy,'small',track.desc);
+        if (price) card.dataset.price=price;
+        card.dataset.currency='gold';
+      }
+    } else if (supplyTab === 'recruit') {
       const recBox = element(wrap, 'div', '', 'supply-box');
       recBox.dataset.guide = 'supply-recruit';
       const drawn = !hints.daily;
@@ -558,10 +618,13 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       // 传说奖池预览
       const poolWrap = element(recBox, 'div', '', 'gacha-pool-wrap');
       element(poolWrap, 'div', '每日招募 · 传说奖池', 'gacha-pool-head');
+      if (!poolStatus.allOwned) element(poolWrap,'p',recruitFocusInfo(),'center-text');
       const poolRow = element(poolWrap, 'div', '', 'gacha-pool-row');
       for (const id of RECRUIT_POOL) {
         const owned = p.supplyOwned.includes(id);
-        const card = element(poolRow, 'div', '', 'pool-card' + (owned ? ' owned' : ''));
+        const card=owned?element(poolRow,'div','','pool-card owned'):
+          button(poolRow,'',()=>{ if (!recruitment && setRecruitFocus(p,id)) render(); },
+            'pool-card'+(p.recruitFocus===id?' chosen':''));
         const iconBox = element(card, 'span', '', 'pool-icon');
         iconBox.dataset.rarity = 'legendary';
         insignia(iconBox, id);
@@ -569,6 +632,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         element(copy, 'strong', ITEM_NAMES[id]);
         element(copy, 'small', id === 'crow_scout' ? '自动拾晶并啄伤小怪' : '满蓄多投 2 支标枪');
         if (owned) element(card, 'em', '已拥有', 'pool-owned');
+        else if (p.recruitFocus===id) element(copy,'small','心愿已选');
       }
 
       const stage = element(recBox, 'div', '', 'gacha-stage');
@@ -668,7 +732,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       recBox.querySelector('.recruit-pity').dataset.progress =
         String(poolStatus.allOwned ? 1 : Math.min(1, (p.recruitPity || 0) / RECRUIT_PITY));
 
-      // 主抽卡双大键：左键单抽（今日首抽免费，用完切 40 金币），右键金色主按钮 10 连抽
+      // 首抽免费；招募券可单抽或九券十连。
       const pullRow = element(recBox, 'div', '', 'gacha-pull-row');
       pullRow.dataset.guide = 'recruit-pulls';
       if (!drawn) {
@@ -677,18 +741,18 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       } else {
         button(
           pullRow,
-          poolStatus.allOwned ? '已集齐' : `单抽 · ${RECRUIT_SINGLE_COST} 金币`,
-          () => runRecruit('gold1'),
+          poolStatus.allOwned ? '已集齐' : `单抽 · ${RECRUIT_SINGLE_COST} 券`,
+          () => runRecruit('ticket1'),
           'gacha-pull-btn',
-          poolStatus.allOwned || p.gold < RECRUIT_SINGLE_COST
+          poolStatus.allOwned || p.tickets < RECRUIT_SINGLE_COST
         );
       }
       button(
         pullRow,
-        poolStatus.allOwned ? '已集齐' : `10 连抽 · ${RECRUIT_TEN_COST} 金币`,
-        () => runRecruit('gold10'),
+        poolStatus.allOwned ? '已集齐' : `10 连抽 · ${RECRUIT_TEN_COST} 券`,
+        () => runRecruit('ticket10'),
         'gacha-pull-btn main-ten',
-        poolStatus.allOwned || p.gold < RECRUIT_TEN_COST
+        poolStatus.allOwned || p.tickets < RECRUIT_TEN_COST
       );
 
       // 福利 10 连抽大号入口（关注粉丝礼 / 每日首帖）
@@ -721,15 +785,16 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     } else {
       const listBox = element(wrap, 'div', '', 'supply-box');
       listBox.dataset.guide = 'supply-list';
-      element(listBox, 'p', '用守夜积攒的金币兑换防线蓝图与军备；传说物品可在「补给」中招募。');
+      element(listBox, 'p', '招募券兑换防线和军备，或在「补给」定向抽传说。首通、成就、星数和每日挑战可赚取。');
       if (missingArmory) {
-        const card = itemCard(listBox, missingArmory, ARMORY_PRICE + ' 金币', () => {
+        const card = itemCard(listBox, missingArmory, ARMORY_PRICE + ' 招募券', () => {
           if (claimArmory(p, missingArmory, ARMORY_PRICE)) {
             message = '已兑换 · ' + ITEM_NAMES[missingArmory];
             render();
           }
-        }, p.gold < ARMORY_PRICE);
+        }, p.tickets < ARMORY_PRICE);
         card.dataset.price = ARMORY_PRICE;
+        card.dataset.currency = 'ticket';
         if (hints.armory) {
           card.dataset.dot = 'true';
           p.armorySeen = true;
@@ -739,14 +804,15 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       for (const id of ['snare_traps', 'flame_gate']) {
         const owned = p.supplyOwned.includes(id);
         const price = SUPPLY_PRICES[id];
-        const card = itemCard(listBox, id, owned ? '已拥有' : price + ' 金币' + (p.gold < price ? ' · 尚缺 ' + (price - p.gold) : ''), () => {
-          if (owned || p.gold < price) return;
+        const card = itemCard(listBox, id, owned ? '已拥有' : price + ' 招募券' + (p.tickets < price ? ' · 尚缺 ' + (price - p.tickets) : ''), () => {
+          if (owned || p.tickets < price) return;
           if (buySupplyItem(p, id)) {
             message = '已兑换 · ' + ITEM_NAMES[id];
             render();
           }
-        }, owned || p.gold < price);
+        }, owned || p.tickets < price);
         card.dataset.price = price;
+        card.dataset.currency = 'ticket';
         card.dataset.owned = String(owned);
       }
     }
@@ -802,6 +868,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     },
     hide() {
       panel.hidden = true;
+      document.getElementById('build-detail-modal')?.classList.add('hidden');
       clearSpotlight();
     },
     render,

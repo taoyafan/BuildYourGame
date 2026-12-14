@@ -311,9 +311,9 @@ export function createLootSystem(scene) {
     return collected;
   }
 
-  function gatherForCrow(exclude) {
+  function gatherForCrow(exclude, limit=3) {
     const pickups=loose().filter(c=>c!==exclude && c.life<4.65)
-      .sort((a,b)=>a.life-b.life).slice(0,3);
+      .sort((a,b)=>a.life-b.life).slice(0,limit);
     return pickups.map(c=>{
       const pos=c.mesh.position.clone();
       removeCrystal(c);

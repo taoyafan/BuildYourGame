@@ -25,6 +25,12 @@ npm --prefix games/ember-watch run build:wechat
 - 配队、补给、榜单等现有控制器仍生成隐藏节点。[菜单转换](src/canvas-menus.js)读取标题、图标和动作，微信构建使用 linkedom 提供这些节点。修改菜单结构时同步检查转换和点击。
 - [共用分享入口](src/share-actions.js)按战绩、成就、榜单、进度、招募结果生成内容，由平台适配器提供可执行的动作；没有对应动作就不显示。小红书沿用原渠道和发笔记福利；TapTap 共用游戏内结果海报，并使用 TapTap 原生卡片和独立分享奖励。
 
+### 阵容构筑与数值体检
+
+在配队页可查看阵容联动及单位进阶。营地支持锁货、加权刷新和进阶二选一；结算按实际扣血量展示构成。前四据点先教投矛与配队，基础教学后的据点重玩可使用完整营地系统。
+
+金币用于「补给站 → 操练」，招募券用于军需与招募。星辉岛只使用局内构筑，不应用永久操练。数值近似与营地预算可用 [专项体检](tools/balance-check.mjs) 复核。
+
 ### TapTap H5 功能配置
 
 TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)。这里仅填写公开的客户端标识，不存放账户凭据；字段为空时不调用相应平台能力，普通浏览器仍可正常游玩。
@@ -70,7 +76,7 @@ TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)
 
 - **按住鼠标左键 / 触屏全屏任意位置滑动**：拖动瞄准（固定抛物线，不随按住时间飘移），蓄满 1.25 秒激发「微光贯穿矛」
 - **松手**：甩出微光标枪
-- **快速轻点雪地上的余烬晶石**：甩出拾取钩爪取回晶石（与投矛共用冷却）
+- **快速轻点雪地上的晶石**：甩出拾取钩爪取回晶石（与投矛共用冷却）
 - **Space / R**：结算页有“再战一次”时一键重开
 
 ## 架构与后续扩展预留
@@ -79,7 +85,7 @@ TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)
 - [src/scene.js](src/scene.js)：雪夜哨站、灯光、飘雪与站位。各据点景物见 [src/battle-landscape.js](src/battle-landscape.js)，同伴和两侧错层哨台见 [src/watchers.js](src/watchers.js)。
 - [src/spear.js](src/spear.js)：微光标枪（统一 `+Z` 朝前）、3D 弧形柔光锥（末端落地/被物体截断）、烈焰附魔与飞行拖尾。
 - [src/roguelike.js](src/roguelike.js)：9 张肉鸽机制卡池（霜晶猎手 / 附魔烈焰门 / 尖刺拒马 / 极速蓄力 / 三连齐射 / 疾风连掷 / 矛袋 / 火把掷手 / 捕兽夹）及对应 3D 可见同伴/防线实体。
-- [src/campaign.js](src/campaign.js)：大关「雪原前哨」10 个小关、敌人属性与余烬 / 商店经济参数。
-- [src/loot.js](src/loot.js)：雪地余烬晶石与拾取钩爪。
+- [src/campaign.js](src/campaign.js)：大关「雪原前哨」10 个小关、敌人属性与晶石 / 商店经济参数。
+- [src/loot.js](src/loot.js)：雪地晶石与拾取钩爪。
 - [src/audio.js](src/audio.js)：纯 Web Audio API 程序化音效，零外部音频文件。
 - [src/xhs-bridge.js](src/xhs-bridge.js) & [platforms/xiaohongshu/build.mjs](platforms/xiaohongshu/build.mjs)：小红书小工具容器适配与离线打包脚本。

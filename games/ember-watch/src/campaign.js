@@ -63,7 +63,7 @@ export const OUTPOSTS = [
     night('矿道双翼突袭',[armor(0.5,{crosses:1}),...runners(2.5),howl(5),elite(8)]),
     night('守住矿道出口',[armor(0.5,{crosses:1}),...pack(2,0,4),howl(5),armor(7.5,{crosses:0}),...runners(9.5)])]],
   ['内谷关隘','晶石采集员',[
-    night('甲板掩护后排',[armor(0.5,{speed:4.2,crosses:2}),...pack(2.2,0,4)]),
+    night('甲板掩护后排',[armor(0.5,{speed:3.7,crosses:2}),...pack(3.4,0,4)]),
     night('留意越过前排的快狼',[armor(0.5,{crosses:1}),...runners(2.5),...runners(6.0)]),
     night('守住两翼',[armor(0.4,{crosses:1}),breaker(2.2),howl(3.6),...strongPack(5.6),elite(8.0,-2)]),
     night('重甲冲阵',[armor(0.5,{crosses:1}),armor(3.8,{crosses:0}),...runners(5.2),howl(7.0),...strongPack(8.4),elite(10.4,2)]),
@@ -79,7 +79,7 @@ export const OUTPOSTS = [
     night('巢口守卫',[armor(0.5,{crosses:1}),breaker(2.2),...strongPack(4.2),elite(7.2,2)]),
     night('啸谷前哨',[howl(0.5),armor(2.5,{crosses:1}),...runners(4.6),...strongPack(6.8),breaker(8.8)]),
     night('巢口精锐齐出',[armor(0.5,{crosses:1}),breaker(2.2),howl(4.2),...runners(6.0),...strongPack(8.2),armor(10.2,{crosses:0}),elite(11.8,-2)]),
-    night('狼王半血时召来援军',[{...wolf(0.5,0,'boss',3.4),hp:24},...runners(4.5),elite(7.5,-2.2),breaker(9.5),armor(11.2,{crosses:1}),elite(12.6,2.2)],'boss')]],
+    night('狼王半血时召来援军',[{...wolf(0.5,0,'boss',3.4),hp:26},...runners(4.5),elite(7.5,-2.2),breaker(9.5),armor(11.2,{crosses:1}),elite(12.6,2.2)],'boss')]],
 ].map(([name,reward,nights],i)=>({ id:i+1,name,reward,nights:nights.map((n,j)=>({...n,name:name+' · 第 '+(j+1)+' 夜'})) }));
 
 export const CHALLENGE_STAGE_COUNT = 10;
@@ -92,7 +92,7 @@ export const CHALLENGE_MODIFIERS = [
 ];
 
 export function getDailyChallengeMod(date = new Date()) {
-  const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+  const day = Math.floor((date.getTime()+8*3600000) / 86400000);
   return CHALLENGE_MODIFIERS[Math.abs(day) % CHALLENGE_MODIFIERS.length];
 }
 
@@ -112,7 +112,7 @@ function createChallengeStage(nightNum, mod) {
   });
 
   if (isBoss) {
-    spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: 28 + Math.max(0, nightNum - 10) * 3 });
+    spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: 26 });
     spawns.push(...runners(3.5), breaker(5.4), elite(7.0, -2.2), elite(8.2, 2.2));
     spawns.push(armor(9.8, { crosses: 1 }), howl(11.4), ...pack(12.6, 0, 3), ...runners(14.5));
     spawns.push(breaker(16.2), armor(17.8, { crosses: 0 }), elite(19.4, -2.2), elite(20.6, 2.2));
@@ -178,9 +178,13 @@ function createChallengeStage(nightNum, mod) {
       t += Math.max(3.0, 4.1 - tier * 0.1);
     }
   }
+  if (nightNum>=7) {
+    const last=Math.max(...spawns.map(spawn=>spawn.delay));
+    spawns.push(wolf(last+.55, nightNum%2===0?2.4:-2.4, 'straight', 7.2));
+  }
   spawns.sort((a, b) => a.delay - b.delay);
   // 挑战晶石预算（C-1: 12, C-2: 14, C-3: 16, C-4~C-10: 18），前两关就能顺手买出核心防线/同伴
-  const crystalBudget = Math.min(18, 10 + 2 * nightNum);
+  const crystalBudget = Math.min(14, 9 + nightNum);
   return {
     name: `挑战模式 · 第 ${nightNum} 关`,
     subtitle: `${mod.name} · ${mod.desc}`,
@@ -220,9 +224,9 @@ export const ENEMY_STATS = {
 };
 
 export const NIGHT_SALARY = 8;
-export const INTEREST_STEP = 10;
-export const INTEREST_PER_STEP = 2;
-export const INTEREST_MAX = 6;
+export const INTEREST_STEP = 12;
+export const INTEREST_PER_STEP = 1;
+export const INTEREST_MAX = 3;
 
 // Use the settlement snapshot, since the current balance changes after each purchase.
 export function campIncomeText(record, firstInterest = false) {
@@ -242,7 +246,6 @@ export const BOSS_CRYSTAL_COUNT = 3;
 export const BOSS_CRYSTAL_BONUS = 1;
 const STANDARD_CRYSTAL_MEAN = 3.3;
 
-export const SHOP_OFFER_COUNT = 4;
 export const SHOP_REFRESH_BASE = 2;
 export const SHOP_REFRESH_STEP = 2;
 export const HEAL_PRICE_STEP = 5;
@@ -251,8 +254,9 @@ export const HEAL_PRICE_STEP = 5;
 export function getCardPrice(card) {
   return card.cost;
 }
-export function getHealPrice(healBuys = 0) {
-  return HEAL_ITEM.cost + Math.max(0, healBuys) * HEAL_PRICE_STEP;
+export function getHealPrice(healBuys = 0, defenseLevel = 0) {
+  const discount=healBuys===0?(defenseLevel>=4?4:defenseLevel>=2?2:0):0;
+  return HEAL_ITEM.cost + Math.max(0, healBuys) * HEAL_PRICE_STEP - discount;
 }
 export function rollCrystalValue(bonus = 0) {
   const r = Math.random();
@@ -270,11 +274,30 @@ export const HEAL_ITEM = { id: 'campfire_heal', icon: '❤️', name: '篝火疗
 // 为主线（除 1-1 教学夜外）统一挂载按夜晶石预算，消除少怪新怪夜脸黑断穷
 for (const post of OUTPOSTS) {
   post.nights.forEach((n, nightIdx) => {
+    if (post.id>=7 && nightIdx>=3) {
+      const last=Math.max(...n.spawns.map(spawn=>spawn.delay));
+      n.spawns.push(wolf(last-.7, nightIdx%2===0?2.6:-2.6, 'straight', 7.1));
+      if (post.id>=9 && nightIdx===4) n.spawns.push(wolf(last+.7, 2.6, 'strafe', 7.6));
+      n.spawns.sort((a,b)=>a.delay-b.delay);
+    }
     if (post.id === 1 && nightIdx === 0) return;
-    const base = post.id <= 2 ? 8 : post.id <= 5 ? 10 : post.id <= 7 ? 12 : 14;
-    const cap = post.id <= 2 ? 10 : post.id <= 5 ? 12 : post.id <= 7 ? 14 : 18;
+    const base = post.id <= 2 ? 8 : post.id <= 5 ? 9 : 10;
+    const cap = post.id <= 2 ? 10 : post.id <= 5 ? 12 : 13;
     const budget = Math.min(cap, base + nightIdx);
     const hasBoss = n.kind === 'boss' || n.spawns.some((s) => s.type === 'boss');
     n.crystalDrop = buildCrystalDrop(n.spawns, budget, hasBoss);
   });
+}
+
+const THREAT_TAGS = [
+  {icon:'trophy',title:'狼王',matches:w=>w.type==='boss'},
+  {icon:'spike_barricade',title:'啃障',matches:w=>w.type==='breaker'},
+  {icon:'arbalest',title:'重甲',matches:w=>w.type==='armor'},
+  {icon:'drummer',title:'呼援',matches:w=>w.type==='howler'},
+  {icon:'swift_throw',title:'快狼',matches:w=>w.type==='strafe' || w.speed>=8.3},
+  {icon:'spear',title:'精英',matches:w=>w.type==='elite'||w.type==='alpha'},
+];
+export function nextWaveThreats(wave) {
+  return wave ? THREAT_TAGS.filter(tag=>wave.spawns.some(tag.matches)).slice(0,4)
+    .map(({icon,title})=>({icon,title})) : [];
 }

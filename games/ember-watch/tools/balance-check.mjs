@@ -7,14 +7,16 @@ import {
   ENEMY_STATS,
   CHALLENGE_MODIFIERS,
   createChallengeStages,
+  NIGHT_SALARY, INTEREST_STEP, INTEREST_MAX, INTEREST_PER_STEP, SHOP_REFRESH_BASE,
 } from '../src/campaign.js';
+import {BUILD,CAMP_CARDS,campCandidates,rollCampCards} from '../src/roguelike.js';
 
 const SPAWN_Z = -32;
 // 真实起跳扑脸线为 -4.6（而非最终扣心点 -0.8），更能反映真机压迫感
 const FENCE_Z = -4.6;
 const BARRICADE_Z = -7.2;
-const FROST_POOL_MIN_Z = -18;
-const FROST_POOL_MAX_Z = -10;
+const FROST_POOL_MIN_Z = -15.1;
+const FROST_POOL_MAX_Z = -8.9;
 const DT = 0.1;
 
 // ==========================================
@@ -22,24 +24,21 @@ const DT = 0.1;
 // ==========================================
 const UNIT_DPS = 0.35;
 const CARD_AUDIT = [
-  { id: 'torch_thrower', name: '火把掷手', cost: 16, kind: 'AOE(r2.1)', baseDps: 1 / 3.0, effDps: (1 * 2.4) / 3.0, note: '按聚团均值 2.4 只估算（无上限时怪海可翻倍）' },
-  { id: 'torch_radius', name: '扩散火把', cost: 8, kind: 'AOE增幅', baseDps: 0.28, effDps: 0.36, note: '半径 +0.8，聚团增幅约 +0.8~1.1 目标' },
-  { id: 'torch_haste', name: '迅投火把', cost: 8, kind: 'AOE攻速', baseDps: 0.25, effDps: 0.38, note: '+32% 火把攻速（叠加越后期越强）' },
-  { id: 'frost_hunter', name: '霜晶猎手', cost: 16, kind: '控场+溅射', baseDps: 1 / 2.0, effDps: 0.50 + 0.40, note: '2.0s 1 伤 + 优先未减速 + 1.6m 溅射减速 3 只' },
-  { id: 'arbalest', name: '重弩手', cost: 16, kind: '单体穿甲', baseDps: 1 / 2.0, effDps: 0.72, note: '2.0s 冷却，无甲 1 伤 / 披甲 2 伤破甲，3 箭稳收披甲兽' },
-  { id: 'drummer', name: '战鼓手', cost: 16, kind: '攻速光环', baseDps: 0, effDps: 0.78, note: '覆盖 56% 时间提速 ~50%，2 名以上主力同伴时超值' },
-  { id: 'crow_scout', name: '拾晶鸦', cost: 16, kind: '拾晶+啄伤', baseDps: 1 / 3.2, effDps: 0.31 + 0.35, note: '0.31 DPS + 自动拾晶保经济' },
-  { id: 'collector', name: '晶石采集员', cost: 16, kind: '经济', baseDps: 0, effDps: 0.70, note: '每夜 +8 晶石 = +1U，2 夜回本，3 夜起净赚' },
-  { id: 'spike_barricade', name: '拒马', cost: 12, kind: '防线聚团', baseDps: 0, effDps: 0.65, note: '中路拦停 3.1s + 聚团放大火把（等效 1.8U）' },
-  { id: 'frost_pool', name: '霜池', cost: 12, kind: '防线减速', baseDps: 0, effDps: 0.52, note: '中段持续减速，等效延长接敌 ~2.2s' },
-  { id: 'snare_traps', name: '捕兽夹', cost: 12, kind: '防线定身', baseDps: 0, effDps: 0.50, note: '3 枚夹子定身 2s（5s 冷却）' },
-  { id: 'flame_gate', name: '烈焰门', cost: 12, kind: '联动AOE', baseDps: 0, effDps: 0.58, note: '标枪穿门引爆范围火海' },
-  { id: 'swift_throw', name: '疾风连掷', cost: 8, kind: '玩家攻速', baseDps: 0.25, effDps: 0.25, note: '冷却 0.6→0.35s，快投清小怪手感提升' },
-  { id: 'spear_pouch', name: '矛袋', cost: 8, kind: '玩家弹药', baseDps: 0.28, effDps: 0.30, note: '箭袋上限 +1 且回矛速度 +15%' },
-  { id: 'rapid_pierce', name: '极速蓄力', cost: 12, kind: '玩家蓄力', baseDps: 0.45, effDps: 0.55, note: '蓄满缩至 0.55s + 满蓄爆头 3 伤 + 贯穿 4 只' },
-  { id: 'sharp_spear', name: '锋锐磨矛', cost: 14, kind: '兜底+1伤', baseDps: 0.55, effDps: 0.60, note: '直击 +1 / 范围爆炸 +0.5，明确跨越击杀阈值' },
-  { id: 'war_rally', name: '全军鼓舞', cost: 14, kind: '兜底+10%', baseDps: 0.35, effDps: 0.45, note: '全同伴 +10% 攻速，同伴越多收益越高' },
-];
+  ['torch_thrower','群攻',.8,'聚团时收益更高'],
+  ['torch_thrower_training','群攻强化',.31,'半径与频率共同提高'],
+  ['frost_hunter','控场',.75,'含溅射制造的额外接敌时间'],
+  ['arbalest','破甲',.72,'面对缺乏重甲的波次收益下降'],
+  ['drummer','攻速光环',.60,'随场上输出同伴增加'],
+  ['crow_scout','拾晶与补刀',.64,'含拾取经济收益'],
+  ['collector','经济',.61,'还需后续营地消化投入，按两夜估算'],
+  ['spike_barricade','聚团',.60,'遇啃障警报需备第二种对策'],
+  ['frost_pool','减速',.52,'同一波列阵易获得额外瞄准时间'],
+  ['snare_traps','定身',.50,'高密度波次存在夹子空窗'],
+  ['flame_gate','投射物转换',.58,'须将实际标枪穿过门框'],
+  ['swift_throw','玩家攻速',.25,'快投扫低血量目标'],
+  ['spear_pouch','弹药',.30,'波次较密时更有价值'],
+  ['rapid_pierce','蓄力贯穿',.55,'满蓄连穿在拥挤路线更有价值'],
+].map(([id,kind,effDps,note])=>({...CAMP_CARDS.get(id),kind,effDps,note}));
 
 // ==========================================
 // 二、0.1s 离散时间步波次仿真器（按真实武器与有效命中频率 R = 每秒命中几矛）
@@ -65,6 +64,8 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
         passedBarricade: false,
         blockTimer: 0,
         slowTimer: 0,
+        crossPlan:s.type==='armor'?(s.crosses===0?[]:s.crosses>=2?[-21,-11]:[-15]):[],
+        crossTimer:0, crossFrom:0, crossTo:0,
       };
     });
 
@@ -89,8 +90,8 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
   const totalHp = list.reduce((s, w) => s + w.maxHp, 0);
 
   const rallyMul = 1 + 0.1 * (loadout.warRally || 0);
-  const torchRadius = 2.1 + 0.8 * (loadout.torchRadius || 0);
-  const torchCap = (Number.isFinite(aoeCap) ? aoeCap : 3) + (loadout.torchRadius || 0);
+  const torchRadius = 2.1 + BUILD.torch_thrower.rangePerLevel * (loadout.torchLevel || 0);
+  const torchCap = (Number.isFinite(aoeCap) ? aoeCap : 3) + Number(loadout.torchLevel===2);
   const blastCap = 4;
   const arbalestBaseDmg = 1.0;
   const arbalestArmorDmg = 2.0;
@@ -138,8 +139,17 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
       }
 
       const inPool = loadout.frostPool && w.z >= FROST_POOL_MIN_Z && w.z <= FROST_POOL_MAX_Z;
-      const slowMul = (w.slowTimer > 0 || inPool) ? 0.55 : 1.0;
-      w.z += w.speed * slowMul * DT;
+      const slowMul = (w.slowTimer > 0 || inPool) ? 0.48 : 1;
+      if (w.crossTimer>0) {
+        w.crossTimer=Math.max(0,w.crossTimer-DT*slowMul);
+        w.x=w.crossTo+(w.crossFrom-w.crossTo)*w.crossTimer/2.1;
+        w.z+=w.speed*slowMul*DT*.24;
+      } else {
+        w.z+=w.speed*slowMul*DT;
+        if (w.crossPlan.length && w.z>=w.crossPlan[0]) {
+          w.crossPlan.shift(); w.crossTimer=2.1; w.crossFrom=w.x; w.crossTo=w.x<=0?2.2:-2.2;
+        }
+      }
 
       if (barricadeHp > 0 && !w.passedBarricade && Math.abs(w.x) < 1.95 && w.z >= BARRICADE_Z - 0.85 && w.z < BARRICADE_Z + 0.5) {
         w.z = BARRICADE_Z - 0.85;
@@ -176,9 +186,9 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
           .sort((a, b) => b.z - a.z)
           .slice(0, torchCap);
         for (const w of inRange) {
-          deal(w, w.type === 'armor' ? 0.5 : 1.0, 'aoe');
+          deal(w,w.type==='armor' && !w.crossTimer?0.5:1,'aoe');
         }
-        torchCd = (drumBuff > 0 ? 2.0 : 3.0) / ((1 + 0.32 * (loadout.torchHaste || 0)) * rallyMul);
+        torchCd = 3 / ((1 + BUILD.torch_thrower.tempoPerLevel * (loadout.torchLevel || 0)) * rallyMul * (drumBuff>0?1.48:1));
       }
     }
 
@@ -197,7 +207,7 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
             splashed++;
           }
         }
-        deal(lead, lead.type === 'armor' ? 0.5 : 1.0, 'single');
+        deal(lead,lead.type==='armor'?(lead.crossTimer>0?1.5:.5):1,'single');
         frostCd = (drumBuff > 0 ? 1.25 : 2.0) / rallyMul;
       }
     }
@@ -230,12 +240,12 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
             .sort((a, b) => b.z - a.z)
             .slice(0, blastCap);
           for (const w of inRange) {
-            deal(w, w.type === 'armor' ? 0.5 : 1.0, 'player');
+            deal(w,w.type==='armor' && !w.crossTimer?0.5:1,'player');
           }
         } else {
           // 普通标枪 / 贯甲矛：按统一公式估算（均伤约 1.6，打披甲正面普通 0.75、贯甲 1.5）
           const rawDmg = target.type === 'boss' ? 2.4 : 1.6;
-          const armorMul = target.type === 'armor' && weapon !== 'lance' ? 0.65 : 1.0;
+          const armorMul=target.type==='armor'?(target.crossTimer>0?1.5:weapon==='lance'?1:.5):1;
           deal(target, rawDmg * armorMul, 'player');
         }
         quiver--;
@@ -298,8 +308,8 @@ for (const c of CARD_AUDIT) {
 }
 
 console.log('\n=== 表 2：主线 10 据点（45 夜）真实武器 R_req 体检表（单位：每秒有效命中几矛）===');
-console.log('说明：🟢 普通稳过(单矛<=0.6 / 范围<=0.8) | 🟡 需瞄准 | 🔴 易卡人(>1.2) | ⚪ 0(纯自动过)');
-console.log('关卡  | 怪数 | 总HP | 5s峰值 | 白板R_req | 常规(主武器)R_req | 常规(重弩改为1/3伤) | 状态');
+console.log('说明：0 = 该组合在近似条件下可自动守住；4.00 = 已到此模型上限，并非实际要求每秒命中四次。');
+console.log('关卡  | 怪数 | 总HP | 5s峰值 | 白板R_req | 常规(主武器)R_req | 破甲对策(贯甲矛/弩) | 状态');
 console.log('------|------|------|--------|-----------|-------------------|---------------------|------');
 
 for (const post of OUTPOSTS) {
@@ -315,8 +325,7 @@ for (const post of OUTPOSTS) {
     const mid = {
       torch: post.id >= 2,
       barricade: post.id >= 3 && ni >= 1,
-      torchRadius: post.id >= 2 && ni >= 2 ? 1 : 0,
-      torchHaste: post.id >= 3 && ni >= 2 ? 1 : 0,
+      torchLevel: post.id>=2 && ni>=2?Math.min(2,ni-1):0,
       frost: post.id >= 5 && ni >= 1,
       arbalest: post.id >= 8 && ni >= 2,
       frostPool: post.id >= 10 && ni >= 2,
@@ -324,9 +333,9 @@ for (const post of OUTPOSTS) {
 
     const rBare = findMinHitRate(spawns, bare, { weapon });
     const rMid = findMinHitRate(spawns, mid, { weapon });
-    const rRebal = findMinHitRate(spawns, mid, { weapon, arbalestRebalance: true });
+    const rRebal = findMinHitRate(spawns, post.id>=8?{...mid,arbalest:true}:mid, { weapon:post.id>=8?'lance':weapon });
     const softCap = weapon === 'blast' ? 0.8 : 0.6;
-    const flag = rMid === 0 ? '⚪自动过' : rMid > 1.2 ? '🔴卡人' : rMid > softCap ? '🟡紧张' : '🟢平滑';
+    const flag = rMid === 0 ? '⚪自动过' : rMid>=4 ? '🔴超模型' : rMid > 1.2 ? '🔴高压' : rMid > softCap ? '🟡紧张' : '🟢平滑';
     console.log(
       `${post.id}-${ni + 1}`.padEnd(5) +
       ` | ${String(count).padStart(4)} | ${String(totalHp).padStart(4)} | ${String(peak5).padStart(6)} | ${rBare.toFixed(2).padStart(9)} | ${rMid.toFixed(2).padStart(17)} | ${rRebal.toFixed(2).padStart(19)} | ${flag}`
@@ -334,10 +343,10 @@ for (const post of OUTPOSTS) {
   });
 }
 
-console.log('\n=== 表 3：挑战模式三大主题 × 10 关（统一新公式，范围标枪 R_req）===');
+console.log('\n=== 表 3：挑战模式三大主题 × 10 关（基线近似，范围标枪 R_req）===');
 for (const mod of CHALLENGE_MODIFIERS) {
   console.log(`\n--- 主题：${mod.name}（${mod.desc}）---`);
-  console.log('关数 | 怪数 | 总HP | 5s峰值 | 常规散搭(R_req) | 专精同伴顶配(R_req)');
+  console.log('关数 | 怪数 | 总HP | 5s峰值 | 常规范围矛(R_req) | 专精同伴阵容(R_req)');
   console.log('-----|------|------|--------|-----------------|--------------------');
   const stages = createChallengeStages(mod);
   stages.forEach((st, idx) => {
@@ -348,8 +357,7 @@ for (const mod of CHALLENGE_MODIFIERS) {
     const mid = {
       torch: true,
       barricade: n >= 2,
-      torchRadius: n >= 4 ? Math.min(2, Math.floor((n - 2) / 3) + 1) : 0,
-      torchHaste: n >= 3 ? Math.min(2, Math.floor((n - 1) / 3)) : 0,
+      torchLevel:n>=3?Math.min(2,Math.floor((n-1)/2)):0,
       frost: n >= 4,
       arbalest: n >= 6,
       frostPool: n >= 7,
@@ -357,8 +365,7 @@ for (const mod of CHALLENGE_MODIFIERS) {
     const maxAuto = {
       torch: true,
       barricade: n >= 2,
-      torchRadius: n >= 3 ? 2 : 0,
-      torchHaste: Math.min(3, Math.floor(n / 3) + 1),
+      torchLevel:n>=3?2:n>=2?1:0,
       frost: n >= 2,
       arbalest: n >= 4,
       frostPool: n >= 5,
@@ -372,3 +379,67 @@ for (const mod of CHALLENGE_MODIFIERS) {
     );
   });
 }
+
+console.log('\n=== 表 4：营地经济与抽卡（固定种子，有限次刷新）===');
+console.log('模型：按编排晶石期望的 85% 入账；不假设完美拾取、无伤或开局顶级操练。');
+function seedRandom(seed) {
+  return () => { seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
+}
+const skirmish=OUTPOSTS[8].nights.slice(0,-1);
+const challenge=createChallengeStages(CHALLENGE_MODIFIERS[1]).slice(0,-1);
+function expectedGround(wave) {
+  const tuning=wave.crystalDrop;
+  return tuning ? wave.spawns.reduce((sum,s)=>sum+(ENEMY_STATS[s.type]?.crystalChance || 0)*tuning.chanceScale*tuning.meanValue,0) : 8;
+}
+function plansFor(strategy) {
+  if (strategy==='火把专精') return {party:['torch_thrower','frost_hunter','arbalest','collector'],plans:['spike_barricade','frost_pool','flame_gate'],focus:'torch_thrower'};
+  if (strategy==='经济转火') return {party:['collector','torch_thrower','frost_hunter','crow_scout'],plans:['spike_barricade','flame_gate','frost_pool'],focus:'collector'};
+  if (strategy==='双防线') return {party:['frost_hunter','torch_thrower','drummer','arbalest'],plans:['frost_pool','flame_gate','spike_barricade'],focus:'frost_pool'};
+  return {party:['arbalest','frost_hunter','drummer','torch_thrower'],plans:['spike_barricade','frost_pool','snare_traps'],focus:'spear'};
+}
+function playShops(waves,strategy,seed) {
+  const {party,plans,focus}=plansFor(strategy), rng=seedRandom(seed);
+  const owned={[party[0]]:1,[plans[0]]:1}, choices={};
+  let balance=0,total=0,buys=0,refreshes=0,ascendedAt=0,links=0;
+  for (const [index,wave] of waves.entries()) {
+    balance+=Math.round(expectedGround(wave)*.85);
+    const salary=NIGHT_SALARY+Math.min(INTEREST_MAX,Math.floor(balance/INTEREST_STEP)*INTEREST_PER_STEP)
+      +(owned.collector?BUILD.collector.income+BUILD.collector.perLevel*(owned.collector_training||0):0);
+    total+=salary+Math.round(expectedGround(wave)*.85);
+    balance+=salary;
+    const candidates=()=>campCandidates({owned,choices,party,plans,allowAdvanced:true,late:waves.length>4&&index>=7});
+    let previous=[];
+    for (let reroll=0;reroll<2;reroll++) {
+      const ids=rollCampCards(candidates(),{firstVisits:index<2,previous,owned,rng});
+      const priority=(c)=>c.unit===focus&&c.kind==='evolution'?110:c.unit===focus&&c.kind==='basic'?90:
+        c.kind==='synergy'?65:c.kind==='evolution'?52:c.kind==='deploy'?47:c.kind==='basic'?28:11;
+      let boughtFocus=false, bought=0;
+      for (const card of ids.map(id=>CAMP_CARDS.get(id)).sort((a,b)=>priority(b)-priority(a))) {
+        const main=card.unit===focus && ['basic','evolution'].includes(card.kind);
+        if (balance<card.cost || (!main && (bought>0 || (!choices[focus] && index<3 && balance-card.cost<8)))) continue;
+        balance-=card.cost; buys++; bought++;
+        boughtFocus ||= main;
+        owned[card.id]=(owned[card.id]||0)+1;
+        if (card.kind==='evolution') {
+          choices[card.unit]=card.choices[0].id;
+          if (card.unit===focus && !ascendedAt) ascendedAt=index+1;
+        }
+        if (card.kind==='synergy') links++;
+      }
+      const stillOpen=candidates().some(c=>!ids.includes(c.id) && c.unit===focus && ['basic','evolution'].includes(c.kind));
+      if (reroll || boughtFocus || choices[focus] || balance<=SHOP_REFRESH_BASE+8 || !stillOpen) break;
+      balance-=SHOP_REFRESH_BASE; refreshes++; previous=ids;
+    }
+  }
+  return {total,buys,refreshes,ascendedAt,links};
+}
+for (const [name,waves] of [['山口双塔',skirmish],['星辉岛·铁甲',challenge]]) {
+  for (const strategy of ['手投贯穿','火把专精','双防线','经济转火']) {
+    const samples=Array.from({length:800},(_,i)=>playShops(waves,strategy,(i+31)*917213));
+    const mean=key=>(samples.reduce((sum,row)=>sum+row[key],0)/samples.length).toFixed(1);
+    const pct=key=>Math.round(samples.filter(row=>row[key]>0).length/samples.length*100)+'%';
+    console.log([name,strategy,'晶石 '+mean('total'),'购入 '+mean('buys'),'刷新 '+mean('refreshes'),
+      '主线质变 '+pct('ascendedAt'),'至少一张联动 '+pct('links')].join(' | '));
+  }
+}
+console.log('注：波次表为无操作误差的近似压强，不包含所有质变连锁；成型率衡量货架/预算，不代表通关率。');

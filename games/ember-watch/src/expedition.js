@@ -2,13 +2,54 @@ import { loadContainerData, saveContainerData } from './xhs-bridge.js';
 
 const KEY = 'ember_watch_expedition_1';
 const RUN_CHECKPOINT_KEY = 'ember_watch_run_checkpoint_1';
-export const ARMORY_PRICE = 90;
-export const SUPPLY_PRICES = { snare_traps: 120, flame_gate: 180 };
+export const ARMORY_PRICE = 5;
+export const SUPPLY_PRICES = {snare_traps:5,flame_gate:7};
 export const RECRUIT_POOL = ['crow_scout', 'triple_volley'];
-export const RECRUIT_PITY = 30;
-export const RECRUIT_BASE_RATE = 0.04;
-export const RECRUIT_SINGLE_COST = 40;
-export const RECRUIT_TEN_COST = 360;
+export const RECRUIT_PITY = 20;
+export const RECRUIT_BASE_RATE = .06;
+export const RECRUIT_SINGLE_COST = 1;
+export const RECRUIT_TEN_COST = 9;
+const FOCUS_ODDS=.7;
+const FIRST_CLEAR_TICKETS=2, STARS_PER_TICKET=6, ACHIEVEMENTS_PER_TICKET=3, CHALLENGE_TICKETS=2;
+const CHALLENGE_TICKET_NIGHTS=3;
+export const TRAINING_PRICES=[55,90,140,195,255];
+export const TRAINING_TRACKS = {
+  weapon:{name:'标枪操练',icon:'spear',desc:'标枪伤害每级 +3%。第 2 级每夜首矛预蓄力；第 4 级提高回矛速度。'},
+  allies:{name:'同伴操练',icon:'torch_thrower',desc:'同伴伤害每级 +3%。第 2 级火把、霜晶与拾晶鸦更快起手；第 4 级同伴出手更快。'},
+  defense:{name:'防线工事',icon:'spike_barricade',desc:'防线伤害和控场逐级提高；第 2、4 级降低单局首次疗伤花费。'},
+};
+export function beijingDay(date=new Date()) {
+  return new Date(date.getTime()+8*3600000).toISOString().slice(0,10);
+}
+const nonnegative=value=>Math.max(0,Math.floor(Number(value)||0));
+const starTier=stars=>Math.floor((stars || []).reduce((sum,number)=>sum+nonnegative(number),0)/STARS_PER_TICKET);
+export function buyTraining(p,track) {
+  if (p?.cleared<4 || !Object.prototype.hasOwnProperty.call(TRAINING_TRACKS,track)) return false;
+  const level=p.training[track] || 0, price=TRAINING_PRICES[level];
+  if (!price || p.gold<price) return false;
+  p.gold-=price;
+  p.training[track]=level+1;
+  saveExpedition(p);
+  return true;
+}
+export function syncAchievementTickets(p,unlockedCount) {
+  if (!p) return 0;
+  const earned=Math.floor(nonnegative(unlockedCount)/ACHIEVEMENTS_PER_TICKET);
+  const tickets=Math.max(0,earned-p.achievementTicketTier);
+  if (tickets) {
+    p.achievementTicketTier=earned;
+    p.tickets+=tickets;
+    saveExpedition(p);
+  }
+  return tickets;
+}
+export const recruitFocusInfo = () => '点未拥有的传说设为心愿，出传说时更易命中心愿；保底必中。';
+export function setRecruitFocus(p,id) {
+  if (!RECRUIT_POOL.includes(id) || p.supplyOwned.includes(id)) return false;
+  p.recruitFocus=p.recruitFocus===id?'':id;
+  saveExpedition(p);
+  return true;
+}
 export const ITEM_RARITY = {
   spear: 'common', hook: 'common', torch_thrower: 'common', frost_hunter: 'common', spike_barricade: 'common',
   blast: 'rare', lance: 'rare', magnet: 'rare', arbalest: 'rare', collector: 'rare', drummer: 'rare',
@@ -98,6 +139,15 @@ function normalize(data = {}) {
     bestEndlessNight:Math.max(0,Math.floor(Number(data.bestEndlessNight)||0)),
     battleSeconds:Math.max(0,Math.floor(Number(data.battleSeconds)||0)),
   };
+  const tier=starTier(p.stars);
+  const hasTickets=typeof data.tickets==='number' && Number.isFinite(data.tickets);
+  p.tickets=hasTickets?nonnegative(data.tickets):p.cleared*FIRST_CLEAR_TICKETS+tier;
+  p.starTicketTier=hasTickets?Math.min(tier,nonnegative(data.starTicketTier ?? tier)):tier;
+  p.achievementTicketTier=nonnegative(data.achievementTicketTier);
+  p.lastChallengeTicketDay=typeof data.lastChallengeTicketDay==='string'?data.lastChallengeTicketDay:'';
+  p.recruitFocus=RECRUIT_POOL.includes(data.recruitFocus) && !p.supplyOwned.includes(data.recruitFocus) ? data.recruitFocus : '';
+  p.training=Object.fromEntries(Object.keys(TRAINING_TRACKS).map(key=>
+    [key,Math.min(TRAINING_PRICES.length,nonnegative(data.training?.[key]))]));
   const known = knownBlueprints(p);
   if(p.cleared>=4 && known.includes(data.frontPlan)) p.frontPlan=data.frontPlan;
   p.blueprints = [...new Set(Array.isArray(data.blueprints) ? data.blueprints : known)]
@@ -126,7 +176,7 @@ export function makeDevPreset(kind) {
   return normalize({
     cleared: 10,
     stars: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
-    gold: 9999,
+    gold: 9999, tickets:99, training:{weapon:2,allies:2,defense:2},
     armory: ['lance', 'arbalest'],
     supplyOwned: ['crow_scout', 'triple_volley', 'snare_traps', 'flame_gate'],
     weapon: 'blast',
@@ -146,7 +196,7 @@ export function saveExpedition(p) {
   pending=pending.catch(()=>false).then(()=>saveContainerData(KEY,snapshot));
 }
 export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
-  const today = new Date().toLocaleDateString('en-CA');
+  const today = beijingDay();
   if (daily) {
     const firstToday = p.lastEndlessBonusDay !== today;
     const bonus = firstToday ? 15 : 0;
@@ -154,8 +204,10 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
     p.gold += income;
     if (firstToday) p.lastEndlessBonusDay = today;
     if (nights > p.bestEndlessNight) p.bestEndlessNight = nights;
+    const tickets=nights>=CHALLENGE_TICKET_NIGHTS && p.lastChallengeTicketDay!==today?CHALLENGE_TICKETS:0;
+    if (tickets) { p.tickets+=tickets; p.lastChallengeTicketDay=today; }
     saveExpedition(p);
-    return { income, first: false, endlessBonus: bonus, earnedStars: 0, firstPerfect: false, perfectBonus: 0 };
+    return { income, tickets, first:false, endlessBonus:bonus, earnedStars:0, firstPerfect:false, perfectBonus:0 };
   }
   const first=won && post===p.cleared+1;
   const earnedStars = won ? Math.max(1, Math.min(3, Math.floor(Number(heartsLeft) || 1))) : 0;
@@ -193,8 +245,12 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
       p.guideQueue = guidesByPost.slice(1);
     }
   }
+  const newTier=starTier(p.stars);
+  const tickets=(first?FIRST_CLEAR_TICKETS:0)+Math.max(0,newTier-p.starTicketTier);
+  p.starTicketTier=Math.max(p.starTicketTier,newTier);
+  p.tickets+=tickets;
   saveExpedition(p);
-  return { income, first, endlessBonus: 0, earnedStars, firstPerfect, perfectBonus };
+  return { income, tickets, first, endlessBonus:0, earnedStars, firstPerfect, perfectBonus };
 }
 
 export function advanceGuide(p) {
@@ -208,10 +264,10 @@ export function advanceGuide(p) {
 }
 
 export function claimArmory(p,id,price) {
-  if(p.cleared<7 || !['lance','arbalest'].includes(id) || p.armory.includes(id) || p.gold<price) return false;
+  if(p.cleared<7 || !['lance','arbalest'].includes(id) || p.armory.includes(id) || p.tickets<price) return false;
   p.armory.push(id);
   markNewGear(p,id);
-  p.gold-=price;
+  p.tickets-=price;
   if (p.armory.length === 1) p.armorySeen = false;
   p.party=normalize(p).party;
   saveExpedition(p);
@@ -242,7 +298,7 @@ export function canClaimFollowGift(p) {
 
 export function canClaimDailyShareGift(p) {
   if (!p || p.cleared < 4) return false;
-  const today = new Date().toLocaleDateString('en-CA');
+  const today = beijingDay();
   // Keep the existing save field, so note and share rewards use one daily draw quota.
   return p.lastNoteGiftDay !== today;
 }
@@ -250,20 +306,20 @@ export function canClaimDailyShareGift(p) {
 export const canClaimDailyNoteGift = canClaimDailyShareGift;
 
 export function doRecruit(p, mode = 'daily') {
-  const today = new Date().toLocaleDateString('en-CA');
+  const today = beijingDay();
   const poolStatus = getRecruitPoolStatus(p);
   let count = 1;
   if (mode === 'daily') {
     if (p.lastDraw === today) return null;
     p.lastDraw = today;
     count = 1;
-  } else if (mode === 'gold1') {
-    if (poolStatus.allOwned || p.gold < RECRUIT_SINGLE_COST) return null;
-    p.gold -= RECRUIT_SINGLE_COST;
+  } else if (mode === 'ticket1') {
+    if (poolStatus.allOwned || p.tickets < RECRUIT_SINGLE_COST) return null;
+    p.tickets -= RECRUIT_SINGLE_COST;
     count = 1;
-  } else if (mode === 'gold10') {
-    if (poolStatus.allOwned || p.gold < RECRUIT_TEN_COST) return null;
-    p.gold -= RECRUIT_TEN_COST;
+  } else if (mode === 'ticket10') {
+    if (poolStatus.allOwned || p.tickets < RECRUIT_TEN_COST) return null;
+    p.tickets -= RECRUIT_TEN_COST;
     count = 10;
   } else if (mode === 'follow10') {
     if (p.followGiftClaimed) return null;
@@ -283,10 +339,14 @@ export function doRecruit(p, mode = 'daily') {
 
   for (let i = 0; i < count; i++) {
     const missing = RECRUIT_POOL.filter(id => !p.supplyOwned.includes(id));
-    const hit = missing.length > 0 && (p.recruitPity + 1 >= RECRUIT_PITY || Math.random() < RECRUIT_BASE_RATE);
+    const guaranteed=p.recruitPity + 1 >= RECRUIT_PITY;
+    const hit=missing.length>0 && (guaranteed || Math.random()<RECRUIT_BASE_RATE);
     if (hit) {
-      const picked = missing[Math.floor(Math.random() * missing.length)];
+      const focus=missing.includes(p.recruitFocus)?p.recruitFocus:'';
+      const picked=focus?(guaranteed || Math.random()<FOCUS_ODDS?focus:missing.find(id=>id!==focus)||focus):
+        missing[Math.floor(Math.random()*missing.length)];
       p.recruitPity = 0;
+      if (picked===focus) p.recruitFocus='';
       p.supplyOwned.push(picked);
       if (picked === 'crow_scout') {
         p.party = normalize(p).party;
@@ -298,7 +358,7 @@ export function doRecruit(p, mode = 'daily') {
       results.push({ type: 'item', id: picked });
     } else {
       if (missing.length > 0) p.recruitPity++;
-      const gold = 8 + Math.floor(Math.random() * 8);
+      const gold = 5 + Math.floor(Math.random() * 6);
       p.gold += gold;
       totalGold += gold;
       results.push({ type: 'gold', amount: gold });

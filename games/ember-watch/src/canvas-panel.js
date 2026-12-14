@@ -256,6 +256,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const w = Math.min(85,g.measureText(value).width);
     const coins=value.endsWith('金币');
     if (coins) coinAt(g,right-w-13,baseline-5,16);
+    else if (value.endsWith('招募券')) ticketAt(g,right-w-14,baseline-5);
     else gem(g,right-w-14,baseline-5,18);
     g.textAlign='right';
     label(value,right,baseline,coins ? gold : '#adebff',15,700,85);
@@ -370,6 +371,19 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     box(g,left+.5,y+78,w-1,27,8,'rgba(10,24,32,.58)','rgba(211,177,108,.27)');
     label(model.income || model.interestTip,mid,y+96,'#bfd1da',12,400,w-12);
     if (model.income && model.interestTip) label(model.interestTip,mid,y+124,'#abbdbc',12,400,w);
+    const threats=model.threats||[];
+    if (threats.length || model.shopLocked) {
+      const at=y+113+(model.income && model.interestTip ? 22 : 0);
+      const items=threats.length?threats:[{icon:'lock',title:'已锁定'}];
+      const tw=Math.min(w-12,items.length*58+45), from=mid-tw/2;
+      box(g,from,at,tw,22,8,'#242c39','#615a5a');
+      label(threats.length?'下夜':'货架',from+22,at+15,'#e6cfa3',11,650,38);
+      items.forEach(({icon,title},i)=>{
+        const tx=from+49+i*(tw-45)/items.length;
+        iconAt(g,icon,tx,at+11,19);
+        label(title,tx+22,at+15,'#deebf1',11,600,34);
+      });
+    }
     g.textAlign='left';
   }
 
@@ -408,11 +422,20 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     }
   }
 
+  function ticketAt(g,x,y) {
+    g.save();
+    box(g,x-8,y-6,16,12,2,'#416c73','#90e5dc');
+    g.strokeStyle='#c6faf1';
+    g.beginPath();g.moveTo(x-2,y-4);g.lineTo(x-2,y+4);g.stroke();
+    g.fillStyle='#bbf2e5';g.fillRect(x,y-1,4,2);
+    g.restore();
+  }
+
   function offerPrice(row, x, cy) {
-    const mid=x+priceWidth/2, coins=row.currency==='gold';
+    const mid=x+priceWidth/2, coins=row.currency==='gold', tickets=row.currency==='ticket';
     if (row.sold) {
       g.textAlign='center';
-      label(coins ? '已拥有' : '已购',mid,cy+5,'#96b9af',13,600,priceWidth);
+      label(coins || tickets ? '已拥有' : '已购',mid,cy+5,'#96b9af',13,600,priceWidth);
       g.textAlign='left';
       return;
     }
@@ -424,7 +447,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const amount=String(row.price);
     type(15,700);
     const numW=Math.min(32,g.measureText(amount).width);
-    const icon=coins ? coinAt : gem;
+    const icon=coins ? coinAt : tickets ? ticketAt : gem;
     icon(g,mid-(numW+5)/2,cy,17);
     label(amount,mid+(22-numW)/2,cy+5,row.disabled ? '#efa98b' : tint,15,700,32);
   }
@@ -433,8 +456,12 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const cy=y+h/2, priceX=left+w-priceInset-priceWidth;
     const pressed=gesture?.target===row.run && !gesture?.drag;
     const camp=model.key==='shop';
-    const border=row.disabled ? '#35474c' : pressed ? '#80a6a3' : camp ? '#3c5672' : '#496264';
-    box(g,left+.5,y+1,w-1,h-2,12,row.disabled ? '#18282e' : pressed ? '#28434b' : camp ? '#101e31' : '#152b34',border);
+    const evolution=row.tier==='evolution', synergy=row.tier==='synergy';
+    const tierLine=evolution?'#c99850':synergy?'#947ac2':'';
+    const tierPaint=evolution?gradient(g,y,h,'#383128','#242937'):
+      synergy?gradient(g,y,h,'#302f4e','#172f3a'):null;
+    const border=pressed ? '#80a6a3' : tierLine || (row.disabled ? '#35474c' : camp ? '#3c5672' : '#496264');
+    box(g,left+.5,y+1,w-1,h-2,12,pressed?'#28434b':tierPaint || (row.disabled?'#18282e':camp?'#101e31':'#152b34'),border);
     box(g,left+9,cy-22,44,44,8,sigil(row,cy-22,44,'#10232b'),edge(row));
     const arrival=camp && row.reserve && !row.sold && arrivals.get(row.icon);
     let inTransit=false;
@@ -462,18 +489,18 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const tx=left+62, tw=priceX-tx-8;
     const baseline=cy-(details.length*19+23)/2+16;
     const short=!row.sold && row.missing>0;
-    const tag=short ? '尚缺 '+row.missing : row.tag;
+    const tag=evolution?'二选一':synergy?'联动':short?'尚缺 '+row.missing:row.tag;
     type(11,600);
     const tagW=tag ? g.measureText(tag).width+12 : 0;
     type(16,750);
     const nameW=g.measureText(row.title).width;
-    const showTag=tag && (short || nameW+tagW+8<=tw);
+    const showTag=tag && (evolution || synergy || short || nameW+tagW+8<=tw);
     const titleW=showTag ? Math.min(nameW,tw-tagW-8) : tw;
     label(row.title,tx,baseline,row.disabled ? muted : '#ffe1a3',16,750,titleW);
     if (showTag) {
       const tagX=tx+titleW+8;
-      box(g,tagX,baseline-14,tagW,18,9,short ? '#432e2a' : '#233e57');
-      label(tag,tagX+6,baseline-1,short ? '#ffc09b' : '#addaff',11,600,tagW-12);
+      box(g,tagX,baseline-14,tagW,18,9,evolution?'#54432b':synergy?'#454060':short?'#432e2a':'#233e57');
+      label(tag,tagX+6,baseline-1,evolution?'#ffe2a2':synergy?'#dcd0ff':short?'#ffc09b':'#addaff',11,600,tagW-12);
     }
     details.forEach((line,i)=>label(line,tx,baseline+21+i*19,row.disabled ? muted : '#c2d7e9',13,400,tw));
     if(row.reserve && !inTransit){
@@ -708,9 +735,16 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   function measure(row,inner) {
     if (row.unlock) return {row,h:row.status ? 198 : 178};
     if (row.caption) return {row,h:row.link ? 32 : 23};
+    if (row.damage) return {row,h:43};
+    if (row.formation) return {row,h:29};
     if (row.cells) {
       if (row.channels) return {row,h:64};
       if (row.choices) return {row,h:165};
+      if (row.evolutionChoices) {
+        type(13);
+        const lines=row.cells.map(cell=>wrap(g,cell.detail,(inner-6)/2-20));
+        return {row,lines,h:108+18*Math.max(...lines.map(item=>item.length))};
+      }
       if (row.social) return {row,h:row.cells.some(c=>c.status) ? 55 : 44};
       if (row.pool) {
         const textW = (inner-6)/row.cells.length - 48;
@@ -805,7 +839,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const mapH = map ? (intel.length+rewards.length)*20+4 : 0;
     const bodyH = intro.length ? intro.length*19+9 : 0;
     let listHeight = bodyH+rows.reduce((sum,r)=>sum+r.h+7,0);
-    const headerH = camp ? 117 + (model.income && model.interestTip ? 22 : 0) : 55;
+    const headerH = camp ? 117 + (model.income && model.interestTip ? 22 : 0) + (model.threats?.length || model.shopLocked ? 28 : 0) : 55;
     const header = (map ? 45 : result ? (model.stars ? 84 : 53) : headerH)+mapH+(pin ? fixedHeight : 0);
     const panelH = pack ? available : supply ? Math.min(available,662) : Math.min(available,header+listHeight+footer);
     const landscape = supply && rows.find(item=>item.row.stage && !item.row.fx);
@@ -909,7 +943,17 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           const gap = 6, cw = (inner+gap)/row.cells.length-gap;
           row.cells.forEach((cell,i)=>{
             const cx = left+i*(cw+gap), mid=cx+cw/2;
-            if (row.channels || row.social || row.choices) {
+            if (row.evolutionChoices) {
+              const pressed=gesture?.target===cell.run&&!gesture.drag;
+              const edgeColor=i?'#87c8d5':'#e6b879',textColor=i?'#c8eff2':'#ffe7a9';
+              box(g,cx+.5,cursor+1,cw-1,h-2,12,pressed?'#38505b':gradient(g,cursor,h,i?'#243b56':'#483a31','#172635'),edgeColor);
+              iconAt(g,cell.icon,mid,cursor+33,49);
+              g.textAlign='center';
+              label(cell.title,mid,cursor+72,textColor,17,750,cw-12);
+              lines[i].forEach((line,j)=>label(line,mid,cursor+94+18*j,'#e3e9eb',13,500,cw-16));
+              label('选择此进阶',mid,cursor+h-10,edgeColor,11,600,cw-14);
+              g.textAlign='left'; register(cell,cx,cursor,cw,h);
+            } else if (row.channels || row.social || row.choices) {
               const pressed=gesture?.target===cell.run && !gesture.drag;
               const tip=cell.detail || cell.status;
               g.textAlign='center';
@@ -944,7 +988,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
               g.textAlign='left';
               register(cell,cx,cursor,cw,h);
             } else if (row.pool) {
-              box(g,cx+.5,cursor+1,cw-1,h-2,7,cell.owned ? '#15282e' : sigil(cell,cursor,h,'#513517'),cell.owned ? '#3a5158' : '#db9341');
+              box(g,cx+.5,cursor+1,cw-1,h-2,7,cell.owned ? '#15282e' : cell.selected?'#215450':sigil(cell,cursor,h,'#513517'),
+                cell.owned ? '#3a5158' : cell.selected?'#98e9cc':'#db9341');
               g.save();
               if (cell.owned) g.globalAlpha=.5;
               iconAt(g,cell.icon,cx+21,cy,39,cell.category);
@@ -952,6 +997,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
               g.restore();
               if (cell.owned) label('已拥有',cx+41,cursor+35,'#99cabc',11,500,cw-47);
               else lines[i].forEach((line,k)=>label(line,cx+41,cursor+35+15*k,'#ffe5c6',11,400,cw-47));
+              register(cell,cx,cursor,cw,h);
             } else if (row.grid) {
               const legendary=ITEM_RARITY[cell.icon]==='legendary';
               g.save();
@@ -970,6 +1016,26 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
               button(cell,cx,cursor,cw,h,'tab',cell.title,true);
             }
           });
+        } else if (row.formation) {
+          const tags=row.tags||[];
+          box(g,left+.5,cursor+1,inner-1,h-2,8,'#182d3c','#585879');
+          label('可联动',left+9,cursor+19,'#bbd7e9',12,700,44);
+          tags.forEach((name,i)=>{
+            const sw=(inner-58)/tags.length, x=left+53+i*sw;
+            g.fillStyle=i%2?'#ad96db':'#79ddcd';
+            g.beginPath();g.arc(x+4,cursor+14,2.6,0,Math.PI*2);g.fill();
+            label(name,x+10,cursor+19,'#e2e4fb',11,550,sw-11);
+          });
+        } else if (row.damage) {
+          const labelColor=row.mvp?'#ffe4a5':'#d0e6e7', barW=inner-55;
+          if(row.icon) iconAt(g,row.icon,left+13,cursor+19,22);
+          label(row.title,left+29,cursor+16,labelColor,13,700,inner-140);
+          if(row.mvp) label('MVP',left+inner*.45,cursor+16,'#f4c47e',10,750,31);
+          g.textAlign='right';
+          label(String(row.amount)+' · '+Math.round(row.fraction*100)+'%',right-7,cursor+16,labelColor,12,600,90);
+          g.textAlign='left';
+          box(g,left+29,cursor+24,barW,7,3,'#203542');
+          box(g,left+29,cursor+24,Math.max(3,barW*row.fraction),7,3,row.mvp?'#e6b95d':'#76b8c5');
         } else if (row.caption) {
           g.textAlign='center';
           label(row.title,width/2,cy+4,row.link ? '#b4caca' : '#93a9ab',12,400,inner);
@@ -1054,10 +1120,10 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           const amount = row.status;
           type(12,600);
           const badgeW = amount && !longStatus ? Math.min(86,g.measureText(amount).width+18) : 0;
-          const titleW = inner-72-badgeW;
+          const titleW = Math.max(30,inner-72-badgeW-(row.info?43:0));
           label(row.title,tx,cursor+22,row.disabled ? muted : ink,15,650,titleW);
           if (badgeW) {
-            const bx=right-9-badgeW;
+            const bx=right-9-badgeW-(row.info?44:0);
             box(g,bx,cursor+6,badgeW,22,6,row.disabled ? '#26353b' : '#3c3729',row.disabled ? '#425156' : '#826236');
             label(amount,bx+9,cursor+21,row.disabled ? muted : gold,12,600,badgeW-14);
           }
@@ -1066,6 +1132,12 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           for (const line of values) { label(line,tx,baseline,'#d7be8c',11,450,inner-70); baseline+=16; }
           if (longStatus) label(row.status,tx,baseline,gold,12,600,inner-70);
           glint(row,left,cursor,inner,h);
+          if (row.info) {
+            const infX=right-46;
+            box(g,infX+2,cursor+5,39,25,7,'#193a42','#50948f');
+            label('详情',infX+8,cursor+22,'#c7e9df',12,650,30);
+            register(row.info,infX,cursor,46,39);
+          }
           register(row,left,cursor,inner,h);
         } else {
           const quiet = !row.run && !row.icon;
