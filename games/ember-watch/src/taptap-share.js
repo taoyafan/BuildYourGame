@@ -69,25 +69,58 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
   let listening = false, activeReward = null, sequence = 0;
 
   function cancelReward(attempt = activeReward) {
-    if (!attempt || attempt !== activeReward) return;
+    if (!attempt || attempt !== activeReward) return false;
     activeReward = null;
     clearTimeout(attempt.timeout);
-    // A later share from the host menu must not claim an abandoned game action.
-    globalThis.document?.removeEventListener('pointerdown', attempt.leave, true);
-    globalThis.document?.removeEventListener('keydown', attempt.leave, true);
+    return true;
   }
 
-  // TapTap's H5 share result is separate from showShareboard's panel-open success.
-  function shareResult(result) {
-    const attempt = activeReward;
-    if (!attempt?.opened) return;
-    if (typeof result?.sceneParam === 'string' && result.sceneParam !== attempt.sceneParam) return;
-    if (typeof result?.templateId === 'string' && result.templateId !== rewardTemplate) return;
-    cancelReward(attempt);
-    if (result?.errMsg !== 'onShareMessage:ok' || !idString(result.channel)) return;
+  function matchesAttempt(attempt, result) {
+    if (!attempt || attempt !== activeReward) return false;
+    const templateId = idString(result?.templateId);
+    if (templateId && templateId !== rewardTemplate) return false;
+    let scene = idString(result?.sceneParam);
+    if (scene.includes('%')) try { scene = decodeURIComponent(scene); } catch {}
+    if (!scene) return true; // Some hosts only return the share result, not the scene.
+    if (scene === attempt.sceneParam || scene === 'source=share-reward') return true;
+    return false;
+  }
+
+  function grantReward(attempt, result) {
+    if (!matchesAttempt(attempt, result) || !cancelReward(attempt)) return;
     if (isShareBlocked() || !canClaimDailyShareGift(attempt.profile)) return;
     if (attempt.grant('share10')) attempt.afterGrant?.();
     else attempt.onFailure('暂时领不了分享奖励，请稍后重试');
+  }
+
+  // Some hosts deliver the result to the listener. Others first ask for a
+  // share option and call the success/fail functions returned by that listener.
+  // The showShareboard panel's own success never grants anything.
+  function onShareMessage(result, provideOptions) {
+    const attempt = activeReward;
+    if (!matchesAttempt(attempt, result)) return;
+    const message = idString(result?.errMsg);
+    const positive = /^(?:onShareMessage|onShareAppMessage|shareAppMessage):ok$/.test(message);
+    const negative = /^(?:onShareMessage|onShareAppMessage|shareAppMessage):(?:fail|cancel)(?::|\s|$)/.test(message);
+    if (negative) {
+      cancelReward(attempt);
+      return;
+    }
+    if (positive && typeof provideOptions !== 'function') {
+      grantReward(attempt, result);
+      return;
+    }
+    if (!idString(result?.channel) && typeof provideOptions !== 'function') return;
+    const callbacks = {
+      success: outcome => {
+        const completion = idString(outcome?.errMsg);
+        if (/:(?:fail|cancel)(?::|\s|$)/.test(completion)) cancelReward(attempt);
+        else grantReward(attempt, outcome);
+      },
+      fail: () => cancelReward(attempt),
+    };
+    if (typeof provideOptions === 'function') provideOptions(callbacks);
+    else return callbacks;
   }
 
   function rewardAction({ context, onFailure = ignore }) {
@@ -99,10 +132,14 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
       icon: 'gift',
       title: '分享成功领 10 连抽',
       run(afterGrant) {
-        if (isShareBlocked() || activeReward || !canClaimDailyShareGift(profile)) return;
+        if (isShareBlocked() || !canClaimDailyShareGift(profile)) return;
+        if (activeReward) {
+          onFailure('正在等 TapTap 确认分享结果');
+          return;
+        }
         if (!listening) {
           try {
-            sdk.onShareMessage(shareResult);
+            sdk.onShareMessage(onShareMessage);
             listening = true;
           } catch {
             onFailure();
@@ -110,15 +147,13 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
           }
         }
         const sceneParam = 'source=share-reward&attempt=' + Date.now() + '-' + (++sequence);
-        const attempt = { profile, grant, afterGrant, onFailure, sceneParam, opened: false };
-        attempt.timeout = setTimeout(() => cancelReward(attempt), 120000);
+        const attempt = { profile, grant, afterGrant, onFailure, sceneParam };
+        attempt.timeout = setTimeout(() => {
+          if (cancelReward(attempt)) onFailure('TapTap 未回传分享结果，本次没有发放十连');
+        }, 120000);
         activeReward = attempt;
-        attempt.leave = () => cancelReward(attempt);
-        globalThis.document?.addEventListener('pointerdown', attempt.leave, true);
-        globalThis.document?.addEventListener('keydown', attempt.leave, true);
         return openShareboard(sdk, rewardTemplate, sceneParam, {
-          opened: () => { if (activeReward === attempt) attempt.opened = true; },
-          failed: () => { cancelReward(attempt); onFailure(); },
+          failed: () => { if (cancelReward(attempt)) onFailure(); },
         });
       },
     };
@@ -144,7 +179,7 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
           if (!openPoster || typeof story !== 'function') return share();
           return openPoster(story(), {
             footer: 'TapTap 搜「微光守望」', share, reward: rewardAction(request)?.run,
-            save, onClose: () => cancelReward(),
+            save,
           }).catch(() => share());
         },
       };

@@ -125,12 +125,15 @@ export async function openSharePoster(payload, { footer, share, reward, save, on
   el('share-modal-title').textContent = payload.modalTitle;
   el('share-poster-img').src = dataUrl;
   el('share-bonus-bar').classList.toggle('hidden', !reward);
-  el('share-bonus-bar').textContent = reward ? '今日首次成功分享，可领 10 连抽' : '';
+  el('share-bonus-bar').textContent = reward ? '点「分享领十连」，TapTap 确认成功后自动抽奖' : '';
   el('share-confirm-box').classList.add('hidden');
   el('share-act-note').hidden = true;
   el('share-act-comment').hidden = true;
-  el('share-act-card').hidden = !share;
-  el('share-act-card').onclick = share ? () => share() : null;
+  const card = el('share-act-card');
+  card.hidden = !share;
+  card.querySelector('.sa-title').textContent = reward ? '仅分享' : '邀好友';
+  card.querySelector('.sa-sub').textContent = reward ? '不领取十连' : '游戏卡片';
+  card.onclick = share ? () => share() : null;
   el('share-act-reward').hidden = !reward;
   el('share-act-reward').onclick = reward ? () => reward(close) : null;
   const saveButton = el('share-act-save');
@@ -184,6 +187,8 @@ async function openShareModal(payload, { profile, onNoteReward, onFailure } = {}
   modal.onclick = null;
   modal.querySelector('#share-act-reward').hidden = true;
   btnNote.hidden = !caps.note;
+  btnCard.querySelector('.sa-title').textContent = '邀好友';
+  btnCard.querySelector('.sa-sub').textContent = '游戏卡片';
   btnCard.hidden = !caps.card;
   btnComment.hidden = !caps.comment;
   btnSave.classList.toggle('hidden', !caps.album);
