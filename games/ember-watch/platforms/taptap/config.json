@@ -1,5 +1,21 @@
 {
-  "achievementIds": {},
+  "achievementIds": {
+    "wave_1": "emberWave1",
+    "wave_3": "emberWave3",
+    "clear_5": "emberClear5",
+    "perfect_fence": "emberPerfectFence",
+    "headshot_5": "emberHeadshot5",
+    "air_kill": "emberAirKill",
+    "multi_pierce": "emberMultiPierce",
+    "flame_boom": "emberFlameBoom",
+    "clear_10": "emberClear10",
+    "boss_kill": "emberBossKill",
+    "endless_5": "emberEndless5",
+    "endless_10": "emberEndless10",
+    "first_kill": "emberFirstKill",
+    "first_recruit": "emberFirstRecruit",
+    "endless_15": "emberEndless15"
+  },
   "leaderboardIds": {
     "progress":     { "all": "fntrxxagulc63x5oql", "week": "g4ob23kvayih3977gc", "month": "xukb1e4nf6a5v3o3ll" },
     "achievements": { "all": "0a4shg6et37yrv2wok", "week": "mz8jo6xtlqjydz5t2r", "month": "gsxg6sqw0ijfpjw3oe" },
