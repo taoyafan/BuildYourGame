@@ -4,13 +4,14 @@ import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openFollowGuide } from './share-follow.js';
 import { getBuildInfo, availableSynergies } from './roguelike.js';
-import { branchCaption, buildCombo } from './build-visuals.js';
+import { branchCaption, buildCombos } from './build-visuals.js';
+import { TRAINING_GROUPS, TRAINING_PRICES, TRAINING_EFFECTS, TRAINING_MILESTONES, trainingLevel } from './item-training.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   ARMORY_PRICE,
   SUPPLY_PRICES, RECRUIT_POOL, RECRUIT_PITY, RECRUIT_SINGLE_COST, RECRUIT_TEN_COST,
   getRecruitPoolStatus, canClaimFollowGift, beijingDay, setRecruitFocus, recruitFocusInfo,
-  TRAINING_PRICES, TRAINING_TRACKS, buyTraining,
+  buyTraining,
   saveExpedition, advanceGuide, claimArmory, buySupplyItem, doRecruit,
 } from './expedition.js';
 
@@ -86,7 +87,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
   let selected = 0, page = 'map', group = 'all', supplyTab = 'armory', supplyStep = 0, busy = false, message = '';
-  let highlighted=[];
+  let highlighted=[], locatedItem='', trainingGroup='allies', featuredArmory='', trainingRefundHint=0;
   let delayGuide = false, guideFrame = 0;
   const lessons = {
     leader: ['starter-section','点「配队」查看刚加入的首发同伴。','火把掷手已加入首发。首发的主武器、副具和同伴一开战就能上场。'],
@@ -201,6 +202,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     if(next==='pack') {
       group=p.guide==='blueprints'?'blueprints':p.guide==='weapon'?'weapons':p.guide==='magnet'?'tools':'all';
     } else highlighted=[];
+    locatedItem=''; featuredArmory=''; trainingRefundHint=0;
     page = next;
     message = '';
     slotPopup = null;
@@ -242,7 +244,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     if (!info) return;
     const unit=info.evolution.unit;
     const deployed=new Set([...p.party,p.frontPlan,...p.blueprints]);
-    const combo=buildCombo(unit,availableSynergies(deployed).map(row=>row.id),deployed);
+    const combos=buildCombos(unit,availableSynergies(deployed).map(row=>row.id),deployed);
     let modal=document.getElementById('build-detail-modal');
     if (!modal) {
       modal=element(document.body,'div','','social-modal hidden');
@@ -255,13 +257,36 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     button(heading,'关闭',close,'close-btn');
     modal.buildDiagram={
       unit, icon:id, role:roleLabels[id],
-      condition:unit==='spear'?'营地购两种':info.basic.length?'专属强化两级':'营地部署',
+      condition:unit==='spear'?'买两次标枪基础强化':info.basic.length?'专属强化买到 2 级':'营地部署后可刷',
       basics:info.basic.length?info.basic.map(card=>card.icon):[id],
+      upgrades:info.basic.map(card=>({title:card.name,detail:card.desc(0),icon:card.icon})),
+      mastery:TRAINING_EFFECTS[id] ? {
+        title:'装备 Lv.5 · '+TRAINING_EFFECTS[id][0], detail:TRAINING_EFFECTS[id][1],icon:id,
+      } : null,
       choices:info.evolution.choices.map(branch=>({
         ...branch,caption:branchCaption(unit,branch.id),
       })),
-      combo,
+      combos,
     };
+    modal.classList.remove('hidden');
+  }
+  function lineupLinkDetails(links) {
+    let modal=document.getElementById('build-detail-modal');
+    if (!modal) { modal=element(document.body,'div','','social-modal hidden'); modal.id='build-detail-modal'; }
+    modal.buildDiagram=null;
+    modal.textContent='';
+    const heading=element(modal,'div','','social-head');
+    element(heading,'strong','阵容联动');
+    button(heading,'关闭',()=>modal.classList.add('hidden'),'close-btn');
+    element(modal,'p','下列联动在对应单位都部署后可随机刷出，买下才在本局生效。');
+    for(const link of links){
+      const row=element(modal,'div','','gear-card');
+      insignia(row,link.unit);
+      const copy=element(row,'div','','gear-copy');
+      element(copy,'strong',link.name);
+      element(copy,'small',link.condition);
+      element(copy,'small',link.desc);
+    }
     modal.classList.remove('hidden');
   }
   function itemCard(parent, id, note, action, disabled = false) {
@@ -269,6 +294,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     const desc = kit[id];
     card.dataset.item = id;
     if(page==='pack' && highlighted.includes(id)) card.dataset.unlocked='true';
+    if(page==='pack' && locatedItem===id) card.dataset.located='true';
     const category = itemKind(id);
     const sigil = element(card, 'span', '', 'gear-sigil');
     insignia(sigil,id,category);
@@ -276,10 +302,11 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     sigil.dataset.rarity = ITEM_RARITY[id] || 'common';
     element(sigil, 'small', itemTag(id));
     const body = element(card, 'span', '', 'gear-copy');
-    element(body, 'strong', ITEM_NAMES[id]);
+    const trained=page==='pack'?trainingLevel(p,id):0;
+    element(body, 'strong', ITEM_NAMES[id]+(trained?' · Lv.'+trained:''));
     element(body, 'small', desc);
     if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸1伤 · 最多4目标' : '普通1伤 · 满蓄2伤') + ' · 间隔0.6秒 · 满蓄0.9秒', 'gear-values');
-    if (page==='pack' && p.cleared>=4) {
+    if (page==='pack' && p.cleared>=3) {
       const info=getBuildInfo(id);
       if (info) card.openBuildDetail=()=>openBuildDetails(id);
     }
@@ -307,7 +334,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       const lit = p.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
       heading(panel, '挑战 · 共 ' + CHALLENGE_STAGE_COUNT + ' 关', '星辉岛', false);
       element(panel, 'p', mod.name + ' · ' + mod.desc, 'post-intel');
-      const bonus=p.lastEndlessBonusDay!==new Date().toLocaleDateString('en-CA') ? ' · 首战 +15 金币' : '';
+      const bonus=p.lastEndlessBonusDay!==beijingDay() ? ' · 首战 +15 金币' : '';
       element(panel, 'p', '最佳 ' + (p.bestEndlessNight||0) + ' 关 · ' +
         (lit ? '烽火已点亮' : '第 ' + CHALLENGE_BEACON_STAGE + ' 关点亮烽火') + bonus, 'route-reward');
       const nav = element(panel, 'div', '', 'route-nav');
@@ -359,12 +386,11 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     if (p.cleared >= 4) {
       const hints = supplyHints();
       const sup = button(tabs, '补给', () => {
-        const hasNewArmory = hints.armory;
-        supplyTab = (p.guide === 'supply' || hasNewArmory) ? 'armory' : 'recruit';
+        supplyTab = (p.guide === 'supply' || (!hints.daily && hints.armory)) ? 'armory' : 'recruit';
         changePage('supply');
       });
       sup.dataset.guide = 'open-supply';
-      if (hints.daily || hints.armory) sup.dataset.dot = 'true';
+      if (hints.daily) sup.dataset.dot = 'true';
       if (p.guide === 'supply') sup.classList.add('guide-glow');
     }
     if(p.cleared>=5) button(tabs,'挑战',()=>select(OUTPOSTS.length),'',p.cleared>=7 && !p.armory.length);
@@ -395,11 +421,12 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       p.party[Math.min(slot, p.party.length)] = id;
       slotPopup = null; saveExpedition(p);
     }
-    function armSlot(kind, index, targetGroup) {
+    function armSlot(kind, index, targetGroup, itemId='') {
       const same = armedSlot && armedSlot.kind === kind && armedSlot.index === index;
       armedSlot = same ? null : { kind, index };
       pickedAlly = '';
       if (armedSlot) group = targetGroup;
+      locatedItem=armedSlot?itemId||'':'';
       slotPopup = null;
       render();
     }
@@ -430,12 +457,12 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       starter: true, itemId: p.weapon, aria: '主武器：' + ITEM_NAMES[p.weapon],
       guideId: 'slot-weapon',
       chosen: armedSlot && armedSlot.kind === 'weapon',
-      onClick: () => armSlot('weapon', 0, 'weapons'),
+      onClick: () => armSlot('weapon', 0, 'weapons',p.weapon),
     });
     slotBox(startRow, {
       starter: true, guideId:'slot-tool', itemId: p.tool, aria: '副具：' + ITEM_NAMES[p.tool],
       chosen: armedSlot && armedSlot.kind === 'tool',
-      onClick: () => armSlot('tool', 0, 'tools'),
+      onClick: () => armSlot('tool', 0, 'tools',p.tool),
     });
     if (items.allies.length > 0) {
       slotBox(startRow, {
@@ -444,7 +471,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         chosen: armedSlot && armedSlot.kind === 'ally' && armedSlot.index === 0,
         onClick: () => {
           if (pickedAlly) { assignAlly(pickedAlly, 0); pickedAlly = ''; armedSlot = null; render(); }
-          else armSlot('ally', 0, 'allies');
+          else armSlot('ally', 0, 'allies',p.party[0]);
         },
       });
     }
@@ -453,13 +480,10 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       starter:true, guideId:'front-plan', itemId:p.frontPlan, emptyKind:'blueprints',
       aria:'首发蓝图：'+(ITEM_NAMES[p.frontPlan]||'空'),
       chosen:armedSlot?.kind==='frontPlan',
-      onClick:()=>armSlot('frontPlan',0,'blueprints'),
+      onClick:()=>armSlot('frontPlan',0,'blueprints',p.frontPlan),
     });
 
-    // Show the entire row from day one. Spare positions open with the collection.
-    // Preserve any previously purchased empty positions.
-    const allyOpen=Math.max(items.allies.length,p.fourthSlot ? 4 : p.thirdSlot ? 3 : 2);
-    const bpOpen=Math.max(knownBp.length,1+Number(p.extraBlueprint)+Number(p.cleared>=9));
+    // Show every position for a category as soon as its first item is owned.
     const hasReserveAlly = allyCap > 1;
     const hasReserveBp = knownBp.length > 0;
     if (hasReserveAlly || hasReserveBp) {
@@ -472,12 +496,12 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         allyRow.dataset.guide = 'reserve-ally';
         for (let i = 1; i < allyCap; i++) {
           slotBox(allyRow, {
-            locked:i>=allyOpen, itemId: p.party[i], emptyKind: 'allies',
+            itemId: p.party[i], emptyKind: 'allies',
             aria: '后援同伴 ' + i,
             chosen: armedSlot && armedSlot.kind === 'ally' && armedSlot.index === i,
             onClick: () => {
               if (pickedAlly) { assignAlly(pickedAlly, i); pickedAlly = ''; armedSlot = null; render(); }
-              else armSlot('ally', i, 'allies');
+              else armSlot('ally', i, 'allies',p.party[i]);
             },
           });
         }
@@ -487,10 +511,10 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         bpRow.dataset.guide = 'reserve-bp';
         for (let i = 0; i < bpCap; i++) {
           slotBox(bpRow, {
-            locked:i>=bpOpen, itemId: p.blueprints[i], emptyKind: 'blueprints',
+            itemId: p.blueprints[i], emptyKind: 'blueprints',
             aria: '后援蓝图 ' + (i + 1),
             chosen: armedSlot && armedSlot.kind === 'blueprint' && armedSlot.index === i,
-            onClick: () => armSlot('blueprint', i, 'blueprints'),
+            onClick: () => armSlot('blueprint', i, 'blueprints',p.blueprints[i]),
           });
         }
       }
@@ -505,12 +529,19 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
 
     const tabs = element(fixed, 'div', '', 'kit-tabs');
     for (const [key, label] of Object.entries(groups)) {
-      const tb = button(tabs, label, () => { group = key; slotPopup = null; render(); }, group === key ? 'chosen' : '');
+      const tb = button(tabs, label, () => { group = key; locatedItem=''; slotPopup = null; render(); }, group === key ? 'chosen' : '');
       tb.dataset.guide = 'tab-' + key;
     }
 
     // 背包物品列表：仅此处内部滚动
     const scroll = element(panel, 'div', '', 'pack-scroll');
+    if(p.cleared>=3){
+      const links=availableSynergies(new Set([...p.party,p.frontPlan,...p.blueprints]));
+      if(links.length){
+        const hint=button(scroll,'阵容联动 '+links.length+' 项',()=>lineupLinkDetails(links),'lineup-links');
+        hint.dataset.detail=links.map(row=>row.name).join(' · ');
+      }
+    }
     // Keep the new cards together above the fold for this visit only.
     if(!cards.length && group!=='all'){
       element(scroll, 'p', group === 'allies' ? '点亮雪原哨站，招募首位同伴。' : '点亮林缘营地，领取拒马蓝图。');
@@ -535,14 +566,14 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
           else if(at>=0) p.blueprints.splice(at,1);
           else if(p.blueprints.length<bpCap) p.blueprints.push(id);
           else {slotPopup={text:'先点上方首发或后援蓝图格，再选替换项'};render();return;}
-          armedSlot=null; slotPopup=null; saveExpedition(p); render();
+          armedSlot=null; locatedItem=''; slotPopup=null; saveExpedition(p); render();
         });
       } else if (kind === 'allies') {
         const at = p.party.indexOf(id);
         const card = itemCard(scroll, id, at === 0 ? '首发' : at > 0 ? '后援' : '', () => {
           if (armedSlot && armedSlot.kind === 'ally') {
             assignAlly(id, armedSlot.index);
-            armedSlot = null;
+            armedSlot = null; locatedItem='';
           } else {
             pickedAlly = pickedAlly === id ? '' : id;
             slotPopup = pickedAlly ? { text: '已选中 ' + ITEM_NAMES[id] + '，点上方首发或后援格放入' } : null;
@@ -554,7 +585,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         const field = kind === 'weapons' ? 'weapon' : 'tool';
         itemCard(scroll, id, p[field] === id ? '首发' : '', () => {
           p[field] = id;
-          armedSlot = null;
+          armedSlot = null; locatedItem='';
           slotPopup = null;
           saveExpedition(p);
           if (p.guide === 'weapon' && id === 'blast') {
@@ -582,7 +613,6 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       message = '';
       render();
     }, supplyTab === 'armory' ? 'chosen' : '');
-    if (hints.armory) armoryTab.dataset.dot = 'true';
     const recruitTab = button(tabs, '补给', () => {
       supplyTab = 'recruit';
       if (p.guide === 'supply') supplyStep = 1;
@@ -596,20 +626,36 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
 
     if (supplyTab === 'training') {
       const trainingBox=element(wrap,'div','','supply-box');
-      element(trainingBox,'p','金币用于操练。加成限主线，不影响星辉岛榜单。');
-      for (const [id,track] of Object.entries(TRAINING_TRACKS)) {
-        const level=p.training[id]||0, price=TRAINING_PRICES[level];
+      if(p.trainingRefundNotice){
+        trainingRefundHint=p.trainingRefundNotice;
+        p.trainingRefundNotice=0;
+        saveExpedition(p);
+      }
+      if(trainingRefundHint) element(trainingBox,'p','已返还三类操练投入 +'+trainingRefundHint+' 金币，可重新分配。');
+      const tabs=element(trainingBox,'div','','kit-tabs');
+      for(const [kind,label] of TRAINING_GROUPS) button(tabs,label,()=>{
+        trainingGroup=kind;message='';render();
+      },kind===trainingGroup?'chosen':'');
+      element(trainingBox,'p','每件单独升级，主线与挑战均生效。5 级专属 · 10 级机制 · 20 级终阶。');
+      const group=TRAINING_GROUPS.find(([kind])=>kind===trainingGroup);
+      const owned=availableItems(p);
+      const available=new Set([...owned.weapons,...owned.allies,...knownBlueprints(p)]);
+      for (const id of group[2].filter(id=>available.has(id))) {
+        const level=trainingLevel(p,id), price=TRAINING_PRICES[level], effects=TRAINING_EFFECTS[id];
+        const next=TRAINING_MILESTONES.find(lv=>lv>level);
         const card=button(trainingBox,'',()=>{
-          if (buyTraining(p,id)) { message=track.name+'已升至 '+(level+1)+' 级'; render(); }
+          if (buyTraining(p,id)) { message=ITEM_NAMES[id]+' 升至 '+(level+1)+' 级'; render(); }
         },'gear-card',!price||p.gold<price);
         const sigil=element(card,'div','','gear-sigil');
-        insignia(sigil,track.icon);
+        insignia(sigil,id);
         const copy=element(card,'div','','gear-copy');
-        element(copy,'strong',track.name+' · '+(price?'Lv.'+level:'已满级'));
-        element(copy,'small',track.desc);
+        element(copy,'strong',ITEM_NAMES[id]+' · Lv.'+level);
+        const nextText=next===5?effects[0]+'：'+effects[1]:next===10?effects[2]:next===20?effects[3]:effects[3];
+        element(copy,'small',(next?'升到 '+next+' 级：':'已满级：')+nextText);
         if (price) card.dataset.price=price;
         card.dataset.currency='gold';
       }
+      if(!group[2].some(id=>available.has(id))) element(trainingBox,'p','还没有可以操练的这类物品。');
     } else if (supplyTab === 'recruit') {
       const recBox = element(wrap, 'div', '', 'supply-box');
       recBox.dataset.guide = 'supply-recruit';
@@ -633,7 +679,10 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         element(copy, 'strong', ITEM_NAMES[id]);
         element(copy, 'small', id === 'crow_scout' ? '自动拾晶并啄伤小怪' : '满蓄多投 2 支标枪');
         if (owned) element(card, 'em', '已拥有', 'pool-owned');
-        else if (p.recruitFocus===id) element(copy,'small','心愿已选');
+        else if (p.recruitFocus===id) {
+          card.dataset.wishlist='true';
+          card.setAttribute('aria-pressed','true');
+        } else card.setAttribute('aria-pressed','false');
       }
 
       const stage = element(recBox, 'div', '', 'gacha-stage');
@@ -797,11 +846,8 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         }, p.tickets < ARMORY_PRICE);
         card.dataset.price = ARMORY_PRICE;
         card.dataset.currency = 'ticket';
-        if (hints.armory) {
-          card.dataset.dot = 'true';
-          p.armorySeen = true;
-          saveExpedition(p);
-        }
+        if(hints.armory){ featuredArmory=missingArmory; p.armorySeen=true; saveExpedition(p); }
+        if (featuredArmory===missingArmory) { card.dataset.unlocked='true'; card.dataset.newArmory='true'; }
       }
       for (const id of ['snare_traps', 'flame_gate']) {
         const owned = p.supplyOwned.includes(id);
@@ -826,6 +872,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     selected = index;
     panel.textContent = '';
     panel.dataset.page = page;
+    panel.dataset.locate = page==='pack'?locatedItem:'';
     document.body.classList.toggle('subpage-open', !panel.hidden && page !== 'map');
     const totalStars = Array.isArray(p.stars) ? p.stars.reduce((s, n) => s + (n || 0), 0) : 0;
     document.getElementById('atlas-progress').textContent =
@@ -850,7 +897,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     },
     show(initialPage = 'map', initialGroup = 'all', initialSupplyTab = '') {
       busy = false;
-      highlighted=[];
+      highlighted=[]; locatedItem=''; featuredArmory=''; trainingRefundHint=0;
       page = initialPage;
       if(page==='map' && !p.guide && p.cleared>=6 && p.tool==='hook' && !p.magnetHintDone){
         p.guide='magnet';

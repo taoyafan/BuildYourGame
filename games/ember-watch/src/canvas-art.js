@@ -186,16 +186,17 @@ function facet(g,points,fill,edge) {
 }
 
 // The ticket stays recognizable beside small prices: clipped corners, perforation and a silver beacon.
+export const ticketPaint={ink:'#f0d9ff',bright:'#f6e4ff',edge:'#ae83df',dark:'#33284b',deep:'#241e36'};
 export function recruitTicketAt(g,x,y,size=20) {
   g.save();g.translate(x,y);g.scale(size/30,size/30);g.rotate(-.13);
   g.lineWidth=1.15;
   const shape=[-14,-6,-11,-10,11,-10,14,-6,11,-3,11,3,14,6,11,10,-11,10,-14,6,-11,3,-11,-3];
-  facet(g,shape,gradient(g,-10,20,'#b8f1ed','#418b9c'),'#dffff4');
-  facet(g,[-10,-7,-3,-7,-3,7,-10,7,-8,2,-8,-2],'#457c89');
-  g.fillStyle='#dbfff1';
+  facet(g,shape,gradient(g,-10,20,'#eed8ff','#7754b4'),'#f8edff');
+  facet(g,[-10,-7,-3,-7,-3,7,-10,7,-8,2,-8,-2],'#67439d');
+  g.fillStyle='#f5e6ff';
   for(let i=-6;i<=6;i+=4) g.fillRect(-3.4,i,1.1,1.5);
-  facet(g,[3,-6,5.3,-2.1,9.7,0,5.2,2.1,3,6,.7,2.1,-2,0,.8,-2.1],'#ecfff3');
-  facet(g,[3,-3,4,0,3,3,1.7,0],'#589694');
+  facet(g,[3,-6,5.3,-2.1,9.7,0,5.2,2.1,3,6,.7,2.1,-2,0,.8,-2.1],'#fff2bc');
+  facet(g,[3,-3,4,0,3,3,1.7,0],'#a16ac9');
   g.restore();
 }
 

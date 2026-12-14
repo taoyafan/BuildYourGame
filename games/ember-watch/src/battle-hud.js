@@ -1,4 +1,4 @@
-import { waveMarkers, box, gradient, iconAt, coinAt, recruitTicketAt, gem, sans, serif } from './canvas-art.js';
+import { waveMarkers, box, gradient, iconAt, coinAt, recruitTicketAt, ticketPaint, gem, sans, serif } from './canvas-art.js';
 
 const ivory = '#fff1ce';
 const gold = '#ffda8f';
@@ -59,7 +59,7 @@ export function drawAtlasHud(g, view, model) {
   g.font = 'bold 13px ' + sans;
   const units=[
     {value:String(model.coins||0),color:gold,edge:'rgba(239,192,100,.52)',icon:coinAt},
-    {value:String(model.tickets||0),color:'#c1f4ec',edge:'rgba(130,216,220,.62)',icon:recruitTicketAt},
+    {value:String(model.tickets||0),color:ticketPaint.bright,edge:ticketPaint.edge,icon:recruitTicketAt},
   ];
   const widths=units.map(unit=>Math.min(82,Math.max(51,32+g.measureText(unit.value).width)));
   const split=w-96-(widths[0]+widths[1]+6)<119;

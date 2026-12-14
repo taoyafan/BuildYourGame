@@ -38,16 +38,22 @@ function makeRaven(material) {
   }
   body.finish();
   const home=new THREE.Vector3(0,1.26,0);
-  let path=[], clock=0;
+  let path=[], clock=0, reached=0, visit=null;
   bird.position.copy(home);
-  return {root,triggerThrow(){},fly(points){
+  return {root,triggerThrow(){},get flying(){return path.length>0;},fly(points,onVisit=null){
+    if(path.length || !points.length) return false;
     path=[bird.position.clone(),...points.map(p=>p.clone().sub(root.position)),home];
-    clock=0;
+    clock=reached=0; visit=onVisit;
+    return true;
   },update(dt,t){
     if(path.length){
       clock+=dt/.16;
       const leg=Math.floor(clock);
-      if(leg>=path.length-1) {path=[];bird.rotation.y=0;}
+      while(reached<Math.min(leg,path.length-2)) {
+        visit?.(reached);
+        reached++;
+      }
+      if(leg>=path.length-1) {path=[];visit=null;bird.rotation.y=0;}
       else {
         const a=path[leg],b=path[leg+1],k=clock-leg;
         bird.position.lerpVectors(a,b,k);

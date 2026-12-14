@@ -1,4 +1,5 @@
 import { loadContainerData, saveContainerData } from './xhs-bridge.js';
+import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel } from './item-training.js';
 
 const KEY = 'ember_watch_expedition_1';
 const RUN_CHECKPOINT_KEY = 'ember_watch_run_checkpoint_1';
@@ -12,23 +13,19 @@ export const RECRUIT_TEN_COST = 9;
 const FOCUS_ODDS=.7;
 const FIRST_CLEAR_TICKETS=2, STARS_PER_TICKET=6, ACHIEVEMENTS_PER_TICKET=3, CHALLENGE_TICKETS=2;
 const CHALLENGE_TICKET_NIGHTS=3;
-export const TRAINING_PRICES=[55,90,140,195,255];
-export const TRAINING_TRACKS = {
-  weapon:{name:'标枪操练',icon:'spear',desc:'标枪伤害每级 +3%。第 2 级每夜首矛预蓄力；第 4 级提高回矛速度。'},
-  allies:{name:'同伴操练',icon:'torch_thrower',desc:'同伴伤害每级 +3%。第 2 级火把、霜晶与拾晶鸦更快起手；第 4 级同伴出手更快。'},
-  defense:{name:'防线工事',icon:'spike_barricade',desc:'防线伤害和控场逐级提高；第 2、4 级降低单局首次疗伤花费。'},
-};
 export function beijingDay(date=new Date()) {
   return new Date(date.getTime()+8*3600000).toISOString().slice(0,10);
 }
 const nonnegative=value=>Math.max(0,Math.floor(Number(value)||0));
 const starTier=stars=>Math.floor((stars || []).reduce((sum,number)=>sum+nonnegative(number),0)/STARS_PER_TICKET);
-export function buyTraining(p,track) {
-  if (p?.cleared<4 || !Object.prototype.hasOwnProperty.call(TRAINING_TRACKS,track)) return false;
-  const level=p.training[track] || 0, price=TRAINING_PRICES[level];
+export function buyTraining(p,id) {
+  if (!p || p.cleared<4 || !TRAINING_IDS.includes(id)) return false;
+  const owned=availableItems(p);
+  if (![...owned.weapons,...owned.allies,...knownBlueprints(p)].includes(id)) return false;
+  const level=trainingLevel(p,id), price=TRAINING_PRICES[level];
   if (!price || p.gold<price) return false;
   p.gold-=price;
-  p.training[track]=level+1;
+  p.itemTraining[id]=level+1;
   saveExpedition(p);
   return true;
 }
@@ -89,10 +86,10 @@ export function availableItems(p) {
     defenses:[...(c>=2?['spike_barricade']:[]), ...(c>=9?['frost_pool']:[])],
   };
 }
-export function slotCount(p) { return p.cleared >= 3 ? 4 : 1; }
+export function slotCount(p) { return availableItems(p).allies.length ? 4 : 1; }
 
 export function blueprintCapacity(p) {
-  return p.cleared >= 2 ? 3 : 0;
+  return p.cleared >= 2 || p.supplyOwned?.some(id=>id!=='crow_scout') ? 3 : 0;
 }
 export function knownBlueprints(p) {
   const supply = Array.isArray(p.supplyOwned) ? p.supplyOwned : [];
@@ -146,8 +143,12 @@ function normalize(data = {}) {
   p.achievementTicketTier=nonnegative(data.achievementTicketTier);
   p.lastChallengeTicketDay=typeof data.lastChallengeTicketDay==='string'?data.lastChallengeTicketDay:'';
   p.recruitFocus=RECRUIT_POOL.includes(data.recruitFocus) && !p.supplyOwned.includes(data.recruitFocus) ? data.recruitFocus : '';
-  p.training=Object.fromEntries(Object.keys(TRAINING_TRACKS).map(key=>
-    [key,Math.min(TRAINING_PRICES.length,nonnegative(data.training?.[key]))]));
+  const migrated=data.itemTraining && typeof data.itemTraining==='object' && !Array.isArray(data.itemTraining);
+  const refund=migrated?0:legacyRefund(data.training);
+  p.gold+=refund;
+  p.trainingRefundNotice=refund || nonnegative(data.trainingRefundNotice);
+  p.itemTraining=Object.fromEntries(TRAINING_IDS.filter(id=>trainingLevel(data,id)>0)
+    .map(id=>[id,trainingLevel(data,id)]));
   const known = knownBlueprints(p);
   if(p.cleared>=4 && known.includes(data.frontPlan)) p.frontPlan=data.frontPlan;
   p.blueprints = [...new Set(Array.isArray(data.blueprints) ? data.blueprints : known)]
@@ -176,7 +177,7 @@ export function makeDevPreset(kind) {
   return normalize({
     cleared: 10,
     stars: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
-    gold: 9999, tickets:99, training:{weapon:2,allies:2,defense:2},
+    gold: 9999, tickets:99, itemTraining:{blast:20,torch_thrower:10,frost_hunter:5,spike_barricade:10},
     armory: ['lance', 'arbalest'],
     supplyOwned: ['crow_scout', 'triple_volley', 'snare_traps', 'flame_gate'],
     weapon: 'blast',

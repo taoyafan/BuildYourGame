@@ -13,7 +13,7 @@ function buildPage(el, fallback, symbols) {
   const rows = [], actions = [];
   const heading = el.querySelector('.kit-heading h2, .social-head strong, .settings-title');
   const guide = el.querySelector('[data-canvas-guide]');
-  const field = { key: el.id + (el.dataset.page || ''), page: el.dataset.page, dock: map, title: text(heading) || fallback, rows, actions };
+  const field = { key: el.id + (el.dataset.page || ''), page: el.dataset.page, dock: map, title: text(heading) || fallback, rows, actions, locate:el.dataset.locate };
   if (el.id === 'follow-modal') {
     const claim=el.querySelector('#follow-claim-btn'), close=el.querySelector('#follow-close-btn');
     field.follow={
@@ -29,9 +29,11 @@ function buildPage(el, fallback, symbols) {
   }
   if (el.id === 'build-detail-modal' && el.buildDiagram) {
     const data=el.buildDiagram;
-    rows.push({buildGuide:true,icon:data.icon,role:data.role,condition:data.condition,basics:data.basics},
-      {buildChoices:true,unit:data.unit,choices:data.choices});
-    if(data.combo) rows.push({buildLink:true,...data.combo});
+    rows.push({buildGuide:true,icon:data.icon,role:data.role,condition:data.condition,basics:data.basics});
+    if(data.upgrades.length) rows.push({section:true,title:'营地基础强化'},...data.upgrades.map(row=>({buildBasic:true,...row})));
+    if(data.mastery) rows.push({buildBasic:true,...data.mastery});
+    rows.push({buildChoices:true,unit:data.unit,choices:data.choices});
+    if(data.combos.length) rows.push({section:true,title:'可刷出的联动 · 需在营地买下'},...data.combos.map(row=>({buildLink:true,...row})));
     const close=el.querySelector('.close-btn');
     actions.push({title:'关闭',run:()=>close.click()});
     return field;
@@ -126,6 +128,9 @@ function buildPage(el, fallback, symbols) {
       if(n.matches('.share-act')) row.channel=n.id.slice('share-act-'.length);
       if (row.channel === 'reward') row.icon = 'gift';
       if(n.dataset.unlocked==='true') row.unlocked=true;
+      if(n.dataset.located==='true') row.located=true;
+      if(n.matches('.lineup-links')) { row.campLinks=true; row.detail=n.dataset.detail || ''; }
+      if(n.dataset.newArmory==='true') row.newArmory=true;
       if (n.id==='settings-dev-entry') row.icon='settings';
       if (n.id==='settings-sound-row') row.icon='sound';
       if (n.id==='settings-music-row') row.icon='music';
@@ -135,7 +140,7 @@ function buildPage(el, fallback, symbols) {
         row.link=!n.matches('.settings-version');
         if (!row.link && globalThis.__EMBER_DEV__===false) row.run=null;
       }
-      if (n.matches('.pool-card')) row.owned=!!n.querySelector('.pool-owned');
+      if (n.matches('.pool-card')) { row.owned=!!n.querySelector('.pool-owned'); row.wishlist=n.dataset.wishlist==='true'; }
       if (n.matches('.gacha-share-btn')) row.recruitShare = true;
       if (n.matches('.slot-box')) {
         row.description = title;
@@ -143,6 +148,7 @@ function buildPage(el, fallback, symbols) {
       }
       if (n.matches('.gear-card')) {
         row.gear = true;
+        row.gearId=n.dataset.item;
         if (n.dataset.price != null) {
           row.price=Number(n.dataset.price);
           row.sold=n.dataset.owned==='true';

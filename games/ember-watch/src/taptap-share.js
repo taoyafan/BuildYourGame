@@ -220,7 +220,7 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
       };
       return {
         icon: 'share',
-        title: scene === 'battle' ? '分享守夜' : title,
+        title,
         status: scene === 'battle' && context.profile?.cleared >= 5 ? reward?.title || '' : '',
         run() {
           if (!openPoster || typeof story !== 'function') return share();

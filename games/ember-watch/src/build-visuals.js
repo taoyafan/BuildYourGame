@@ -48,21 +48,19 @@ const ART = {
   },
 };
 const COMBOS={
-  icefire:{a:['frost_hunter','frost_pool'],b:['torch_thrower','flame_gate'],effect:'减速 + 火焰 → 冰火爆发'},
-  spear_assist:{a:['spear'],b:['torch_thrower','frost_hunter','arbalest','crow_scout'],effect:'满蓄命中 → 同伴补击'},
-  defense_resonance:{a:['spike_barricade','frost_pool','flame_gate','snare_traps'],b:['spike_barricade','frost_pool','flame_gate','snare_traps'],effect:'困在防线里 → 多受伤'},
-  crystal_war:{a:['collector','crow_scout'],b:['crystal'],effect:'留有晶石 → 全队多伤害'},
+  icefire:{title:'冰火骤裂', a:['frost_hunter','frost_pool'],b:['torch_thrower','flame_gate'],effect:'减速 + 火焰 → 范围爆发'},
+  spear_assist:{title:'标枪协击', a:['spear'],b:['torch_thrower','frost_hunter','arbalest','crow_scout','drummer','collector'],effect:'至少 2 名同伴，且有 1 名会攻击'},
+  defense_resonance:{title:'防线共鸣', a:['spike_barricade','frost_pool','flame_gate','snare_traps'],b:['spike_barricade','frost_pool','flame_gate','snare_traps'],effect:'任意 2 种防线 → 受控狼多受伤'},
+  crystal_war:{title:'以富养战', a:['collector','crow_scout'],b:['crystal'],effect:'采集员或拾晶鸦 + 留晶石'},
 };
-export function buildCombo(unit,active,deployed) {
-  for(const id of active) {
-    const c=COMBOS[id];
-    if(!c) continue;
+export function buildCombos(unit,active,deployed) {
+  return Object.entries(COMBOS).flatMap(([id,c])=>{
     const first=c.a.includes(unit), second=c.b.includes(unit);
-    if(!first&&!second) continue;
-    const other=(first?c.b:c.a).find(x=>x!==unit && (x==='crystal'||x==='spear'||deployed.has(x)));
-    if(other) return {left:unit,right:other,effect:c.effect};
-  }
-  return null;
+    if(!first&&!second) return [];
+    const candidates=(first?c.b:c.a).filter(x=>x!==unit);
+    const other=candidates.find(x=>x==='crystal'||x==='spear'||deployed.has(x)) || candidates[0];
+    return other?[{left:unit,right:other,title:c.title,effect:c.effect,possible:active.includes(id)}]:[];
+  });
 }
 export function branchCaption(unit,branch) { return ART[unit]?.[branch]?.[1] || ''; }
 

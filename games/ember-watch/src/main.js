@@ -11,6 +11,8 @@ import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBa
 import { setupDevTools } from './dev-tools.js';
 import { createXiaohongshuShareAdapter, openSharePoster, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { createShareActions } from './share-actions.js';
+import { battleStory } from './share-content.js';
+import { trainingLevel } from './item-training.js';
 import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, buildBattleRoute, OUTPOST_SLOTS } from './scene.js';
@@ -24,7 +26,7 @@ import {
   SPEAR_GRAVITY,
 } from './spear.js';
 import {
-  BUILD, CAMP_CARDS, SPEAR_BASICS, ALLY_IDS, DEFENSE_IDS, campCandidates, rollCampCards,
+  BUILD, CAMP_CARDS, SPEAR_BASICS, ALLY_IDS, DEFENSE_IDS, SYNERGIES, campCandidates, rollCampCards,
   createSupportAlly, createFrostHunterVisual, createFrostPoolVisual,
   createFrostSpearMesh,
   createTorchThrowerVisual,
@@ -544,7 +546,7 @@ let gameState = 'title'; // 'title' | 'playing' | 'upgrade' | 'victory' | 'gameo
 let waveIndex = 0;
 let waveTimer = 0;
 let waveSpawnCursor = 0;
-let waveClearDelay = 0;
+let waveClearDelay = 0, lootSettledDelay = 0;
 let fenceHp = MAX_FENCE_HP;
 let kills = 0;
 let headshots = 0;
@@ -576,11 +578,16 @@ let runMods = freshRunMods();
 let runEvolutions = {};
 const evolution = (unit, branch) => runEvolutions[unit] === branch;
 const training = unit => ownedUpgrades[unit+'_training'] || 0;
-const unitCanEvolve = (_unit) => true;
+const permanentLevel=unit=>trainingLevel(profile,unit==='spear'?profile?.weapon:unit);
+const mastery=unit=>Boolean(ownedUpgrades[unit+'_mastery']);
+const terminal=unit=>permanentLevel(unit)>=20 && Boolean(runEvolutions[unit]);
+function useTerminal(unit) {
+  if (!terminal(unit) || buildWave.terminals.has(unit)) return false;
+  buildWave.terminals.add(unit); return true;
+}
 const freshBuildWave = () => ({sniper:0,sniperLock:0,icefire:0,assist:0,assistIndex:0,
-  freeze:0,ravenBuff:0,ravenPickups:0,mineDrops:0,mineKills:0,burnZones:[],openingThrow:true});
+  freeze:0,ravenBuff:0,ravenPickups:0,mineDrops:0,mineKills:0,burnZones:[],openingThrow:true,terminals:new Set()});
 let buildWave=freshBuildWave(), damageBySource={};
-const permanentLevel=track=>daily?0:Math.min(5,Math.max(0,Number(profile?.training?.[track])||0));
 let quiver = BASE_QUIVER_MAX;
 let quiverRegen = 0;
 let embers = 0;
@@ -757,7 +764,7 @@ function enemyBars() {
 // 统一伤害公式：攻击端声明 { rawDmg, isAoe, pierceArmor, isHeadshot, isArbalest }，受击端统一结算
 function computeDamage(w, { rawDmg, isAoe = false, pierceArmor = false, isHeadshot = false, isArbalest = false }) {
   if (w.type === 'armor') {
-    if (isArbalest) return { dmg: 2 + BUILD.arbalest.armorPerLevel * training('arbalest'), hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
+    if (isArbalest) return { dmg: 2 + BUILD.arbalest.armorPerLevel * training('arbalest') + (permanentLevel('arbalest')>=10?.28:0), hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
     if (w.armorCracked>0) return { dmg:rawDmg,hitArmorFront:false,hitWeakFlank:false,usedHeadshot:false };
     if (w.state !== 'exposed') {
       if (pierceArmor) return { dmg: rawDmg, hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
@@ -780,8 +787,9 @@ function defenseControls(w) { return w.state==='blocked' || standingInIce(w) || 
 
 function subtractWolfHp(w, raw, source) {
   if (raw<=0 || w.hp<=0) return 0;
-  const level=source==='spear'?permanentLevel('weapon'):
-    ALLY_IDS.includes(source)?permanentLevel('allies'):permanentLevel('defense');
+  const level=permanentLevel(source);
+  const specialization=mastery(source) && ['torch_thrower','frost_hunter','arbalest','flame_gate'].includes(source) ? .08 : 0;
+  const gateTempo=source==='flame_gate' && level>=10 ? .08 : 0;
   const warmth=buildWave.ravenBuff>0?BUILD.crow_scout.resonance:0;
   const rally=drumBuff>0 && evolution('drummer','fury')?BUILD.drummer.damage:0;
   const wealth=formationHas('crystal_war') && (formationHas('collector') || formationHas('crow_scout'))?
@@ -791,7 +799,7 @@ function subtractWolfHp(w, raw, source) {
     BUILD.defense_resonance.damage:0;
   const cap=Math.min(1.4,1+warmth+rally+wealth);
   const vulnerable=Math.min(1.35,1+brittle+formation);
-  const base=Math.min(w.hp,raw*(1+0.03*level)*cap*vulnerable);
+  const base=Math.min(w.hp,raw*(1+0.0075*level+specialization+gateTempo)*cap*vulnerable);
   let trap=0;
   if (source!=='snare_traps' && w.snarePrimed && w.state==='blocked' && w.blockSource==='snare') {
     trap=Math.min(w.hp-base,base*BUILD.snare_traps.firstHitBonus);
@@ -867,7 +875,7 @@ function volleyTarget() {
 }
 function crowAttack(w, bonus=false) {
   const crow=supports.get('crow_scout');
-  if (!crow || !w) return false;
+  if (!crow || !w || crow.flying) return false;
   const dive=evolution('crow_scout','dive');
   const victim=dive?activeWolves.find(other=>other.hp<=1.8 && other.z>-14) || w : w;
   const boosted=feathers>=3 && !bonus;
@@ -880,8 +888,8 @@ function crowAttack(w, bonus=false) {
   crow.fly([hit]);
   return true;
 }
-function allyTempo() {
-  const trainingSpeed=permanentLevel('allies')>=4 ? .08 : 0;
+function allyTempo(unit) {
+  const trainingSpeed=unit && permanentLevel(unit)>=10 ? .08 : 0;
   return (1+(ownedUpgrades.war_rally||0)*.1+trainingSpeed)*
     (drumBuff>0?1.48+training('drummer')*BUILD.drummer.auraPerLevel:1);
 }
@@ -1182,8 +1190,8 @@ function throwSpear() {
   if (gameState !== 'playing' || reloadTimer > 0 || quiver <= 0) return;
 
   const instant=buildWave.sniper>0;
-  const isCharged = chargeReady || instant;
-  const { origin, velocity } = computeLaunch(true, isCharged ? 1 : Math.max(chargeVal,buildWave.openingThrow && permanentLevel('weapon')>=2 ? .25 : 0), isCharged);
+  const isCharged = chargeReady || instant || (buildWave.openingThrow && terminal('spear'));
+  const { origin, velocity } = computeLaunch(true, isCharged ? 1 : chargeVal, isCharged);
   buildWave.sniper=0;
   buildWave.openingThrow=false;
 
@@ -1226,7 +1234,7 @@ function applyUpgradeCard(cardId, silent = false) {
     if (!frostHunter) {
       frostHunter = createFrostHunterVisual();
       scene.add(stationWatcher(frostHunter,companionPosition(cardId)));
-      frostCooldown = permanentLevel('allies')>=2 ? .55 : 1.0;
+      frostCooldown = permanentLevel('frost_hunter')>=10 ? .55 : 1.0;
     }
   } else if (cardId === 'flame_gate') {
     runMods.hasFlameGate = true;
@@ -1260,13 +1268,13 @@ function applyUpgradeCard(cardId, silent = false) {
     if (!torchThrower) {
       torchThrower = createTorchThrowerVisual();
       scene.add(stationWatcher(torchThrower,companionPosition(cardId)));
-      torchCooldown = permanentLevel('allies')>=2 ? .65 : 1.2;
+      torchCooldown = permanentLevel('torch_thrower')>=10 ? .65 : 1.2;
     }
   } else if (['arbalest','collector','drummer','crow_scout'].includes(cardId)) {
     const ally=createSupportAlly(cardId);
     supports.set(cardId,ally);
     scene.add(stationWatcher(ally,companionPosition(cardId)));
-    if (cardId === 'crow_scout') crowTime = permanentLevel('allies')>=2?1:1.6;
+    if (cardId === 'crow_scout') crowTime = permanentLevel('crow_scout')>=10?1:1.6;
   } else if(cardId==='frost_pool') {
     icePool=createFrostPoolVisual();
     scene.add(icePool);
@@ -1295,6 +1303,7 @@ function advanceToNextWave() {
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
+  lootSettledDelay = 0;
   nightPickedCrystals = 0;
   autoCollectTriggered = false;
   tutorialStage = 0;
@@ -1334,7 +1343,7 @@ let shopOpenedAt = 0;
 
 function availableCampCards() {
   return campCandidates({owned:ownedUpgrades,choices:runEvolutions,party:profile.party,plans:carriedPlans(),
-    allowAdvanced:daily || activePost.id >= 5 || profile.cleared >= 4, allowEvolution:unitCanEvolve,
+    allowAdvanced:daily || activePost.id >= 4 || profile.cleared >= 3, allowMastery:unit=>permanentLevel(unit)>=5,
     late:daily && waveIndex >= 7});
 }
 function campLesson() {
@@ -1370,7 +1379,8 @@ function rollShopOffers(previous = [], held = []) {
 function canRefreshShop() {
   const unsold=shopOffers.filter(o=>!o.sold);
   if (shopLocked && unsold.length===shopOffers.length) return false;
-  return availableCampCards().some(card=>!unsold.some(o=>o.card.id===card.id));
+  const heldSynergy=shopLocked && unsold.some(o=>o.card.kind==='synergy');
+  return availableCampCards().some(card=>!unsold.some(o=>o.card.id===card.id) && !(heldSynergy && card.kind==='synergy'));
 }
 
 function persistRunCheckpoint() {
@@ -1413,7 +1423,9 @@ function openShop(checkpoint = null) {
     const salary = NIGHT_SALARY;
     const vault = evolution('collector','vault') && ownedUpgrades.collector
       ? Math.min(BUILD.collector.interestCap,Math.floor(embers*BUILD.collector.interestRate)) : 0;
-    const collectorBonus = ownedUpgrades.collector ? BUILD.collector.income + BUILD.collector.perLevel*training('collector') + vault : 0;
+    const collectorBonus = ownedUpgrades.collector ? BUILD.collector.income + BUILD.collector.perLevel*training('collector') + vault
+      + (mastery('collector')?2:0) + (permanentLevel('collector')>=10?1:0)
+      + (terminal('collector')&&embers<=8?3:0) : 0;
     const bonusTotal = salary + interest + collectorBonus;
     embers += bonusTotal;
     embersEarned += bonusTotal;
@@ -1488,7 +1500,7 @@ function renderShop() {
     };
   });
   if (fenceHp < MAX_FENCE_HP) {
-    const price = getHealPrice(healBuys, permanentLevel('defense'));
+    const price = getHealPrice(healBuys);
     rows.push({
       icon: HEAL_ITEM.id, title: HEAL_ITEM.name, detail: HEAL_ITEM.desc, price, tag:HEAL_ITEM.tag, missing:price-embers,
       status: price + ' 晶石' + (embers < price ? ' · 尚缺 ' + (price - embers) : ''), disabled: embers < price,
@@ -1503,6 +1515,23 @@ function renderShop() {
     });
   }
   const actions = [];
+  const threats=nextWaveThreats(WAVES[waveIndex+1]);
+  const openThreats=()=>{
+    panels.show({
+      key:'camp-threat-guide',title:'下夜敌情',body:'图标旁的数字是这一夜的数量。',
+      rows:threats.map(({wolf,title,detail,count})=>({wolf,title,detail,status:'×'+count})),
+      actions:[{title:'返回营地',run:renderShop}],
+    });
+  };
+  const activeSynergies=SYNERGIES.filter(row=>formationHas(row.id) && row.ready(formationHas));
+  if(activeSynergies.length){
+    const run=()=>panels.show({
+      key:'camp-active-links',title:'已生效的联动',body:'本局已买下，且场上满足条件。',
+      rows:activeSynergies.map(row=>({icon:row.unit,title:row.name,detail:row.desc,status:row.condition})),
+      actions:[{title:'返回营地',run:renderShop}],
+    });
+    rows.unshift({campLinks:true,title:'联动 '+activeSynergies.length+' 项',detail:activeSynergies.map(row=>row.name).join(' · '),run});
+  }
   const stocked=()=>shopOffers.some(offer=>!offer.sold);
   const shopLock=(daily || activePost.id>2 || profile.cleared>=4) && waveIndex+2<WAVES.length ? {
     title:shopLocked?'锁货中':'锁货', disabled:!stocked(), run:()=>{
@@ -1534,7 +1563,7 @@ function renderShop() {
     key: 'shop', title: '营地', balance: `${embers} 晶石`,
     subtitle: `${daily ? '挑战' : activePost.name} · ${waveIndex + 1}/${WAVES.length}`,
     waves: daily ? [] : WAVES, completed: waveIndex + 1,
-    threats:nextWaveThreats(WAVES[waveIndex+1]), shopLocked, shopLock,
+    threats, showThreats:threats.length?openThreats:null, shopLocked, shopLock,
     ...campIncomeText(lastCampBreakdown, showInterestTip),
     rows, actions,
   });
@@ -1570,7 +1599,7 @@ function fireFrostBolt(targetWolf, shooter=frostHunter, kind='frost') {
     vel,
     age: 0,
     hitWolves:new Set(),
-    pierceLeft:kind==='arbalest' && evolution('arbalest','line')?BUILD.arbalest.pierceHits:1,
+    pierceLeft:kind==='arbalest' ? useTerminal('arbalest')?4:evolution('arbalest','line')?BUILD.arbalest.pierceHits:1 : 1,
   });
 }
 
@@ -1639,6 +1668,9 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
 
 function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = false, maxTargets = Infinity, shot = null, charged = false, meta={}) {
   const source=fromTorch?'torch_thrower':meta.gate?'flame_gate':'spear';
+  if (source==='spear' && charged && mastery('spear')) dmg+=.35;
+  const firstFlame=(fromTorch || (meta.gate && charged)) && useTerminal(source);
+  if(firstFlame && meta.gate) radius+=.5;
   shockwaves.push(createFlameShockwave(scene, centerPos, radius));
   spawnBurst(centerPos, 0xff7724, fromTorch ? 20 : 34);
   sound.playFlameBoom();
@@ -1672,7 +1704,9 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     }
     const res = computeDamage(w, { rawDmg: dmg, isAoe: true, pierceArmor: false, isHeadshot: false });
     subtractWolfHp(w,res.dmg,source);
-    if (fromTorch && evolution('torch_thrower','blast')) pushWolf(w,BUILD.torch_thrower.blastPush,.42);
+    const terminalPush=firstFlame && !w.isElite && w.type!=='boss';
+    if ((fromTorch && evolution('torch_thrower','blast')) || terminalPush)
+      pushWolf(w,BUILD.torch_thrower.blastPush+(terminalPush?.9:0),terminalPush?.58:.42);
     if (charged && w.state==='howl') interrupted=breakAction(w)||interrupted;
     w.flashTimer = 1.0;
     if (res.hitArmorFront) {
@@ -2109,6 +2143,7 @@ function startRun(startWaveIdx = 0) {
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
+  lootSettledDelay = 0;
   fenceHp = MAX_FENCE_HP;
   kills = 0;
   headshots = 0;
@@ -2199,10 +2234,10 @@ function endRun(won, withdrawn=false) {
   function showResult() {
     const pick = first && activePost.id === 7 && !profile.armory.length;
     const rows = [];
-    const bonus = endlessBonus ? `含首战 +${endlessBonus}` : firstPerfect ? `含首次满星 +${perfectBonus}` : '';
-    rows.push({ summary:true, title:'本局结算', detail:bonus,
+    const bonus = endlessBonus ? `含今日首战 +${endlessBonus}` : firstPerfect ? `含首次满星 +${perfectBonus}` : '';
+    rows.push({ summary:true, title:'本局结算',
       stats:[[daily ? '守住关数' : '守住夜数', cleared + ' / ' + WAVES.length], ['击退影狼', kills]],
-      rewards:[{currency:'gold',title:'金币',value:income},...(tickets?[{currency:'ticket',title:'招募券',value:tickets}]:[])] });
+      rewards:[{currency:'gold',title:'金币',value:income,bonus},...(tickets?[{currency:'ticket',title:'招募券',value:tickets}]:[])] });
     if (firstIslandLight) rows.push({ note:true, title:'星辉岛的烽火已永久点亮' });
     if (info && !pick) {
       const icon = choice || rewardIcon(activePost.id) || profile.armory[0];
@@ -2228,13 +2263,6 @@ function endRun(won, withdrawn=false) {
       rows.push(...resultDamageRows());
       const links=[];
       const withGifts = profile.cleared >= 5;
-      const share = sharing.action('battle', {
-        profile,
-        result: { daily, won, withdrawn, place: activePost.name, cleared,
-          total: WAVES.length, kills, earnedStars, firstIslandLight },
-        onReward: mode => launchBonusTenPull(mode, showResult),
-      });
-      if (share) links.push(share);
       if (window.xhs && !profile.followGiftClaimed) links.push({ icon:'gift', title: '关注作者',
         status: withGifts && canClaimFollowGift(profile) ? '领 10 连抽' : '获取新据点与更新',
         run: () => openFollowGuide({ profile, onClaimGift: () => launchBonusTenPull('follow10', showResult) }) });
@@ -2245,6 +2273,18 @@ function endRun(won, withdrawn=false) {
         actions.push({ title: daily ? '再次挑战' : '再战一次', retry:true, run: () => startRun() });
       }
       if (first) actions.push({ title: '前往配队', primary: true, run: () => toMap('pack') });
+    }
+    const report={ daily, won, withdrawn, place:activePost.name, cleared,
+      total:WAVES.length, kills, earnedStars, firstIslandLight };
+    const share=isDevSandbox()
+      ? {title:'预览战报',icon:'share',run:()=>openSharePoster({...battleStory(report),modalTitle:'预览战报'},
+        {footer:'Dev 沙盒 · 不发送分享'}).catch(()=>panels.effects.toast('暂时无法生成战报'))}
+      : sharing.action('battle',{profile,result:report,
+          onReward:pick?null:mode=>launchBonusTenPull(mode,showResult)},
+        {title:'分享战报',modalTitle:'分享守夜战报'});
+    if(share){
+      const social=rows.find(row=>row.social);
+      if(social) social.cells.unshift(share); else rows.push({social:true,cells:[share]});
     }
     panels.show({ key:'reward', title:headline, rows, actions,
       stars:won && !daily ? earnedStars : 0, hearts:fenceHp });
@@ -2573,6 +2613,7 @@ function resumeFromCheckpoint(cp) {
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
+  lootSettledDelay = 0;
   fenceHp = Math.max(1, Math.min(MAX_FENCE_HP, Number(cp.fenceHp) || MAX_FENCE_HP));
   embers = Math.max(0, Math.floor(Number(cp.embers) || 0));
   embersEarned = Math.max(embers, Math.floor(Number(cp.embersEarned) || embers));
@@ -3130,7 +3171,7 @@ function animateFrame(now) {
   if (throwKick > 0) throwKick = Math.max(0, throwKick - rawDt * 5.2);
 
   if (gameState === 'playing' && quiver < runMods.quiverMax) {
-    const regenTime = QUIVER_REGEN_TIME / (1 + 0.15 * (ownedUpgrades.spear_pouch || 0) + (permanentLevel('weapon')>=4 ? .10 : 0));
+    const regenTime = QUIVER_REGEN_TIME / (1 + 0.15 * (ownedUpgrades.spear_pouch || 0) + (permanentLevel('spear')>=10 ? .10 : 0));
     quiverRegen += dt;
     if (quiverRegen >= regenTime) {
       quiverRegen = 0;
@@ -3151,7 +3192,7 @@ function animateFrame(now) {
 
   const activeAiming = gameState === 'playing' && isCharging && reloadTimer <= 0 && quiver > 0;
   if (activeAiming) {
-    const opening=buildWave.openingThrow && permanentLevel('weapon')>=2 ? .25 : 0;
+    const opening=buildWave.openingThrow && terminal('spear') ? 1 : 0;
     chargeVal = buildWave.sniper>0 ? 1 : Math.min(1,Math.max(opening,chargeVal)+rawDt/runMods.chargeDuration);
     if (!chargeReady && chargeVal >= 1) {
       chargeReady = true;
@@ -3273,7 +3314,7 @@ function animateFrame(now) {
         const targetWolf = frontUnslowed || frontAny;
         if (targetWolf) {
           fireFrostBolt(targetWolf);
-          frostCooldown = 2 / allyTempo();
+          frostCooldown = 2 / allyTempo('frost_hunter');
         }
       }
     }
@@ -3286,49 +3327,48 @@ function animateFrame(now) {
     if(supports.has('drummer') && activeWolves.length && (drumTime-=dt)<=0) {
       const drummer=supports.get('drummer'); drummer.triggerThrow();
       spawnBurst(drummer.root.position,0xf8b85a,14);
-      drumBuff=BUILD.drummer.rallyDuration;
+      drumBuff=BUILD.drummer.rallyDuration+(mastery('drummer')?.45:0)+(permanentLevel('drummer')>=10?.35:0);
+      if(useTerminal('drummer')) {
+        for(const wolf of activeWolves) if(!wolf.isElite && wolf.z>-23) pushWolf(wolf,1.05,.31);
+      }
       drumTime=BUILD.drummer.rallyInterval-training('drummer')*BUILD.drummer.tempoPerLevel;
       if (evolution('drummer','volley')) {
         supportingVolley(true);
         showPopup(drummer.root.position,'齐鸣号令','headshot');
       }
     }
-    const rallyMul = allyTempo();
+    const rallyMul = allyTempo('crow_scout');
     if(supports.has('arbalest') && activeWolves.length && (bowTime-=dt)<=0) {
       const target=activeWolves.find(w=>w.type==='armor') || activeWolves.reduce((a,b)=>a.z>b.z?a:b);
-      fireFrostBolt(target,supports.get('arbalest'),'arbalest'); bowTime=2/(rallyMul*(1+training('arbalest')*BUILD.arbalest.tempoPerLevel));
+      fireFrostBolt(target,supports.get('arbalest'),'arbalest'); bowTime=2/(allyTempo('arbalest')*(1+training('arbalest')*BUILD.arbalest.tempoPerLevel));
     }
     const crow=supports.get('crow_scout');
     if(crow){
-      const path=[];
       crowTime-=dt;
       peckTime-=dt;
-      if(crowTime<=0 && !magnetLesson){
-        const gems=loot.gatherForCrow(queuedCrystal||pressedCrystal,3+training('crow_scout'));
+      if(!crow.flying && crowTime<=0 && !magnetLesson){
+        const limit=3+training('crow_scout')+Number(mastery('crow_scout'))+Number(permanentLevel('crow_scout')>=10);
+        const gems=loot.gatherForCrow(queuedCrystal||pressedCrystal,limit);
         if(gems.length){
-          const value=gems.reduce((v,g)=>v+g.value,0);
-          embers+=value; embersEarned+=value; nightPickedCrystals+=value;
-          feathers+=gems.length;
-          if (evolution('crow_scout','chorus')) {
-            buildWave.ravenPickups+=gems.length;
-            if (buildWave.ravenPickups>=BUILD.crow_scout.cadence) {
-              buildWave.ravenPickups%=BUILD.crow_scout.cadence;
+          crow.fly(gems.map(item=>item.pos),index=>{
+            const {pos,value}=gems[index];
+            if(!loot.collectForCrow(gems[index])) return;
+            embers+=value; embersEarned+=value; nightPickedCrystals+=value;
+            feathers+=1+Number(terminal('crow_scout')&&index===gems.length-1&&gems.length===limit);
+            if(evolution('crow_scout','chorus') && ++buildWave.ravenPickups>=BUILD.crow_scout.cadence) {
+              buildWave.ravenPickups=0;
               buildWave.ravenBuff=BUILD.crow_scout.resonanceTime;
               showPopup(crow.root.position,'鸦羽共鸣','headshot');
             }
-          }
-          for(const {pos} of gems){
             spawnBurst(pos,0x7ff5e0,8);
-            path.push(pos);
-          }
-          showPopup(path[0],`拾晶鸦 +${value}`,'normal');
-          sound.playUpgradePick();
-          updateHud();
+            showPopup(pos,`拾晶鸦 +${value}`,'normal');
+            sound.playUpgradePick();
+            updateHud();
+          });
           crowTime=1.5;
         } else crowTime=.12;
       }
-      if(path.length) crow.fly(path);
-      if(peckTime<=0 && activeWolves.length && !path.length && crowAttack(volleyTarget())) peckTime=2.1/rallyMul;
+      if(peckTime<=0 && activeWolves.length && crowAttack(volleyTarget())) peckTime=2.1/rallyMul;
     }
     if(rubbleTime>0 && (rubbleTime-=dt)<=0 && spikeBarricade) {
       removeAndDispose(spikeBarricade.root); spikeBarricade=null;
@@ -3345,7 +3385,7 @@ function animateFrame(now) {
         }
         if (target) {
           fireTorch(target);
-          torchCooldown = 3/((1+BUILD.torch_thrower.tempoPerLevel*training('torch_thrower')) * allyTempo());
+          torchCooldown = 3/((1+BUILD.torch_thrower.tempoPerLevel*training('torch_thrower')) * allyTempo('torch_thrower'));
         }
       }
     }
@@ -3416,16 +3456,17 @@ function animateFrame(now) {
 
       // 清怪 2 秒后收取仍在场的普通晶石；等晶石飞回再进营地或结算。
       if (waveSpawnCursor >= curWave.spawns.length && activeWolves.length === 0 && !loot.tutorialCrystal()) {
-        if (loot.count() > 0) {
-          waveClearDelay += dt;
-          if (!autoCollectTriggered && waveClearDelay >= 2) {
-            autoCollectTriggered = true;
+        if (loot.count()>0 || supports.get('crow_scout')?.flying) {
+          lootSettledDelay=0;
+          if (waveClearDelay===0) loot.protectLoose();
+          waveClearDelay+=dt;
+          if (!autoCollectTriggered && waveClearDelay>=2) {
+            autoCollectTriggered=true;
             loot.startAutoCollect();
-            waveClearDelay = 0;
           }
         } else {
-          waveClearDelay += dt;
-          if (waveClearDelay >= 0.95) {
+          lootSettledDelay+=dt;
+          if (lootSettledDelay>=.72) {
             if (!daily) recordWaveCleared(progressNight(waveIndex + 1));
             submitWaveRanks(waveIndex + 1, daily);
             if (daily && waveIndex + 1 === 5) unlockAchievement('endless_5');
@@ -3484,6 +3525,10 @@ function animateFrame(now) {
       w.iceSlipped=true; w.frozen=Math.max(w.frozen||0,BUILD.frost_pool.slipTime);
       spawnBurst(root.position,0x9ceeff,9);
     }
+    if (onIce && !w.isElite && useTerminal('frost_pool')) {
+      w.frozen=Math.max(w.frozen||0,.75);
+      showPopup(w.visual.root.position,'冻住','weakspot');
+    }
     if (onIce && evolution('frost_pool','poison')) {
       w.poisonTick=(w.poisonTick||0)-dt;
       if (w.poisonTick<=0) {
@@ -3495,7 +3540,8 @@ function animateFrame(now) {
       w.frozen-=dt; w.visual.update(dt,'idle');
       continue;
     }
-    const slowMul = w.slowTimer > 0 || onIce ? Math.max(.34,.48-(onIce ? .018*permanentLevel('defense') : 0)) : 1;
+    const slowMul = w.slowTimer > 0 || onIce ? Math.max(.35,.48-(onIce
+      ? .002*permanentLevel('frost_pool')+(mastery('frost_pool')?.04:0)+(permanentLevel('frost_pool')>=10?.035:0) : 0)) : 1;
     if (w.slowTimer > 0) w.slowTimer = Math.max(0, w.slowTimer - dt);
 
     if (w.state === 'hover') {
@@ -3583,19 +3629,25 @@ function animateFrame(now) {
       } else if (runMods.hasBarricade && !w.passedBarricade && Math.abs(w.x)<1.95 && w.z>=BARRICADE_CONFIG.z-0.85 && w.z<BARRICADE_CONFIG.z+0.5) {
         w.state = 'blocked';
         w.blockSource = 'barricade';
-        w.blockTimer = w.type==='breaker'?1.55:BARRICADE_CONFIG.holdDuration+.15*permanentLevel('defense');
+        w.blockTimer = w.type==='breaker'?1.55:BARRICADE_CONFIG.holdDuration+(mastery('spike_barricade')?.35:0)+(permanentLevel('spike_barricade')>=10?.18:0);
         w.z = BARRICADE_CONFIG.z - 0.85;
         if (spikeBarricade) spikeBarricade.triggerRattle();
+        if (!w.isElite && w.type!=='breaker' && useTerminal('spike_barricade')) {
+          w.state='run'; w.blockSource=null; w.blockTimer=0;
+          w.z-=.12;
+          pushWolf(w,1.65,.42);
+        }
       } else if (snareTraps && !w.snared && Math.abs(w.z - SNARE_CONFIG.z) < 0.6 && snareTraps.tryTrigger(w.x)) {
         w.snared = true;
         w.state = 'blocked';
         w.blockSource = 'snare';
-        w.blockTimer = SNARE_CONFIG.holdDuration + .15*permanentLevel('defense');
+        w.blockTimer = SNARE_CONFIG.holdDuration + (permanentLevel('snare_traps')>=10?.42:0);
         w.snarePrimed=evolution('snare_traps','volatile');
-        if (evolution('snare_traps','break')) {
-          w.armorCracked=BUILD.snare_traps.armorRelease;
-          if (secondaryHit(w,BUILD.snare_traps.breakDamage,'snare_traps',{armorPierce:true,color:0xe3c3a0})) continue;
-        }
+        const breakArmor=evolution('snare_traps','break');
+        const terminalBreak=w.type==='armor' && useTerminal('snare_traps');
+        if (breakArmor || terminalBreak) w.armorCracked=BUILD.snare_traps.armorRelease+(terminalBreak?1.6:0);
+        const trapDamage=(breakArmor?BUILD.snare_traps.breakDamage:0)+(mastery('snare_traps')?.45:0);
+        if (trapDamage && secondaryHit(w,trapDamage,'snare_traps',{armorPierce:true,color:0xe3c3a0})) continue;
         showPopup(new THREE.Vector3(w.x, 1.2, w.z), '被夹住!', 'normal');
       } else if (w.z >= w.pounceZ && w.feintsLeft > 0) {
         // 头狼佯扑：伏低蓄势后跳回远处
@@ -3705,6 +3757,7 @@ function animateFrame(now) {
         if (b.kind === 'frost') {
           const level=training('frost_hunter'), radius=1.6+level*BUILD.frost_hunter.rangePerLevel;
           const freeze=evolution('frost_hunter','freeze') && buildWave.freeze<=0;
+          if (w.type!=='boss' && useTerminal('frost_hunter')) w.frozen=Math.max(w.frozen||0,BUILD.frost_hunter.freezeTime+.65);
           if (freeze) {
             buildWave.freeze=BUILD.frost_hunter.freezeCooldown;
             shockwaves.push(createFlameShockwave(scene,new THREE.Vector3(w.x,.22,w.z),radius,0x8beaef));
@@ -3851,7 +3904,7 @@ function animateFrame(now) {
         const sharpBonus = ownedUpgrades.sharp_spear || 0;
         const pierceBonus=s.isCharged && evolution('spear','pierce')?
           Math.min(BUILD.spear.pierceMax,(s.hitWolves.size-1)*BUILD.spear.pierceStep):0;
-        const rawDmg = (s.isCharged ? 2 : 1) + sharpBonus + pierceBonus;
+        const rawDmg = (s.isCharged ? 2+(mastery('spear')?.35:0) : 1) + sharpBonus + pierceBonus;
         const dmgRes = computeDamage(w, {
           rawDmg,
           isAoe: false,

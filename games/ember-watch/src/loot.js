@@ -78,7 +78,7 @@ export function createLootSystem(scene) {
     if (!opts.tutorial && crystals.length >= 20) {
       let nearest = null, bestD = Infinity;
       for (const c of crystals) {
-        if (c.hooked || c.tutorial || c.flying) continue;
+        if (c.hooked || c.tutorial || c.flying || c.crow) continue;
         const d = (c.mesh.position.x - cx) ** 2 + (c.mesh.position.z - cz) ** 2;
         if (d < bestD) { bestD = d; nearest = c; }
       }
@@ -149,7 +149,7 @@ export function createLootSystem(scene) {
     let best = null;
     let bestD = Infinity;
     for (const c of crystals) {
-      if (c.hooked || c.flying) continue;
+      if (c.hooked || c.flying || c.crow) continue;
       tmp.copy(c.mesh.position).project(camera);
       if (tmp.z > 1 || tmp.z < -1) continue;
       const px = (tmp.x * 0.5 + 0.5) * window.innerWidth;
@@ -191,7 +191,7 @@ export function createLootSystem(scene) {
   }
 
   function preserveCrystal(crystal, minLife = 0.8) {
-    if (!crystal || crystal.hooked || crystal.flying || crystal.tutorial) return;
+    if (!crystal || crystal.hooked || crystal.flying || crystal.crow || crystal.tutorial) return;
     if (crystal.life < minLife) crystal.life = minLife;
   }
 
@@ -223,7 +223,7 @@ export function createLootSystem(scene) {
         if (c.beam) c.beam.visible = false;
         continue;
       }
-      c.life -= dt;
+      if (!c.crow) c.life -= dt;
       c.mesh.position.y = c.mesh.scale.x * (0.5 + Math.sin(elapsed * 3 + i) * 0.08);
       // 最后 1.5 秒闪烁提示即将消失（共享材质用 visible 闪烁，避免互相干扰）
       const blinkOn = c.life >= 1.5 || Math.sin(elapsed * 22) > 0;
@@ -272,7 +272,7 @@ export function createLootSystem(scene) {
   function startAutoCollect() {
     let started = 0;
     for (const c of crystals) {
-      if (c.hooked || c.tutorial || c.flying) continue;
+      if (c.hooked || c.tutorial || c.flying || c.crow) continue;
       c.flying = { t: -started * 0.14, start: c.mesh.position.clone() };
       c.mesh.visible = true;
       c.glow.visible = false;
@@ -283,7 +283,7 @@ export function createLootSystem(scene) {
   }
 
   function loose() {
-    return crystals.filter(c=>!c.hooked && !c.tutorial && !c.flying);
+    return crystals.filter(c=>!c.hooked && !c.tutorial && !c.flying && !c.crow);
   }
   function nearby(center){
     const d=c=>(center.x-c.mesh.position.x)**2+(center.z-c.mesh.position.z)**2;
@@ -315,10 +315,19 @@ export function createLootSystem(scene) {
     const pickups=loose().filter(c=>c!==exclude && c.life<4.65)
       .sort((a,b)=>a.life-b.life).slice(0,limit);
     return pickups.map(c=>{
-      const pos=c.mesh.position.clone();
-      removeCrystal(c);
-      return {pos,value:c.value};
+      c.crow=true;
+      c.mesh.visible=true;
+      c.glow.visible=true;
+      return { crystal:c,pos:c.mesh.position.clone(),value:c.value };
     });
+  }
+  function collectForCrow(pickup) {
+    if(!pickup?.crystal.crow || !crystals.includes(pickup.crystal)) return false;
+    removeCrystal(pickup.crystal);
+    return true;
+  }
+  function protectLoose() {
+    for(const c of loose()) c.life=Math.max(c.life,2.6);
   }
   function count() {
     return crystals.length;
@@ -346,5 +355,5 @@ export function createLootSystem(scene) {
     hookLine.visible = false;
   }
 
-  return { available:c=>crystals.includes(c) && !c.hooked && !c.flying, preserveCrystal, startAutoCollect, magnet, magnetTarget, gatherForCrow, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
+  return { available:c=>crystals.includes(c) && !c.hooked && !c.flying && !c.crow, preserveCrystal, startAutoCollect, magnet, magnetTarget, gatherForCrow, collectForCrow, protectLoose, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
 }

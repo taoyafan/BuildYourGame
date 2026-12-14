@@ -290,14 +290,14 @@ for (const post of OUTPOSTS) {
 }
 
 const THREAT_TAGS = [
-  {wolf:'boss',title:'狼王',matches:w=>w.type==='boss'},
-  {wolf:'breaker',title:'啃障狼',matches:w=>w.type==='breaker'},
-  {wolf:'armor',title:'披甲兽',matches:w=>w.type==='armor'},
-  {wolf:'howler',title:'嚎叫狼',matches:w=>w.type==='howler'},
-  {wolf:'swift',title:'快狼',matches:w=>w.type==='strafe' || (w.type==='straight'&&w.speed>=8.3)},
-  {wolf:'elite',title:'赤眸精英',matches:w=>w.type==='elite'||w.type==='alpha'},
+  {wolf:'boss',title:'狼王',detail:'耐打，半血会召集狼群。',matches:w=>w.type==='boss'},
+  {wolf:'breaker',title:'啃障狼',detail:'停在拒马前啃咬，及时打断。',matches:w=>w.type==='breaker'},
+  {wolf:'armor',title:'披甲兽',detail:'正面减伤，露侧身时更容易打伤。',matches:w=>w.type==='armor'},
+  {wolf:'howler',title:'嚎叫狼',detail:'停下扬头就要呼援，满蓄可打断。',matches:w=>w.type==='howler'},
+  {wolf:'swift',title:'快狼',detail:'移动快，注意两侧来敌。',matches:w=>w.type==='strafe' || (w.type==='straight'&&w.speed>=8.3)},
+  {wolf:'elite',title:'赤眸精英',detail:'比普通影狼更耐打。',matches:w=>w.type==='elite'||w.type==='alpha'},
 ];
 export function nextWaveThreats(wave) {
-  return wave ? THREAT_TAGS.map(({wolf,title,matches})=>({wolf,title,count:wave.spawns.filter(matches).length}))
+  return wave ? THREAT_TAGS.map(({wolf,title,detail,matches})=>({wolf,title,detail,count:wave.spawns.filter(matches).length}))
     .filter(item=>item.count>0) : [];
 }

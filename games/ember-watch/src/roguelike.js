@@ -1,5 +1,6 @@
 import { batch } from './facets.js';
 import { createWatcher } from './watchers.js';
+import { TRAINING_EFFECTS } from './item-training.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 // This is the single source of truth for in-run prices, effects and player-facing copy.
@@ -24,11 +25,12 @@ const pct = value => Math.round(value * 100) + '%';
 const early = (id,name,tag,cost,maxStacks,description,unit=id,tier='normal',kind='deploy') =>
   ({id,unit,icon:unit,tag,cost,maxStacks,name,tier,kind,desc:typeof description==='function'?description:()=>description});
 export const SPEAR_BASICS = ['swift_throw','rapid_pierce','spear_pouch'];
+const spearPurchases=owned=>SPEAR_BASICS.reduce((sum,id)=>sum+Math.max(0,Number(owned[id])||0),0);
 export const ALLY_IDS = ['torch_thrower','frost_hunter','arbalest','drummer','collector','crow_scout'];
 export const DEFENSE_IDS = ['spike_barricade','frost_pool','flame_gate','snare_traps'];
 
 const UNIT_BASES = {
-  spear: '主武器沿用当前标枪；从营地购入两种不同的基础强化，即可选择本局质变。',
+  spear: '主武器沿用当前标枪；在营地累计购入两次标枪基础强化（同一张升两级也算），即可随机刷出本局质变。',
   torch_thrower: '瞄准靠前敌人，投火把炸伤附近影狼。',
   frost_hunter: '优先攻击尚未减速的敌人，让附近影狼放慢。',
   arbalest: '优先攻击披甲兽，破甲并造成 2 伤。',
@@ -88,16 +90,16 @@ const WEAPON_NAMES = {spear:'标枪',torch_thrower:'火把掷手',frost_hunter:'
 
 export const SYNERGIES = [
   { id:'icefire', unit:'flame_gate', name:'冰火骤裂', cost:13,
-    desc:'火焰命中减速敌人时溅出额外冰火伤害；有短冷却。',
+    condition:'霜晶猎手或霜池 + 火把掷手或烈焰门', desc:'火焰命中减速敌人时溅出额外冰火伤害；有短冷却。',
     ready:has=>(has('frost_hunter')||has('frost_pool'))&&(has('torch_thrower')||has('flame_gate')) },
   { id:'spear_assist', unit:'spear', name:'标枪协击', cost:13,
-    desc:'满蓄矛命中后，1 名有攻击能力的同伴追击，轮流出手；有短冷却。',
+    condition:'场上至少 2 名同伴，至少 1 名会攻击', desc:'满蓄矛命中后，1 名有攻击能力的同伴追击，轮流出手；有短冷却。',
     ready:has=>ALLY_IDS.filter(has).length>=2 && ['torch_thrower','frost_hunter','arbalest','crow_scout'].some(has) },
   { id:'defense_resonance', unit:'spike_barricade', name:'防线共鸣', cost:12,
-    desc:'被防线控制或烈焰门灼伤的敌人额外承受 '+pct(BUILD.defense_resonance.damage)+' 伤害。',
+    condition:'场上部署至少 2 种防线', desc:'被防线控制或烈焰门灼伤的敌人额外承受 '+pct(BUILD.defense_resonance.damage)+' 伤害。',
     ready:has=>DEFENSE_IDS.filter(has).length>=2 },
   { id:'crystal_war', unit:'collector', name:'以富养战', cost:11,
-    desc:'每留 '+BUILD.crystal_war.step+' 晶石提高全队 '+pct(BUILD.crystal_war.bonus)+' 伤害，上限 '+pct(BUILD.crystal_war.cap)+'。',
+    condition:'场上有晶石采集员或拾晶鸦', desc:'每留 '+BUILD.crystal_war.step+' 晶石提高全队 '+pct(BUILD.crystal_war.bonus)+' 伤害，上限 '+pct(BUILD.crystal_war.cap)+'。',
     ready:has=>has('collector')||has('crow_scout') },
 ];
 export const availableSynergies = deployed => SYNERGIES.filter(card=>card.ready(id=>deployed.has(id)));
@@ -115,6 +117,8 @@ export const UPGRADE_CARDS = [
   early('knockback','震退','强化蓝图',12,1,'满蓄命中可震退附近狼群并打断特殊动作。'),
   early('triple_volley','三连齐射','强化蓝图',15,1,'满蓄时多投两支伴随标枪，只消耗一支矛。'),
   ...Object.entries(BASICS).map(([unit,[name,desc]])=>basic(unit+'_training',name,unit,8,2,desc)),
+  ...Object.keys(VARIANTS).map(unit=>early(unit+'_mastery','专属 · '+TRAINING_EFFECTS[unit][0],
+    '装备专属',unit==='spear'?9:8,1,TRAINING_EFFECTS[unit][1],unit,'special','mastery')),
   ...Object.entries(VARIANTS).map(([unit,choices])=>({
     ...early(unit+'_evolution','进阶 · '+WEAPON_NAMES[unit],'二选一',unit==='spear'?16:DEFENSE_IDS.includes(unit)?12:15,1,
       choices.map(choice=>choice[1]).join(' / '),unit,'evolution','evolution'),
@@ -130,9 +134,9 @@ export function getBuildInfo(id) {
   if (!VARIANTS[unit]) return null;
   return { core:UNIT_BASES[unit], basic:unit==='spear'
     ? SPEAR_BASICS.map(key=>CAMP_CARDS.get(key)) : CAMP_CARDS.has(unit+'_training')?[CAMP_CARDS.get(unit+'_training')]:[],
-    evolution:CAMP_CARDS.get(unit+'_evolution') };
+    evolution:CAMP_CARDS.get(unit+'_evolution'), mastery:CAMP_CARDS.get(unit+'_mastery') };
 }
-export function campCandidates({owned, choices, party, plans, allowAdvanced, allowEvolution = ()=>true, late = false}) {
+export function campCandidates({owned, choices, party, plans, allowAdvanced, allowEvolution = ()=>true, allowMastery = ()=>false, late = false}) {
   const has = id => Boolean(owned[id]);
   const carried = new Set([...party,...plans]);
   const eligible = card => {
@@ -140,9 +144,10 @@ export function campCandidates({owned, choices, party, plans, allowAdvanced, all
     if (card.kind==='deploy') return carried.has(card.id);
     if (card.kind==='basic') return card.unit==='spear' || (has(card.unit) && (allowAdvanced || card.unit==='torch_thrower'));
     if (!allowAdvanced) return false;
+    if (card.kind==='mastery') return allowMastery(card.unit) && (card.unit==='spear' || has(card.unit));
     if (card.kind==='evolution') {
       if (choices[card.unit] || !allowEvolution(card.unit)) return false;
-      return card.unit==='spear' ? SPEAR_BASICS.filter(has).length>=2 :
+      return card.unit==='spear' ? spearPurchases(owned)>=2 :
         has(card.unit) && (DEFENSE_IDS.includes(card.unit) || owned[card.unit+'_training']>=2);
     }
     return card.kind==='synergy' && card.ready(has);
@@ -159,30 +164,39 @@ function eligibleFallback(card,owned,has) {
 export function rollCampCards(cards, {count=3, firstVisits=false, previous=[], pinned=[], owned={}, rng=Math.random}={}) {
   const ids = new Set(cards.map(card=>card.id));
   const selection = [...new Set(pinned)].filter(id=>ids.has(id)).slice(0,count);
+  const oldPage=new Set(previous);
+  const isSynergy=card=>card.kind==='synergy';
+  const starter=card=>ALLY_IDS.includes(card.id)||DEFENSE_IDS.includes(card.id);
+  const spearInvested=spearPurchases(owned);
   const weight = card => {
-    const started=SPEAR_BASICS.some(id=>owned[id]>0);
-    const base=card.kind==='evolution'?11 : card.kind==='synergy'?4.8 : card.kind==='basic'?
-      (card.unit==='spear'?(started?4.2:2.1):owned[card.id]?6.5:3.8) : card.kind==='fallback' ? .65 : 1.9;
-    return base*(previous.includes(card.id) ? .33 : 1);
-  };
-  const take = rule => {
-    const available=cards.filter(card=>!selection.includes(card.id) && rule(card));
-    let cursor=rng()*available.reduce((total,card)=>total+weight(card),0);
-    for (const card of available) {
-      cursor-=weight(card);
-      if (cursor<0) { selection.push(card.id); return true; }
+    if(card.kind==='evolution') return DEFENSE_IDS.includes(card.unit)?8:13;
+    if(card.kind==='synergy') return 2.1;
+    if(card.kind==='mastery') return 3.2;
+    if(card.kind==='basic'){
+      if(card.unit==='spear') return spearInvested===1?6.0:3.0;
+      return owned[card.id]?6.8:4.8;
     }
-    if (!available.length) return false;
-    selection.push(available[available.length-1].id); return true;
+    return card.kind==='fallback'?.55:starter(card)&&firstVisits?4.3:2.4;
   };
-  const isDeployment=card=>card && (ALLY_IDS.includes(card.id)||DEFENSE_IDS.includes(card.id));
-  if (firstVisits && selection.length<count && !selection.some(id=>isDeployment(CAMP_CARDS.get(id)))) take(isDeployment);
-  while (selection.length<count && take(()=>true)) {}
-  if (previous.length && selection.every(id=>previous.includes(id))) {
-    const fresh=cards.filter(card=>!selection.includes(card.id)&&!previous.includes(card.id));
-    let i=selection.length-1;
-    while (i>=0 && pinned.includes(selection[i])) i--;
-    if (fresh.length && i>=0) selection[i]=fresh[Math.floor(rng()*fresh.length)].id;
+  const take = group => {
+    if(!group.length) return false;
+    let cursor=rng()*group.reduce((total,card)=>total+weight(card),0);
+    for(const card of group) {
+      cursor-=weight(card);
+      if(cursor<0){selection.push(card.id);return true;}
+    }
+    selection.push(group[group.length-1].id);
+    return true;
+  };
+  // Early deployments have extra weight, but only tutorial-specific lessons and held cards are pinned.
+  const free=()=>cards.filter(card=>!selection.includes(card.id));
+  while(selection.length<count){
+    const someSynergy=selection.some(id=>CAMP_CARDS.get(id)?.kind==='synergy');
+    const allowed=free().filter(card=>!someSynergy||!isSynergy(card));
+    const fresh=allowed.filter(card=>!oldPage.has(card.id));
+    // A paid refresh tries the fresh unlocked pool first without guaranteeing any specific item.
+    // If that pool is exhausted, ordinary cards may repeat; no second new synergy is added.
+    if(!take(fresh.length?fresh:allowed)) break;
   }
   return selection;
 }
