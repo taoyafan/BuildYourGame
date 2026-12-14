@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
 
@@ -25,7 +26,8 @@ for (const file of ['wolf.jpg', 'camp.jpg']) {
 }
 
 // 1. 将 Three.js + 共享源码打成符合小红书容器规范的经典 IIFE ES2017/Chrome61 单脚本
-await esbuild.build({
+const bundle = await esbuild.build({
+  write: target !== 'taptap',
   entryPoints: [path.join(gameRoot, 'src', 'main.js')],
   bundle: true,
   format: 'iife',
@@ -37,17 +39,30 @@ await esbuild.build({
     'globalThis.__EMBER_TAPTAP__': target === 'taptap' ? 'true' : 'false',
     'globalThis.__EMBER_TAPTAP_CONFIG__': JSON.stringify(tapConfig),
     'globalThis.__EMBER_DEV__': devTools ? 'true' : 'false',
+    'globalThis.__EMBER_BUILD_VERSION__': JSON.stringify(version),
     'globalThis.__EMBER_UI_PREVIEW__': uiPreview ? 'true' : 'false',
   },
   outfile: path.join(pkgDir, 'app.js'),
 });
+
+let script = 'app.js';
+if (target === 'taptap') {
+  // TapTap 脚本路径随内容变化，避免不同版本命中同名脚本缓存。
+  if (bundle.outputFiles.length !== 1 || !bundle.outputFiles[0].path.endsWith('.js')) {
+    throw new Error('Expected a single TapTap H5 script');
+  }
+  const payload = bundle.outputFiles[0].contents;
+  const fingerprint = createHash('sha256').update(payload).digest('hex').slice(0, 12);
+  script = `app-${fingerprint}.js`;
+  fs.writeFileSync(path.join(pkgDir, script), payload);
+}
 
 // 2. 生成离线入口 index.html（经典脚本外链，无 type="module"）
 const srcHtml = fs.readFileSync(path.join(gameRoot, 'index.html'), 'utf8');
 const builtHtml = srcHtml
   .replace(
     '<script type="module" src="./src/main.js"></script>',
-    '<script defer src="./app.js"></script>'
+    `<script defer src="./${script}"></script>`
   )
   .replace('<span id="settings-version"></span>', `<span id="settings-version">${version}</span>`);
 if (builtHtml.includes('./src/main.js') || !builtHtml.includes(version)) {
@@ -55,7 +70,7 @@ if (builtHtml.includes('./src/main.js') || !builtHtml.includes(version)) {
 }
 fs.writeFileSync(path.join(pkgDir, 'index.html'), builtHtml, 'utf8');
 
-const stat = fs.statSync(path.join(pkgDir, 'app.js'));
+const stat = fs.statSync(path.join(pkgDir, script));
 console.log(
-  `${target}_BUILD_OK version=${version} devTools=${devTools} app.js=${(stat.size / 1024).toFixed(1)} KiB pkgDir=${pkgDir}`
+  `${target}_BUILD_OK version=${version} devTools=${devTools} ${script}=${(stat.size / 1024).toFixed(1)} KiB pkgDir=${pkgDir}`
 );

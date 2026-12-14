@@ -26,6 +26,8 @@ export function setupDevTools({
   const versionEl = document.getElementById('settings-version');
   const versionWrap = versionEl?.parentElement;
   if (!versionWrap) return;
+  const buildVersion = globalThis.__EMBER_BUILD_VERSION__ || versionEl.textContent.trim();
+  if (buildVersion) versionEl.textContent = buildVersion;
 
   let active = false;
   let tapCount = 0;
@@ -40,14 +42,19 @@ export function setupDevTools({
     const style = document.createElement('style');
     style.textContent = `
       #dev-badge {
-        position: fixed; top: calc(var(--content-top, 12px) + 78px); left: 0;
+        position: fixed; top: calc(var(--content-top, 12px) + 170px); left: 0;
         z-index: 950;
         background: rgba(185, 58, 32, 0.92); color: #fff6e0;
         border: 1px solid #ffd275; border-radius: 0 12px 12px 0;
-        padding: 8px 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+        padding: 6px 5px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
         box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: pointer;
       }
       #dev-badge[data-active="false"] { background: rgba(28,65,78,.94); border-color: #85cce1; }
+      #dev-badge .dev-version {
+        display: block; margin-top: 2px; color: #ffe5b5; font-size: 10px;
+        font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0;
+      }
+      #dev-badge[data-active="false"] .dev-version { color: #c3ecf5; }
       #dev-modal {
         position: fixed; inset: 0; z-index: 980;
         background: rgba(6, 12, 22, 0.78); backdrop-filter: blur(4px);
@@ -90,8 +97,14 @@ export function setupDevTools({
     badgeEl.id = 'dev-badge';
     badgeEl.type = 'button';
     badgeEl.textContent = 'DEV';
+    if (buildVersion) {
+      const versionLabel = document.createElement('span');
+      versionLabel.className = 'dev-version';
+      versionLabel.textContent = buildVersion;
+      badgeEl.appendChild(versionLabel);
+    }
     badgeEl.dataset.active = active ? 'true' : 'false';
-    badgeEl.setAttribute('aria-label','开发工具');
+    badgeEl.setAttribute('aria-label', buildVersion ? `开发工具 · 构建 ${buildVersion}` : '开发工具');
     badgeEl.onclick = launchDev;
     document.body.appendChild(badgeEl);
   }
