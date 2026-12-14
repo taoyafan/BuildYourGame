@@ -123,8 +123,7 @@ async function writePosterTempFile(dataUrl) {
   }
 }
 
-export async function getShareCapabilities() {
-  const buildVersion = await getBuildVersion();
+function shareCapabilitiesFor(buildVersion) {
   const miniTool = getMiniTool();
   return {
     card: isClientVersionAtLeast(buildVersion, 9530) && !!miniTool && typeof miniTool.share === 'function',
@@ -132,6 +131,14 @@ export async function getShareCapabilities() {
     comment: isClientVersionAtLeast(buildVersion, 9490) && !!miniTool && typeof miniTool.interactionOpenApi === 'function',
     album: !!miniTool && typeof miniTool.saveImageToPhotosAlbum === 'function',
   };
+}
+
+export function getKnownShareCapabilities() {
+  return shareCapabilitiesFor(cachedBuildVersion ?? readBuildVersion(window.xhs?.launchOptions));
+}
+
+export async function getShareCapabilities() {
+  return shareCapabilitiesFor(await getBuildVersion());
 }
 
 export async function shareWithFriends() {

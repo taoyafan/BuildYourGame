@@ -2,13 +2,12 @@ import { itemKind } from './item-icons.js';
 import { OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, getDailyChallengeMod } from './campaign.js';
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
-import { openShareModal, openFollowGuide } from './share-follow.js';
-import { recruitStory, progressStory } from './share-content.js';
+import { openFollowGuide } from './share-follow.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   ARMORY_PRICE,
   SUPPLY_PRICES, RECRUIT_POOL, RECRUIT_PITY, RECRUIT_SINGLE_COST, RECRUIT_TEN_COST,
-  getRecruitPoolStatus, canClaimFollowGift, canClaimDailyNoteGift,
+  getRecruitPoolStatus, canClaimFollowGift,
   saveExpedition, advanceGuide, claimArmory, buySupplyItem, doRecruit,
 } from './expedition.js';
 
@@ -80,7 +79,7 @@ function button(parent, label, action, cls, disabled = false) {
   return b;
 }
 
-export function routePanel(p, select, launch) {
+export function routePanel(p, select, launch, sharing) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
   let selected = 0, page = 'map', group = 'all', supplyTab = 'armory', supplyStep = 0, busy = false, message = '';
@@ -626,12 +625,8 @@ export function routePanel(p, select, launch) {
             }
           }
           if (hasLegend) {
-            button(shareSlot, '分享招募', () => {
-              openShareModal({ modalTitle: '分享招募结果', ...recruitStory(res) }, {
-                profile: p,
-                onNoteReward: () => runRecruit('note10'),
-              });
-            }, 'gacha-share-btn');
+            const share = sharing?.action('recruit', { profile: p, result: res, onReward: () => runRecruit('note10') });
+            if (share) button(shareSlot, share.title, () => share.run(), 'gacha-share-btn');
           }
         } else {
           insignia(seal, 'coin', '金币');
@@ -705,14 +700,8 @@ export function routePanel(p, select, launch) {
           });
         }, 'gacha-bonus-btn');
       }
-      if (window.xhs?.miniTool?.postNote && canClaimDailyNoteGift(p)) {
-        button(bonusRow, '📝 发笔记领 10 连抽', () => {
-          openShareModal({ modalTitle: '分享守夜记录', ...progressStory(p) }, {
-            profile: p,
-            onNoteReward: () => runRecruit('note10'),
-          });
-        }, 'gacha-bonus-btn');
-      }
+      const shareReward = sharing?.rewardAction('progress', { profile: p, onReward: () => runRecruit('note10') });
+      if (shareReward) button(bonusRow, shareReward.title, () => shareReward.run(), 'gacha-bonus-btn');
       if (!bonusRow.children.length) bonusRow.remove();
 
       if (window.xhs && drawn && !canClaimFollowGift(p) && !p.followGiftClaimed) {
@@ -775,6 +764,9 @@ export function routePanel(p, select, launch) {
   }
   return {
     get onMap() { return page === 'map' && !panel.hidden; },
+    refreshShareAvailability() {
+      if (page === 'supply' && supplyTab === 'recruit' && !panel.hidden && !recruitment) render();
+    },
     setDelayGuide(value) {
       delayGuide = value;
       if (!value && !busy && !panel.hidden && page === 'map') syncSpotlight();

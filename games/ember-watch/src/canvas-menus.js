@@ -41,7 +41,8 @@ function buildPage(el, fallback, symbols) {
     const periods=achievement?[]:readTabs('#period-row');
     const summary=[...el.querySelectorAll(achievement?'#ach-summary span':'#my-rank-bar span')]
       .map(node=>text(node).replace(/^(我的排名|最好成绩)：/,''));
-    const share=window.xhs?makeAction(el.querySelector(achievement?'#ach-share-btn':'#rank-share-btn'),achievement?'分享成就':'分享榜单'):null;
+    const shareBtn=el.querySelector(achievement?'#ach-share-btn':'#rank-share-btn');
+    const share=shareBtn && !hidden(shareBtn) ? makeAction(shareBtn) : null;
     const close=makeAction(el.querySelector('#rank-close'),'关闭');
     field.rank={achievement,tabs,boards,periods,summary,share,close};
     field.title=achievement?'成就':'排行榜';
@@ -63,14 +64,15 @@ function buildPage(el, fallback, symbols) {
   function visit(n) {
     if (hidden(n) || n === guide || n.matches('svg,.kit-heading,.settings-title,.social-head strong,.slot-label')) return;
     if (n.id === 'bonus-ten-close' && !el.querySelector('#bonus-ten-ok').hidden) return;
-    if (!window.xhs && n.matches('.gacha-share-slot,.follow-subtle-btn')) return;
     if (n.matches('.share-actions')) {
+      // Channel buttons are already filtered by the platform share adapter.
       const start=rows.length;
       for (const child of n.children) visit(child);
       const cells=rows.splice(start);
       if (cells.length) rows.push({channels:true,cells});
       return;
     }
+    if (!window.xhs && n.matches('.follow-subtle-btn')) return;
     if (n.matches('.kit-tabs,.slot-row,.gacha-pull-row,.gacha-ten-grid,.gacha-pool-row,.gacha-bonus-row')) {
       const start = rows.length;
       for (const child of n.children) visit(child);

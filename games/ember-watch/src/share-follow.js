@@ -1,5 +1,6 @@
 import {
   getFollowAnchor,
+  getKnownShareCapabilities,
   getShareCapabilities,
   shareWithFriends,
   postNoteWithImage,
@@ -10,6 +11,48 @@ import { canClaimDailyNoteGift, canClaimFollowGift, doRecruit, ITEM_NAMES } from
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { renderSharePoster } from './share-poster.js';
+
+export function createXiaohongshuShareAdapter() {
+  if (!window.xhs?.miniTool) return null;
+
+  const supported = caps => caps.note || caps.card || caps.comment || caps.album;
+  const noteRewardAvailable = (caps, profile, onReward) =>
+    caps.note && typeof onReward === 'function' && canClaimDailyNoteGift(profile);
+
+  function open({ story, context: { profile, onReward }, onFailure }) {
+    const content = story();
+    return openShareModal({
+      ...content,
+      noteTitle: content.shareTitle,
+      noteContent: `${content.description}\n${content.question}\n\n#微光守望`,
+      commentText: content.description,
+    }, { profile, onNoteReward: onReward, onFailure });
+  }
+
+  return {
+    async discover() {
+      const wasSupported = supported(getKnownShareCapabilities());
+      return !wasSupported && supported(await getShareCapabilities());
+    },
+    action(request) {
+      const caps = getKnownShareCapabilities();
+      if (!supported(caps)) return null;
+      const { scene, title, context: { profile, result, onReward } } = request;
+      return {
+        icon: 'share',
+        title: scene === 'battle' && !result.won && !result.daily ? '邀好友来守' : title,
+        status: scene === 'battle' && profile.cleared >= 5 && noteRewardAvailable(caps, profile, onReward)
+          ? '发笔记领 10 连抽' : '',
+        run: () => open(request),
+      };
+    },
+    rewardAction(request) {
+      const { scene, context: { profile, onReward } } = request;
+      if (scene !== 'progress' || !noteRewardAvailable(getKnownShareCapabilities(), profile, onReward)) return null;
+      return { icon: 'share', title: '📝 发笔记领 10 连抽', run: () => open(request) };
+    },
+  };
+}
 
 function ensureShareModalDom() {
   let modal = document.getElementById('share-modal');
@@ -63,9 +106,13 @@ function ensureShareModalDom() {
   return modal;
 }
 
-export async function openShareModal(payload, { profile, onNoteReward } = {}) {
-  const modal = ensureShareModalDom();
+async function openShareModal(payload, { profile, onNoteReward, onFailure } = {}) {
   const [dataUrl, caps] = await Promise.all([renderSharePoster(payload), getShareCapabilities()]);
+  if (!Object.values(caps).some(Boolean)) {
+    onFailure?.();
+    return;
+  }
+  const modal = ensureShareModalDom();
   const img = modal.querySelector('#share-poster-img');
   const titleEl = modal.querySelector('#share-modal-title');
   const bonusEl = modal.querySelector('#share-bonus-bar');
@@ -90,7 +137,7 @@ export async function openShareModal(payload, { profile, onNoteReward } = {}) {
     if (noteConfirmTimer) { clearInterval(noteConfirmTimer); noteConfirmTimer = null; }
   };
 
-  const hasNoteGift = caps.note && profile && canClaimDailyNoteGift(profile);
+  const hasNoteGift = caps.note && typeof onNoteReward === 'function' && canClaimDailyNoteGift(profile);
   bonusEl.classList.toggle('hidden', !hasNoteGift);
   bonusEl.textContent = hasNoteGift ? '今日首次发布战绩笔记，可领 10 连抽' : '';
   noteSub.textContent = hasNoteGift ? '送十连抽' : '图文笔记';

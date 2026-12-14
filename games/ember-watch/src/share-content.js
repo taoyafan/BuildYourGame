@@ -1,11 +1,8 @@
 import { ITEM_NAMES } from './expedition.js';
 import { OUTPOSTS } from './campaign.js';
 
-function story(art, badge, headline, detail, noteTitle, commentText, question) {
-  return {
-    art, badge, headline, detail, noteTitle, commentText,
-    noteContent: `${commentText}\n${question}\n\n#微光守望`,
-  };
+function story(art, badge, headline, detail, shareTitle, description, question) {
+  return { art, badge, headline, detail, shareTitle, description, question };
 }
 
 export function battleStory({ daily, won, withdrawn, place, cleared, total, kills, earnedStars, firstIslandLight }) {

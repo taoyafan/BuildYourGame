@@ -23,7 +23,8 @@ node --test games/ember-watch/test/canvas-ui.test.mjs games/ember-watch/test/tap
 - 微信小游戏工程生成在 `dist/wechat`。在微信开发者工具中按小游戏导入该目录。默认用 `touristappid`，需要正式项目时在构建前设置环境变量 `WECHAT_APP_ID`。构建不上传。
 - [共用界面](src/game-ui.js)管理 HUD、反馈、面板和安全区。[面板](src/canvas-panel.js)用同一组逻辑坐标绘制并处理输入，[图标](src/item-icons.js)按物品 ID 复用。新增物品时在这里补绘一次即可。
 - [网页宿主](src/web-panels.js)使用透明 Canvas 和可访问的按钮文本。[微信宿主](platforms/wechat/runtime.js)提供触摸、存储、窗口及生命周期，通过 [合成器](src/composite.js)把离屏图层绘入同一个 WebGL 画布。Three.js 场景依赖 WebGL 2。
-- 配队、补给、榜单等现有控制器仍生成隐藏节点。[菜单转换](src/canvas-menus.js)读取标题、图标和动作，微信构建使用 linkedom 提供这些节点。修改菜单结构时同步检查转换和点击。小红书的分享、榜单、关注奖励仅在对应环境显示。
+- 配队、补给、榜单等现有控制器仍生成隐藏节点。[菜单转换](src/canvas-menus.js)读取标题、图标和动作，微信构建使用 linkedom 提供这些节点。修改菜单结构时同步检查转换和点击。
+- [共用分享入口](src/share-actions.js)按战绩、成就、榜单、进度、招募结果生成内容，由平台适配器提供可执行的动作；没有对应动作就不显示。有奖分享单独提供。小红书沿用海报、分享渠道和发笔记福利；TapTap 使用原生卡片，不发放分享奖励。
 
 ### TapTap H5 功能配置
 
@@ -31,7 +32,7 @@ TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)
 
 - `achievementIds`：将 [游戏内成就 ID](src/achievements.js) 映射到后台配置好的 TapTap **普通成就 ID**。读取旧存档和新解锁时同步，本地保存和提示不依赖平台。
 - `leaderboardIds`：按进度、成就数、挑战、时长（秒）、星数填写公开榜的客户端 ID。每项的 `all`、`week`、`month` 分别对应永久、按周重置、按月重置的独立榜单，均使用整数、降序并保留当期最佳。缺少或重复的 ID 不显示；完整配置需要 15 个不同榜单。TapTap 与小红书各用各的数据，共用同一个游戏内界面。启动只向总榜同步本地记录；挑战的周/月榜只使用当次结算成绩。
-- `resultShareTemplateId`：填已审核通过的分享模板 ID。玩家在战绩结算点击「分享守夜」时打开 TapTap 原生分享面板；卡片内容使用平台模板，不发放分享奖励。
+- `shareTemplateIds`：按场景填已审核通过的 TapTap 模板 ID。`battle` 用在战绩结算「分享守夜」；`achievement`、`ranking`、`progress`、`recruit` 分别用于成就、榜单、主线进度和抽到新传说后的招募结果。进度榜在没有榜单分享动作时可改用独立的进度分享。未过审的场景留空，不复用结算模板；原生面板打开不代表分享成功。
 
 `dist/taptap/pkg` 在普通浏览器打开时没有宿主注入的 `tap`，不会显示 TapTap 分享或排行榜入口。正式配置后用 TapTap 宿主自测。参阅 [H5 接入文档](https://developer.taptap.cn/minigameapidoc/dev/engine/h5-adaptation/)。
 

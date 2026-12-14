@@ -7,10 +7,10 @@ import { createTapTapFeatures } from './taptap-bridge.js';
 import { createTapTapLeaderboards } from './taptap-leaderboard.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { createSandTable } from './frontier.js';
-import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, canClaimDailyNoteGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
+import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
 import { setupDevTools } from './dev-tools.js';
-import { openShareModal, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
-import { progressStory, achievementStory, battleStory } from './share-content.js';
+import { createXiaohongshuShareAdapter, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
+import { createShareActions } from './share-actions.js';
 import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, buildBattleRoute, OUTPOST_SLOTS } from './scene.js';
@@ -268,10 +268,13 @@ const tmpMark = new THREE.Vector3();
 // 4. 共用 Canvas 界面与菜单控制器
 // ==========================================
 const tapTap = globalThis.__EMBER_TAPTAP__ === true
-  ? createTapTapFeatures(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__) : null;
+  ? createTapTapFeatures(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__, { isShareBlocked: isDevSandbox }) : null;
 const tapRanks = globalThis.__EMBER_TAPTAP__ === true && !window.xhs
   ? createTapTapLeaderboards(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__?.leaderboardIds) : null;
 const panels = createGameUI(window.emberHost || webHost());
+const xhsShare = createXiaohongshuShareAdapter();
+const sharing = createShareActions(xhsShare ?? tapTap?.share,
+  () => panels.effects.toast('暂时无法打开分享'));
 bindMenuPanels(panels, { tapTapRanks:Boolean(tapRanks) });
 const composite = window.emberHost ? createCompositor(renderer, window.emberHost.layers) : null;
 let bossHealth = null;
@@ -287,6 +290,8 @@ const elMyRankBar = document.getElementById('my-rank-bar');
 const elRankList = document.getElementById('rank-list');
 const elAchSummary = document.getElementById('ach-summary');
 const elAchList = document.getElementById('ach-list');
+const elRankShareBtn = document.getElementById('rank-share-btn');
+const elAchShareBtn = document.getElementById('ach-share-btn');
 
 // 成就解锁金色 Toast 队列
 setAchievementUnlockListener((meta) => {
@@ -380,6 +385,7 @@ function myRankSummary(rank, score) {
 
 async function renderRankView() {
   shareableRank = null;
+  syncRankShareActions();
   const request = ++rankRequest;
   const board = activeRankBoard;
   const period = activeRankPeriod;
@@ -410,6 +416,7 @@ async function renderRankView() {
     myRankText = '暂不可用';
   }
   myRankSummary(myRankText, myScoreText);
+  syncRankShareActions();
 
   if (!res.list || res.list.length === 0) {
     rankMessage('本期还没有守夜人上榜，打一局抢占榜首吧！');
@@ -450,6 +457,7 @@ function openRankModal(tab = 'rank') {
   } else {
     rankRequest++;
     renderAchView();
+    syncRankShareActions();
   }
 }
 
@@ -480,25 +488,26 @@ elBoardRow.addEventListener('click', (e) => {
   renderRankView();
 });
 
-const elRankShareBtn = document.getElementById('rank-share-btn');
-if (elRankShareBtn) {
-  elRankShareBtn.addEventListener('click', () => {
-    openShareModal({ modalTitle: '分享榜单', ...progressStory(profile, shareableRank) }, {
-      profile,
-      onNoteReward: () => launchBonusTenPull('note10'),
-    });
-  });
+function setShareButton(button, action) {
+  button.hidden = !action;
+  button.onclick = action ? () => action.run() : null;
+  if (action && button.textContent !== action.title) button.textContent = action.title;
 }
 
-const elAchShareBtn = document.getElementById('ach-share-btn');
-if (elAchShareBtn) {
-  elAchShareBtn.addEventListener('click', () => {
-    openShareModal({ modalTitle: '分享成就', ...achievementStory(getProfileSnapshot()) }, {
-      profile,
-      onNoteReward: () => launchBonusTenPull('note10'),
-    });
-  });
+function syncRankShareActions() {
+  const context = { profile, onReward: () => launchBonusTenPull('note10') };
+  const ranking = profile && (sharing.action('ranking', { ...context, rank: shareableRank }) ||
+    (activeRankBoard === 1 && sharing.action('progress', context)));
+  setShareButton(elRankShareBtn, ranking);
+  setShareButton(elAchShareBtn, profile && sharing.action('achievement', { ...context, result: getProfileSnapshot() }));
 }
+
+// Older hosts may expose their build version asynchronously. This need not delay game start.
+xhsShare?.discover().then(changed => {
+  if (!changed) return;
+  syncRankShareActions();
+  panel?.refreshShareAvailability();
+});
 
 const elAtlasFollowHint = document.getElementById('atlas-follow-hint');
 if (elAtlasFollowHint) {
@@ -2031,16 +2040,6 @@ function endRun(won, withdrawn=false) {
   let choice = '';
   const info = first ? rewardInfo(activePost.id) : null;
   rewardTargetGroup = first ? rewardGroup(activePost.id) : 'all';
-  function shareResult() {
-    openShareModal({
-      modalTitle: '分享守夜战绩',
-      ...battleStory({ daily, won, withdrawn, place: activePost.name, cleared,
-        total: WAVES.length, kills, earnedStars, firstIslandLight }),
-    }, {
-      profile,
-      onNoteReward: () => launchBonusTenPull('note10', showResult),
-    });
-  }
   function toMap(page) {
     panels.show(null);
     openMap(page, rewardTargetGroup);
@@ -2075,12 +2074,13 @@ function endRun(won, withdrawn=false) {
     } else {
       const links=[];
       const withGifts = profile.cleared >= 5;
-      if (window.xhs) links.push({ icon: 'share', title: won || daily ? '分享战绩' : '邀好友来守',
-        status: withGifts && canClaimDailyNoteGift(profile) && window.xhs?.miniTool?.postNote ? '发笔记领 10 连抽' : '', run: shareResult });
-      if (!window.xhs && !withdrawn && !isDevSandbox()) {
-        const tapShare = tapTap?.resultShareAction(() => panels.effects.toast('暂时无法打开分享'));
-        if (tapShare) links.push(tapShare);
-      }
+      const share = sharing.action('battle', {
+        profile,
+        result: { daily, won, withdrawn, place: activePost.name, cleared,
+          total: WAVES.length, kills, earnedStars, firstIslandLight },
+        onReward: () => launchBonusTenPull('note10', showResult),
+      });
+      if (share) links.push(share);
       if (window.xhs && !profile.followGiftClaimed) links.push({ icon:'gift', title: '关注作者',
         status: withGifts && canClaimFollowGift(profile) ? '领 10 连抽' : '获取新据点与更新',
         run: () => openFollowGuide({ profile, onClaimGift: () => launchBonusTenPull('follow10', showResult) }) });
@@ -2499,7 +2499,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
       setBattleRoute(activePost.id);
       startRun();
     });
-  });
+  }, sharing);
   nextFocus=Math.min(9,profile.cleared);
   const cp = loadRunCheckpoint();
   if (!profile.cleared) {
