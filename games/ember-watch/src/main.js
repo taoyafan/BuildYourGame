@@ -2504,7 +2504,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
       setBattleRoute(activePost.id);
       startRun();
     });
-  }, sharing);
+  }, sharing, launchBonusTenPull);
   nextFocus=Math.min(9,profile.cleared);
   const cp = loadRunCheckpoint();
   if (!profile.cleared) {

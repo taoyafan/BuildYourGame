@@ -2,6 +2,14 @@ import { canClaimDailyShareGift } from './expedition.js';
 
 const ignore = () => {};
 const idString = value => typeof value === 'string' ? value.trim() : '';
+const REWARD_TITLE = '分享领 10 连抽';
+const REWARD_SCENE = 'source=share-reward';
+const shareMessage = result => idString(typeof result === 'string' ? result : result?.errMsg);
+const shareFailed = message => /:(?:fail|cancel)(?::|\s|$)/.test(message);
+const errorCode = result => {
+  const code = String(result?.errno ?? result?.errNo ?? '');
+  return /^-?\d{1,10}$/.test(code) ? '（代码 ' + code + '）' : '';
+};
 const SHARE_SOURCES = new Map([
   ['battle', 'settlement'],
   ['achievement', 'achievement'],
@@ -14,8 +22,8 @@ function openShareboard(sdk, templateId, sceneParam, { opened, failed = ignore }
   try {
     sdk.showShareboard({ templateId, sceneParam, success: opened, fail: failed });
     return true;
-  } catch {
-    failed();
+  } catch (error) {
+    failed(error);
     return false;
   }
 }
@@ -66,12 +74,14 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
   const rewardTemplate = idString(config?.shareRewardTemplateId);
   const ordinaryTemplates = new Set([battleTemplate, ...Object.values(templates || {}).map(idString)]);
   const save = posterSaver(sdk);
-  let listening = false, activeReward = null, sequence = 0;
+  let listening = false, activeReward = null;
 
   function cancelReward(attempt = activeReward) {
     if (!attempt || attempt !== activeReward) return false;
     activeReward = null;
     clearTimeout(attempt.timeout);
+    clearTimeout(attempt.openTimeout);
+    clearTimeout(attempt.resumeTimeout);
     return true;
   }
 
@@ -79,18 +89,31 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
     if (!attempt || attempt !== activeReward) return false;
     const templateId = idString(result?.templateId);
     if (templateId && templateId !== rewardTemplate) return false;
-    let scene = idString(result?.sceneParam);
+    let scene = idString(result?.sceneParam ?? result?.query?.sceneParam);
     if (scene.includes('%')) try { scene = decodeURIComponent(scene); } catch {}
-    if (!scene) return true; // Some hosts only return the share result, not the scene.
-    if (scene === attempt.sceneParam || scene === 'source=share-reward') return true;
-    return false;
+    // Some hosts only return the share result, not the scene.
+    return !scene || scene === REWARD_SCENE;
+  }
+
+  function failReward(attempt, result) {
+    if (!cancelReward(attempt)) return;
+    const cancelled = /:cancel(?:\b|$)/.test(shareMessage(result));
+    attempt.feedback(cancelled ? '已取消分享，今日奖励仍可领取' :
+      'TapTap 未确认分享成功' + errorCode(result) + '，未扣今日次数', '可重试');
   }
 
   function grantReward(attempt, result) {
     if (!matchesAttempt(attempt, result) || !cancelReward(attempt)) return;
-    if (isShareBlocked() || !canClaimDailyShareGift(attempt.profile)) return;
-    if (attempt.grant('share10')) attempt.afterGrant?.();
-    else attempt.onFailure('暂时领不了分享奖励，请稍后重试');
+    if (isShareBlocked() || !canClaimDailyShareGift(attempt.profile)) {
+      attempt.feedback('今天的分享十连已领取', '今日已领');
+      return;
+    }
+    if (attempt.grant('share10')) {
+      attempt.feedback('10 连抽已发放', '已发放');
+      attempt.afterGrant?.();
+    } else {
+      attempt.feedback('分享已确认，但暂时无法开奖，请稍后重试', '可重试');
+    }
   }
 
   // Some hosts deliver the result to the listener. Others first ask for a
@@ -99,61 +122,85 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
   function onShareMessage(result, provideOptions) {
     const attempt = activeReward;
     if (!matchesAttempt(attempt, result)) return;
-    const message = idString(result?.errMsg);
+    const message = shareMessage(result);
     const positive = /^(?:onShareMessage|onShareAppMessage|shareAppMessage):ok$/.test(message);
-    const negative = /^(?:onShareMessage|onShareAppMessage|shareAppMessage):(?:fail|cancel)(?::|\s|$)/.test(message);
-    if (negative) {
-      cancelReward(attempt);
-      return;
-    }
-    if (positive && typeof provideOptions !== 'function') {
-      grantReward(attempt, result);
-      return;
-    }
+    if (shareFailed(message)) return failReward(attempt, result);
+    if (positive) return grantReward(attempt, result);
     if (!idString(result?.channel) && typeof provideOptions !== 'function') return;
     const callbacks = {
-      success: outcome => {
-        const completion = idString(outcome?.errMsg);
-        if (/:(?:fail|cancel)(?::|\s|$)/.test(completion)) cancelReward(attempt);
-        else grantReward(attempt, outcome);
-      },
-      fail: () => cancelReward(attempt),
+      success: outcome => shareFailed(shareMessage(outcome)) ? failReward(attempt, outcome) : grantReward(attempt, outcome),
+      fail: outcome => failReward(attempt, outcome),
     };
     if (typeof provideOptions === 'function') provideOptions(callbacks);
     else return callbacks;
   }
 
+  function startListening() {
+    if (listening) return true;
+    const nativeListener = typeof sdk.onShareMessage === 'function' ? sdk.onShareMessage : sdk.onShareAppMessage;
+    if (typeof nativeListener !== 'function') return false;
+    // The API reference also documents an options-style success/fail listener.
+    const outcomes = {
+      success: result => shareFailed(shareMessage(result)) ? failReward(activeReward, result) : grantReward(activeReward, result),
+      fail: result => { if (matchesAttempt(activeReward, result)) failReward(activeReward, result); },
+    };
+    try {
+      nativeListener.call(sdk, Object.assign(onShareMessage, outcomes));
+    } catch {
+      try { nativeListener.call(sdk, outcomes); } catch { return false; }
+    }
+    listening = true;
+    return true;
+  }
+
+  function returningFromShare() {
+    const attempt = activeReward;
+    if (!attempt) return;
+    clearTimeout(attempt.resumeTimeout);
+    attempt.resumeTimeout = setTimeout(() => {
+      if (attempt === activeReward) attempt.feedback('TapTap 尚未确认成功，未扣今日次数；可重试', '未确认 · 可重试');
+    }, 4000);
+  }
+
+  const rewardSupported = rewardTemplate && !ordinaryTemplates.has(rewardTemplate) &&
+    typeof sdk.showShareboard === 'function' && startListening();
+  if (rewardSupported && typeof sdk.onShow === 'function') {
+    try { sdk.onShow(returningFromShare); } catch {}
+  }
+
   function rewardAction({ context, onFailure = ignore }) {
     const { profile, onReward: grant } = context;
-    if (!rewardTemplate || ordinaryTemplates.has(rewardTemplate) || isShareBlocked() ||
-        typeof sdk.showShareboard !== 'function' || typeof sdk.onShareMessage !== 'function' ||
+    if (!rewardSupported || isShareBlocked() ||
         typeof grant !== 'function' || !canClaimDailyShareGift(profile)) return null;
     return {
       icon: 'gift',
-      title: '分享成功领 10 连抽',
-      run(afterGrant) {
-        if (isShareBlocked() || !canClaimDailyShareGift(profile)) return;
-        if (activeReward) {
-          onFailure('正在等 TapTap 确认分享结果');
+      title: REWARD_TITLE,
+      run({ afterGrant, feedback = onFailure } = {}) {
+        if (isShareBlocked() || !canClaimDailyShareGift(profile)) {
+          feedback('今天的分享十连已领取', '今日已领');
           return;
         }
-        if (!listening) {
-          try {
-            sdk.onShareMessage(onShareMessage);
-            listening = true;
-          } catch {
-            onFailure();
-            return;
-          }
-        }
-        const sceneParam = 'source=share-reward&attempt=' + Date.now() + '-' + (++sequence);
-        const attempt = { profile, grant, afterGrant, onFailure, sceneParam };
+        // Ignore only a double-tap. A missing native reply must not block retries.
+        if (activeReward && Date.now() - activeReward.started < 800) return;
+        cancelReward();
+        const attempt = { profile, grant, afterGrant, feedback, started: Date.now() };
+        feedback('正在打开 TapTap 分享面板…', '正在打开…');
+        attempt.openTimeout = setTimeout(() => {
+          if (attempt === activeReward) feedback('TapTap 未确认打开面板；没弹出时可重试', '未确认 · 可重试');
+        }, 5000);
         attempt.timeout = setTimeout(() => {
-          if (cancelReward(attempt)) onFailure('TapTap 未回传分享结果，本次没有发放十连');
+          if (cancelReward(attempt)) feedback('TapTap 未回传分享结果，未扣今日次数；可重试', '未确认 · 可重试');
         }, 120000);
         activeReward = attempt;
-        return openShareboard(sdk, rewardTemplate, sceneParam, {
-          failed: () => { if (cancelReward(attempt)) onFailure(); },
+        return openShareboard(sdk, rewardTemplate, REWARD_SCENE, {
+          opened: () => {
+            if (attempt !== activeReward) return;
+            clearTimeout(attempt.openTimeout);
+            feedback('发出卡片后回到游戏，等 TapTap 确认', '等待分享结果');
+          },
+          failed: result => {
+            if (cancelReward(attempt)) feedback('TapTap 未能打开领抽分享面板' + errorCode(result) + '；可重试', '未打开 · 可重试');
+          },
         });
       },
     };

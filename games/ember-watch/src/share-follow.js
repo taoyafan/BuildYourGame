@@ -70,6 +70,7 @@ function ensureShareModalDom() {
       <div class="share-poster-wrap">
         <img id="share-poster-img" alt="战绩海报预览" />
       </div>
+      <p class="social-status" id="share-reward-progress" hidden></p>
       <div class="share-actions">
         <button type="button" class="share-act primary" id="share-act-note">
           <span class="sa-title">发笔记</span>
@@ -80,7 +81,7 @@ function ensureShareModalDom() {
           <span class="sa-sub">游戏卡片</span>
         </button>
         <button type="button" class="share-act" id="share-act-reward" hidden>
-          <span class="sa-title">分享领十连</span>
+          <span class="sa-title">分享领 10 连抽</span>
           <span class="sa-sub">成功分享后领取</span>
         </button>
         <button type="button" class="share-act" id="share-act-comment">
@@ -124,18 +125,36 @@ export async function openSharePoster(payload, { footer, share, reward, save, on
   modal.onclick = event => { if (event.target === modal) close(); };
   el('share-modal-title').textContent = payload.modalTitle;
   el('share-poster-img').src = dataUrl;
-  el('share-bonus-bar').classList.toggle('hidden', !reward);
-  el('share-bonus-bar').textContent = reward ? '点「分享领十连」，TapTap 确认成功后自动抽奖' : '';
+  const bonus = el('share-bonus-bar');
+  bonus.classList.toggle('hidden', !reward);
+  bonus.textContent = reward ? '点「分享领 10 连抽」，TapTap 确认成功后自动开奖' : '';
   el('share-confirm-box').classList.add('hidden');
   el('share-act-note').hidden = true;
   el('share-act-comment').hidden = true;
   const card = el('share-act-card');
+  const rewardButton = el('share-act-reward');
+  const rewardDetail = rewardButton.querySelector('.sa-sub');
+  const progress = el('share-reward-progress');
+  const showProgress = (message, detail = '成功分享后领取') => {
+    progress.hidden = !message;
+    progress.textContent = message;
+    rewardDetail.textContent = detail;
+  };
   card.hidden = !share;
   card.querySelector('.sa-title').textContent = reward ? '仅分享' : '邀好友';
-  card.querySelector('.sa-sub').textContent = reward ? '不领取十连' : '游戏卡片';
-  card.onclick = share ? () => share() : null;
-  el('share-act-reward').hidden = !reward;
-  el('share-act-reward').onclick = reward ? () => reward(close) : null;
+  card.querySelector('.sa-sub').textContent = reward ? '不领取 10 连抽' : '游戏卡片';
+  card.onclick = share ? () => {
+    if (reward) showProgress('「仅分享」不领 10 连抽');
+    share();
+  } : null;
+  const currentPoster = () => rewardButton.onclick === runReward && !modal.classList.contains('hidden');
+  const runReward = () => reward({
+    afterGrant: () => { if (currentPoster()) close(); },
+    feedback: (message, detail) => { if (currentPoster()) showProgress(message, detail); },
+  });
+  showProgress('');
+  rewardButton.hidden = !reward;
+  rewardButton.onclick = reward ? runReward : null;
   const saveButton = el('share-act-save');
   saveButton.classList.toggle('hidden', !save);
   saveButton.onclick = save ? async () => {
@@ -186,6 +205,8 @@ async function openShareModal(payload, { profile, onNoteReward, onFailure } = {}
   modal.querySelector('#share-modal-close').onclick = null;
   modal.onclick = null;
   modal.querySelector('#share-act-reward').hidden = true;
+  modal.querySelector('#share-act-reward').onclick = null;
+  modal.querySelector('#share-reward-progress').hidden = true;
   btnNote.hidden = !caps.note;
   btnCard.querySelector('.sa-title').textContent = '邀好友';
   btnCard.querySelector('.sa-sub').textContent = '游戏卡片';

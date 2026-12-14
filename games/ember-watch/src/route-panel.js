@@ -79,7 +79,7 @@ function button(parent, label, action, cls, disabled = false) {
   return b;
 }
 
-export function routePanel(p, select, launch, sharing) {
+export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
   let selected = 0, page = 'map', group = 'all', supplyTab = 'armory', supplyStep = 0, busy = false, message = '';
@@ -701,8 +701,16 @@ export function routePanel(p, select, launch, sharing) {
           });
         }, 'gacha-bonus-btn');
       }
-      const shareReward = sharing?.rewardAction('progress', { profile: p, onReward: runRecruit });
-      if (shareReward) button(bonusRow, shareReward.title, () => shareReward.run(), 'gacha-bonus-btn');
+      const shareReward = sharing?.rewardAction('progress', {
+        profile: p,
+        onReward: mode => mode === 'share10' ? launchBonusTenPull?.(mode) : runRecruit(mode),
+      });
+      if (shareReward) {
+        const shareStatus = element(recBox, 'p', '', 'social-status');
+        button(bonusRow, shareReward.title, () => shareReward.run({
+          feedback: message => { shareStatus.textContent = message; },
+        }), 'gacha-bonus-btn');
+      }
       if (!bonusRow.children.length) bonusRow.remove();
 
       if (window.xhs && drawn && !canClaimFollowGift(p) && !p.followGiftClaimed) {
