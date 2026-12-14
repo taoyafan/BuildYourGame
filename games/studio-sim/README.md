@@ -4,7 +4,7 @@
 
 ## 运行与构建
 
-唯一的正式版本是 [Cocos Creator 竖屏版](creator/README.md)，同一套界面与经营逻辑构建 H5、微信、抖音与 TapTap 小游戏。浏览器试玩使用 H5 构建产物，需通过 HTTP 服务打开。构建命令、机器环境与验证约定见 [AGENTS.md](AGENTS.md)。
+唯一的正式版本是 [Cocos Creator 竖屏版](creator/README.md)，同一套界面与经营逻辑构建 H5、微信、抖音与 TapTap 小游戏。浏览器试玩使用 H5 构建产物，需通过 HTTP 服务打开。构建命令与验证约定见 [AGENTS.md](AGENTS.md)，本机工具路径见 [hosts/](../../hosts/)。
 
 ## 文档
 
@@ -16,6 +16,6 @@
 
 ## 开发约定
 
-不保留自动化测试文件；日常改动用语法检查、浏览器试玩或微信开发者工具验证，确需临时脚本只用临时文件，验证后删除，不提交。详见 [AGENTS.md](AGENTS.md)。
+通用验证、测试与文档规范见根目录 [AGENTS.md](../../AGENTS.md)，本工程专属约定见 [AGENTS.md](AGENTS.md)。
 
 图标来自 Lucide v0.468.0（ISC），授权原文见 [creator/tools/vendor/lucide.LICENSE](creator/tools/vendor/lucide.LICENSE)。

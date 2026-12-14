@@ -10,7 +10,6 @@ npm --prefix games/ember-watch install
 npm --prefix games/ember-watch run build:xhs
 npm --prefix games/ember-watch run build:taptap
 npm --prefix games/ember-watch run build:wechat
-node --test games/ember-watch/test/canvas-ui.test.mjs games/ember-watch/test/taptap-bridge.test.mjs
 ```
 
 用任意静态服务器托管 `games/ember-watch` 目录后访问：

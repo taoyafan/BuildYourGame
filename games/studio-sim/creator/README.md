@@ -4,7 +4,7 @@ Creator 3.8.8 手机竖屏工程，本项目唯一的主版本。构建 H5、微
 
 ## 运行与构建
 
-1. 安装 Cocos Creator 3.8.8，在仓库根目录执行 `npm --prefix creator ci` 与 `npm --prefix creator run prepare:assets`。
+1. 安装 Cocos Creator 3.8.8，在 `games/studio-sim/` 目录执行 `npm --prefix creator ci` 与 `npm --prefix creator run prepare:assets`。
 2. 用 Creator 打开本目录与 [assets/Studio.scene](assets/Studio.scene)，浏览器预览；桌面浏览器可用设备模拟查看 390 × 844 竖屏。
 3. 构建：`npm --prefix creator run build:web | build:wechat | build:douyin | build:tap`，产物在 `build/`，日志在 `temp/`。环境变量、退出码与产物验证见 [AGENTS.md](../AGENTS.md)。
 
