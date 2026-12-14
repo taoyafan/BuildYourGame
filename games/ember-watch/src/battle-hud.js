@@ -1,4 +1,4 @@
-import { waveMarkers, box, gradient, iconAt, coinAt, gem, sans, serif } from './canvas-art.js';
+import { waveMarkers, box, gradient, iconAt, coinAt, recruitTicketAt, gem, sans, serif } from './canvas-art.js';
 
 const ivory = '#fff1ce';
 const gold = '#ffda8f';
@@ -57,12 +57,27 @@ export function drawAtlasHud(g, view, model) {
     }
   });
   g.font = 'bold 13px ' + sans;
-  const cw = Math.min(w-211,Math.max(56,36+g.measureText(model.coins).width));
-  const x = w-96-cw;
-  pill(g,x,cy-14,cw,28,'rgba(239,192,100,.52)');
-  coinAt(g,x+15,cy,16);
-  g.fillStyle = gold;
-  g.fillText(model.coins,x+27,cy,cw-34);
+  const units=[
+    {value:String(model.coins||0),color:gold,edge:'rgba(239,192,100,.52)',icon:coinAt},
+    {value:String(model.tickets||0),color:'#c1f4ec',edge:'rgba(130,216,220,.62)',icon:recruitTicketAt},
+  ];
+  const widths=units.map(unit=>Math.min(82,Math.max(51,32+g.measureText(unit.value).width)));
+  const split=w-96-(widths[0]+widths[1]+6)<119;
+  let right=w-94;
+  units.forEach((unit,i)=>{
+    const ww=widths[i], fallback=split&&i;
+    if(fallback) right=w-14;
+    const x=right-ww;
+    let y=fallback?top+54:cy;
+    const follow=fallback&&controls[2];
+    if(follow&&x<follow.x+follow.w&&right>follow.x&&y-13<follow.y+follow.h&&y+13>follow.y)
+      y=follow.y+follow.h+15;
+    pill(g,x,y-13,ww,26,unit.edge);
+    unit.icon(g,x+14,y,17);
+    g.fillStyle=unit.color;
+    g.fillText(unit.value,x+25,y,ww-29);
+    right=x-6;
+  });
   g.restore();
   return controls;
 }

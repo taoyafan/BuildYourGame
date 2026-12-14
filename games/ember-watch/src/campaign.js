@@ -290,14 +290,14 @@ for (const post of OUTPOSTS) {
 }
 
 const THREAT_TAGS = [
-  {icon:'trophy',title:'狼王',matches:w=>w.type==='boss'},
-  {icon:'spike_barricade',title:'啃障',matches:w=>w.type==='breaker'},
-  {icon:'arbalest',title:'重甲',matches:w=>w.type==='armor'},
-  {icon:'drummer',title:'呼援',matches:w=>w.type==='howler'},
-  {icon:'swift_throw',title:'快狼',matches:w=>w.type==='strafe' || w.speed>=8.3},
-  {icon:'spear',title:'精英',matches:w=>w.type==='elite'||w.type==='alpha'},
+  {wolf:'boss',title:'狼王',matches:w=>w.type==='boss'},
+  {wolf:'breaker',title:'啃障狼',matches:w=>w.type==='breaker'},
+  {wolf:'armor',title:'披甲兽',matches:w=>w.type==='armor'},
+  {wolf:'howler',title:'嚎叫狼',matches:w=>w.type==='howler'},
+  {wolf:'swift',title:'快狼',matches:w=>w.type==='strafe' || (w.type==='straight'&&w.speed>=8.3)},
+  {wolf:'elite',title:'赤眸精英',matches:w=>w.type==='elite'||w.type==='alpha'},
 ];
 export function nextWaveThreats(wave) {
-  return wave ? THREAT_TAGS.filter(tag=>wave.spawns.some(tag.matches)).slice(0,4)
-    .map(({icon,title})=>({icon,title})) : [];
+  return wave ? THREAT_TAGS.map(({wolf,title,matches})=>({wolf,title,count:wave.spawns.filter(matches).length}))
+    .filter(item=>item.count>0) : [];
 }

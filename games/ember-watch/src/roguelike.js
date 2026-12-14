@@ -101,7 +101,11 @@ export const SYNERGIES = [
     ready:has=>has('collector')||has('crow_scout') },
 ];
 export const availableSynergies = deployed => SYNERGIES.filter(card=>card.ready(id=>deployed.has(id)));
-const basic = (id,name,unit,cost,levels,description) => early(id,name,'基础强化',cost,levels,description,unit,'normal','basic');
+const basicIcons={swift_throw:'swift_throw',rapid_pierce:'rapid_pierce',spear_pouch:'spear_pouch',
+  torch_thrower_training:'torch_haste'};
+const basic = (id,name,unit,cost,levels,description) => ({
+  ...early(id,name,'基础强化',cost,levels,description,unit,'normal','basic'),icon:basicIcons[id]||unit,
+});
 export const UPGRADE_CARDS = [
   basic('swift_throw','疾风连掷','spear',8,1,'缩短每次取矛间隔，便于短按快投。'),
   basic('rapid_pierce','极速蓄力','spear',11,1,'缩短蓄满时间，满蓄矛可贯穿 4 只狼。'),
@@ -117,8 +121,8 @@ export const UPGRADE_CARDS = [
     choices:choices.map(([id,name,desc])=>({id,name,desc})),
   })),
   ...SYNERGIES.map(c=>({...early(c.id,c.name,'联动',c.cost,1,c.desc,c.unit,'synergy','synergy'),ready:c.ready})),
-  early('sharp_spear','锋锐磨矛','余量强化',14,9,'标枪直击伤害 +1，爆炸伤害 +0.5。','spear','normal','fallback'),
-  early('war_rally','全军鼓舞','余量强化',14,9,'同伴攻击频率提高 10%。','drummer','normal','fallback'),
+  early('sharp_spear','锋锐磨矛','余量强化',14,9,'标枪直击伤害 +1，爆炸伤害 +0.5。','sharp_spear','normal','fallback'),
+  early('war_rally','全军鼓舞','余量强化',14,9,'同伴攻击频率提高 10%。','war_rally','normal','fallback'),
 ];
 export const CAMP_CARDS = new Map(UPGRADE_CARDS.map(card=>[card.id,card]));
 export function getBuildInfo(id) {

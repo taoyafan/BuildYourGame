@@ -175,3 +175,87 @@ export function supplyLandscape(g,x,y,w,h,crate) {
   }
   g.restore();
 }
+
+function facet(g,points,fill,edge) {
+  g.beginPath();
+  for(let i=0;i<points.length;i+=2) {
+    if(i===0) g.moveTo(points[i],points[i+1]); else g.lineTo(points[i],points[i+1]);
+  }
+  g.closePath();g.fillStyle=fill;g.fill();
+  if(edge){g.strokeStyle=edge;g.stroke();}
+}
+
+// The ticket stays recognizable beside small prices: clipped corners, perforation and a silver beacon.
+export function recruitTicketAt(g,x,y,size=20) {
+  g.save();g.translate(x,y);g.scale(size/30,size/30);g.rotate(-.13);
+  g.lineWidth=1.15;
+  const shape=[-14,-6,-11,-10,11,-10,14,-6,11,-3,11,3,14,6,11,10,-11,10,-14,6,-11,3,-11,-3];
+  facet(g,shape,gradient(g,-10,20,'#b8f1ed','#418b9c'),'#dffff4');
+  facet(g,[-10,-7,-3,-7,-3,7,-10,7,-8,2,-8,-2],'#457c89');
+  g.fillStyle='#dbfff1';
+  for(let i=-6;i<=6;i+=4) g.fillRect(-3.4,i,1.1,1.5);
+  facet(g,[3,-6,5.3,-2.1,9.7,0,5.2,2.1,3,6,.7,2.1,-2,0,.8,-2.1],'#ecfff3');
+  facet(g,[3,-3,4,0,3,3,1.7,0],'#589694');
+  g.restore();
+}
+
+export function lockSealAt(g,x,y,size,locked) {
+  g.save();g.translate(x,y);g.scale(size/24,size/24);
+  const light=locked?'#ffe1a2':'#87b7c2',edge=locked?'#f4ca74':'#6898a3';
+  g.lineWidth=2.2;g.lineCap='round';
+  g.strokeStyle=edge;
+  g.beginPath();
+  g.moveTo(-5,-1);g.lineTo(-5,-4);
+  g.bezierCurveTo(-5,-11,5,-11,5,-4);
+  if(locked) g.lineTo(5,-1);
+  g.stroke();
+  box(g,-8,-2,16,12,3,locked?'#a27439':'#365465',light);
+  g.fillStyle=light;g.beginPath();g.arc(0,2,1.55,0,Math.PI*2);g.fill();
+  g.fillRect(-.65,2,1.3,3.4);
+  g.restore();
+}
+
+const WOLF_COLORS={
+  shade:['#7596ad','#263b58','#c5ebfa'],
+  swift:['#72cbd8','#28677c','#affffa'],
+  breaker:['#e4a660','#69413b','#ffe4ac'],
+  armor:['#d9e3ea','#52697d','#baf5ff'],
+  howler:['#6ea3db','#29367c','#9cc6ff'],
+  elite:['#e58085','#622d59','#ffc7bd'],
+  boss:['#fa9a9e','#642d46','#ffe1ad'],
+};
+export function wolfAt(g,kind,x,y,size=23) {
+  const paint=WOLF_COLORS[kind];
+  if (!paint) return;
+  g.save();g.translate(x,y);g.scale(size/30,size/30);g.lineWidth=.95;g.lineJoin='round';
+  const [edge,fur,eyes]=paint;
+  if(kind==='howler'){
+    g.strokeStyle=edge;g.globalAlpha=.65;
+    g.beginPath();g.arc(3,1,13,-.8,.9);g.stroke();
+    g.beginPath();g.arc(4,1,17,-.65,.75);g.stroke();g.globalAlpha=1;
+  }
+  if(kind==='swift'){
+    g.strokeStyle=edge;g.lineWidth=1.25;g.beginPath();
+    g.moveTo(-17,-5);g.lineTo(-11,-5);g.moveTo(-19,1);g.lineTo(-12,1);g.stroke();
+  }
+  if(kind==='boss'){
+    facet(g,[-12,-6,-16,-15,-10,-11,-8,-7],fur,edge);
+    facet(g,[12,-6,16,-15,10,-11,8,-7],fur,edge);
+  }
+  facet(g,[-12,-6,-12,-13,-5,-8,0,-9,5,-8,12,-13,12,-5,14,0,10,5,6,5,4,12,-4,12,-6,6,-11,5,-14,1],fur,edge);
+  facet(g,[-10,-9,-10,-5,-6,-6],'#bdc6cb');
+  facet(g,[10,-9,10,-5,6,-6],'#bdc6cb');
+  facet(g,[-8,4,-3,3,0,5,4,3,8,5,4,10,-4,10],edge);
+  facet(g,[-9,-2,-3,-1,-4,2,-8,1],eyes);
+  facet(g,[9,-2,3,-1,4,2,8,1],eyes);
+  facet(g,[-2,6,2,6,0,8],'#1e2836');
+  if(kind==='armor'){
+    facet(g,[-8,-7,0,-9,8,-7,6,-2,0,-3,-6,-2],'#a7bac9','#f2fbfc');
+    g.fillStyle='#4d6470';g.fillRect(-.7,-7.3,1.4,3.5);
+  }else if(kind==='breaker'){
+    facet(g,[-6,5,-3,6,-5,10],'#fff0bf');facet(g,[6,5,3,6,5,10],'#fff0bf');
+  }else if(kind==='elite'||kind==='boss'){
+    facet(g,[0,-13,2,-8,0,-4,-2,-8],eyes);
+  }
+  g.restore();
+}

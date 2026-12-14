@@ -1,6 +1,7 @@
 import { drawRecruitReveal } from './recruit-effects.js';
-import { waveMarkers, box, iconAt, gradient, gem, coinAt, serif, sans, supplyLandscape } from './canvas-art.js';
+import { waveMarkers, box, iconAt, gradient, gem, coinAt, recruitTicketAt, lockSealAt, wolfAt, serif, sans, supplyLandscape } from './canvas-art.js';
 import { ITEM_RARITY } from './expedition.js';
+import { buildSketch } from './build-visuals.js';
 
 const ink = '#eef1e9';
 const muted = '#b8c8c8';
@@ -256,7 +257,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const w = Math.min(85,g.measureText(value).width);
     const coins=value.endsWith('金币');
     if (coins) coinAt(g,right-w-13,baseline-5,16);
-    else if (value.endsWith('招募券')) ticketAt(g,right-w-14,baseline-5);
+    else if (value.endsWith('招募券')) recruitTicketAt(g,right-w-14,baseline-5,20);
     else gem(g,right-w-14,baseline-5,18);
     g.textAlign='right';
     label(value,right,baseline,coins ? gold : '#adebff',15,700,85);
@@ -295,19 +296,25 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   const turnMs=130, deliverySpeed=.6, glintMs=200;
   let arrivalFrame=0;
   function syncArrivals(next) {
-    if(next?.key!=='shop') { arrivals.clear(); return; }
-    // A purchase rebuilds the rows. Keep the timing of unchanged stock.
-    const ids=(next.rows || []).filter(row=>row.reserve && !row.sold).map(row=>row.icon);
-    for(const id of arrivals.keys()) if(!ids.includes(id)) arrivals.delete(id);
+    if(next?.key!=='shop') {
+      // A choice sheet or confirmation sits over the same stock. Finish any old flight;
+      // re-entering these rows is not evidence of a fresh delivery.
+      for (const arrival of arrivals.values()) arrival.done=true;
+      return;
+    }
+    const ids=(next.rows||[]).filter(row=>row.reserve&&!row.sold&&row.deliveryId!=null)
+      .map(row=>row.deliveryId);
+    const live=new Set(ids);
+    for(const id of arrivals.keys()) if(!live.has(id)) arrivals.delete(id);
     arrivalFrame=performance.now();
     let order=0;
-    // Dispatch the farthest item first so the others never overtake it.
     for(const id of ids.reverse()) {
       if(arrivals.has(id)) continue;
       arrivals.set(id,{elapsed:-115*order});
       order++;
     }
   }
+
   function drawDelivery({id,x,elapsed,duration}) {
     // Travel down the gutter, turning into this item's slot only in the last bend.
     const lane=Math.max(19,x-39);
@@ -372,19 +379,30 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     label(model.income || model.interestTip,mid,y+96,'#bfd1da',12,400,w-12);
     if (model.income && model.interestTip) label(model.interestTip,mid,y+124,'#abbdbc',12,400,w);
     const threats=model.threats||[];
-    if (threats.length || model.shopLocked) {
-      const at=y+113+(model.income && model.interestTip ? 22 : 0);
-      const items=threats.length?threats:[{icon:'lock',title:'已锁定'}];
-      const tw=Math.min(w-12,items.length*58+45), from=mid-tw/2;
-      box(g,from,at,tw,22,8,'#242c39','#615a5a');
-      label(threats.length?'下夜':'货架',from+22,at+15,'#e6cfa3',11,650,38);
-      items.forEach(({icon,title},i)=>{
-        const tx=from+49+i*(tw-45)/items.length;
-        iconAt(g,icon,tx,at+11,19);
-        label(title,tx+22,at+15,'#deebf1',11,600,34);
-      });
+    if(threats.length) {
+      const at=y+111+(model.income && model.interestTip ? 22 : 0);
+      const tw=Math.min(w-8,threats.length*49+44), from=mid-tw/2, cw=(tw-40)/threats.length;
+      box(g,from,at,tw,26,9,'#182532','#56677c');
+      label('下夜',from+21,at+18,'#ccb78e',11,700,37);
+      for(const [i,{wolf,title,count}] of threats.entries()){
+        const center=from+40+(i+.5)*cw;
+        if(i>0){g.fillStyle='#3d4c5e';g.fillRect(center-cw/2-1,at+6,1,14);}
+        wolfAt(g,wolf,center-cw*.20,at+13,23);
+        label('×'+count,center+cw*.27,at+18,'#f5e5c7',12,750,cw*.55);
+      }
     }
     g.textAlign='left';
+    if (model.shopLock) {
+      const action=model.shopLock, locked=model.shopLocked;
+      const x=left+w-80, ly=y+16, lw=73, lh=29;
+      const pressed=gesture?.target===action.run && !gesture.drag;
+      box(g,x,ly,lw,lh,13,pressed?'#52665d':locked?'#4c3f29':'#172b3d',
+        locked?'#f0c26a':'#6c879b');
+      lockSealAt(g,x+16,ly+14,18,locked);
+      label(action.title,x+28,ly+19,locked?'#ffe4a1':action.disabled?'#8ca0aa':'#d0e6ea',12,750,lw-29);
+      if(locked) label('未购保留',x+12,ly+43,'#ffe1a3',10,700,62);
+      if(!action.disabled) hits.push({x:x-5,y:ly-6,right:x+lw+4,bottom:ly+lh+6,run:action.run});
+    }
   }
 
   function campControls(actions,withdraw,left,y,w) {
@@ -422,15 +440,6 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     }
   }
 
-  function ticketAt(g,x,y) {
-    g.save();
-    box(g,x-8,y-6,16,12,2,'#416c73','#90e5dc');
-    g.strokeStyle='#c6faf1';
-    g.beginPath();g.moveTo(x-2,y-4);g.lineTo(x-2,y+4);g.stroke();
-    g.fillStyle='#bbf2e5';g.fillRect(x,y-1,4,2);
-    g.restore();
-  }
-
   function offerPrice(row, x, cy) {
     const mid=x+priceWidth/2, coins=row.currency==='gold', tickets=row.currency==='ticket';
     if (row.sold) {
@@ -447,7 +456,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const amount=String(row.price);
     type(15,700);
     const numW=Math.min(32,g.measureText(amount).width);
-    const icon=coins ? coinAt : tickets ? ticketAt : gem;
+    const icon=coins ? coinAt : tickets ? recruitTicketAt : gem;
     icon(g,mid-(numW+5)/2,cy,17);
     label(amount,mid+(22-numW)/2,cy+5,row.disabled ? '#efa98b' : tint,15,700,32);
   }
@@ -460,10 +469,11 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const tierLine=evolution?'#c99850':synergy?'#947ac2':'';
     const tierPaint=evolution?gradient(g,y,h,'#383128','#242937'):
       synergy?gradient(g,y,h,'#302f4e','#172f3a'):null;
-    const border=pressed ? '#80a6a3' : tierLine || (row.disabled ? '#35474c' : camp ? '#3c5672' : '#496264');
+    const border=pressed ? '#80a6a3' : row.held?'#ae8a4f':tierLine || (row.disabled ? '#35474c' : camp ? '#3c5672' : '#496264');
     box(g,left+.5,y+1,w-1,h-2,12,pressed?'#28434b':tierPaint || (row.disabled?'#18282e':camp?'#101e31':'#152b34'),border);
+    if(row.held) box(g,left+1,y+11,3,h-22,1.5,'#d6ae60');
     box(g,left+9,cy-22,44,44,8,sigil(row,cy-22,44,'#10232b'),edge(row));
-    const arrival=camp && row.reserve && !row.sold && arrivals.get(row.icon);
+    const arrival=camp && row.reserve && !row.sold && arrivals.get(row.deliveryId);
     let inTransit=false;
     if(arrival && !arrival.done && wagon && typeof requestAnimationFrame==='function'){
       const {elapsed}=arrival;
@@ -509,6 +519,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     }
     if (row.dot) redDot(left+52,cy-20);
     offerPrice(row,priceX,cy);
+    if(row.held) lockSealAt(g,left+w-12,y+12,12,true);
     register(row,left,y,w,h);
   }
 
@@ -736,7 +747,9 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     if (row.unlock) return {row,h:row.status ? 198 : 178};
     if (row.caption) return {row,h:row.link ? 32 : 23};
     if (row.damage) return {row,h:43};
-    if (row.formation) return {row,h:29};
+    if(row.buildGuide) return {row,h:65};
+    if(row.buildChoices) return {row,h:139};
+    if(row.buildLink) return {row,h:49};
     if (row.cells) {
       if (row.channels) return {row,h:64};
       if (row.choices) return {row,h:165};
@@ -756,7 +769,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     }
     if (row.recruitShare) return {row,h:44};
     if (row.stage) return {row,h:row.fx ? 200 : 76};
-    if (row.summary) return {row,h:row.detail ? 78 : 58};
+    if (row.summary) return {row,h:58+(row.rewards?.length?43:0)+(row.detail?19:0)};
     if (row.image) return {row,h:Math.min(316,Math.round(inner*row.image.naturalHeight/row.image.naturalWidth))+8};
     if (row.price != null) {
       type(13);
@@ -839,7 +852,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const mapH = map ? (intel.length+rewards.length)*20+4 : 0;
     const bodyH = intro.length ? intro.length*19+9 : 0;
     let listHeight = bodyH+rows.reduce((sum,r)=>sum+r.h+7,0);
-    const headerH = camp ? 117 + (model.income && model.interestTip ? 22 : 0) + (model.threats?.length || model.shopLocked ? 28 : 0) : 55;
+    const headerH = camp ? 117 + (model.income && model.interestTip ? 22 : 0) + (model.threats?.length ? 28 : 0) : 55;
     const header = (map ? 45 : result ? (model.stars ? 84 : 53) : headerH)+mapH+(pin ? fixedHeight : 0);
     const panelH = pack ? available : supply ? Math.min(available,662) : Math.min(available,header+listHeight+footer);
     const landscape = supply && rows.find(item=>item.row.stage && !item.row.fx);
@@ -947,7 +960,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
               const pressed=gesture?.target===cell.run&&!gesture.drag;
               const edgeColor=i?'#87c8d5':'#e6b879',textColor=i?'#c8eff2':'#ffe7a9';
               box(g,cx+.5,cursor+1,cw-1,h-2,12,pressed?'#38505b':gradient(g,cursor,h,i?'#243b56':'#483a31','#172635'),edgeColor);
-              iconAt(g,cell.icon,mid,cursor+33,49);
+              if(!buildSketch(g,cx+8,cursor+8,cw-16,48,cell.icon,cell.variant,i?'cool':'warm'))
+                iconAt(g,cell.icon,mid,cursor+33,49);
               g.textAlign='center';
               label(cell.title,mid,cursor+72,textColor,17,750,cw-12);
               lines[i].forEach((line,j)=>label(line,mid,cursor+94+18*j,'#e3e9eb',13,500,cw-16));
@@ -1016,16 +1030,36 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
               button(cell,cx,cursor,cw,h,'tab',cell.title,true);
             }
           });
-        } else if (row.formation) {
-          const tags=row.tags||[];
-          box(g,left+.5,cursor+1,inner-1,h-2,8,'#182d3c','#585879');
-          label('可联动',left+9,cursor+19,'#bbd7e9',12,700,44);
-          tags.forEach((name,i)=>{
-            const sw=(inner-58)/tags.length, x=left+53+i*sw;
-            g.fillStyle=i%2?'#ad96db':'#79ddcd';
-            g.beginPath();g.arc(x+4,cursor+14,2.6,0,Math.PI*2);g.fill();
-            label(name,x+10,cursor+19,'#e2e4fb',11,550,sw-11);
+        } else if (row.buildGuide) {
+          box(g,left+.5,cursor+1,inner-1,h-2,10,gradient(g,cursor,h,'#203d47','#152b3a'),'#536e76');
+          iconAt(g,row.icon,left+31,cy,47);
+          label(row.role,left+61,cursor+27,'#eaf6ee',15,750,inner-129);
+          label(row.condition,left+61,cursor+47,'#b8d1d7',12,550,inner-129);
+          row.basics.forEach((id,i)=>{
+            const x=right-17-(row.basics.length-i-1)*25;
+            box(g,x-12,cy-13,24,26,5,'#101f2b','#637c84');
+            iconAt(g,id,x,cy,23);
           });
+        } else if (row.buildChoices) {
+          const gap=8,cw=(inner-gap)/2;
+          g.textAlign='center';
+          label('营地进阶 · 二选一',left+inner/2,cursor+14,'#d5c38e',12,700,inner);
+          row.choices.forEach((choice,i)=>{
+            const x=left+i*(cw+gap), mid=x+cw/2;
+            box(g,x+.5,cursor+23,cw-1,112,10,i?'#203949':'#3a3432',i?'#79adbd':'#bd965a');
+            buildSketch(g,x+8,cursor+30,cw-16,55,row.unit,choice.id,i?'cool':'warm');
+            label(choice.name,mid,cursor+103,i?'#cef4fc':'#ffe3b3',15,790,cw-12);
+            label(choice.caption,mid,cursor+123,'#d2dfde',11,550,cw-12);
+          });
+          g.textAlign='left';
+        } else if (row.buildLink) {
+          box(g,left+.5,cursor+1,inner-1,h-2,9,'#282e45','#6c648e');
+          iconAt(g,row.left,left+20,cy,26);
+          label('+',left+35,cy+4,'#b8b1e5',12,700,13);
+          if(row.right==='crystal') gem(g,left+57,cy,18);
+          else iconAt(g,row.right,left+58,cy,26);
+          label('搭配示例',left+83,cursor+18,'#d8cff7',11,750,inner-94);
+          label(row.effect,left+83,cursor+37,'#cbdde4',12,550,inner-95);
         } else if (row.damage) {
           const labelColor=row.mvp?'#ffe4a5':'#d0e6e7', barW=inner-55;
           if(row.icon) iconAt(g,row.icon,left+13,cursor+19,22);
@@ -1086,15 +1120,32 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
             row.section ? gold : muted,row.section ? 14 : 13,row.section ? 650 : 400,inner));
           g.textAlign='left';
         } else if (row.summary) {
-          box(g,left,cursor+1,inner,55,7,'#11262c','#425346');
+          box(g,left,cursor+1,inner,51,8,'#11262c','#425346');
           g.textAlign='center';
+          const statWidth=inner/row.stats.length;
           row.stats.forEach(([name,value],i)=>{
-            const mx=left+(i+.5)*inner/3;
-            if (i) { g.fillStyle='#425658'; g.fillRect(left+i*inner/3,cursor+12,1,32); }
-            label(name,mx,cursor+20,muted,12,450,inner/3-6);
-            label(String(value),mx,cursor+43,i===2 ? gold : ink,17,700,inner/3-16);
+            const mx=left+(i+.5)*statWidth;
+            if (i) { g.fillStyle='#425658';g.fillRect(left+i*statWidth,cursor+11,1,30); }
+            label(name,mx,cursor+20,muted,12,450,statWidth-6);
+            label(String(value),mx,cursor+41,ink,17,700,statWidth-16);
           });
-          if (row.detail) label(row.detail,width/2,cursor+73,gold,12,550,inner);
+          if(row.rewards?.length){
+            const gap=7,rw=(inner-gap*(row.rewards.length-1))/row.rewards.length, ry=cursor+59;
+            row.rewards.forEach(({currency,title,value},i)=>{
+              const x=left+i*(rw+gap), ticket=currency==='ticket';
+              box(g,x,ry,rw,34,9,ticket?'#1c3a44':'#3c3428',ticket?'#61adb3':'#957a4a');
+              const draw=ticket?recruitTicketAt:coinAt;
+              draw(g,x+17,ry+17,22);
+              g.textAlign='left';
+              label(title,x+32,ry+22,ticket?'#c6f6eb':'#ffdfa0',12,650,rw-65);
+              g.textAlign='right';
+              label('+'+value,x+rw-9,ry+23,ticket?'#b2f7ea':'#ffe4a5',17,780,rw-57);
+            });
+          }
+          if (row.detail) {
+            g.textAlign='center';
+            label(row.detail,width/2,cursor+(row.rewards?.length?113:72),gold,12,550,inner);
+          }
           g.textAlign='left';
         } else if (row.image) {
           const iw=Math.min(inner,(h-8)*row.image.naturalWidth/row.image.naturalHeight);
@@ -1135,7 +1186,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           if (row.info) {
             const infX=right-46;
             box(g,infX+2,cursor+5,39,25,7,'#193a42','#50948f');
-            label('详情',infX+8,cursor+22,'#c7e9df',12,650,30);
+            label(row.info.title,infX+8,cursor+22,'#c7e9df',12,650,30);
             register(row.info,infX,cursor,46,39);
           }
           register(row,left,cursor,inner,h);

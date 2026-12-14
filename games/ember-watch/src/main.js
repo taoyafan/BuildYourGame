@@ -591,7 +591,7 @@ function carriedPlans() {
   return runPlan==='spike_barricade' && !ownedUpgrades[runPlan]
     ? [runPlan,...profile.blueprints] : profile.blueprints;
 }
-let shopLocked = false, shopVisit = 0;
+let shopLocked = false, shopVisit = 0, offerSerial = 0;
 let shopRefreshCost = SHOP_REFRESH_BASE;
 
 let torchThrower = null;
@@ -1363,7 +1363,7 @@ function rollShopOffers(previous = [], held = []) {
     const card=CAMP_CARDS.get(id);
     const prior=preserved.find(offer=>offer.card.id===id);
     const cost=getCardPrice(card);
-    return {card,price:prior?.price ?? (id===lesson?Math.min(cost,Math.max(NIGHT_SALARY,embers)):cost),
+    return {card,deliveryId:prior?.deliveryId ?? ++offerSerial,price:prior?.price ?? (id===lesson?Math.min(cost,Math.max(NIGHT_SALARY,embers)):cost),
       level:ownedUpgrades[id]||0,sold:false};
   });
 }
@@ -1431,7 +1431,7 @@ function openShop(checkpoint = null) {
   }
   const saved = Array.isArray(checkpoint?.shopOffers) && checkpoint.shopOffers.length
     ? checkpoint.shopOffers.map(entry => ({
-      ...entry, card: CAMP_CARDS.get(entry?.id),
+      ...entry, deliveryId:++offerSerial, card: CAMP_CARDS.get(entry?.id),
     })) : [];
   if (saved.length && saved.every(o => o.card && Number.isFinite(o.price) && o.price >= 0 && Number.isInteger(o.level) && o.level >= 0)) {
     shopOffers = saved;
@@ -1470,7 +1470,7 @@ function renderShop() {
       key:'evolution-choice',title:offer.card.name,
       body:'二选一 · '+offer.price+' 晶石 · 本局有效',
       rows:[{evolutionChoices:true,cells:offer.card.choices.map(choice=>({
-        title:choice.name,detail:choice.desc,icon:offer.card.unit,run:()=>buy(offer,choice.id),
+        title:choice.name,detail:choice.desc,icon:offer.card.unit,variant:choice.id,run:()=>buy(offer,choice.id),
       }))}],
       actions:[{title:'返回营地',run:renderShop}],
     });
@@ -1480,8 +1480,8 @@ function renderShop() {
     const reserve=profile.party.slice(1).includes(card.id) || profile.blueprints.includes(card.id);
     const badge = card.maxStacks > 1 ? ` · Lv.${level + 1}` : '';
     return {
-      reserve,
-      icon: card.unit, title: card.name + badge, detail: card.desc(level), price, sold, tier:card.tier, tag:price<card.cost?'体验价':reserve?'后援':card.tag, missing:price-embers,
+      reserve, deliveryId:offer.deliveryId, held:shopLocked&&!sold,
+      icon: card.icon, title: card.name + badge, detail: card.desc(level), price, sold, tier:card.tier, tag:price<card.cost?'体验价':reserve?'后援':card.tag, missing:price-embers,
       status: sold ? '已购' : embers < price ? `${price} 晶石 · 尚缺 ${price - embers}` : `${card.tag} · ${price} 晶石`,
       disabled: sold || embers < price,
       run: () => card.choices ? chooseEvolution(offer) : buy(offer),
@@ -1503,13 +1503,15 @@ function renderShop() {
     });
   }
   const actions = [];
+  const stocked=()=>shopOffers.some(offer=>!offer.sold);
+  const shopLock=(daily || activePost.id>2 || profile.cleared>=4) && waveIndex+2<WAVES.length ? {
+    title:shopLocked?'锁货中':'锁货', disabled:!stocked(), run:()=>{
+      if (!canBuy()||!stocked()) return;
+      shopLocked=!shopLocked; afterPurchase();
+    },
+  } : null;
   if (daily || activePost.id > 2 || profile.cleared>=4) {
-    const available = canRefreshShop();
-    if (waveIndex + 2 < WAVES.length) actions.push({title:shopLocked?'已锁定':'锁定',selected:shopLocked,
-      disabled:!shopOffers.some(offer=>!offer.sold), run:()=>{
-        if (!canBuy() || !shopOffers.some(offer=>!offer.sold)) return;
-        shopLocked=!shopLocked; afterPurchase();
-      }});
+    const available=canRefreshShop();
     actions.push({
       title: '刷新',
       crystalCost: available ? shopRefreshCost : null,
@@ -1532,7 +1534,7 @@ function renderShop() {
     key: 'shop', title: '营地', balance: `${embers} 晶石`,
     subtitle: `${daily ? '挑战' : activePost.name} · ${waveIndex + 1}/${WAVES.length}`,
     waves: daily ? [] : WAVES, completed: waveIndex + 1,
-    threats:nextWaveThreats(WAVES[waveIndex+1]), shopLocked,
+    threats:nextWaveThreats(WAVES[waveIndex+1]), shopLocked, shopLock,
     ...campIncomeText(lastCampBreakdown, showInterestTip),
     rows, actions,
   });
@@ -2198,10 +2200,10 @@ function endRun(won, withdrawn=false) {
     const pick = first && activePost.id === 7 && !profile.armory.length;
     const rows = [];
     const bonus = endlessBonus ? `含首战 +${endlessBonus}` : firstPerfect ? `含首次满星 +${perfectBonus}` : '';
-    rows.push({ summary:true, title:'金币 +' + income, detail:bonus,
-      stats:[[daily ? '守住关数' : '守住夜数', cleared + ' / ' + WAVES.length], ['击退影狼', kills], ['获得金币', '+' + income]] });
+    rows.push({ summary:true, title:'本局结算', detail:bonus,
+      stats:[[daily ? '守住关数' : '守住夜数', cleared + ' / ' + WAVES.length], ['击退影狼', kills]],
+      rewards:[{currency:'gold',title:'金币',value:income},...(tickets?[{currency:'ticket',title:'招募券',value:tickets}]:[])] });
     if (firstIslandLight) rows.push({ note:true, title:'星辉岛的烽火已永久点亮' });
-    if (tickets>0) rows.push({note:true,title:'招募券 +'+tickets});
     if (info && !pick) {
       const icon = choice || rewardIcon(activePost.id) || profile.armory[0];
       const alternate = choice === 'lance' ? 'arbalest' : 'lance';

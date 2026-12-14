@@ -27,6 +27,15 @@ function buildPage(el, fallback, symbols) {
     actions.push({title:text(close),run:()=>close.click()});
     return field;
   }
+  if (el.id === 'build-detail-modal' && el.buildDiagram) {
+    const data=el.buildDiagram;
+    rows.push({buildGuide:true,icon:data.icon,role:data.role,condition:data.condition,basics:data.basics},
+      {buildChoices:true,unit:data.unit,choices:data.choices});
+    if(data.combo) rows.push({buildLink:true,...data.combo});
+    const close=el.querySelector('.close-btn');
+    actions.push({title:'关闭',run:()=>close.click()});
+    return field;
+  }
   if (el.id === 'rank-modal') {
     const showRank=window.xhs || symbols.tapTapRanks;
     const achievement=!showRank || hidden(el.querySelector('#rank-view'));
@@ -64,10 +73,6 @@ function buildPage(el, fallback, symbols) {
   function visit(n) {
     if (hidden(n) || n === guide || n.matches('svg,.kit-heading,.settings-title,.social-head strong,.slot-label')) return;
     if (n.id === 'bonus-ten-close' && !el.querySelector('#bonus-ten-ok').hidden) return;
-    if (n.matches('.formation-line')) {
-      rows.push({formation:true,tags:[...n.children].map(text)});
-      return;
-    }
     if (n.matches('.share-actions')) {
       // Channel buttons are already filtered by the platform share adapter.
       const start=rows.length;
@@ -100,7 +105,7 @@ function buildPage(el, fallback, symbols) {
     if (button || item) {
       const icon = n.querySelector('[data-icon]');
       const head = n.querySelector('.gear-copy strong,.pool-copy strong,.setting-text strong,.sa-title');
-      const detail = [...n.querySelectorAll('.gear-copy small:not(.gear-values):not(.gear-evolution),.pool-copy small,.setting-text small,.sa-sub')].map(text).join(' · ');
+      const detail = [...n.querySelectorAll('.gear-copy small:not(.gear-values),.pool-copy small,.setting-text small,.sa-sub')].map(text).join(' · ');
       let title = text(head) || n.getAttribute('aria-label') || text(n);
       if (n.id === 'settings-close' || n.classList.contains('close-btn')) title = '关闭';
       if (n.matches('.gacha-stage')) {
@@ -121,6 +126,7 @@ function buildPage(el, fallback, symbols) {
       if(n.matches('.share-act')) row.channel=n.id.slice('share-act-'.length);
       if (row.channel === 'reward') row.icon = 'gift';
       if(n.dataset.unlocked==='true') row.unlocked=true;
+      if (n.id==='settings-dev-entry') row.icon='settings';
       if (n.id==='settings-sound-row') row.icon='sound';
       if (n.id==='settings-music-row') row.icon='music';
       if (n.id==='settings-haptic-row') row.icon='haptic';
@@ -145,9 +151,7 @@ function buildPage(el, fallback, symbols) {
         }
         row.tag = text(n.querySelector('.gear-sigil small'));
         row.values = text(n.querySelector('.gear-values'));
-        const evo=text(n.querySelector('.gear-evolution'));
-        if (evo) row.values=evo;
-        if (typeof n.openBuildDetail==='function') row.info={title:'详情',run:n.openBuildDetail};
+        if (typeof n.openBuildDetail==='function') row.info={title:'图解',run:n.openBuildDetail};
       }
       if (symbol === 'lock') row.category = '锁';
       if (n.classList.contains('return-map') || n.matches('.close-btn,.follow-close-btn,#bonus-ten-ok') || map && n.closest('.route-nav')) {
@@ -185,7 +189,9 @@ function buildPage(el, fallback, symbols) {
     field.gameName = text(document.querySelector('#atlas-header strong'));
     field.progress = text(document.getElementById('atlas-progress'));
     field.subtitle = text(el.querySelector('.kit-heading small'));
-    field.coins = text(document.getElementById('atlas-gold'));
+    const wallet=document.getElementById('atlas-gold');
+    field.coins=text(wallet);
+    field.tickets=wallet?.dataset.tickets || '0';
     field.toolbar = [
       { title:window.xhs || symbols.tapTapRanks ? '排行榜与成就' : '成就', icon:'trophy', run:()=>document.getElementById('atlas-rank-btn').click() },
       { title:'设置', icon:'settings', run:()=>document.getElementById('atlas-settings-btn').click() },

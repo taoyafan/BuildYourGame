@@ -4,6 +4,7 @@ import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openFollowGuide } from './share-follow.js';
 import { getBuildInfo, availableSynergies } from './roguelike.js';
+import { branchCaption, buildCombo } from './build-visuals.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   ARMORY_PRICE,
@@ -218,6 +219,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     if (!el) return;
     el.textContent = '';
     element(el, 'span', String(p.gold));
+    el.dataset.tickets=String(p.tickets);
   }
   function heading(parent, label, title, balance) {
     const bar = element(parent, 'div', '', 'kit-heading');
@@ -229,9 +231,18 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       element(bal, 'span', typeof balance==='string'?balance:p.gold + ' 金币');
     }
   }
+  const roleLabels={
+    spear:'满蓄贯穿', blast:'范围爆炸', lance:'贯穿护甲',
+    torch_thrower:'群攻', frost_hunter:'冰霜控场', arbalest:'专攻重甲',
+    drummer:'同伴支援', collector:'晶石运营', crow_scout:'拾晶 · 补刀',
+    spike_barricade:'拦截 · 聚怪', frost_pool:'区域减速', flame_gate:'附魔 · 范围火力', snare_traps:'单点拦截',
+  };
   function openBuildDetails(id) {
     const info=getBuildInfo(id);
     if (!info) return;
+    const unit=info.evolution.unit;
+    const deployed=new Set([...p.party,p.frontPlan,...p.blueprints]);
+    const combo=buildCombo(unit,availableSynergies(deployed).map(row=>row.id),deployed);
     let modal=document.getElementById('build-detail-modal');
     if (!modal) {
       modal=element(document.body,'div','','social-modal hidden');
@@ -242,15 +253,15 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     element(heading,'strong',ITEM_NAMES[id]);
     const close=()=>modal.classList.add('hidden');
     button(heading,'关闭',close,'close-btn');
-    element(modal,'h3','基础能力');
-    element(modal,'p',info.core);
-    if (itemKind(id)==='武器') element(modal,'p',kit[id]);
-    if (info.basic.length) {
-      element(modal,'h3','营地基础强化');
-      for (const ability of info.basic) element(modal,'p',ability.name+' · '+ability.desc());
-    }
-    element(modal,'h3','质变 · 本局二选一');
-    for (const branch of info.evolution.choices) element(modal,'p',branch.name+' · '+branch.desc);
+    modal.buildDiagram={
+      unit, icon:id, role:roleLabels[id],
+      condition:unit==='spear'?'营地购两种':info.basic.length?'专属强化两级':'营地部署',
+      basics:info.basic.length?info.basic.map(card=>card.icon):[id],
+      choices:info.evolution.choices.map(branch=>({
+        ...branch,caption:branchCaption(unit,branch.id),
+      })),
+      combo,
+    };
     modal.classList.remove('hidden');
   }
   function itemCard(parent, id, note, action, disabled = false) {
@@ -270,10 +281,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸1伤 · 最多4目标' : '普通1伤 · 满蓄2伤') + ' · 间隔0.6秒 · 满蓄0.9秒', 'gear-values');
     if (page==='pack' && p.cleared>=4) {
       const info=getBuildInfo(id);
-      if (info) {
-        element(body,'small','质变：'+info.evolution.choices.map(branch=>branch.name).join(' / '),'gear-evolution');
-        card.openBuildDetail=()=>openBuildDetails(id);
-      }
+      if (info) card.openBuildDetail=()=>openBuildDetails(id);
     }
     if (note) element(card, 'b', note, 'gear-state');
     return card;
@@ -488,13 +496,6 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       }
     }
 
-    if (p.cleared>=4) {
-      const synergies=availableSynergies(new Set([...p.party,p.frontPlan,...p.blueprints]));
-      if (synergies.length) {
-        const line=element(fixed,'div','','formation-line');
-        for (const item of synergies) element(line,'span',item.name);
-      }
-    }
     if (slotPopup) {
       const pop = element(fixed, 'div', '', 'slot-toast');
       pop.dataset.guide = 'slot-toast';
@@ -698,8 +699,6 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
           subText.textContent = '';
         }
       }
-      paintRecruitState(recruitResult);
-
       const runRecruit = (mode) => {
         if (recruitment) return false;
         const res = doRecruit(p, mode);
@@ -721,6 +720,9 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         });
         return true;
       };
+
+      // The legendary view immediately resolves a share action using runRecruit.
+      paintRecruitState(recruitResult);
 
       const left = Math.max(1, RECRUIT_PITY - (p.recruitPity || 0));
       if (!poolStatus.allOwned) {

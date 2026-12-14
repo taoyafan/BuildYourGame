@@ -1,6 +1,6 @@
 /**
  * 隐藏 Dev 调试面板（仅本地开发及 `build.mjs --dev` 预览包启用）
- * 呼出：设置弹窗连续点击底部版本号 3 次 + 输入暗号（默认 `ew`）
+ * 呼出：DEV 角标或设置里的开发工具按钮 + 输入暗号（默认 `ew`）
  * 开启后进入纯内存沙盒，不写真实存档/云存档、不上报排行榜，退出后还原原存档。
  */
 
@@ -47,6 +47,7 @@ export function setupDevTools({
         padding: 8px 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
         box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: pointer;
       }
+      #dev-badge[data-active="false"] { background: rgba(28,65,78,.94); border-color: #85cce1; }
       #dev-modal {
         position: fixed; inset: 0; z-index: 980;
         background: rgba(6, 12, 22, 0.78); backdrop-filter: blur(4px);
@@ -84,12 +85,14 @@ export function setupDevTools({
 
   function ensureBadge() {
     injectStyle();
-    if (badgeEl) { badgeEl.style.display = active ? '' : 'none'; return; }
+    if (badgeEl) { badgeEl.dataset.active = active ? 'true' : 'false'; return; }
     badgeEl = document.createElement('button');
     badgeEl.id = 'dev-badge';
     badgeEl.type = 'button';
     badgeEl.textContent = 'DEV';
-    badgeEl.onclick = () => openPanel();
+    badgeEl.dataset.active = active ? 'true' : 'false';
+    badgeEl.setAttribute('aria-label','开发工具');
+    badgeEl.onclick = launchDev;
     document.body.appendChild(badgeEl);
   }
 
@@ -294,6 +297,21 @@ export function setupDevTools({
     onEnterSandbox();
     ensureBadge();
   }
+  function launchDev() {
+    if (!getProfile()) return;
+    if (active) {
+      onCloseSettings?.();
+      openPanel();
+    } else openPasscodePrompt();
+  }
+  const settingsEntry=document.createElement('button');
+  settingsEntry.type='button';
+  settingsEntry.id='settings-dev-entry';
+  settingsEntry.textContent='开发工具';
+  settingsEntry.onclick=launchDev;
+  versionWrap.parentElement.insertBefore(settingsEntry,versionWrap);
+  ensureBadge();
+
   versionWrap.style.cursor = 'pointer';
   versionWrap.addEventListener('click', () => {
     if (active) {
@@ -307,7 +325,7 @@ export function setupDevTools({
     tapCount++;
     if (tapCount >= 3) {
       tapCount = 0;
-      openPasscodePrompt();
+      launchDev();
     }
   });
   return { activate, openPanel };
