@@ -208,15 +208,44 @@ export async function savePosterImage(dataUrl) {
   }
 }
 
-/**
- * 游戏局内防熄屏（客户端 9.55+ 支持，失败静默忽略）
- */
-export async function setKeepScreenOn(enabled) {
-  const miniTool = window.emberHost || getMiniTool();
-  if (!miniTool || typeof miniTool.setKeepScreenOn !== 'function') return;
+let tapTapDeviceHost;
+let wakeRequested = false, wakePending = false, screenLock, watchVisibility = false;
+export function setTapTapDeviceHost(host) {
+  tapTapDeviceHost = host;
+}
+function deviceApi(method) {
+  return [window.emberHost, getMiniTool(), tapTapDeviceHost]
+    .find(host => typeof host?.[method] === 'function');
+}
+async function keepWebScreenOn() {
+  if (!wakeRequested || wakePending || screenLock || document.visibilityState === 'hidden') return;
+  wakePending = true;
   try {
-    await miniTool.setKeepScreenOn({ keepScreenOn: Boolean(enabled) });
-  } catch (_) {}
+    const lock = await navigator.wakeLock.request('screen');
+    if (!wakeRequested || document.visibilityState === 'hidden') await lock.release();
+    else {
+      screenLock = lock;
+      lock.addEventListener('release', () => { if (screenLock === lock) screenLock = null; });
+    }
+  } catch {} finally { wakePending = false; }
+}
+
+/** 游戏局内防熄屏：优先用宿主能力，TapTap H5 允许标准网页唤醒锁降级。 */
+export async function setKeepScreenOn(enabled) {
+  const host = deviceApi('setKeepScreenOn');
+  if (host) {
+    try { await host.setKeepScreenOn({ keepScreenOn: Boolean(enabled) }); return; } catch {}
+  }
+  if (!tapTapDeviceHost || typeof navigator.wakeLock?.request !== 'function') return;
+  wakeRequested = Boolean(enabled);
+  if (!watchVisibility) {
+    watchVisibility = true;
+    document.addEventListener('visibilitychange', keepWebScreenOn);
+  }
+  if (wakeRequested) return keepWebScreenOn();
+  const lock = screenLock;
+  screenLock = null;
+  if (lock) try { await lock.release(); } catch {}
 }
 
 // 震动总开关（设置面板可关闭；默认开启）
@@ -234,14 +263,17 @@ export function isHapticsEnabled() {
  */
 export function triggerHaptic(type = 'light') {
   if (!hapticsEnabled) return;
-  const miniTool = window.emberHost || getMiniTool();
-  if (!miniTool || typeof miniTool.vibrateShort !== 'function') return;
-  try {
-    const res = miniTool.vibrateShort({ type });
-    if (res && typeof res.catch === 'function') {
-      res.catch(() => {});
-    }
-  } catch (_) {}
+  const host = deviceApi('vibrateShort');
+  if (host) {
+    try { host.vibrateShort({ type })?.catch?.(() => {}); return; } catch {}
+  }
+  if (tapTapDeviceHost && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate(type === 'heavy' ? 24 : type === 'medium' ? 15 : 9); } catch {}
+  }
+}
+
+export function supportsHaptics() {
+  return Boolean(deviceApi('vibrateShort') || (tapTapDeviceHost && typeof navigator.vibrate === 'function'));
 }
 
 // ==========================================

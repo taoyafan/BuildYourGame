@@ -240,11 +240,14 @@ export function canClaimFollowGift(p) {
   return Boolean(p && p.cleared >= 4 && !p.followGiftClaimed);
 }
 
-export function canClaimDailyNoteGift(p) {
+export function canClaimDailyShareGift(p) {
   if (!p || p.cleared < 4) return false;
   const today = new Date().toLocaleDateString('en-CA');
+  // Keep the existing save field, so note and share rewards use one daily draw quota.
   return p.lastNoteGiftDay !== today;
 }
+
+export const canClaimDailyNoteGift = canClaimDailyShareGift;
 
 export function doRecruit(p, mode = 'daily') {
   const today = new Date().toLocaleDateString('en-CA');
@@ -266,8 +269,8 @@ export function doRecruit(p, mode = 'daily') {
     if (p.followGiftClaimed) return null;
     p.followGiftClaimed = true;
     count = 10;
-  } else if (mode === 'note10') {
-    if (p.lastNoteGiftDay === today) return null;
+  } else if (mode === 'note10' || mode === 'share10') {
+    if (p.lastNoteGiftDay === today || (mode === 'share10' && !canClaimDailyShareGift(p))) return null;
     p.lastNoteGiftDay = today;
     count = 10;
   } else {

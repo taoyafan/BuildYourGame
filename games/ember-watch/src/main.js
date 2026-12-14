@@ -9,7 +9,7 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
 import { setupDevTools } from './dev-tools.js';
-import { createXiaohongshuShareAdapter, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
+import { createXiaohongshuShareAdapter, openSharePoster, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { createShareActions } from './share-actions.js';
 import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
@@ -63,10 +63,12 @@ import { createLootSystem } from './loot.js';
 import { sound } from './audio.js';
 import {
   applySafeAreaLayout,
+  setTapTapDeviceHost,
   setKeepScreenOn,
   triggerHaptic,
   setHapticsEnabled,
   isHapticsEnabled,
+  supportsHaptics,
   loadContainerData,
   saveContainerData,
   submitRankScore as rawSubmitRankScore,
@@ -99,7 +101,7 @@ function syncAtlasFollowHint() {
 }
 
 function launchBonusTenPull(mode, onClosed) {
-  openBonusTenPullModal(profile, mode, insignia, () => {
+  return openBonusTenPullModal(profile, mode, insignia, () => {
     syncAtlasFollowHint();
     if (panel && !document.getElementById('route-panel').hidden) panel.render();
     if (typeof onClosed === 'function') onClosed();
@@ -267,14 +269,16 @@ const tmpMark = new THREE.Vector3();
 // ==========================================
 // 4. 共用 Canvas 界面与菜单控制器
 // ==========================================
-const tapTap = globalThis.__EMBER_TAPTAP__ === true
-  ? createTapTapFeatures(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__, { isShareBlocked: isDevSandbox }) : null;
+const tapSdk = globalThis.__EMBER_TAPTAP__ === true ? window.tap : null;
+setTapTapDeviceHost(tapSdk);
+const tapTap = createTapTapFeatures(tapSdk, globalThis.__EMBER_TAPTAP_CONFIG__,
+  { isShareBlocked: isDevSandbox, openPoster: openSharePoster });
 const tapRanks = globalThis.__EMBER_TAPTAP__ === true && !window.xhs
   ? createTapTapLeaderboards(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__?.leaderboardIds) : null;
 const panels = createGameUI(window.emberHost || webHost());
 const xhsShare = createXiaohongshuShareAdapter();
 const sharing = createShareActions(xhsShare ?? tapTap?.share,
-  () => panels.effects.toast('暂时无法打开分享'));
+  message => panels.effects.toast(typeof message === 'string' ? message : '暂时无法打开分享'));
 bindMenuPanels(panels, { tapTapRanks:Boolean(tapRanks) });
 const composite = window.emberHost ? createCompositor(renderer, window.emberHost.layers) : null;
 let bossHealth = null;
@@ -495,9 +499,10 @@ function setShareButton(button, action) {
 }
 
 function syncRankShareActions() {
-  const context = { profile, onReward: () => launchBonusTenPull('note10') };
-  const ranking = profile && (sharing.action('ranking', { ...context, rank: shareableRank }) ||
-    (activeRankBoard === 1 && sharing.action('progress', context)));
+  const context = { profile, onReward: mode => launchBonusTenPull(mode) };
+  const ranking = profile && ((!shareableRank && sharing.action('progress', context,
+    { title: '分享榜单', modalTitle: '分享榜单' })) ||
+    sharing.action('ranking', { ...context, rank: shareableRank }));
   setShareButton(elRankShareBtn, ranking);
   setShareButton(elAchShareBtn, profile && sharing.action('achievement', { ...context, result: getProfileSnapshot() }));
 }
@@ -2078,7 +2083,7 @@ function endRun(won, withdrawn=false) {
         profile,
         result: { daily, won, withdrawn, place: activePost.name, cleared,
           total: WAVES.length, kills, earnedStars, firstIslandLight },
-        onReward: () => launchBonusTenPull('note10', showResult),
+        onReward: mode => launchBonusTenPull(mode, showResult),
       });
       if (share) links.push(share);
       if (window.xhs && !profile.followGiftClaimed) links.push({ icon:'gift', title: '关注作者',
@@ -2593,6 +2598,7 @@ async function initUserSettings() {
 const elSettingsModal = document.getElementById('settings-modal');
 let settingsOrigin = null;
 function syncSettingsPanel() {
+  if (tapSdk) document.getElementById('settings-haptic-row').hidden = !supportsHaptics();
   for (const [name, enabled] of [['sound', !sound.muted], ['music', !sound.musicOff], ['haptic', isHapticsEnabled()]]) {
     document.getElementById('settings-' + name + '-state').textContent = enabled ? '已开启' : '已关闭';
   }

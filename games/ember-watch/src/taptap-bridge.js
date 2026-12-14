@@ -1,3 +1,5 @@
+import { createTapTapShareAdapter } from './taptap-share.js';
+
 const ignore = () => {};
 const idString = value => typeof value === 'string' ? value.trim() : '';
 
@@ -11,44 +13,10 @@ function invoke(action, onFailure = ignore) {
   }
 }
 
-const SHARE_SOURCES = new Map([
-  ['battle', 'settlement'],
-  ['achievement', 'achievement'],
-  ['ranking', 'ranking'],
-  ['recruit', 'recruit'],
-  ['progress', 'progress'],
-]);
-
-function createTapTapShareAdapter(sdk, config, isShareBlocked) {
-  const templates = config?.shareTemplateIds;
-  const battleTemplate = idString(templates?.battle) || idString(config?.resultShareTemplateId);
-
-  return {
-    action({ scene, title, context, onFailure = ignore }) {
-      const source = SHARE_SOURCES.get(scene);
-      if (!source || isShareBlocked() || typeof sdk.showShareboard !== 'function') return null;
-      if (scene === 'battle' && context.result?.withdrawn) return null;
-      const templateId = scene === 'battle' ? battleTemplate : idString(templates?.[scene]);
-      // The settlement template was approved for that placement only.
-      if (!templateId || (scene !== 'battle' && templateId === battleTemplate)) return null;
-      return {
-        icon: 'share',
-        title: scene === 'battle' ? '分享守夜' : title,
-        run: () => invoke(() => sdk.showShareboard({
-          templateId,
-          sceneParam: 'source=' + source,
-          fail: onFailure,
-        }), onFailure),
-      };
-    },
-    // Opening the native panel is not a verified share; no reward action is exposed.
-  };
-}
-
 // The host supplies the SDK; absence or failure must never block the local game.
-export function createTapTapFeatures(sdk, config, { isShareBlocked = () => false } = {}) {
+export function createTapTapFeatures(sdk, config, shareOptions) {
   if (!sdk) return null;
-  const share = createTapTapShareAdapter(sdk, config, isShareBlocked);
+  const share = createTapTapShareAdapter(sdk, config, shareOptions);
   const achievementIds = Object.entries(config?.achievementIds || {})
     .map(([localId, nativeId]) => [localId, idString(nativeId)])
     .filter(([, nativeId]) => nativeId);

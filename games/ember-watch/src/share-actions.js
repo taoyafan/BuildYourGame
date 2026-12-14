@@ -11,17 +11,18 @@ const SCENES = new Map([
 ]);
 
 export function createShareActions(platform, onFailure) {
-  function resolve(method, scene, context) {
+  function resolve(method, scene, context, presentation) {
     const spec = SCENES.get(scene);
     if (!spec || typeof platform?.[method] !== 'function') return null;
-    const [title, modalTitle, makeStory] = spec;
+    const [defaultTitle, defaultModalTitle, makeStory] = spec;
+    const { title = defaultTitle, modalTitle = defaultModalTitle } = presentation || {};
     return platform[method]({
       scene, title, context, onFailure,
       story: () => ({ ...makeStory(context), modalTitle }),
     }) || null;
   }
   return {
-    action: (scene, context) => resolve('action', scene, context),
+    action: (scene, context, presentation) => resolve('action', scene, context, presentation),
     rewardAction: (scene, context) => resolve('rewardAction', scene, context),
   };
 }

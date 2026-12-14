@@ -26,7 +26,7 @@ export function createXiaohongshuShareAdapter() {
       noteTitle: content.shareTitle,
       noteContent: `${content.description}\n${content.question}\n\n#微光守望`,
       commentText: content.description,
-    }, { profile, onNoteReward: onReward, onFailure });
+    }, { profile, onNoteReward: onReward && (() => onReward('note10')), onFailure });
   }
 
   return {
@@ -79,6 +79,10 @@ function ensureShareModalDom() {
           <span class="sa-title">邀好友</span>
           <span class="sa-sub">游戏卡片</span>
         </button>
+        <button type="button" class="share-act" id="share-act-reward" hidden>
+          <span class="sa-title">分享领十连</span>
+          <span class="sa-sub">成功分享后领取</span>
+        </button>
         <button type="button" class="share-act" id="share-act-comment">
           <span class="sa-title">发评论</span>
           <span class="sa-sub">带图评论</span>
@@ -104,6 +108,40 @@ function ensureShareModalDom() {
     modal.classList.add('hidden');
   });
   return modal;
+}
+
+// Host-neutral poster panel: each platform supplies only the actions it can do.
+export async function openSharePoster(payload, { footer, share, reward, save, onClose } = {}) {
+  const dataUrl = await renderSharePoster(payload, { footer });
+  const modal = ensureShareModalDom();
+  const el = id => modal.querySelector('#' + id);
+  const status = el('share-status');
+  const close = () => {
+    onClose?.();
+    modal.classList.add('hidden');
+  };
+  el('share-modal-close').onclick = close;
+  modal.onclick = event => { if (event.target === modal) close(); };
+  el('share-modal-title').textContent = payload.modalTitle;
+  el('share-poster-img').src = dataUrl;
+  el('share-bonus-bar').classList.toggle('hidden', !reward);
+  el('share-bonus-bar').textContent = reward ? '今日首次成功分享，可领 10 连抽' : '';
+  el('share-confirm-box').classList.add('hidden');
+  el('share-act-note').hidden = true;
+  el('share-act-comment').hidden = true;
+  el('share-act-card').hidden = !share;
+  el('share-act-card').onclick = share ? () => share() : null;
+  el('share-act-reward').hidden = !reward;
+  el('share-act-reward').onclick = reward ? () => reward(close) : null;
+  const saveButton = el('share-act-save');
+  saveButton.classList.toggle('hidden', !save);
+  saveButton.onclick = save ? async () => {
+    status.textContent = '正在保存海报…';
+    status.textContent = await save(dataUrl) ? '海报已保存到相册' : '没能保存海报，请检查相册权限';
+  } : null;
+  status.textContent = '';
+  el('share-act-card').closest('.share-actions').classList.remove('hidden');
+  modal.classList.remove('hidden');
 }
 
 async function openShareModal(payload, { profile, onNoteReward, onFailure } = {}) {
@@ -142,6 +180,9 @@ async function openShareModal(payload, { profile, onNoteReward, onFailure } = {}
   bonusEl.textContent = hasNoteGift ? '今日首次发布战绩笔记，可领 10 连抽' : '';
   noteSub.textContent = hasNoteGift ? '送十连抽' : '图文笔记';
 
+  modal.querySelector('#share-modal-close').onclick = null;
+  modal.onclick = null;
+  modal.querySelector('#share-act-reward').hidden = true;
   btnNote.hidden = !caps.note;
   btnCard.hidden = !caps.card;
   btnComment.hidden = !caps.comment;

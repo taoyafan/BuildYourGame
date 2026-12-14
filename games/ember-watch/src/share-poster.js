@@ -22,7 +22,7 @@ function star(g, x, y, r, color) {
   g.fill();
 }
 
-export async function renderSharePoster(payload) {
+export async function renderSharePoster(payload, { footer = '小红书搜「微光守望」' } = {}) {
   const scene = await loadScene(payload.art);
   const canvas = document.createElement('canvas');
   canvas.width = 900;
@@ -105,6 +105,6 @@ export async function renderSharePoster(payload) {
     }
     text(payload.detail, payload.stars ? 844 : 798, 32, '#e4f4ff', 600);
   }
-  text('小红书搜「微光守望」', 918, 23, '#a2bad4', 500);
+  text(footer, 918, 23, '#a2bad4', 500);
   return canvas.toDataURL('image/jpeg', .94);
 }

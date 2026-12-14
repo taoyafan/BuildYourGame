@@ -18,12 +18,10 @@ const pkgDir = path.join(outRoot, 'pkg');
 fs.rmSync(pkgDir, { recursive: true, force: true });
 fs.mkdirSync(path.join(pkgDir,'assets'), { recursive: true });
 fs.copyFileSync(path.join(gameRoot,'assets/items.png'),path.join(pkgDir,'assets/items.png'));
-if (target === 'xiaohongshu') {
-  const shareDir = path.join(pkgDir, 'assets', 'share');
-  fs.mkdirSync(shareDir);
-  for (const file of ['wolf.jpg', 'camp.jpg']) {
-    fs.copyFileSync(path.join(gameRoot, 'assets', 'share', file), path.join(shareDir, file));
-  }
+const shareDir = path.join(pkgDir, 'assets', 'share');
+fs.mkdirSync(shareDir);
+for (const file of ['wolf.jpg', 'camp.jpg']) {
+  fs.copyFileSync(path.join(gameRoot, 'assets', 'share', file), path.join(shareDir, file));
 }
 
 // 1. 将 Three.js + 共享源码打成符合小红书容器规范的经典 IIFE ES2017/Chrome61 单脚本

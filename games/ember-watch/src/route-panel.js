@@ -625,7 +625,7 @@ export function routePanel(p, select, launch, sharing) {
             }
           }
           if (hasLegend) {
-            const share = sharing?.action('recruit', { profile: p, result: res, onReward: () => runRecruit('note10') });
+            const share = sharing?.action('recruit', { profile: p, result: res, onReward: runRecruit });
             if (share) button(shareSlot, share.title, () => share.run(), 'gacha-share-btn');
           }
         } else {
@@ -637,9 +637,9 @@ export function routePanel(p, select, launch, sharing) {
       paintRecruitState(recruitResult);
 
       const runRecruit = (mode) => {
-        if (recruitment) return;
+        if (recruitment) return false;
         const res = doRecruit(p, mode);
-        if (!res) return;
+        if (!res) return false;
         if (mode === 'daily') {
           delete recruitTab.dataset.dot;
           delete pullRow.firstElementChild.dataset.dot;
@@ -655,6 +655,7 @@ export function routePanel(p, select, launch, sharing) {
           recruitResult = res;
           render();
         });
+        return true;
       };
 
       const left = Math.max(1, RECRUIT_PITY - (p.recruitPity || 0));
@@ -700,7 +701,7 @@ export function routePanel(p, select, launch, sharing) {
           });
         }, 'gacha-bonus-btn');
       }
-      const shareReward = sharing?.rewardAction('progress', { profile: p, onReward: () => runRecruit('note10') });
+      const shareReward = sharing?.rewardAction('progress', { profile: p, onReward: runRecruit });
       if (shareReward) button(bonusRow, shareReward.title, () => shareReward.run(), 'gacha-bonus-btn');
       if (!bonusRow.children.length) bonusRow.remove();
 
