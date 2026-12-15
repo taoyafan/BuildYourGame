@@ -1417,7 +1417,7 @@ function rollShopOffers(previous = [], held = []) {
   const possible = new Set(all.map(card=>card.id));
   const preserved = held.filter(o=>!o.sold && possible.has(o.card.id));
   const lesson = campLesson();
-  const count = !daily && profile.cleared < 4 && activePost.id <= 3 ? 2 : 3;
+  const count = !daily && profile.cleared < 2 && activePost.id <= 2 ? 2 : 3;
   const pinned = preserved.map(o=>o.card.id);
   if (!previous.length && possible.has(lesson) && !pinned.includes(lesson)) pinned.unshift(lesson);
   if (!daily && activePost.id === 1 && !profile.cleared) {
