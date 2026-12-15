@@ -3061,6 +3061,25 @@ if (globalThis.__EMBER_DEV__ !== false) {
       }
       updateHud();
     },
+    onJumpResult: (postIndex) => {
+      resetDevScene();
+      daily = false;
+      const idx = Math.max(0, Math.min(OUTPOSTS.length - 1, Number(postIndex) || 0));
+      activePost = OUTPOSTS[idx];
+      endlessMod = null;
+      WAVES = activePost.nights;
+      setBattleRoute(activePost.id);
+      document.body.classList.remove('view-map');
+      profile.cleared = idx;
+      if (idx === 6) profile.armory = [];
+      startRun(WAVES.length - 1);
+      kills = 18 + idx * 4;
+      headshots = 6 + idx;
+      damageBySource = { spear: 32 + idx * 6 };
+      if (profile.party[0]) damageBySource[profile.party[0]] = 18 + idx * 4;
+      if (profile.party[1]) damageBySource[profile.party[1]] = 12 + idx * 3;
+      endRun(true);
+    },
     onBackToMap: () => {
       resetDevScene();
       nextFocus=Math.min(OUTPOSTS.length-1,profile.cleared);
@@ -3102,14 +3121,25 @@ if (globalThis.__EMBER_DEV__ !== false) {
     },
     onClearWave: () => {
       if (gameState !== 'playing') return;
+      tutorialStage = 0;
+      hookTutorialLeft = 0;
+      hookTutorialDone = true;
+      hookTutorialCleared = true;
+      piercingLesson = null;
+      hideTutorialTip();
       for (const w of activeWolves) {
+        w.stopHowl?.();
         removeAndDispose(w.visual.root);
       }
       activeWolves.length = 0;
       const night = WAVES[waveIndex];
       if (night) waveSpawnCursor = night.spawns.length;
-      waveClearDelay = 0.2;
-      updateHud();
+      if (waveIndex + 1 >= WAVES.length) {
+        endRun(true);
+      } else {
+        waveClearDelay = 0.05;
+        updateHud();
+      }
     },
     onFullHeal: () => {
       fenceHp = MAX_FENCE_HP;

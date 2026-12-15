@@ -15,6 +15,7 @@ export function setupDevTools({
   onApplyPreset,
   onExitSandbox,
   onJumpStage,
+  onJumpResult,
   onBackToMap,
   onAddEmbers,
   onClearWave,
@@ -199,11 +200,12 @@ export function setupDevTools({
         </div>
       </div>
       <div class="dev-sec">
-        <div class="dev-sec-title">2. 任意跳关 / 跳夜</div>
+        <div class="dev-sec-title">2. 任意跳关 / 跳夜 / 据点结算</div>
         <div class="dev-row">
           <select class="dev-select" data-post></select>
           <select class="dev-select" data-night></select>
           <button class="dev-btn primary" type="button" data-jump-main>跳主线</button>
+          <button class="dev-btn primary" type="button" data-jump-result>跳此据点结算</button>
         </div>
         <div class="dev-row">
           <select class="dev-select" data-cstage></select>
@@ -215,7 +217,7 @@ export function setupDevTools({
         <div class="dev-sec-title">3. 局内快捷操作</div>
         <div class="dev-row">
           <button class="dev-btn" type="button" data-act="embers">+50 晶石</button>
-          <button class="dev-btn" type="button" data-act="clear">清场进营地</button>
+          <button class="dev-btn primary" type="button" data-act="clear">一键过当前夜</button>
           <button class="dev-btn" type="button" data-act="heal">补满 3 心</button>
         </div>
         <div class="dev-row">
@@ -287,6 +289,10 @@ export function setupDevTools({
     card.querySelector('[data-jump-main]').onclick = () => {
       modal.classList.add('hidden');
       onJumpStage({ daily: false, postIndex: Number(postSel.value), waveIdx: Number(nightSel.value) });
+    };
+    card.querySelector('[data-jump-result]').onclick = () => {
+      modal.classList.add('hidden');
+      onJumpResult?.(Number(postSel.value));
     };
     card.querySelector('[data-jump-challenge]').onclick = () => {
       modal.classList.add('hidden');
