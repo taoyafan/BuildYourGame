@@ -1,4 +1,4 @@
-import { canClaimDailyShareGift } from './expedition.js';
+import { canClaimDailyShareGift } from '../../src/expedition.js';
 
 const ignore = () => {};
 const idString = value => typeof value === 'string' ? value.trim() : '';
@@ -29,7 +29,6 @@ function openShareboard(sdk, templateId, sceneParam, { opened, failed = ignore }
 }
 
 function posterSaver(sdk) {
-  if (!globalThis.__EMBER_TAPTAP__) return null;
   const directory = idString(sdk.env?.USER_DATA_PATH);
   if (!directory || typeof sdk.getFileSystemManager !== 'function' ||
       typeof sdk.saveImageToPhotosAlbum !== 'function') return null;

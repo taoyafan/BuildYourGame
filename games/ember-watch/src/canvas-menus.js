@@ -1,4 +1,5 @@
 import { ITEM_NAMES } from './expedition.js';
+import { hasFollowFeature, hasRankFeature } from './platform.js';
 
 // Translate the existing menu controllers' text, actions and icon IDs into Canvas panels.
 // The same controllers handle unlocks, recruitment, store purchases and guide progression.
@@ -52,7 +53,7 @@ function buildPage(el, fallback, symbols) {
     return field;
   }
   if (el.id === 'rank-modal') {
-    const showRank=window.xhs || symbols.tapTapRanks;
+    const showRank=hasRankFeature() || symbols.tapTapRanks;
     const achievement=!showRank || hidden(el.querySelector('#rank-view'));
     const makeAction=(node,title=text(node))=>({
       title, selected:node.classList.contains('active'), run:()=>node.click(),
@@ -96,7 +97,7 @@ function buildPage(el, fallback, symbols) {
       if (cells.length) rows.push({channels:true,cells});
       return;
     }
-    if (!window.xhs && n.matches('.follow-subtle-btn')) return;
+    if (!hasFollowFeature() && n.matches('.follow-subtle-btn')) return;
     if (n.matches('.kit-tabs,.slot-row,.gacha-pull-row,.gacha-ten-grid,.gacha-pool-row,.gacha-bonus-row')) {
       const start = rows.length;
       for (const child of n.children) visit(child);
@@ -212,10 +213,10 @@ function buildPage(el, fallback, symbols) {
     field.coins=text(wallet);
     field.tickets=wallet?.dataset.tickets || '0';
     field.toolbar = [
-      { title:window.xhs || symbols.tapTapRanks ? '排行榜与成就' : '成就', icon:'trophy', run:()=>document.getElementById('atlas-rank-btn').click() },
+      { title:hasRankFeature() || symbols.tapTapRanks ? '排行榜与成就' : '成就', icon:'trophy', run:()=>document.getElementById('atlas-rank-btn').click() },
       { title:'设置', icon:'settings', run:()=>document.getElementById('atlas-settings-btn').click() },
     ];
-    if (window.xhs && !document.getElementById('atlas-follow-hint').hidden) {
+    if (hasFollowFeature() && !document.getElementById('atlas-follow-hint').hidden) {
       field.toolbar.push({ title:'关注领 10 连抽', run:()=>document.getElementById('atlas-follow-hint').click() });
     }
     const tabs = rows.find(r => r.tabs);

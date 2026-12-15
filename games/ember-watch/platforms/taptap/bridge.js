@@ -1,4 +1,4 @@
-import { createTapTapShareAdapter } from './taptap-share.js';
+import { createTapTapShareAdapter } from './share.js';
 
 const ignore = () => {};
 const idString = value => typeof value === 'string' ? value.trim() : '';

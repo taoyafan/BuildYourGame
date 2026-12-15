@@ -1,11 +1,11 @@
 {
   "name": "ember-watch",
-  "version": "0.7.6",
+  "version": "0.7.7",
   "private": true,
   "type": "module",
   "scripts": {
     "build:wechat": "node platforms/wechat/build.mjs",
-    "build:taptap": "node platforms/xiaohongshu/build.mjs --taptap",
+    "build:taptap": "node platforms/taptap/build.mjs",
     "build:xhs": "node platforms/xiaohongshu/build.mjs"
   },
   "dependencies": {

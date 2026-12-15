@@ -18,11 +18,15 @@ await build({ ...options, entryPoints:['platforms/wechat/runtime.js'], outfile:p
     b.onLoad({ filter:/.*/, namespace:'ember' }, () => ({ contents:'<!doctype html><html><head></head><body>'+body+'</body></html>',loader:'text' }));
   } }],
 });
+const wechatAdapter = path.join(root, 'platforms/wechat/adapter.js');
 await build({ ...options, entryPoints:['src/main.js'], outfile:path.join(out,'game-core.js'),
+  plugins:[{ name:'wechat-platform-adapter', setup(b) {
+    b.onResolve({ filter:/^\.\/platform\.js$/ }, () => ({ path: wechatAdapter }));
+  } }],
   define:{ performance:'GameGlobal.emberRuntime.clock', requestAnimationFrame:'GameGlobal.emberRuntime.frame',
     window:'GameGlobal.emberRuntime.window', document:'GameGlobal.emberRuntime.document',
     localStorage:'GameGlobal.emberRuntime.localStorage', navigator:'GameGlobal.emberRuntime.navigator',
-    'globalThis.__EMBER_DEV__':'false', 'globalThis.__EMBER_TAPTAP__':'false' },
+    'globalThis.__EMBER_DEV__':'false' },
 });
 await fs.writeFile(path.join(out,'game.js'), "require('./runtime.js');\nrequire('./game-core.js');\n");
 await fs.writeFile(path.join(out,'game.json'), JSON.stringify({deviceOrientation:'portrait'}, null, 2));

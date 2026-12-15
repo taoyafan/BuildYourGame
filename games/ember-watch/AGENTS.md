@@ -9,7 +9,7 @@
 - 入口与流程：[src/main.js](src/main.js)、[src/campaign.js](src/campaign.js)、[src/roguelike.js](src/roguelike.js)
 - 场景与实体：[src/scene.js](src/scene.js)、[src/battle-landscape.js](src/battle-landscape.js)、[src/wolf.js](src/wolf.js)、[src/spear.js](src/spear.js)、[src/watchers.js](src/watchers.js)、[src/loot.js](src/loot.js)
 - 三端共用 UI：[src/game-ui.js](src/game-ui.js)、[src/canvas-panel.js](src/canvas-panel.js)、[src/canvas-menus.js](src/canvas-menus.js)、[src/item-icons.js](src/item-icons.js)、[src/composite.js](src/composite.js)
-- 平台适配：[src/web-panels.js](src/web-panels.js)、[src/xhs-bridge.js](src/xhs-bridge.js)、[src/share-actions.js](src/share-actions.js)、[platforms/](platforms/)
+- 平台适配：统一入口 [src/platform.js](src/platform.js)（构建时按目标平台替换为 [platforms/xiaohongshu/adapter.js](platforms/xiaohongshu/adapter.js)、[platforms/taptap/adapter.js](platforms/taptap/adapter.js) 或 [platforms/wechat/adapter.js](platforms/wechat/adapter.js)，共享 `src/` 不直接引入平台专属实现）；界面宿主见 [src/web-panels.js](src/web-panels.js)、[src/share-actions.js](src/share-actions.js)。
 
 ## 构建与资源
 

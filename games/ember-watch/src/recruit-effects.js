@@ -1,5 +1,5 @@
 import { sound } from './audio.js';
-import { triggerHaptic } from './xhs-bridge.js';
+import { triggerHaptic } from './platform.js';
 import { ITEM_NAMES } from './expedition.js';
 import { box, coinAt, gradient, iconAt, sans } from './canvas-art.js';
 

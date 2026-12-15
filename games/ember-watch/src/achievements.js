@@ -1,4 +1,4 @@
-import { loadContainerData, saveContainerData } from './xhs-bridge.js';
+import { loadContainerData, saveContainerData, hasFollowFeature } from './platform.js';
 
 const STORAGE_KEY = 'ember_watch_profile_v1';
 const PROFILE_SCHEMA = 2;
@@ -59,13 +59,13 @@ export function setAchievementUnlockListener(cb) {
 
 function saveProfile() {
   if(realProfile) return;
-  if (window.xhs) return saveContainerData(STORAGE_KEY, profile);
+  if (hasFollowFeature()) return saveContainerData(STORAGE_KEY, profile);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch {}
 }
 
 export async function initProfile() {
   const res = await loadContainerData(STORAGE_KEY);
-  if (!window.xhs) {
+  if (!hasFollowFeature()) {
     try { res.data = JSON.parse(localStorage.getItem(STORAGE_KEY)); res.available = true; } catch {}
   }
   if (res.available && res.data && typeof res.data === 'object') {

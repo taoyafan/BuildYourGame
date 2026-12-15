@@ -6,14 +6,15 @@ import {
   postNoteWithImage,
   shareToComment,
   preparePosterAlbumSave,
-} from './xhs-bridge.js';
+  hasFollowFeature,
+} from './platform.js';
 import { canClaimDailyNoteGift, canClaimFollowGift, doRecruit, ITEM_NAMES } from './expedition.js';
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { renderSharePoster } from './share-poster.js';
 
 export function createXiaohongshuShareAdapter() {
-  if (!window.xhs?.miniTool) return null;
+  if (!hasFollowFeature()) return null;
 
   const supported = caps => caps.note || caps.card || caps.comment || caps.album;
   const noteRewardAvailable = (caps, profile, onReward) =>

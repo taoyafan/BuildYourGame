@@ -3,13 +3,11 @@ import { createCompositor } from './composite.js';
 import { bindMenuPanels } from './canvas-menus.js';
 import { createGameUI } from './game-ui.js';
 import { webHost } from './web-panels.js';
-import { createTapTapFeatures } from './taptap-bridge.js';
-import { createTapTapLeaderboards } from './taptap-leaderboard.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { createSandTable } from './frontier.js';
 import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, syncAchievementTickets, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
 import { setupDevTools } from './dev-tools.js';
-import { createXiaohongshuShareAdapter, openSharePoster, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
+import { openSharePoster, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { createShareActions } from './share-actions.js';
 import { battleStory } from './share-content.js';
 import { trainingLevel } from './item-training.js';
@@ -64,7 +62,6 @@ import { createLootSystem } from './loot.js';
 import { sound } from './audio.js';
 import {
   applySafeAreaLayout,
-  setTapTapDeviceHost,
   setKeepScreenOn,
   triggerHaptic,
   setHapticsEnabled,
@@ -74,7 +71,10 @@ import {
   saveContainerData,
   submitRankScore as rawSubmitRankScore,
   fetchRankBoard,
-} from './xhs-bridge.js';
+  hasFollowFeature,
+  hasRankFeature,
+  createPlatformServices,
+} from './platform.js';
 
 function submitRankScore(boardId, score) {
   if (isDevSandbox()) return;
@@ -93,7 +93,7 @@ import {
 function syncAtlasFollowHint() {
   const hint = document.getElementById('atlas-follow-hint');
   if (!hint) return;
-  const canGift = window.xhs && profile ? canClaimFollowGift(profile) : false;
+  const canGift = hasFollowFeature() && profile ? canClaimFollowGift(profile) : false;
   if (!canGift) {
     hint.hidden = true;
     return;
@@ -270,15 +270,12 @@ const tmpMark = new THREE.Vector3();
 // ==========================================
 // 4. 共用 Canvas 界面与菜单控制器
 // ==========================================
-const tapSdk = globalThis.__EMBER_TAPTAP__ === true ? window.tap : null;
-setTapTapDeviceHost(tapSdk);
-const tapTap = createTapTapFeatures(tapSdk, globalThis.__EMBER_TAPTAP_CONFIG__,
-  { isShareBlocked: isDevSandbox, openPoster: openSharePoster });
-const tapRanks = globalThis.__EMBER_TAPTAP__ === true && !window.xhs
-  ? createTapTapLeaderboards(window.tap, globalThis.__EMBER_TAPTAP_CONFIG__?.leaderboardIds) : null;
+const { tapTap, tapRanks, shareAdapter } = createPlatformServices({
+  isShareBlocked: isDevSandbox,
+  openPoster: openSharePoster,
+});
 const panels = createGameUI(window.emberHost || webHost());
-const xhsShare = createXiaohongshuShareAdapter();
-const sharing = createShareActions(xhsShare ?? tapTap?.share,
+const sharing = createShareActions(shareAdapter,
   message => panels.effects.toast(typeof message === 'string' ? message : '暂时无法打开分享'));
 bindMenuPanels(panels, { tapTapRanks:Boolean(tapRanks) });
 const composite = window.emberHost ? createCompositor(renderer, window.emberHost.layers) : null;
@@ -514,7 +511,7 @@ function syncRankShareActions() {
 }
 
 // Older hosts may expose their build version asynchronously. This need not delay game start.
-xhsShare?.discover().then(changed => {
+shareAdapter?.discover?.().then(changed => {
   if (!changed) return;
   syncRankShareActions();
   panel?.refreshShareAvailability();
@@ -2077,13 +2074,13 @@ function startUnlockPreview(itemId) {
   let actor = null, projectile = null, barricade = null;
   if (itemId === 'torch_thrower') {
     actor = createTorchThrowerVisual();
-    group.add(stationWatcher(actor, OUTPOST_SLOTS.companionLeft));
+    group.add(stationWatcher(actor, OUTPOST_SLOTS.allies[0]));
     projectile = createTorchMesh();
     group.add(projectile);
     spawnDemoWolf(-1.2, -10.5); spawnDemoWolf(0, -11.5); spawnDemoWolf(1.2, -10.3);
   } else if (itemId === 'frost_hunter') {
     actor = createFrostHunterVisual();
-    group.add(stationWatcher(actor, OUTPOST_SLOTS.companionRight));
+    group.add(stationWatcher(actor, OUTPOST_SLOTS.allies[1]));
     projectile = createFrostSpearMesh();
     group.add(projectile);
     spawnDemoWolf(-0.9, -11.5); spawnDemoWolf(0.9, -10.6);
@@ -2131,8 +2128,8 @@ function updateUnlockPreview(dt) {
     return;
   }
   const hitAt = 0.52;
-  const start = p.itemId === 'torch_thrower' ? OUTPOST_SLOTS.companionLeft
-    : p.itemId === 'frost_hunter' ? OUTPOST_SLOTS.companionRight
+  const start = p.itemId === 'torch_thrower' ? OUTPOST_SLOTS.allies[0]
+    : p.itemId === 'frost_hunter' ? OUTPOST_SLOTS.allies[1]
     : new THREE.Vector3(0.4, 2.2, 2.2);
   const target = new THREE.Vector3(0, 0.5, -11.0);
   if (p.projectile) {
@@ -2402,7 +2399,7 @@ function endRun(won, withdrawn=false) {
       rows.push(...resultDamageRows());
       const links=[];
       const withGifts = profile.cleared >= 5;
-      if (window.xhs && !profile.followGiftClaimed) links.push({ icon:'gift', title: '关注作者',
+      if (hasFollowFeature() && !profile.followGiftClaimed) links.push({ icon:'gift', title: '关注作者',
         status: withGifts && canClaimFollowGift(profile) ? '领 10 连抽' : '获取新据点与更新',
         run: () => openFollowGuide({ profile, onClaimGift: () => launchBonusTenPull('follow10', showResult) }) });
       if (links.length) rows.push({social:true,cells:links});
@@ -2906,7 +2903,7 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
   submitMainlineStars();
   freshBeacon=false;
 }
-document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal(window.xhs || tapRanks ? 'rank' : 'ach'));
+document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal(hasRankFeature() || tapRanks ? 'rank' : 'ach'));
 const SETTINGS_STORAGE_KEY = 'ember_watch_settings_1';
 function saveUserSettings() {
   if(isDevSandbox()) return;

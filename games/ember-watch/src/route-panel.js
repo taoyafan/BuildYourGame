@@ -1,5 +1,6 @@
 import { itemKind } from './item-icons.js';
 import { OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, getDailyChallengeMod } from './campaign.js';
+import { hasFollowFeature } from './platform.js';
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openFollowGuide } from './share-follow.js';
@@ -804,7 +805,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
 
       // 福利 10 连抽大号入口（关注粉丝礼 / 每日首帖）
       const bonusRow = element(recBox, 'div', '', 'gacha-bonus-row');
-      if (window.xhs && canClaimFollowGift(p)) {
+      if (hasFollowFeature() && canClaimFollowGift(p)) {
         button(bonusRow, '🎁 关注领 10 连抽', () => {
           openFollowGuide({
             profile: p,
@@ -824,7 +825,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       }
       if (!bonusRow.children.length) bonusRow.remove();
 
-      if (window.xhs && drawn && !canClaimFollowGift(p) && !p.followGiftClaimed) {
+      if (hasFollowFeature() && drawn && !canClaimFollowGift(p) && !p.followGiftClaimed) {
         button(recBox, '关注作者 · 获取新同伴与新蓝图更新', () => {
           openFollowGuide({ profile: p });
         }, 'follow-subtle-btn');

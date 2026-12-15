@@ -1,4 +1,4 @@
-import { loadContainerData, saveContainerData } from './xhs-bridge.js';
+import { loadContainerData, saveContainerData } from './platform.js';
 import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel } from './item-training.js';
 
 const KEY = 'ember_watch_expedition_1';

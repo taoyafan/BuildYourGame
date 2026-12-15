@@ -1,5 +1,5 @@
 import { gameInsets, uiPixelRatio } from './viewport.js';
-import { getFollowAnchor } from './xhs-bridge.js';
+import { getFollowAnchor, getSafeTopMin } from './platform.js';
 
 export function webHost() {
   const controls = document.createElement('section');
@@ -30,7 +30,8 @@ export function webHost() {
       const inset = hostTop > 0 ? Math.max(hostTop, safeTop + 8) : gameInsets({safeArea:{top:safeTop}}).top;
       // TapTap H5 can report zero safe inset even with the capsule at y=46..78.
       // Keep the entire hit area clear without adding a second row on notched screens.
-      const top = globalThis.__EMBER_TAPTAP__ ? Math.max(96, inset) : inset;
+      const minTop = getSafeTopMin();
+      const top = minTop > 0 ? Math.max(minTop, inset) : inset;
       return { followAnchor: getFollowAnchor().rect, width: window.innerWidth, height: window.innerHeight, ratio: uiPixelRatio(window.innerWidth,window.innerHeight,window.devicePixelRatio),
         top, bottom: parseFloat(css.paddingBottom) || 0 };
     },
