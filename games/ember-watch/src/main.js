@@ -61,6 +61,7 @@ import {
 import { createLootSystem } from './loot.js';
 import { sound } from './audio.js';
 import {
+  PLATFORM_ID,
   applySafeAreaLayout,
   setKeepScreenOn,
   triggerHaptic,
@@ -2929,7 +2930,7 @@ async function initUserSettings() {
 const elSettingsModal = document.getElementById('settings-modal');
 let settingsOrigin = null;
 function syncSettingsPanel() {
-  if (tapSdk) document.getElementById('settings-haptic-row').hidden = !supportsHaptics();
+  if (PLATFORM_ID === 'taptap') document.getElementById('settings-haptic-row').hidden = !supportsHaptics();
   for (const [name, enabled] of [['sound', !sound.muted], ['music', !sound.musicOff], ['haptic', isHapticsEnabled()]]) {
     document.getElementById('settings-' + name + '-state').textContent = enabled ? '已开启' : '已关闭';
   }
