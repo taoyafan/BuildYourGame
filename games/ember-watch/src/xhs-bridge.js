@@ -196,16 +196,11 @@ export async function shareToComment({ content, dataUrl, snapshotInfo }) {
   }
 }
 
-export async function savePosterImage(dataUrl) {
+export async function preparePosterAlbumSave(dataUrl) {
   const caps = await getShareCapabilities();
-  if (!caps.album || !dataUrl) return { ok: false, reason: 'unsupported' };
+  if (!caps.album || !dataUrl) return null;
   const filePath = (await writePosterTempFile(dataUrl)) || dataUrl;
-  try {
-    await getMiniTool().saveImageToPhotosAlbum({ filePath });
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, errCode: err && err.errCode, message: (err && err.errMsg) || '' };
-  }
+  return { miniTool: getMiniTool(), filePath };
 }
 
 let tapTapDeviceHost;

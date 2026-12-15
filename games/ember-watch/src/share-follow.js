@@ -5,7 +5,7 @@ import {
   shareWithFriends,
   postNoteWithImage,
   shareToComment,
-  savePosterImage,
+  preparePosterAlbumSave,
 } from './xhs-bridge.js';
 import { canClaimDailyNoteGift, canClaimFollowGift, doRecruit, ITEM_NAMES } from './expedition.js';
 import { startRecruitReveal } from './recruit-effects.js';
@@ -294,8 +294,17 @@ async function openShareModal(payload, { profile, onNoteReward, onFailure } = {}
   };
 
   btnSave.onclick = async () => {
-    const res = await savePosterImage(dataUrl);
-    statusEl.textContent = res.ok ? '战绩海报已保存到系统相册！' : '保存失败，请检查相册权限。';
+    const prep = await preparePosterAlbumSave(dataUrl);
+    if (!prep || !prep.miniTool) {
+      statusEl.textContent = '保存失败，请检查相册权限。';
+      return;
+    }
+    try {
+      await prep.miniTool.saveImageToPhotosAlbum({ filePath: prep.filePath });
+      statusEl.textContent = '战绩海报已保存到系统相册！';
+    } catch {
+      statusEl.textContent = '保存失败，请检查相册权限。';
+    }
   };
 
   modal.classList.remove('hidden');
