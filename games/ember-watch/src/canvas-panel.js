@@ -1,6 +1,6 @@
 import { buildStripHeight, drawBuildStrip } from './battle-hud.js';
 import { drawRecruitReveal } from './recruit-effects.js';
-import { waveMarkers, box, iconAt, gradient, gem, coinAt, recruitTicketAt, ticketPaint, lockSealAt, wolfAt, serif, sans, supplyLandscape } from './canvas-art.js';
+import { waveMarkers, box, iconAt, gradient, gem, coinAt, recruitTicketAt, coinPaint, ticketPaint, lockSealAt, wolfAt, serif, sans, supplyLandscape } from './canvas-art.js';
 import { ITEM_RARITY } from './expedition.js';
 import { buildSketch } from './build-visuals.js';
 
@@ -101,7 +101,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       bottom:Math.min(y+h,clipBottom), run:row.run });
   }
 
-  let dockTop = 0, spotlight = null, showcaseRect=null;
+  let dockTop = 0, spotlight = null, showcaseRect=null, bottomPending=false;
   function focusArea(x,y,w,h) {
     const right=x+w, bottom=y+h;
     if (!spotlight) spotlight={x,y,right,bottom};
@@ -261,7 +261,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     else if (tickets) recruitTicketAt(g,right-w-14,baseline-5,20);
     else gem(g,right-w-14,baseline-5,18);
     g.textAlign='right';
-    label(value,right,baseline,coins ? gold : tickets?ticketPaint.ink:'#adebff',15,700,85);
+    label(value,right,baseline,coins ? coinPaint.bright : tickets?ticketPaint.ink:'#adebff',15,700,85);
     g.textAlign='left';
   }
 
@@ -402,15 +402,24 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
         hits.push({x:bx-4,y:at-5,right:from+tw+3,bottom:at+33,run:model.showThreats});
       }
     }
-    const h=buildStripHeight(model.builds,w-14,true);
+    const h=buildStripHeight(model.builds,campBuildWidth(w),true);
     if(h){
       const by=y+campHeadingBase()-3;
       box(g,left,by-2,w,h+2,8,'#14232e','#3b5260');
-      drawBuildStrip(g,model.builds,left+7,by,w-14,{compact:true,center:true});
+      drawBuildStrip(g,model.builds,left+7,by,campBuildWidth(w),{compact:true,center:true});
+      if(model.equipmentHelp){
+        const {run}=model.equipmentHelp, bx=left+w-30, qy=by+(h-21)/2;
+        const pressed=gesture?.target===run&&!gesture.drag;
+        box(g,bx,qy,24,22,10,pressed?'#3a6573':'#25414c','#7097a8');
+        label('?',bx+12,qy+16,'#e2f3ff',15,800,14);
+        hits.push({x:bx-4,y:by-4,right:left+w+1,bottom:by+h+3,run});
+      }
     }
 
     g.textAlign='left';
   }
+
+  const campBuildWidth=w=>Math.max(1,w-14-(model.equipmentHelp?31:0));
 
   function campControls(actions,withdraw,left,y,w) {
     const mid=left+w/2;
@@ -469,9 +478,9 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       return;
     }
 
-    const tint=coins ? '#ffe09a' : tickets?ticketPaint.ink:'#c2efff';
-    const border=coins ? '#887142' : tickets?ticketPaint.edge:'#417b90';
-    const paint=coins ? gradient(g,cy-16,32,'#423d2d','#302f29') : tickets
+    const tint=coins ? coinPaint.bright : tickets?ticketPaint.ink:'#c2efff';
+    const border=coins ? coinPaint.edge : tickets?ticketPaint.edge:'#417b90';
+    const paint=coins ? gradient(g,cy-16,32,coinPaint.dark,coinPaint.deep) : tickets
       ? gradient(g,cy-16,32,ticketPaint.dark,ticketPaint.deep) : gradient(g,cy-16,32,'#214657','#163543');
     box(g,x+.5,cy-15.5,priceWidth-1,31,9,row.disabled ? '#17272e' : paint,row.disabled ? '#394a50' : border);
     const amount=String(row.price);
@@ -600,8 +609,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     label(action.title,x+32,y+26,'#d0f4e6',13,650,w-41);
   }
 
-  let rankVelocity=0, rankTime=0;
-  function dragRank(y,now) {
+  let scrollVelocity=0, scrollTime=0;
+  function dragList(y,now) {
     const samples=gesture.samples;
     const prev=samples[samples.length-1];
     if(y===prev.y) { gesture.turn=null; return; }
@@ -621,7 +630,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     offset=Math.max(0,Math.min(limit,gesture.offset+gesture.y-y));
     if(animation===null) animation=requestAnimationFrame(paint);
   }
-  function releaseRank(now) {
+  function releaseList(now) {
     // Some WebViews report a stale or corrected coordinate on pointerup.
     // Only movement events define the distance and direction of a flick.
     const samples=gesture.samples, first=samples[0], last=samples[samples.length-1];
@@ -629,20 +638,20 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     // A filtered last move still counts as contact on low-rate touch screens.
     const lastMove=gesture.turn?.at ?? last.at;
     const freshness=Math.max(0,Math.min(1,(100-(now-lastMove))/75));
-    rankTime=performance.now();
-    rankVelocity=Math.max(-9,Math.min(9,speed*freshness));
-    if(Math.abs(rankVelocity)<.08) rankVelocity=0;
+    scrollTime=performance.now();
+    scrollVelocity=Math.max(-9,Math.min(9,speed*freshness));
+    if(Math.abs(scrollVelocity)<.08) scrollVelocity=0;
     if(animation===null) animation=requestAnimationFrame(paint);
   }
-  function coastRank() {
-    const now=performance.now(), dt=now-rankTime;
-    rankTime=now;
-    if(dt>160) { rankVelocity=0; return; }
+  function coastList() {
+    const now=performance.now(), dt=now-scrollTime;
+    scrollTime=now;
+    if(dt>160) { scrollVelocity=0; return; }
     // Integrate exponential friction in logical pixels per millisecond.
     const tau=320, decay=Math.exp(-dt/tau);
-    offset+=rankVelocity*tau*(1-decay);
-    rankVelocity*=decay;
-    if(offset<=0 || offset>=limit || Math.abs(rankVelocity)<.035) rankVelocity=0;
+    offset+=scrollVelocity*tau*(1-decay);
+    scrollVelocity*=decay;
+    if(offset<=0 || offset>=limit || Math.abs(scrollVelocity)<.035) scrollVelocity=0;
     else animation=requestAnimationFrame(paint);
   }
   function paintRank(x,y,w,h) {
@@ -700,7 +709,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     });
     const total=uniform ? model.rows.length*rowHeight : entries.reduce((sum,e)=>sum+e.height,0);
     limit=Math.max(0,total-(clipBottom-clipTop));
-    if(rankVelocity) coastRank();
+    if(scrollVelocity) coastList();
     offset=Math.max(0,Math.min(offset,limit));
     g.save();
     g.beginPath();g.rect(left,clipTop,inner,clipBottom-clipTop);g.clip();
@@ -765,6 +774,17 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     g.restore();
   }
 
+  function drawLinkStrip(row,x,y,w,h,scrolls) {
+    const pressed=gesture?.target===row.run&&!gesture.drag, cy=y+h/2;
+    box(g,x+.5,y+1,w-1,h-2,8,pressed?'#454160':'#2b3048','#8272a5');
+    label(row.title,x+12,y+(row.lineupLinks?15:17),'#eadbff',12,750,w-52);
+    label(row.detail,x+12,y+h-8,'#cfbfdc',11,530,w-52);
+    box(g,x+w-32,cy-13,25,26,11,'#403a61','#a292cb');
+    label('?',x+w-24,cy+5,'#efddff',16,780,14);
+    if(scrolls) register(row,x,y,w,h);
+    else if(row.run) hits.push({x,y,right:x+w,bottom:y+h,run:row.run});
+  }
+
   function measure(row,inner) {
     if (row.unlock) return {row,h:row.status ? 198 : 178};
     if (row.caption) return {row,h:row.link ? 32 : 23};
@@ -773,7 +793,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     if(row.buildTraining){type(12);const lines=wrap(g,row.nextLabel,inner-56,offerTokens);return {row,lines,h:60+16*lines.length+(row.flash?18:0)};}
     if(row.buildChoices) return {row,h:139};
     if(row.buildBasic){type(12);const lines=wrap(g,row.detail,inner-64,offerTokens);return {row,lines,h:35+16*lines.length};}
-    if(row.campLinks) return {row,h:43};
+    if(row.campLinks) return {row,h:row.lineupLinks?37:43};
     if(row.buildLink) return {row,h:49};
     if (row.cells) {
       if (row.channels) return {row,h:64};
@@ -909,9 +929,9 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const controlsHeight = backInHeader ? 9 : map ? (model.navigation ? 56 : 10)+(actions.length ? 50 : 0) : actions.length ? 62 : 10;
     const footer = camp ? (withdraw ? 126 : 94) : controlsHeight + drawFooter;
     const pinned = [], rows = [];
-    const fixedRows = (model.rows || []).filter(r=>r.slots || r.tabs && (pack || supply));
+    const fixedRows = (model.rows || []).filter(r=>r.slots || r.tabs && (pack || supply) || r.lineupLinks && pack);
     const slotH = available<570 ? 38 : 42;
-    const rowHeight=r=>r.slots ? slotH : r.supplyTabs ? 44 : 36;
+    const rowHeight=r=>r.slots ? slotH : r.supplyTabs ? 44 : r.lineupLinks ? 37 : 36;
     const fixedHeight = fixedRows.reduce((h,r)=>h+rowHeight(r)+6,0);
     const pin = supply || available > fixedHeight+footer+135;
     for (const row of model.rows || []) {
@@ -926,7 +946,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const mapH = map ? (intel.length+rewards.length)*20+4 : 0;
     const bodyH = intro.length ? intro.length*19+9 : 0;
     let listHeight = bodyH+rows.reduce((sum,r)=>sum+r.h+7,0);
-    const buildH=camp?buildStripHeight(model.builds,inner-14,true):0;
+    const buildH=camp?buildStripHeight(model.builds,campBuildWidth(inner),true):0;
     const headerH = camp ? campHeadingBase()+(buildH?buildH+5:0) : 55;
     const header = (map ? 45 : result ? (model.stars ? 84 : 53) : headerH)+mapH+(pin ? fixedHeight : 0);
     const panelH = pack ? available : supply ? Math.min(available,662) : Math.min(available,header+listHeight+footer);
@@ -980,6 +1000,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     for (const row of pinned) {
       if (row.slots) slotRow(row,left,fy,inner,slotH);
       else if (row.supplyTabs) supplyTabs(row.cells,left,fy,inner,rowHeight(row));
+      else if (row.lineupLinks) drawLinkStrip(row,left,fy,inner,rowHeight(row),false);
       else strip(row.cells,left,fy,inner,36);
       fy+=rowHeight(row)+6;
     }
@@ -1014,6 +1035,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       }
       locatePending=false;
     }
+    if(bottomPending){offset=limit;bottomPending=false;}
+    if(scrollVelocity) coastList();
     offset = Math.max(0, Math.min(limit, offset));
     g.save();
     g.beginPath();
@@ -1165,13 +1188,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           label(row.title,left+46,cursor+20,row.done?'#c8f7d4':'#e1edf3',13,720,inner-55);
           lines.forEach((line,i)=>label(line,left+46,cursor+37+i*16,'#c4d9dd',12,450,inner-55));
         } else if (row.campLinks) {
-          const pressed=gesture?.target===row.run&&!gesture.drag;
-          box(g,left+.5,cursor+1,inner-1,h-2,8,pressed?'#454160':'#2b3048','#8272a5');
-          label(row.title,left+12,cursor+17,'#eadbff',12,750,inner-52);
-          label(row.detail,left+12,cursor+34,'#cfbfdc',11,530,inner-52);
-          box(g,right-32,cy-14,25,28,11,'#403a61','#a292cb');
-          label('?',right-24,cy+6,'#efddff',16,780,14);
-          register(row,left,cursor,inner,h);
+          drawLinkStrip(row,left,cursor,inner,h,true);
         } else if (row.buildChoices) {
           const gap=8,cw=(inner-gap)/2;
           g.textAlign='center';
@@ -1269,17 +1286,17 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
             const height=row.rewards.some(r=>r.bonus)?49:34;
             row.rewards.forEach(({currency,title,value,bonus},i)=>{
               const x=left+i*(rw+gap), ticket=currency==='ticket';
-              box(g,x,ry,rw,height,9,ticket?ticketPaint.dark:'#3c3428',ticket?ticketPaint.edge:'#957a4a');
+              box(g,x,ry,rw,height,9,ticket?ticketPaint.dark:coinPaint.dark,ticket?ticketPaint.edge:coinPaint.edge);
               const draw=ticket?recruitTicketAt:coinAt;
               const mid=bonus?17:height/2;
               draw(g,x+17,ry+mid,22);
               g.textAlign='left';
-              label(title,x+32,ry+mid+5,ticket?ticketPaint.ink:'#ffdfa0',12,650,rw-65);
+              label(title,x+32,ry+mid+5,ticket?ticketPaint.ink:coinPaint.ink,12,650,rw-65);
               g.textAlign='right';
-              label('+'+value,x+rw-9,ry+mid+6,ticket?ticketPaint.bright:'#ffe4a5',17,780,rw-57);
+              label('+'+value,x+rw-9,ry+mid+6,ticket?ticketPaint.bright:coinPaint.bright,17,780,rw-57);
               if(bonus){
                 g.textAlign='left';
-                label(bonus,x+11,ry+40,'#e6c988',11,560,rw-20);
+                label(bonus,x+11,ry+40,coinPaint.ink,11,560,rw-20);
               }
             });
           }
@@ -1410,8 +1427,9 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     get showcaseRect() { return showcaseRect; },
     get dockTop() { return dockTop; },
     get model() { return model; },
+    get scrollOffset() { return offset; },
     show(next) {
-      rankVelocity=0;
+      scrollVelocity=0;
       syncArrivals(next);
       if(next?.page!=='pack') {loadAt=0;cargoStart=null;}
       if(next?.page!=='pack' && next?.page!=='supply') unlockAt=null;
@@ -1423,13 +1441,15 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       if(next?.page==='pack' && next.guide?.target==='reserve-bp' && cargoStart && !loadAt)
         loadAt=performance.now();
       reveal = next?.guide && next.guide.text !== model?.guide?.text || next?.rows?.some(r => r.fx || r.focus && r.note);
-      if (model?.key !== next?.key) offset = 0;
+      const samePanel=model?.key===next?.key;
+      bottomPending=Boolean(samePanel && next?.revealBottom && !model?.revealBottom);
+      if (!samePanel) offset=Number.isFinite(next?.initialOffset)?Math.max(0,next.initialOffset):0;
       gesture = null;
       model = next;
       paint();
     },
     resize(next) {
-      rankVelocity=0;
+      scrollVelocity=0;
       view = next;
       const w = Math.max(1, Math.round(next.width * next.ratio)), h = Math.max(1, Math.round(next.height * next.ratio));
       if (canvas.width !== w) canvas.width = w;
@@ -1439,9 +1459,12 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     },
     down(id, x, y, at) {
       if (!model || gesture) return;
-      rankVelocity=0;
-      gesture = { id, x, y, offset, target: hit(x, y)?.run, drag: false, list: !model.follow && !model.guide && y >= clipTop && y < clipBottom };
-      if(model.rank && !model.rank.achievement && gesture.list && limit && typeof requestAnimationFrame==='function')
+      const list=!model.follow && !model.guide && y >= clipTop && y < clipBottom;
+      // Touching a moving list stops it; the same tap can't buy or upgrade a passing row.
+      const stopOnly=list && scrollVelocity!==0;
+      scrollVelocity=0;
+      gesture = { id, x, y, offset, target: stopOnly?null:hit(x, y)?.run, drag: false, list };
+      if(list && limit && typeof requestAnimationFrame==='function')
         gesture.samples=[{y,at:at ?? performance.now()}];
       if (gesture.target) paint();
     },
@@ -1451,19 +1474,19 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
         gesture.drag = true;
         if (gesture.target && !(gesture.list && limit)) paint();
       }
-      if (gesture.drag && gesture.samples) dragRank(y,at ?? performance.now());
+      if (gesture.drag && gesture.samples) dragList(y,at ?? performance.now());
       else if (gesture.drag && gesture.list && limit) { offset = gesture.offset + gesture.y - y; paint(); }
     },
     up(id, x, y, at) {
       if (gesture?.id !== id) return;
       const { target, drag, x: startX, y: startY } = gesture;
-      if(drag && gesture.samples) releaseRank(at ?? performance.now());
+      if(drag && gesture.samples) releaseList(at ?? performance.now());
       gesture = null;
       if (target) paint();
       if (!drag && target && Math.hypot(x - startX, y - startY) <= 7 && hit(x,y)?.run === target) target();
     },
     cancelPointer(id) { if(gesture?.id===id) this.cancel(); },
-    cancel() { if (gesture || rankVelocity) { rankVelocity=0; gesture = null; paint(); } },
-    scroll(dy) { if (!model?.guide && limit) { rankVelocity=0; offset += dy; paint(); } },
+    cancel() { if (gesture || scrollVelocity) { scrollVelocity=0; gesture = null; paint(); } },
+    scroll(dy) { if (!model?.guide && limit) { scrollVelocity=0; offset += dy; paint(); } },
   };
 }

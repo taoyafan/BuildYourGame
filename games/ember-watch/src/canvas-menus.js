@@ -39,6 +39,7 @@ function buildPage(el, fallback, symbols) {
       const tr=data.training;
       rows.push({buildTraining:true,level:tr.level,max:tr.max,nextLabel:tr.nextLabel,flash:tr.flash,showAll:tr.showAll,run:tr.toggleAll});
       if(tr.showAll) {
+        field.revealBottom=true;
         for (const m of tr.milestones) {
           rows.push({buildBasic:true,icon:data.icon,title:m.title+(m.active?' · 已激活':''),detail:m.detail,done:m.active});
         }
@@ -145,7 +146,7 @@ function buildPage(el, fallback, symbols) {
       if (row.channel === 'reward') row.icon = 'gift';
       if(n.dataset.unlocked==='true') row.unlocked=true;
       if(n.dataset.located==='true') row.located=true;
-      if(n.matches('.lineup-links')) { row.campLinks=true; row.detail=n.dataset.detail || ''; }
+      if(n.matches('.lineup-links')) { row.campLinks=true; row.lineupLinks=true; row.detail=n.dataset.detail || ''; }
       if(n.dataset.newArmory==='true') row.newArmory=true;
       if (n.id==='settings-dev-entry') row.icon='settings';
       if (n.id==='settings-sound-row') row.icon='sound';

@@ -169,7 +169,7 @@ export function rollCampCards(cards, {count=3, firstVisits=false, previous=[], p
   const starter=card=>ALLY_IDS.includes(card.id)||DEFENSE_IDS.includes(card.id);
   const spearInvested=spearPurchases(owned);
   const weight = card => {
-    if(card.kind==='evolution') return DEFENSE_IDS.includes(card.unit)?8:13;
+    if(card.kind==='evolution') return DEFENSE_IDS.includes(card.unit)?4:13;
     if(card.kind==='synergy') return 2.1;
     if(card.kind==='basic'){
       if(card.unit==='spear') return spearInvested===1?6.0:3.0;

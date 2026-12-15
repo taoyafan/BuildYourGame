@@ -128,6 +128,15 @@ export function createUnlockShowcase(id) {
   const sparkPaint=sceneDressing(stage,accent);
   const left=vec(-2.05,.34,.49), hitPoint=vec(1.43,.47,-.14);
   const baseRing=pedestal(stage,left.x,left.z,accent);
+  const frostDemo=id==='frost_hunter', frostHit=1.26;
+  const frostTrail=[];
+  if(frostDemo){
+    const crystal=new THREE.OctahedronGeometry(.075,0);
+    for(let i=0;i<8;i++){
+      const p=mesh(stage,crystal,glow(i%2?0xc0fbff:0x79d9ff,.50));
+      p.visible=false;frostTrail.push(p);
+    }
+  }
   const emberShardPaint=material(accent,{emissive:accent,emissiveIntensity:.42});
   const shards=[];
   const shardGeo=new THREE.OctahedronGeometry(.088,0);
@@ -219,7 +228,7 @@ export function createUnlockShowcase(id) {
         const shell=material(0x7c9bb7,{metalness:.33});
         for(let j=0;j<3;j++) block(visual.attachNode,shell,0,.22,.12-j*.19,.68,.09,.146);
       }
-      wolves.push({visual,x:.68+.67*i,z:i%2?.69:-.45-i*.18,dead:null});
+      wolves.push({visual,x:frostDemo?1.19+.26*i:.68+.67*i,z:frostDemo?(i?.92:-.8):i%2?.69:-.45-i*.18,dead:null});
     }
   }
   const emitAt=vec(0,0,0);
@@ -240,6 +249,7 @@ export function createUnlockShowcase(id) {
     }
     for(const w of wolves) w.dead=null;
     for(const {s} of shards) s.visible=false;
+    for(const speck of frostTrail) speck.visible=false;
     if(product) product.visible=false;
     for(const a of volley) a.shot.visible=false;
   }
@@ -265,15 +275,19 @@ export function createUnlockShowcase(id) {
       cast=true;actor?.triggerThrow();
       if(id==='drummer') addWave(actor.root.position,3.95,0xffd08a);
     }
-    const individual=id==='frost_hunter'||id==='arbalest';
+    const individual=id==='arbalest';
     if(product){
       const second=individual && age>=1.59;
       if(second && age-dt<1.59) actor?.triggerThrow();
       const w=wolves[second?1:0];
-      if(w) target.set(w.x+.26,.72,w.z);
+      if(w) target.set(w.x+(frostDemo?1.10-frostHit*.70:.26),.72,w.z);
       travel(product,fireFrom,kind==='strike'&&w?target:hitPoint,(age-(second?1.75:.66))/.60,id==='torch_thrower'?1.04:.48);
     }
-    if((kind==='strike'||id==='drummer') && age>=1.25){
+    if(frostDemo && age>=frostHit && hits===0){
+      const w=wolves[0];hits=1;
+      addWave(vec(w.x+1.1-frostHit*.7,.25,w.z),1.24);
+    }
+    if(!frostDemo && (kind==='strike'||id==='drummer') && age>=1.25){
       const cadence=individual?1.10:id==='drummer'?.12:.075;
       const want=Math.min(wolves.length,1+Math.floor((age-1.25)/cadence));
       while(hits<want) shatter(wolves[hits++]);
@@ -287,8 +301,25 @@ export function createUnlockShowcase(id) {
         barrier.root.position.z+=.15-BARRICADE_CONFIG.z;
       }
     }
-    for(const w of wolves){
+    for(const [i,w] of wolves.entries()){
       const root=w.visual.root;
+      if(frostDemo){
+        // Same gait and approach before impact; only the target changes speed afterwards.
+        const slowed=i===0 && hits>0, after=Math.max(0,age-frostHit);
+        const moved=slowed?frostHit*.70+after*.16:age*.70;
+        root.position.set(w.x+1.1-moved,0,w.z);
+        w.visual.update(slowed?dt*.32:dt,'run');
+        w.visual.setFlash(slowed?Math.max(0,.88-after*3.8):0);
+        if(slowed) for(const [j,part] of frostTrail.entries()){
+          const p=((after*1.35+j*.153)%1);
+          part.visible=true;
+          part.position.set(root.position.x+.2+p*.99,.09+Math.sin(p*Math.PI)*.31,w.z+Math.sin(j*2.4)*.35);
+          part.rotation.set(j*.45,after+j,after*3);
+          part.scale.setScalar(.65+Math.sin(p*Math.PI)*.65);
+          part.material.opacity=.53*(1-p);
+        }
+        continue;
+      }
       if(w.dead!==null){
         const since=age-w.dead, k=clamp(since/.37,0,1);
         if(k>=1){root.visible=false;continue;}

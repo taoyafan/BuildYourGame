@@ -48,6 +48,7 @@ export function createGameUI(host) {
     retry() { if (!overlay) base?.actions?.find(a => a.retry)?.run(); },
     get key() { return surface.model?.key; },
     get showcaseRect() { return surface.showcaseRect; },
+    get scrollOffset() { return surface.scrollOffset; },
     updateHud(data) { state = data; paintHud(); },
     effects,
     paintEffects(data, now) { effects.paint(view, data, now, hudBottom); },

@@ -1,7 +1,7 @@
 import { sound } from './audio.js';
 import { triggerHaptic } from './platform.js';
 import { ITEM_NAMES } from './expedition.js';
-import { box, coinAt, gradient, iconAt, sans } from './canvas-art.js';
+import { box, coinAt, coinPaint, gradient, iconAt, sans } from './canvas-art.js';
 
 const chargeMs = 650;
 const tau = Math.PI * 2;
@@ -121,7 +121,7 @@ export function drawRecruitReveal(g,fx,x,y,w,h,now) {
     });
   } else {
     coinAt(g,cx,cy,52);
-    g.font='700 15px '+sans; g.fillStyle='#ffe5a7';
+    g.font='700 15px '+sans; g.fillStyle=coinPaint.bright;
     g.fillText('金币 +'+fx.total,cx,cy+42);
   }
   g.restore();

@@ -76,7 +76,7 @@ export function webHost() {
           model.builds?.map(item=>item.name+(item.evolved?' 已进阶':item.charge!=null?' '+item.charge+'/2进阶':'' )).join('、')].filter(Boolean).join(' · ');
         controls.appendChild(summary);
       }
-      for (const item of [...(model.shopLock?[model.shopLock]:[]), ...(model.rows || []).flatMap(row => row.cells || row), ...(model.actions || []), ...(model.navigation || []), ...(model.toolbar || []), ...(model.guide?.action ? [model.guide.action] : [])]) {
+      for (const item of [...(model.shopLock?[model.shopLock]:[]), ...(model.equipmentHelp?[model.equipmentHelp]:[]), ...(model.rows || []).flatMap(row => row.cells || row), ...(model.actions || []), ...(model.navigation || []), ...(model.toolbar || []), ...(model.guide?.action ? [model.guide.action] : [])]) {
         const node = document.createElement(item.run ? 'button' : 'p');
         node.textContent = item.stats ? [...item.stats.map(([name,value])=>name+' '+value),...(item.rewards||[]).map(reward=>reward.title+' +'+reward.value)].join(' · ') : [item.description || item.title, item.detail, item.values, item.status, item.buildChoices ? item.choices.map(choice=>choice.name+' '+choice.caption).join(' / ') : '', item.damage ? item.amount+' 伤害 · '+Math.round(item.fraction*100)+'%' : '', ...(item.tags||[])].filter(Boolean).join(' ');
         if (item.run) { node.disabled = Boolean(item.disabled); node.onclick = item.run; }

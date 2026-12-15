@@ -27,7 +27,7 @@ const kit = {
   arbalest: '自动发射重弩，优先射击披甲兽。',
   collector: '部署后，每夜进营地额外获得 8 晶石。',
   drummer: '周期擂鼓，短时加快同伴攻击。',
-  crow_scout: '每次最多拾 3 颗，独立啄击。每捡 3 颗强化下一击。',
+  crow_scout: '自动拾晶并独立啄击。每拾 3 颗晶石，强化下一次普通啄击。',
   spike_barricade: '阻住中路普通狼；啃障狼咬三口拆毁。',
   frost_pool: '经过池面的敌人持续减速。',
   knockback: '满蓄命中震退狼群，使其失衡，可打断扑击、啃障与呼援。',
@@ -578,6 +578,14 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
 
     }
 
+    if(p.cleared>=7){
+      const links=availableSynergies(new Set([...p.party,p.frontPlan,...p.blueprints]));
+      if(links.length){
+        const hint=button(fixed,'阵容联动 '+links.length+' 项',()=>lineupLinkDetails(links),'lineup-links');
+        hint.dataset.detail=links.map(row=>row.name).join(' · ');
+      }
+    }
+
     const tabs = element(fixed, 'div', '', 'kit-tabs');
     for (const [key, label] of Object.entries(groups)) {
       const tb = button(tabs, label, () => { group = key; locatedItem=''; slotPopup = null; render(); }, group === key ? 'chosen' : '');
@@ -592,13 +600,6 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       saveExpedition(p);
     }
     if(trainingRefundHint) element(scroll,'p','已返还旧操练投入 +'+trainingRefundHint+' 金币，可在物品「详情」中自由升级。');
-    if(p.cleared>=7){
-      const links=availableSynergies(new Set([...p.party,p.frontPlan,...p.blueprints]));
-      if(links.length){
-        const hint=button(scroll,'阵容联动 '+links.length+' 项',()=>lineupLinkDetails(links),'lineup-links');
-        hint.dataset.detail=links.map(row=>row.name).join(' · ');
-      }
-    }
     // Keep the new cards together above the fold for this visit only.
     if(!cards.length && group!=='all'){
       element(scroll, 'p', group === 'allies' ? '点亮雪原哨站，招募首位同伴。' : '点亮林缘营地，领取拒马蓝图。');

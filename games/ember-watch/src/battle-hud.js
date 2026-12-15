@@ -1,12 +1,12 @@
-import { waveMarkers, box, gradient, iconAt, coinAt, recruitTicketAt, ticketPaint, gem, sans, serif } from './canvas-art.js';
+import { waveMarkers, box, gradient, iconAt, coinAt, recruitTicketAt, coinPaint, ticketPaint, gem, sans, serif } from './canvas-art.js';
 
 const ivory = '#fff1ce';
 const gold = '#ffda8f';
 const glass = 'rgba(9,20,36,.82)';
 const line = 'rgba(145,184,219,.38)';
 
-function pill(g,x,y,w,h,edge=line) {
-  box(g,x+.5,y+.5,w-1,h-1,h/2,glass,edge);
+function pill(g,x,y,w,h,edge=line,fill=glass) {
+  box(g,x+.5,y+.5,w-1,h-1,h/2,fill,edge);
 }
 
 function roundControl(g,x,y,id) {
@@ -58,8 +58,8 @@ export function drawAtlasHud(g, view, model) {
   });
   g.font = 'bold 13px ' + sans;
   const units=[
-    {value:String(model.coins||0),color:gold,edge:'rgba(239,192,100,.52)',icon:coinAt},
-    {value:String(model.tickets||0),color:ticketPaint.bright,edge:ticketPaint.edge,icon:recruitTicketAt},
+    {value:String(model.coins||0),color:coinPaint.bright,edge:coinPaint.edge,fill:coinPaint.deep,icon:coinAt},
+    {value:String(model.tickets||0),color:ticketPaint.bright,edge:ticketPaint.edge,fill:ticketPaint.dark,icon:recruitTicketAt},
   ];
   const widths=units.map(unit=>Math.min(82,Math.max(51,32+g.measureText(unit.value).width)));
   const split=w-96-(widths[0]+widths[1]+6)<119;
@@ -72,7 +72,7 @@ export function drawAtlasHud(g, view, model) {
     const follow=fallback&&controls[2];
     if(follow&&x<follow.x+follow.w&&right>follow.x&&y-13<follow.y+follow.h&&y+13>follow.y)
       y=follow.y+follow.h+15;
-    pill(g,x,y-13,ww,26,unit.edge);
+    pill(g,x,y-13,ww,26,unit.edge,unit.fill);
     unit.icon(g,x+14,y,17);
     g.fillStyle=unit.color;
     g.fillText(unit.value,x+25,y,ww-29);

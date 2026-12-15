@@ -26,7 +26,7 @@ import {
   SPEAR_GRAVITY,
 } from './spear.js';
 import {
-  BUILD, CAMP_CARDS, SPEAR_BASICS, ALLY_IDS, DEFENSE_IDS, SYNERGIES, campCandidates, rollCampCards, buildCharge,
+  BUILD, CAMP_CARDS, SPEAR_BASICS, ALLY_IDS, DEFENSE_IDS, SYNERGIES, campCandidates, rollCampCards, buildCharge, getBuildInfo,
   createSupportAlly, createFrostHunterVisual, createFrostPoolVisual,
   createFrostSpearMesh,
   createTorchThrowerVisual,
@@ -1525,7 +1525,52 @@ function openShop(checkpoint = null) {
   persistRunCheckpoint();
 }
 
-function renderShop() {
+const campWeaponEffects={
+  spear:'满蓄可贯穿前后排列的敌人。',
+  blast:'命中爆开火焰，灼伤附近影狼。',
+  lance:'贯穿正面甲板，直伤披甲兽。',
+};
+
+function openCampEquipment(builds) {
+  if(gameState!=='shop' || !evolutionGateOpen() || !builds.length) return;
+  const shopOffset=panels.scrollOffset;
+  const infoFor=item=>getBuildInfo(item.id);
+  const branchFor=item=>infoFor(item)?.evolution.choices.find(choice=>choice.id===runEvolutions[item.unit]);
+  const statusFor=item=>branchFor(item)?.name ||
+    (item.charge==null?'已部署':item.level?'本局强化 '+item.level+' 层':'尚未购买基础强化');
+  function showList(restoreOffset) {
+    panels.show({
+      key:'camp-equipment',title:'本局装备',body:'只查看已部署装备的本局效果。',
+      initialOffset:restoreOffset,
+      rows:builds.map(item=>({
+        icon:item.id,title:item.name,status:statusFor(item),run:()=>openItem(item),
+      })),
+      actions:[{title:'返回营地',primary:true,run:()=>renderShop(shopOffset)}],
+    });
+  }
+  function openItem(item) {
+    const listOffset=panels.scrollOffset;
+    const info=infoFor(item), branch=branchFor(item);
+    const basics=[...(info?.basic||[]),...(item.unit==='spear'?[CAMP_CARDS.get('sharp_spear')]:[])]
+      .filter(card=>card && formationHas(card.id));
+    const base=campWeaponEffects[item.id] || info?.core || CAMP_CARDS.get(item.id)?.desc(0) || '';
+    const rows=[{buildBasic:true,icon:item.id,title:'当前效果',detail:base}];
+    if(basics.length) rows.push({section:true,title:'本局基础强化'},...basics.map(card=>({
+      buildBasic:true,icon:card.icon,title:card.name+' · Lv.'+ownedUpgrades[card.id],
+      detail:card.desc(Math.max(0,ownedUpgrades[card.id]-1)),
+    })));
+    if(branch) rows.push({section:true,title:'已选进阶'},{
+      buildBasic:true,icon:item.id,title:branch.name,detail:branch.desc,done:true,
+    });
+    panels.show({
+      key:'camp-equipment-item',title:item.name,body:branch?'':statusFor(item),rows,
+      actions:[{title:'返回装备列表',primary:true,run:()=>showList(listOffset)}],
+    });
+  }
+  showList();
+}
+
+function renderShop(initialOffset) {
   const canBuy = () => gameState === 'shop' && performance.now() - shopOpenedAt >= 500;
   function afterPurchase() {
     updateHud();
@@ -1634,11 +1679,16 @@ function renderShop() {
     run: () => { if (gameState === 'shop') { panels.show(null); advanceToNextWave(); } },
   });
   if (canAbandon()) actions.push({ title: '放弃驻守', withdraw: true, run: confirmAbandon });
+  const builds=buildStripItems();
+  const equipmentHelp=evolutionGateOpen() && builds.length ? {
+    title:'查看本局装备',run:()=>openCampEquipment(builds),
+  } : null;
   panels.show({
     key: 'shop', title: '营地', balance: `${embers} 晶石`,
+    initialOffset, equipmentHelp,
     subtitle: `${daily ? '挑战' : activePost.name} · ${waveIndex + 1}/${WAVES.length}`,
     waves: daily ? [] : WAVES, completed: waveIndex + 1,
-    builds:buildStripItems(), threats, showThreats:threats.length?openThreats:null, shopLocked, shopLock,
+    builds, threats, showThreats:threats.length?openThreats:null, shopLocked, shopLock,
     ...campIncomeText(lastCampBreakdown, showInterestTip),
     rows, actions,
   });
@@ -1782,7 +1832,7 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     const res = computeDamage(w, { rawDmg: targetDmg, isAoe: !blastDirect, pierceArmor: false, isHeadshot: Boolean(blastDirect && meta.head) });
     subtractWolfHp(w,res.dmg,source);
     if (res.usedHeadshot) {
-      sound.playHeadshot();
+      sound.playHit(true,w.hp<=0,1,true);
       showPopup(new THREE.Vector3(w.x, 1.35, w.z), '爆头直击!', 'headshot');
     }
     const terminalPush=firstFlame && !w.isElite && w.type!=='boss';
@@ -2213,7 +2263,7 @@ function buildStripItems() {
   const weaponLv=SPEAR_BASICS.reduce((sum,id)=>sum+(Number(ownedUpgrades[id])||0),0)
     +(Number(ownedUpgrades.sharp_spear)||0);
   const entry=(unit,id,level,hasBasics)=>({
-    id, name:ITEM_NAMES[id], level,
+    unit, id, name:ITEM_NAMES[id], level,
     evolved:Boolean(runEvolutions[unit]),
     charge:unlocked && hasBasics && !runEvolutions[unit] ? buildCharge(unit,ownedUpgrades) : null,
     ready:unit==='spear' && buildWave.sniper>0,
