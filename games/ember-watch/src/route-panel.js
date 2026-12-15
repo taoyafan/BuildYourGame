@@ -243,8 +243,9 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     const info=getBuildInfo(id);
     if (!info) return;
     const unit=info.evolution.unit;
+    const weaponId=unit==='spear'?id:(p.weapon||'spear');
     const deployed=new Set([...p.party,p.frontPlan,...p.blueprints]);
-    const combos=buildCombos(unit,availableSynergies(deployed).map(row=>row.id),deployed);
+    const combos=buildCombos(unit,availableSynergies(deployed).map(row=>row.id),deployed,weaponId);
     let modal=document.getElementById('build-detail-modal');
     if (!modal) {
       modal=element(document.body,'div','','social-modal hidden');
@@ -252,17 +253,40 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     }
     modal.textContent='';
     const heading=element(modal,'div','','social-head');
-    element(heading,'strong',ITEM_NAMES[id]);
+    const level=trainingLevel(p,id);
+    element(heading,'strong',ITEM_NAMES[id]+(level?' · Lv.'+level:''));
     const close=()=>modal.classList.add('hidden');
     button(heading,'关闭',close,'close-btn');
+    const canTrain=p.cleared>=5 && TRAINING_EFFECTS[id];
+    const price=canTrain ? TRAINING_PRICES[level] : 0;
+    const effects=TRAINING_EFFECTS[id];
+    const next=TRAINING_MILESTONES.find(lv=>lv>level);
+    const upgrade=canTrain ? {
+      level,
+      max:TRAINING_PRICES.length,
+      gold:p.gold,
+      price,
+      disabled:!price || p.gold<price,
+      nextLabel:next ? `升至 Lv.${next} 解锁 · ${next===5?effects[0]+'：'+effects[1]:next===10?effects[2]:effects[3]}` : '已满级 · 全部永久特性已激活',
+      milestones:[
+        { lv:5, active:level>=5, title:'Lv.5 · '+effects[0], detail:effects[1] },
+        { lv:10, active:level>=10, title:'Lv.10 · 机制强化', detail:effects[2] },
+        { lv:20, active:level>=20, title:'Lv.20 · 金光终阶', detail:effects[3] },
+      ],
+      run:()=>{
+        if (buyTraining(p,id)) {
+          syncGlobalGold();
+          render();
+          openBuildDetails(id);
+        }
+      },
+    } : null;
     modal.buildDiagram={
       unit, icon:id, role:roleLabels[id],
-      condition:unit==='spear'?'买两次标枪基础强化':info.basic.length?'专属强化买到 2 级':'营地部署后可刷',
+      condition:unit==='spear'?'营地累计买 2 次标枪基础强化解锁进阶':info.basic.length?'营地专属强化升至 2 级解锁进阶':'营地部署后即可刷出进阶',
       basics:info.basic.length?info.basic.map(card=>card.icon):[id],
       upgrades:info.basic.map(card=>({title:card.name,detail:card.desc(0),icon:card.icon})),
-      mastery:TRAINING_EFFECTS[id] ? {
-        title:'装备 Lv.5 · '+TRAINING_EFFECTS[id][0], detail:TRAINING_EFFECTS[id][1],icon:id,
-      } : null,
+      training:upgrade,
       choices:info.evolution.choices.map(branch=>({
         ...branch,caption:branchCaption(unit,branch.id),
       })),
@@ -306,7 +330,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     element(body, 'strong', ITEM_NAMES[id]+(trained?' · Lv.'+trained:''));
     element(body, 'small', desc);
     if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸1伤 · 最多4目标' : '普通1伤 · 满蓄2伤') + ' · 间隔0.6秒 · 满蓄0.9秒', 'gear-values');
-    if (page==='pack' && p.cleared>=3) {
+    if (page==='pack' && p.cleared>=1) {
       const info=getBuildInfo(id);
       if (info) card.openBuildDetail=()=>openBuildDetails(id);
     }
@@ -535,6 +559,12 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
 
     // 背包物品列表：仅此处内部滚动
     const scroll = element(panel, 'div', '', 'pack-scroll');
+    if(p.trainingRefundNotice){
+      trainingRefundHint=p.trainingRefundNotice;
+      p.trainingRefundNotice=0;
+      saveExpedition(p);
+    }
+    if(trainingRefundHint) element(scroll,'p','已返还旧操练投入 +'+trainingRefundHint+' 金币，可在物品「图解」中自由升级。');
     if(p.cleared>=3){
       const links=availableSynergies(new Set([...p.party,p.frontPlan,...p.blueprints]));
       if(links.length){
@@ -598,7 +628,8 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     }
   }
   function supplyPage() {
-    heading(panel, '远征物资', '前线补给站', supplyTab==='training'?p.gold+' 金币':p.tickets+' 招募券');
+    if (supplyTab === 'training') supplyTab = 'recruit';
+    heading(panel, '远征物资', '前线补给站', p.tickets+' 招募券');
     panel.dataset.gold=p.gold;
     panel.dataset.tickets=p.tickets;
     const wrap = element(panel, 'div', '', 'supply-wrap');
@@ -620,43 +651,8 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       render();
     }, supplyTab === 'recruit' ? 'chosen' : '');
     if (hints.daily) recruitTab.dataset.dot = 'true';
-    if (p.cleared>=4) button(tabs,'操练',()=>{
-      supplyTab='training'; message=''; render();
-    },supplyTab==='training'?'chosen':'');
 
-    if (supplyTab === 'training') {
-      const trainingBox=element(wrap,'div','','supply-box');
-      if(p.trainingRefundNotice){
-        trainingRefundHint=p.trainingRefundNotice;
-        p.trainingRefundNotice=0;
-        saveExpedition(p);
-      }
-      if(trainingRefundHint) element(trainingBox,'p','已返还三类操练投入 +'+trainingRefundHint+' 金币，可重新分配。');
-      const tabs=element(trainingBox,'div','','kit-tabs');
-      for(const [kind,label] of TRAINING_GROUPS) button(tabs,label,()=>{
-        trainingGroup=kind;message='';render();
-      },kind===trainingGroup?'chosen':'');
-      element(trainingBox,'p','每件单独升级，主线与挑战均生效。5 级专属 · 10 级机制 · 20 级终阶。');
-      const group=TRAINING_GROUPS.find(([kind])=>kind===trainingGroup);
-      const owned=availableItems(p);
-      const available=new Set([...owned.weapons,...owned.allies,...knownBlueprints(p)]);
-      for (const id of group[2].filter(id=>available.has(id))) {
-        const level=trainingLevel(p,id), price=TRAINING_PRICES[level], effects=TRAINING_EFFECTS[id];
-        const next=TRAINING_MILESTONES.find(lv=>lv>level);
-        const card=button(trainingBox,'',()=>{
-          if (buyTraining(p,id)) { message=ITEM_NAMES[id]+' 升至 '+(level+1)+' 级'; render(); }
-        },'gear-card',!price||p.gold<price);
-        const sigil=element(card,'div','','gear-sigil');
-        insignia(sigil,id);
-        const copy=element(card,'div','','gear-copy');
-        element(copy,'strong',ITEM_NAMES[id]+' · Lv.'+level);
-        const nextText=next===5?effects[0]+'：'+effects[1]:next===10?effects[2]:next===20?effects[3]:effects[3];
-        element(copy,'small',(next?'升到 '+next+' 级：':'已满级：')+nextText);
-        if (price) card.dataset.price=price;
-        card.dataset.currency='gold';
-      }
-      if(!group[2].some(id=>available.has(id))) element(trainingBox,'p','还没有可以操练的这类物品。');
-    } else if (supplyTab === 'recruit') {
+    if (supplyTab === 'recruit') {
       const recBox = element(wrap, 'div', '', 'supply-box');
       recBox.dataset.guide = 'supply-recruit';
       const drawn = !hints.daily;

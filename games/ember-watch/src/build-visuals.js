@@ -53,13 +53,14 @@ const COMBOS={
   defense_resonance:{title:'防线共鸣', a:['spike_barricade','frost_pool','flame_gate','snare_traps'],b:['spike_barricade','frost_pool','flame_gate','snare_traps'],effect:'任意 2 种防线 → 受控狼多受伤'},
   crystal_war:{title:'以富养战', a:['collector','crow_scout'],b:['crystal'],effect:'采集员或拾晶鸦 + 留晶石'},
 };
-export function buildCombos(unit,active,deployed) {
+export function buildCombos(unit,active,deployed,weaponId='spear') {
   return Object.entries(COMBOS).flatMap(([id,c])=>{
     const first=c.a.includes(unit), second=c.b.includes(unit);
     if(!first&&!second) return [];
     const candidates=(first?c.b:c.a).filter(x=>x!==unit);
     const other=candidates.find(x=>x==='crystal'||x==='spear'||deployed.has(x)) || candidates[0];
-    return other?[{left:unit,right:other,title:c.title,effect:c.effect,possible:active.includes(id)}]:[];
+    const display=x=>x==='spear'?weaponId:x;
+    return other?[{left:display(unit),right:display(other),title:c.title,effect:c.effect,possible:active.includes(id)}]:[];
   });
 }
 export function branchCaption(unit,branch) { return ART[unit]?.[branch]?.[1] || ''; }
@@ -104,10 +105,11 @@ function arrow(g,x,y,toX,toY,color) {
     toX-5*Math.cos(a+.56),toY-5*Math.sin(a+.56)],color,1.65);
 }
 
-export function buildSketch(g,x,y,w,h,unit,branch,tone='warm') {
+export function buildSketch(g,x,y,w,h,unit,branch,tone='warm',actorIcon='') {
   const pattern=ART[unit]?.[branch];
   if(!pattern||w<24||h<16) return false;
-  const [kind,,actor,threat]=pattern;
+  const [kind,,rawActor,threat]=pattern;
+  const actor=rawActor==='spear' && actorIcon ? actorIcon : rawActor;
   const blue=tone==='cool';
   const sig=blue?'#9ce7f7':'#ffd094';
   g.save();

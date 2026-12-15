@@ -27,6 +27,7 @@ npm --prefix games/ember-watch run build:wechat   # 产物：dist/wechat（正�
 
 ## 改动与联调注意点
 
+- **新手节奏红线**：改动新手引导、营地商店、配队或补给入口前，先核对 [引导与解锁节奏.md](引导与解锁节奏.md)，严禁在对应节点前提前露出未解锁概念或入口。
 - **共用菜单转换**：配队、补给、榜单等控制器生成隐藏节点，由 [src/canvas-menus.js](src/canvas-menus.js) 转换为 Canvas 界面（微信端用 `linkedom` 承载）。修改菜单结构时同步检查转换与点击逻辑。
 - **TapTap 配置**：公开客户端 ID 维护在 [platforms/taptap/config.json](platforms/taptap/config.json)（不存凭据）；字段留空时自动隐藏对应入口，普通浏览器无宿主 `tap` 对象时同样不展示平台入口，须在 TapTap 宿主真机联调。
 - **微信导入**：微信开发者工具路径见 [hosts/](../../hosts/) 对应主机文件；更新 `dist/wechat` 后完整重启工具再导入。

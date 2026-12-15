@@ -29,11 +29,24 @@ function buildPage(el, fallback, symbols) {
   }
   if (el.id === 'build-detail-modal' && el.buildDiagram) {
     const data=el.buildDiagram;
+    if (data.training) field.balance = data.training.gold + ' 金币';
     rows.push({buildGuide:true,icon:data.icon,role:data.role,condition:data.condition,basics:data.basics});
     if(data.upgrades.length) rows.push({section:true,title:'营地基础强化'},...data.upgrades.map(row=>({buildBasic:true,...row})));
-    if(data.mastery) rows.push({buildBasic:true,...data.mastery});
-    rows.push({buildChoices:true,unit:data.unit,choices:data.choices});
+    rows.push({buildChoices:true,unit:data.unit,icon:data.icon,choices:data.choices});
     if(data.combos.length) rows.push({section:true,title:'可刷出的联动 · 需在营地买下'},...data.combos.map(row=>({buildLink:true,...row})));
+    if(data.training) {
+      const tr=data.training;
+      rows.push({section:true,title:`永久升级 · Lv.${tr.level}/${tr.max}`});
+      for (const m of tr.milestones) {
+        rows.push({buildBasic:true,icon:data.icon,title:m.title+(m.active?' · 已激活':''),detail:m.detail,done:m.active});
+      }
+      actions.push({
+        title: tr.price ? `升级 Lv.${tr.level+1}（${tr.price} 金币）` : '已满级',
+        primary: Boolean(tr.price && !tr.disabled),
+        disabled: tr.disabled,
+        run: tr.run,
+      });
+    }
     const close=el.querySelector('.close-btn');
     actions.push({title:'关闭',run:()=>close.click()});
     return field;

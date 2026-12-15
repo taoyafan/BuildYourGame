@@ -1,6 +1,5 @@
 import { batch } from './facets.js';
 import { createWatcher } from './watchers.js';
-import { TRAINING_EFFECTS } from './item-training.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 // This is the single source of truth for in-run prices, effects and player-facing copy.
@@ -10,7 +9,7 @@ export const BUILD = {
   frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:.9, freezeCooldown:4.8, brittle:.18 },
   arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:3, shatterDamage:1.25, shatterRadius:2.6 },
   drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.18, rallyDuration:2.8, rallyInterval:5 },
-  collector:{ income:5, perLevel:1, loot:2, lootCap:4, interestRate:.12, interestCap:4 },
+  collector:{ income:5, perLevel:1, loot:2, lootCap:4, interestRate:.15, interestCap:8 },
   crow_scout:{ perLevel:.26, cadence:4, resonance:.12, resonanceTime:3.2, diveDamage:1, divePush:.8 },
   spike_barricade:{ thorn:.72, biteThorn:1.25, fracturePush:2.4, fractureStun:.85 },
   frost_pool:{ slipTime:.48, poison:.45, poisonInterval:.75 },
@@ -19,7 +18,7 @@ export const BUILD = {
   icefire:{ damage:1.1, radius:2.5, cooldown:1.8 },
   spear_assist:{ cooldown:3.4 },
   defense_resonance:{ damage:.14 },
-  crystal_war:{ step:12, bonus:.06, cap:.18 },
+  crystal_war:{ step:10, bonus:.06, cap:.30 },
 };
 const pct = value => Math.round(value * 100) + '%';
 const early = (id,name,tag,cost,maxStacks,description,unit=id,tier='normal',kind='deploy') =>
@@ -117,8 +116,6 @@ export const UPGRADE_CARDS = [
   early('knockback','震退','强化蓝图',12,1,'满蓄命中可震退附近狼群并打断特殊动作。'),
   early('triple_volley','三连齐射','强化蓝图',15,1,'满蓄时多投两支伴随标枪，只消耗一支矛。'),
   ...Object.entries(BASICS).map(([unit,[name,desc]])=>basic(unit+'_training',name,unit,8,2,desc)),
-  ...Object.keys(VARIANTS).map(unit=>early(unit+'_mastery','专属 · '+TRAINING_EFFECTS[unit][0],
-    '装备专属',unit==='spear'?9:8,1,TRAINING_EFFECTS[unit][1],unit,'special','mastery')),
   ...Object.entries(VARIANTS).map(([unit,choices])=>({
     ...early(unit+'_evolution','进阶 · '+WEAPON_NAMES[unit],'二选一',unit==='spear'?16:DEFENSE_IDS.includes(unit)?12:15,1,
       choices.map(choice=>choice[1]).join(' / '),unit,'evolution','evolution'),
@@ -129,27 +126,31 @@ export const UPGRADE_CARDS = [
   early('war_rally','全军鼓舞','余量强化',14,9,'同伴攻击频率提高 10%。','war_rally','normal','fallback'),
 ];
 export const CAMP_CARDS = new Map(UPGRADE_CARDS.map(card=>[card.id,card]));
+export function evolutionProgress(card, owned, choices) {
+  if (!card || card.kind !== 'basic' || choices?.[card.unit]) return null;
+  const done = card.unit === 'spear' ? spearPurchases(owned) : Math.max(0, Number(owned[card.id]) || 0);
+  return done < 2 ? { done, need: 2 } : null;
+}
 export function getBuildInfo(id) {
   const unit = ['spear','blast','lance'].includes(id) ? 'spear' : id;
   if (!VARIANTS[unit]) return null;
   return { core:UNIT_BASES[unit], basic:unit==='spear'
     ? SPEAR_BASICS.map(key=>CAMP_CARDS.get(key)) : CAMP_CARDS.has(unit+'_training')?[CAMP_CARDS.get(unit+'_training')]:[],
-    evolution:CAMP_CARDS.get(unit+'_evolution'), mastery:CAMP_CARDS.get(unit+'_mastery') };
+    evolution:CAMP_CARDS.get(unit+'_evolution') };
 }
-export function campCandidates({owned, choices, party, plans, allowAdvanced, allowEvolution = ()=>true, allowMastery = ()=>false, late = false}) {
+export function campCandidates({owned, choices, party, plans, allowAdvanced, allowEvolutionGate = true, allowEvolution = ()=>true, late = false}) {
   const has = id => Boolean(owned[id]);
   const carried = new Set([...party,...plans]);
   const eligible = card => {
     if ((owned[card.id] || 0)>=card.maxStacks) return false;
     if (card.kind==='deploy') return carried.has(card.id);
-    if (card.kind==='basic') return card.unit==='spear' || (has(card.unit) && (allowAdvanced || card.unit==='torch_thrower'));
-    if (!allowAdvanced) return false;
-    if (card.kind==='mastery') return allowMastery(card.unit) && (card.unit==='spear' || has(card.unit));
+    if (card.kind==='basic') return card.unit==='spear' || (has(card.unit) && (allowEvolutionGate || card.unit==='torch_thrower'));
     if (card.kind==='evolution') {
-      if (choices[card.unit] || !allowEvolution(card.unit)) return false;
+      if (!allowEvolutionGate || choices[card.unit] || !allowEvolution(card.unit)) return false;
       return card.unit==='spear' ? spearPurchases(owned)>=2 :
         has(card.unit) && (DEFENSE_IDS.includes(card.unit) || owned[card.unit+'_training']>=2);
     }
+    if (!allowAdvanced) return false;
     return card.kind==='synergy' && card.ready(has);
   };
   const cards=UPGRADE_CARDS.filter(eligible);
@@ -171,7 +172,6 @@ export function rollCampCards(cards, {count=3, firstVisits=false, previous=[], p
   const weight = card => {
     if(card.kind==='evolution') return DEFENSE_IDS.includes(card.unit)?8:13;
     if(card.kind==='synergy') return 2.1;
-    if(card.kind==='mastery') return 3.2;
     if(card.kind==='basic'){
       if(card.unit==='spear') return spearInvested===1?6.0:3.0;
       return owned[card.id]?6.8:4.8;

@@ -509,7 +509,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const tx=left+62, tw=priceX-tx-8;
     const baseline=cy-(details.length*19+23)/2+16;
     const short=!row.sold && row.missing>0;
-    const tag=evolution?'二选一':synergy?'联动':short?'尚缺 '+row.missing:row.newArmory?'新上架':row.tag;
+    const tag=evolution?'二选一':synergy?'联动':short?'尚缺 '+row.missing:row.newArmory?'新上架':
+      row.progress ? `${'●'.repeat(row.progress.done)}${'○'.repeat(row.progress.need-row.progress.done)}${row.progress.done===row.progress.need-1?' 下次进阶':' 进阶'}` : row.tag;
     type(11,600);
     const tagW=tag ? g.measureText(tag).width+12 : 0;
     type(16,750);
@@ -984,8 +985,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
               const pressed=gesture?.target===cell.run&&!gesture.drag;
               const edgeColor=i?'#87c8d5':'#e6b879',textColor=i?'#c8eff2':'#ffe7a9';
               box(g,cx+.5,cursor+1,cw-1,h-2,12,pressed?'#38505b':gradient(g,cursor,h,i?'#243b56':'#483a31','#172635'),edgeColor);
-              if(!buildSketch(g,cx+8,cursor+8,cw-16,48,cell.icon,cell.variant,i?'cool':'warm'))
-                iconAt(g,cell.icon,mid,cursor+33,49);
+              if(!buildSketch(g,cx+8,cursor+8,cw-16,48,cell.unit || cell.icon,cell.variant,i?'cool':'warm',cell.actorIcon || cell.icon))
+                iconAt(g,cell.actorIcon || cell.icon,mid,cursor+33,49);
               g.textAlign='center';
               label(cell.title,mid,cursor+72,textColor,17,750,cw-12);
               lines[i].forEach((line,j)=>label(line,mid,cursor+94+18*j,'#e3e9eb',13,500,cw-16));
@@ -1069,9 +1070,9 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
             iconAt(g,id,x,cy,23);
           });
         } else if (row.buildBasic) {
-          box(g,left+.5,cursor+1,inner-1,h-2,8,'#1b3440','#4c6873');
+          box(g,left+.5,cursor+1,inner-1,h-2,8,row.done?'#203d34':'#1b3440',row.done?'#68ad88':'#4c6873');
           iconAt(g,row.icon,left+22,cy,30);
-          label(row.title,left+46,cursor+20,'#e1edf3',13,720,inner-55);
+          label(row.title,left+46,cursor+20,row.done?'#c8f7d4':'#e1edf3',13,720,inner-55);
           lines.forEach((line,i)=>label(line,left+46,cursor+37+i*16,'#c4d9dd',12,450,inner-55));
         } else if (row.campLinks) {
           const pressed=gesture?.target===row.run&&!gesture.drag;
@@ -1088,7 +1089,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           row.choices.forEach((choice,i)=>{
             const x=left+i*(cw+gap), mid=x+cw/2;
             box(g,x+.5,cursor+23,cw-1,112,10,i?'#203949':'#3a3432',i?'#79adbd':'#bd965a');
-            buildSketch(g,x+8,cursor+30,cw-16,55,row.unit,choice.id,i?'cool':'warm');
+            buildSketch(g,x+8,cursor+30,cw-16,55,row.unit,choice.id,i?'cool':'warm',row.icon);
             label(choice.name,mid,cursor+103,i?'#cef4fc':'#ffe3b3',15,790,cw-12);
             label(choice.caption,mid,cursor+123,'#d2dfde',11,550,cw-12);
           });
