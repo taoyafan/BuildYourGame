@@ -2460,8 +2460,7 @@ function endRun(won, withdrawn=false) {
     submitRankScore(2, snap.unlockedCount);
   }
   if (daily && clearedWaves > 0) {
-    const best = profile.bestEndlessNight;
-    submitRankScore(3, best <= CHALLENGE_STAGE_COUNT ? best : clearedWaves);
+    submitRankScore(3, Math.min(CHALLENGE_STAGE_COUNT, clearedWaves));
   }
   if (totalBattleSec > 0) {
     submitRankScore(4, totalBattleSec);
