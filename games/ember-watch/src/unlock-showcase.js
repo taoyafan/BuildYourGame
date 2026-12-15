@@ -128,7 +128,7 @@ export function createUnlockShowcase(id) {
   const sparkPaint=sceneDressing(stage,accent);
   const left=vec(-2.05,.34,.49), hitPoint=vec(1.43,.47,-.14);
   const baseRing=pedestal(stage,left.x,left.z,accent);
-  const frostDemo=id==='frost_hunter', frostHit=1.26;
+  const frostDemo=id==='frost_hunter', frostHit=1.26, frostSprint=1.38, frostSlow=.17;
   const frostTrail=[];
   if(frostDemo){
     const crystal=new THREE.OctahedronGeometry(.075,0);
@@ -228,7 +228,7 @@ export function createUnlockShowcase(id) {
         const shell=material(0x7c9bb7,{metalness:.33});
         for(let j=0;j<3;j++) block(visual.attachNode,shell,0,.22,.12-j*.19,.68,.09,.146);
       }
-      wolves.push({visual,x:frostDemo?1.19+.26*i:.68+.67*i,z:frostDemo?(i?.92:-.8):i%2?.69:-.45-i*.18,dead:null});
+      wolves.push({visual,x:frostDemo?(i?1.13:1.55):.68+.67*i,z:frostDemo?(i?.98:-.88):i%2?.69:-.45-i*.18,dead:null});
     }
   }
   const emitAt=vec(0,0,0);
@@ -280,12 +280,12 @@ export function createUnlockShowcase(id) {
       const second=individual && age>=1.59;
       if(second && age-dt<1.59) actor?.triggerThrow();
       const w=wolves[second?1:0];
-      if(w) target.set(w.x+(frostDemo?1.10-frostHit*.70:.26),.72,w.z);
+      if(w) target.set(w.x+(frostDemo?1.10-frostHit*frostSprint:.26),.72,w.z);
       travel(product,fireFrom,kind==='strike'&&w?target:hitPoint,(age-(second?1.75:.66))/.60,id==='torch_thrower'?1.04:.48);
     }
     if(frostDemo && age>=frostHit && hits===0){
       const w=wolves[0];hits=1;
-      addWave(vec(w.x+1.1-frostHit*.7,.25,w.z),1.24);
+      addWave(vec(w.x+1.1-frostHit*frostSprint,.25,w.z),1.24);
     }
     if(!frostDemo && (kind==='strike'||id==='drummer') && age>=1.25){
       const cadence=individual?1.10:id==='drummer'?.12:.075;
@@ -304,11 +304,11 @@ export function createUnlockShowcase(id) {
     for(const [i,w] of wolves.entries()){
       const root=w.visual.root;
       if(frostDemo){
-        // Same gait and approach before impact; only the target changes speed afterwards.
-        const slowed=i===0 && hits>0, after=Math.max(0,age-frostHit);
-        const moved=slowed?frostHit*.70+after*.16:age*.70;
+        // Watch the back-lane wolf sprint in, then keep running much more slowly after impact.
+        const target=i===0, slowed=target && hits>0, after=Math.max(0,age-frostHit);
+        const moved=target?(slowed?frostHit*frostSprint+after*frostSlow:age*frostSprint):age*.84;
         root.position.set(w.x+1.1-moved,0,w.z);
-        w.visual.update(slowed?dt*.32:dt,'run');
+        w.visual.update(slowed?dt*.44:dt,'run',{speed:target?(slowed?7:16):11});
         w.visual.setFlash(slowed?Math.max(0,.88-after*3.8):0);
         if(slowed) for(const [j,part] of frostTrail.entries()){
           const p=((after*1.35+j*.153)%1);

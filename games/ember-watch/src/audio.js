@@ -23,7 +23,7 @@ class SoundEngine {
       } catch { this.unsupported = true; }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume?.()?.catch(() => {});
+      try {Promise.resolve(this.ctx.resume?.()).catch(()=>{});} catch {}
     }
   }
 

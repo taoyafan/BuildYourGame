@@ -1,4 +1,5 @@
 import { stationWatcher } from './watchers.js';
+import { interceptAllyShot, isFastWolf, POUNCE_HIT_Z, pounceRate, wolfLaneX } from './ally-aim.js';
 import { createCompositor } from './composite.js';
 import { createUnlockShowcase, showcaseDetail } from './unlock-showcase.js';
 import { createAllyAura, createEmberPatch, createFrostMist, createIceShell, createInstantChargeVisual } from './evolution-vfx.js';
@@ -785,8 +786,13 @@ function computeDamage(w, { rawDmg, isAoe = false, pierceArmor = false, isHeadsh
   return { dmg: rawDmg + headBonus, hitArmorFront: false, hitWeakFlank: false, usedHeadshot };
 }
 
-function standingInIce(w) {
-  return Boolean(icePool && Math.abs(w.x)<3.5 && Math.abs(w.z+12)<3.1);
+function iceContains(x,z) {
+  return Boolean(icePool && Math.abs(x)<3.5 && Math.abs(z+12)<3.1);
+}
+function standingInIce(w) { return iceContains(w.x,w.z); }
+function iceMoveMultiplier() {
+  const lv=permanentLevel('frost_pool');
+  return Math.max(.35,.48-.002*lv-(lv>=5?.04:0)-(lv>=10?.035:0));
 }
 function isSlowed(w) { return w.slowTimer>0 || w.frozen>0 || standingInIce(w); }
 function formationHas(cardId) { return ownedUpgrades[cardId]>0; }
@@ -941,7 +947,7 @@ function supportingVolley(all, preferred) {
   if (!target) return false;
   const roles=[];
   if (torchThrower) roles.push(()=>fireTorch(target));
-  if (frostHunter) roles.push(()=>fireFrostBolt(target));
+  if (frostHunter) roles.push(()=>fireFrostBolt(frostTarget(target)||target));
   if (supports.has('arbalest')) roles.push(()=>fireFrostBolt(activeWolves.find(w=>w.type==='armor')||target,supports.get('arbalest'),'arbalest'));
   if (supports.has('crow_scout')) roles.push(()=>crowAttack(volleyTarget(),true));
   if (!roles.length) return false;
@@ -1694,21 +1700,33 @@ function renderShop(initialOffset) {
   });
 }
 
+let motionClock=0;
+function frostTarget(preferred=null) {
+  let best=null, bestRank=-Infinity;
+  for(const w of activeWolves){
+    if(w.hp<=0 || w.z<=-42 || w.z>=2.6 || w.state==='recover') continue;
+    const clear=!isSlowed(w), swift=clear&&isFastWolf(w);
+    // Favor a quick runner once in range, not one lurking far behind a wolf already at the fence.
+    const rank=w.z+(clear?3:0)+(swift?5:0)+(w===preferred?1.6:0);
+    if(rank>bestRank){best=w;bestRank=rank;}
+  }
+  return best;
+}
+function alliedVelocity(w,origin,speed,lob=false) {
+  const shot=interceptAllyShot(w,origin,motionClock,speed,iceMoveMultiplier(),iceContains,lob);
+  const t=shot.duration;
+  return new THREE.Vector3(
+    (shot.x-origin.x)/t,
+    (shot.y-origin.y-.5*SPEAR_GRAVITY*t*t)/t,
+    (shot.z-origin.z)/t,
+  );
+}
 function fireFrostBolt(targetWolf, shooter=frostHunter, kind='frost') {
-  if (!shooter) return;
+  if (!shooter || !targetWolf || targetWolf.hp<=0) return;
   shooter.triggerThrow();
 
   const origin = shooter.root.position.clone().add(new THREE.Vector3(.26,.96,-.27));
-  const distZ = Math.abs(targetWolf.z - origin.z);
-  const flightTime = Math.max(0.38, Math.min(1.1, distZ / 22));
-  const predZ = Math.min(-2.5, targetWolf.z + targetWolf.speed * 0.55 * flightTime);
-  const targetPos = new THREE.Vector3(targetWolf.x, 0.9, predZ);
-
-  const vel = new THREE.Vector3(
-    (targetPos.x - origin.x) / flightTime,
-    (targetPos.y - origin.y - 0.5 * SPEAR_GRAVITY * flightTime * flightTime) / flightTime,
-    (targetPos.z - origin.z) / flightTime
-  );
+  const vel=alliedVelocity(targetWolf,origin,kind==='arbalest'?25:22);
 
   const mesh = createFrostSpearMesh();
   if(kind==='arbalest') mesh.scale.set(1.4,1.4,1.6);
@@ -1729,18 +1747,11 @@ function fireFrostBolt(targetWolf, shooter=frostHunter, kind='frost') {
 }
 
 function fireTorch(targetWolf) {
-  if (!torchThrower) return;
+  if (!torchThrower || !targetWolf || targetWolf.hp<=0) return;
   torchThrower.triggerThrow();
 
   const origin = torchThrower.root.position.clone().add(new THREE.Vector3(.26,.96,-.27));
-  const flightTime = Math.max(0.45, Math.min(1.2, Math.abs(targetWolf.z - origin.z) / 20));
-  const predZ = Math.min(-2.5, targetWolf.z + targetWolf.speed * 0.55 * flightTime);
-  const targetPos = new THREE.Vector3(targetWolf.x, 0.3, predZ);
-  const vel = new THREE.Vector3(
-    (targetPos.x - origin.x) / flightTime,
-    (targetPos.y - origin.y - 0.5 * SPEAR_GRAVITY * flightTime * flightTime) / flightTime,
-    (targetPos.z - origin.z) / flightTime
-  );
+  const vel=alliedVelocity(targetWolf,origin,20,true);
 
   const mesh = createTorchMesh();
   mesh.position.copy(origin);
@@ -2159,12 +2170,13 @@ function finishPiercingLesson() {
   showWaveBanner('一矛穿双狼！','');
 }
 
-let unlockPreview=null, redrawResultScene=false;
+let unlockPreview=null, showcaseFallback=null, redrawResultScene=false;
 function clearUnlockPreview() {
-  if (!unlockPreview) return;
-  unlockPreview.dispose();
-  unlockPreview=null;
+  const preview=unlockPreview;
+  unlockPreview=null;showcaseFallback=null;
+  if (!preview) return;
   redrawResultScene=true;
+  try {preview.dispose();} catch(error) {console.warn('军备演示清理未完成',error);}
 }
 
 function presentUnlock(itemId,postId,onAccept) {
@@ -2173,7 +2185,7 @@ function presentUnlock(itemId,postId,onAccept) {
   try { unlockPreview=createUnlockShowcase(itemId); }
   catch(err) { console.warn('军备演示暂不可用',err); }
   let accepted=false;
-  panels.show({
+  const card={
     key:'unlock-showcase',title:'新军备解锁',
     showcase:{name:ITEM_NAMES[itemId], detail:showcaseDetail(itemId), itemId, postId, live:Boolean(unlockPreview)},
     actions:[{title:'收下',primary:true,retry:true,run:()=>{
@@ -2182,7 +2194,9 @@ function presentUnlock(itemId,postId,onAccept) {
       clearUnlockPreview();
       onAccept();
     }}],
-  });
+  };
+  if(unlockPreview) showcaseFallback=()=>panels.show({...card,showcase:{...card.showcase,live:false}});
+  panels.show(card);
 }
 
 function clearEntities() {
@@ -3222,83 +3236,92 @@ window.addEventListener('resize', () => {
 // ==========================================
 // 11. 主循环（含前后台暂停、上下文丢失处理与自动降档）
 // ==========================================
-let prevTime = performance.now();
-let rafId = null;
-let isPaused = false;
-let slowFrames = 0;
+let prevTime = performance.now(), rafId=null, slowFrames=0;
+const devDiagnostics=globalThis.__EMBER_DEV__===true;
+let contextLost=false, frameFaults=0, recoveryActive=false, frameHalted=false, recoveredAt=-Infinity;
+let runtimeBanner=null, lastReportKey='';
 
 function stopLoop() {
-  if (rafId !== null) {
-    cancelAnimationFrame(rafId);
-    rafId = null;
-  }
+  if(rafId!==null){cancelAnimationFrame(rafId);rafId=null;}
 }
-
+function canAnimate() {
+  return !document.hidden && !contextLost && !recoveryActive && !frameHalted;
+}
 function startLoop() {
-  if (isPaused || rafId !== null) return;
-  prevTime = performance.now();
-  rafId = requestAnimationFrame(animate);
+  if(!canAnimate() || rafId!==null) return;
+  prevTime=performance.now();
+  rafId=requestAnimationFrame(animate);
+}
+function reportRuntimeError(error, phase='运行') {
+  const detail=String(error?.message || error || '未知异常');
+  const key=phase+':'+detail;
+  if(key!==lastReportKey){
+    lastReportKey=key;
+    console.error(phase,error);
+  }
+  if(globalThis.__EMBER_DEV__!==true || runtimeBanner) return;
+  if(window.emberHost){
+    runtimeBanner=window.emberHost;
+    try {window.emberHost.report('画面遇到异常（'+detail.slice(0,98)+'）');} catch {}
+    return;
+  }
+  const banner=document.createElement('div'), msg=document.createElement('span'), back=document.createElement('button');
+  banner.id='error-banner';
+  banner.setAttribute('role','alert');
+  msg.textContent='画面遇到异常（'+detail.slice(0,98)+'）';
+  back.type='button';back.textContent='返回沙盘';
+  back.onclick=()=>{banner.remove();runtimeBanner=null;recoverFromFrame(true);};
+  banner.appendChild(msg);banner.appendChild(back);document.body.appendChild(banner);
+  runtimeBanner=banner;
+}
+async function recoverFromFrame(returnToMap=false) {
+  if(recoveryActive) return;
+  recoveryActive=true;stopLoop();
+  const checkpoint=!returnToMap && (gameState==='playing'||gameState==='shop') ? loadRunCheckpoint() : null;
+  const matching=checkpoint && checkpoint.postId===activePost.id &&
+    Boolean(checkpoint.daily)===daily && checkpoint.waveIndex>=0 && checkpoint.waveIndex<WAVES.length-1;
+  try {
+    await ready;
+    resetAimGesture();
+    setKeepScreenOn(false);
+    panels.show(null);
+    table?.hide?.();
+    // Do not settle another run, erase a checkpoint, or overwrite earned rewards during recovery.
+    if(matching) resumeFromCheckpoint(checkpoint);
+    else {
+      clearEntities();
+      gameState='gameover';
+      if(!returnToMap && !profile.cleared){
+        daily=false;endlessMod=null;activePost=OUTPOSTS[0];WAVES=activePost.nights;
+        setBattleRoute(activePost.id);document.body.classList.remove('view-map');startRun(0);
+      } else await openMap('map');
+    }
+    frameFaults=0;frameHalted=false;
+  } catch(error) {
+    frameHalted=true;
+    reportRuntimeError(error,'恢复画面');
+  } finally {
+    recoveryActive=false;startLoop();
+  }
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    sound.score.stop();
-    isPaused = true;
-    resetAimGesture();
-    stopLoop();
-  } else {
-    isPaused = false;
-    if (sound.ctx) sound.unlock();
-    startLoop();
-  }
+  if(document.hidden){sound.score.stop();resetAimGesture();stopLoop();}
+  else {if(sound.ctx) sound.unlock();startLoop();}
 });
-
-renderer.domElement.addEventListener('webglcontextlost', (e) => {
+renderer.domElement.addEventListener('webglcontextlost', e=>{
   e.preventDefault();
-  resetAimGesture();
-  isPaused = true;
-  stopLoop();
+  contextLost=true;sound.score.stop();resetAimGesture();stopLoop();
 });
-
-renderer.domElement.addEventListener('webglcontextrestored', () => {
-  isPaused = false;
-  startLoop();
+renderer.domElement.addEventListener('webglcontextrestored', ()=>{
+  contextLost=false;frameFaults=0;frameHalted=false;startLoop();
 });
-
-let runtimeErrorShown = false;
-function showRuntimeError(err) {
-  if (runtimeErrorShown) return;
-  console.error(err);
-  if (window.emberHost) window.emberHost.report(err);
-  runtimeErrorShown = true;
-  const bar = document.getElementById('error-banner');
-  const msg = document.getElementById('error-banner-msg');
-  if (!bar || !msg) return;
-  const text = (err && (err.message || String(err))) || '未知异常';
-  msg.textContent = `画面遇到异常（${text.slice(0, 60)}），已保护存档，可返回沙盘继续。`;
-  bar.hidden = false;
-}
-document.getElementById('error-banner-back')?.addEventListener('click', () => {
-  runtimeErrorShown = false;
-  const bar = document.getElementById('error-banner');
-  if (bar) bar.hidden = true;
-  gameState = 'gameover';
-  panels.show(null);
-  openMap('map');
-});
-window.addEventListener('error', (e) => {
-  showRuntimeError(e.error || e.message);
-});
-window.addEventListener('unhandledrejection', (e) => {
-  showRuntimeError(e.reason);
-});
+window.addEventListener('error',e=>reportRuntimeError(e.error||e.message,'脚本'));
+window.addEventListener('unhandledrejection',e=>reportRuntimeError(e.reason,'异步操作'));
 
 function animate(now) {
-  if (isPaused) {
-    rafId = null;
-    return;
-  }
-  rafId = requestAnimationFrame(animate);
+  rafId=null;
+  if(!canAnimate()) return;
   try {
     animateFrame(now);
     if (composite) {
@@ -3306,9 +3329,15 @@ function animate(now) {
         renderer.render(scene,camera);
       composite();
     }
-  } catch (err) {
-    showRuntimeError(err);
+    frameFaults=0;
+  } catch(error) {
+    reportRuntimeError(error,'渲染帧');
+    if(++frameFaults>=3){
+      if(!devDiagnostics && now-recoveredAt>=5000){recoveredAt=now;recoverFromFrame();}
+      else frameHalted=true;
+    }
   }
+  if(canAnimate()) rafId=requestAnimationFrame(animate);
 }
 
 function animateFrame(now) {
@@ -3316,6 +3345,7 @@ function animateFrame(now) {
   const rawDt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   const elapsed = now * 0.001;
+  motionClock=elapsed;
   if (gameState==='playing') readEncounter();
   const motif=table?.active?'map':gameState==='shop'||gameState==='upgrade'?'camp':
     (gameState==='victory'||gameState==='gameover')?resultMusic:
@@ -3335,8 +3365,15 @@ function animateFrame(now) {
   if (gameState==='victory' || gameState==='gameover') {
     const viewport=panels.showcaseRect;
     if(unlockPreview && viewport){
-      unlockPreview.update(rawDt);
-      unlockPreview.render(renderer,viewport);
+      try {
+        unlockPreview.update(rawDt);
+        unlockPreview.render(renderer,viewport);
+      } catch(error) {
+        console.warn('军备动画已降级为静态卡片',error);
+        const fallback=showcaseFallback;
+        clearUnlockPreview();
+        fallback?.();
+      }
     } else if(redrawResultScene){
       redrawResultScene=false;
       if(!composite) renderer.render(scene,camera);
@@ -3519,17 +3556,7 @@ function animateFrame(now) {
     if (gameState === 'playing' && activeWolves.length > 0) {
       frostCooldown -= dt;
       if (frostCooldown <= 0) {
-        // 优先锁定最靠前且当前未减速的敌人，全员已减速时再打最前
-        let frontUnslowed = null;
-        let frontAny = null;
-        for (const w of activeWolves) {
-          if (w.z <= -42) continue;
-          if (!frontAny || w.z > frontAny.z) frontAny = w;
-          if (w.slowTimer <= 0.15 && (!frontUnslowed || w.z > frontUnslowed.z)) {
-            frontUnslowed = w;
-          }
-        }
-        const targetWolf = frontUnslowed || frontAny;
+        const targetWolf=frostTarget();
         if (targetWolf) {
           fireFrostBolt(targetWolf);
           frostCooldown = 2 / allyTempo('frost_hunter');
@@ -3704,7 +3731,6 @@ function animateFrame(now) {
   // 更新暗影影狼（多路宽幅冲锋 / 拒马拦停 / 各自侧位快速扑击，不再聚中）
   // ==========================================
   const POUNCE_TRIGGER_Z = -4.6;
-  const POUNCE_HIT_Z = 4.2;
 
   for (let i = activeWolves.length - 1; i >= 0; i--) {
     const w = activeWolves[i];
@@ -3763,8 +3789,7 @@ function animateFrame(now) {
       w.frozen-=dt; w.visual.update(dt,'idle');
       continue;
     }
-    const slowMul = w.slowTimer > 0 || onIce ? Math.max(.35,.48-(onIce
-      ? .002*permanentLevel('frost_pool')+(mastery('frost_pool')?.04:0)+(permanentLevel('frost_pool')>=10?.035:0) : 0)) : 1;
+    const slowMul=onIce?iceMoveMultiplier():w.slowTimer>0?.48:1;
     if (w.slowTimer > 0) w.slowTimer = Math.max(0, w.slowTimer - dt);
 
     if (w.state === 'hover') {
@@ -3823,12 +3848,9 @@ function animateFrame(now) {
       w.z += dt * moveSpeed;
 
       // 保持各自左右路线冲向宽防线（不再向中心 x=0 收拢）
-      let targetX = w.baseX;
-      if (w.strafeAmp > 0) {
-        const taper = Math.max(0.35, Math.min(1, (-w.z - 2) / 26));
-        targetX = Math.max(-2.5, Math.min(2.5, w.baseX + Math.sin(elapsed * 2.5 + w.strafePhase) * w.strafeAmp * taper));
-      }
-      if(w.bypass>0) {w.bypass-=dt; targetX=w.baseX<0?-2.65:2.65;}
+      const bypassing=w.bypass>0;
+      if(bypassing) w.bypass-=dt;
+      const targetX=wolfLaneX(w,w.z,elapsed,bypassing);
       const dx = targetX - w.x;
       w.x += dx * Math.min(1, dt * 4.2);
 
@@ -3937,8 +3959,7 @@ function animateFrame(now) {
       }
     } else if (w.state === 'pounce') {
       // 加快侧位扑击节奏，避免玩家故意等起跳无脑拦截
-      const pounceSpeed = w.pounceProgress < 0.28 ? 0.92 : 1.48;
-      w.pounceProgress += dt * pounceSpeed * slowMul;
+      w.pounceProgress += dt * pounceRate(w.pounceProgress) * slowMul;
       const t = Math.min(1, w.pounceProgress);
 
       w.z = THREE.MathUtils.lerp(w.pounceZ, POUNCE_HIT_Z, t);
@@ -4091,7 +4112,7 @@ function animateFrame(now) {
     // 检测是否命中暗影影狼（满蓄力微光贯穿矛可连穿多只）
     for (let j = activeWolves.length - 1; j >= 0; j--) {
       const w = activeWolves[j];
-      if (s.hitWolves.has(w)) continue;
+      if (!w || w.hp<=0 || s.hitWolves.has(w)) continue;
 
       w.visual.getHitCenters(tmpHead, tmpBody);
       const sc = w.visual.scaleFactor * w.hitScale;
