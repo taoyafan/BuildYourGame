@@ -86,7 +86,7 @@ export function availableItems(p) {
     defenses:[...(c>=2?['spike_barricade']:[]), ...(c>=9?['frost_pool']:[])],
   };
 }
-export function slotCount(p) { return availableItems(p).allies.length ? 4 : 1; }
+export function slotCount(p) { return p.cleared >= 3 || availableItems(p).allies.length >= 2 ? 4 : 1; }
 
 export function blueprintCapacity(p) {
   return p.cleared >= 2 || p.supplyOwned?.some(id=>id!=='crow_scout') ? 3 : 0;
