@@ -4,13 +4,13 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 // This is the single source of truth for in-run prices, effects and player-facing copy.
 export const BUILD = {
-  spear: { pierceStep:.65, pierceMax:1.95, forkArea:1.55, instantWindow:5, instantCooldown:2.4 },
-  torch_thrower:{ rangePerLevel:.35, tempoPerLevel:.17, burnDmg:.36, burnTick:.5, burnTime:2, blastPush:1.5 },
+  spear: { pierceStep:1.0, pierceMax:3.0, pierceExtra:2, forkArea:1.55, instantWindow:5, instantCooldown:2.4 },
+  torch_thrower:{ rangePerLevel:.35, tempoPerLevel:.17, burnDmg:.56, burnTick:.5, burnTime:3.2, blastPush:1.5 },
   frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:.9, freezeCooldown:4.8, brittle:.18 },
   arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:3, shatterDamage:1.25, shatterRadius:2.6 },
   drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.18, rallyDuration:2.8, rallyInterval:5 },
   collector:{ income:5, perLevel:1, loot:2, lootCap:4, interestRate:.15, interestCap:8 },
-  crow_scout:{ perLevel:.26, cadence:4, resonance:.12, resonanceTime:3.2, diveDamage:1, divePush:.8 },
+  crow_scout:{ perLevel:.26, bonusCrystal:1, cadence:4, resonance:.12, resonanceTime:3.2, diveDamage:1, divePush:.8 },
   spike_barricade:{ thorn:.72, biteThorn:1.25, fracturePush:2.4, fractureStun:.85 },
   frost_pool:{ slipTime:.48, poison:.45, poisonInterval:.75 },
   flame_gate:{ echoDamage:.55, chainDmg:1.2, chainRadius:2.3 },
@@ -35,7 +35,7 @@ const UNIT_BASES = {
   arbalest: '优先攻击披甲兽，破甲并造成 2 伤。',
   drummer: '周期性擂鼓，提高场上同伴的攻击频率。',
   collector: '守完一夜额外带回 '+BUILD.collector.income+' 晶石。',
-  crow_scout: '自动拾晶并啄击；每拾 3 颗强化下一击。',
+  crow_scout: '自动高速拾晶并额外 +'+BUILD.crow_scout.bonusCrystal+' 晶石；独立啄击，每拾 3 颗强化下一击。',
   spike_barricade: '拦住冲中路的影狼；啃障狼可将其咬断。',
   frost_pool: '减缓穿过雪道中段的敌人。',
   flame_gate: '穿门标枪被点燃，命中或落地会爆炸。',
@@ -51,7 +51,7 @@ const BASICS = {
 };
 const VARIANTS = {
   spear:[
-    ['pierce','穿星递增','满蓄贯穿每多命中一只，伤害额外 +'+BUILD.spear.pierceStep+'；范围标枪也能贯穿。'],
+    ['pierce','穿星递增','满蓄贯穿数 +'+BUILD.spear.pierceExtra+'，每多命中一只伤害额外 +'+BUILD.spear.pierceStep+'；范围标枪也能贯穿。'],
     ['snipe','狙击瞬蓄','爆头击杀后，'+BUILD.spear.instantWindow+' 秒内下一支矛无需蓄力。']],
   torch_thrower:[
     ['tar','焦油火海','落点燃烧 '+BUILD.torch_thrower.burnTime+' 秒，踏入的狼持续受伤。'],

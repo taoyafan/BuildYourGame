@@ -37,9 +37,11 @@ function buildPage(el, fallback, symbols) {
     if(data.combos.length) rows.push({section:true,title:'可刷出的联动 · 需在营地买下'},...data.combos.map(row=>({buildLink:true,...row})));
     if(data.training) {
       const tr=data.training;
-      rows.push({section:true,title:`永久升级 · Lv.${tr.level}/${tr.max}`});
-      for (const m of tr.milestones) {
-        rows.push({buildBasic:true,icon:data.icon,title:m.title+(m.active?' · 已激活':''),detail:m.detail,done:m.active});
+      rows.push({buildTraining:true,level:tr.level,max:tr.max,nextLabel:tr.nextLabel,flash:tr.flash,showAll:tr.showAll,run:tr.toggleAll});
+      if(tr.showAll) {
+        for (const m of tr.milestones) {
+          rows.push({buildBasic:true,icon:data.icon,title:m.title+(m.active?' · 已激活':''),detail:m.detail,done:m.active});
+        }
       }
       actions.push({
         title: tr.price ? `升级 Lv.${tr.level+1}（${tr.price} 金币）` : '已满级',
@@ -171,7 +173,7 @@ function buildPage(el, fallback, symbols) {
         }
         row.tag = text(n.querySelector('.gear-sigil small'));
         row.values = text(n.querySelector('.gear-values'));
-        if (typeof n.openBuildDetail==='function') row.info={title:'图解',run:n.openBuildDetail};
+        if (typeof n.openBuildDetail==='function') row.info={title:n.dataset.milestoneReady==='true'?'升级':'详情',highlight:n.dataset.milestoneReady==='true',run:n.openBuildDetail};
       }
       if (symbol === 'lock') row.category = '锁';
       if (n.classList.contains('return-map') || n.matches('.close-btn,.follow-close-btn,#bonus-ten-ok') || map && n.closest('.route-nav')) {

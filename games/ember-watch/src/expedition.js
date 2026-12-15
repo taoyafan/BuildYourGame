@@ -19,7 +19,7 @@ export function beijingDay(date=new Date()) {
 const nonnegative=value=>Math.max(0,Math.floor(Number(value)||0));
 const starTier=stars=>Math.floor((stars || []).reduce((sum,number)=>sum+nonnegative(number),0)/STARS_PER_TICKET);
 export function buyTraining(p,id) {
-  if (!p || p.cleared<5 || !TRAINING_IDS.includes(id)) return false;
+  if (!p || p.cleared<6 || !TRAINING_IDS.includes(id)) return false;
   const owned=availableItems(p);
   if (![...owned.weapons,...owned.allies,...knownBlueprints(p)].includes(id)) return false;
   const level=trainingLevel(p,id), price=TRAINING_PRICES[level];
@@ -144,6 +144,7 @@ function normalize(data = {}) {
   p.lastChallengeTicketDay=typeof data.lastChallengeTicketDay==='string'?data.lastChallengeTicketDay:'';
   p.recruitFocus=RECRUIT_POOL.includes(data.recruitFocus) && !p.supplyOwned.includes(data.recruitFocus) ? data.recruitFocus : '';
   p.evolutionHintSeen=Boolean(data.evolutionHintSeen);
+  p.upgradeGuideDone=Boolean(data.upgradeGuideDone);
   const migrated=data.itemTraining && typeof data.itemTraining==='object' && !Array.isArray(data.itemTraining);
   const refund=migrated?0:legacyRefund(data.training);
   p.gold+=refund;

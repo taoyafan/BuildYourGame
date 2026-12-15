@@ -114,6 +114,10 @@ function launchBonusTenPull(mode, onClosed) {
 
 applySafeAreaLayout();
 window.addEventListener('resize', syncAtlasFollowHint);
+window.addEventListener('ember:upgrade-sfx', () => {
+  sound.playUpgradePick();
+  triggerHaptic('light');
+});
 const historyReady = initProfile();
 
 // 固定抛物线速度（自然明显弧线，瞄多久弹道都不飘）
@@ -1220,7 +1224,7 @@ function spawnSingleSpear(origin, velocity, isCharged, shot, echo = false) {
     vel: velocity.clone(),
     isCharged,
     isFlaming: echo || !piercingLesson && profile.weapon==='blast', gateInfused:echo, echo,
-    pierceLeft: isCharged ? runMods.chargedPierce : 1,
+    pierceLeft: isCharged ? runMods.chargedPierce + (evolution('spear', 'pierce') ? BUILD.spear.pierceExtra : 0) : 1,
     shot, kills:0, hitWolves: new Set(),
     age: 0,
   });
@@ -1329,7 +1333,7 @@ function applyUpgradeCard(cardId, silent = false) {
     attachLv20Halo(ally.root, cardId);
     supports.set(cardId,ally);
     scene.add(stationWatcher(ally,companionPosition(cardId)));
-    if (cardId === 'crow_scout') crowTime = permanentLevel('crow_scout')>=10?1:1.6;
+    if (cardId === 'crow_scout') crowTime = permanentLevel('crow_scout')>=10?0.35:0.55;
   } else if(cardId==='frost_pool') {
     icePool=createFrostPoolVisual();
     scene.add(icePool);
@@ -1402,7 +1406,7 @@ function evolutionGateOpen() {
 }
 function availableCampCards() {
   return campCandidates({owned:ownedUpgrades,choices:runEvolutions,party:profile.party,plans:carriedPlans(),
-    allowAdvanced:daily || activePost.id >= 4 || profile.cleared >= 3,
+    allowAdvanced:daily || activePost.id >= 7 || profile.cleared >= 7,
     allowEvolutionGate:evolutionGateOpen(),
     late:daily && waveIndex >= 7});
 }
@@ -1603,13 +1607,14 @@ function renderShop() {
     rows.unshift({campLinks:true,title:'联动 '+activeSynergies.length+' 项',detail:activeSynergies.map(row=>row.name).join(' · '),run});
   }
   const stocked=()=>shopOffers.some(offer=>!offer.sold);
-  const shopLock=(daily || activePost.id>2 || profile.cleared>=4) && waveIndex+2<WAVES.length ? {
+  const shopToolsOpen = daily || activePost.id >= 2 || profile.cleared >= 1;
+  const shopLock=shopToolsOpen ? {
     title:shopLocked?'锁货中':'锁货', disabled:!stocked(), run:()=>{
       if (!canBuy()||!stocked()) return;
       shopLocked=!shopLocked; afterPurchase();
     },
   } : null;
-  if (daily || activePost.id > 2 || profile.cleared>=4) {
+  if (shopToolsOpen) {
     const available=canRefreshShop();
     actions.push({
       title: '刷新',
@@ -1772,8 +1777,14 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
       icefireAt=new THREE.Vector3(w.x,.3,w.z);
       buildWave.icefire=BUILD.icefire.cooldown;
     }
-    const res = computeDamage(w, { rawDmg: dmg, isAoe: true, pierceArmor: false, isHeadshot: false });
+    const blastDirect = source==='spear' && !meta.gate && w===meta.direct;
+    const targetDmg = blastDirect ? dmg + (charged ? 0.5 : 0.35) : dmg;
+    const res = computeDamage(w, { rawDmg: targetDmg, isAoe: !blastDirect, pierceArmor: false, isHeadshot: Boolean(blastDirect && meta.head) });
     subtractWolfHp(w,res.dmg,source);
+    if (res.usedHeadshot) {
+      sound.playHeadshot();
+      showPopup(new THREE.Vector3(w.x, 1.35, w.z), '爆头直击!', 'headshot');
+    }
     const terminalPush=firstFlame && !w.isElite && w.type!=='boss';
     if ((fromTorch && evolution('torch_thrower','blast')) || terminalPush)
       pushWolf(w,BUILD.torch_thrower.blastPush+(terminalPush?.9:0),terminalPush?.58:.42);
@@ -1817,7 +1828,7 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     const field=buildWave.burnZones;
     if (field.length>=3) field.shift().visual?.dispose();
     const at=centerPos.clone(), burnRadius=radius*.82;
-    field.push({at,life:BUILD.torch_thrower.burnTime,tick:BUILD.torch_thrower.burnTick,radius:burnRadius,
+    field.push({at,life:BUILD.torch_thrower.burnTime,tick:0,radius:burnRadius,
       visual:createEmberPatch(scene,at,burnRadius)});
   }
   if (icefireAt) {
@@ -3510,7 +3521,8 @@ function animateFrame(now) {
           crow.fly(gems.map(item=>item.pos),index=>{
             const {pos,value}=gems[index];
             if(!loot.collectForCrow(gems[index])) return;
-            embers+=value; embersEarned+=value; nightPickedCrystals+=value;
+            const gained = value + BUILD.crow_scout.bonusCrystal;
+            embers+=gained; embersEarned+=gained; nightPickedCrystals+=gained;
             feathers+=1+Number(terminal('crow_scout')&&index===gems.length-1&&gems.length===limit);
             if(evolution('crow_scout','chorus') && ++buildWave.ravenPickups>=BUILD.crow_scout.cadence) {
               buildWave.ravenPickups=0;
@@ -3518,11 +3530,11 @@ function animateFrame(now) {
               showPopup(crow.root.position,'鸦羽共鸣','headshot');
             }
             spawnBurst(pos,0x7ff5e0,8);
-            showPopup(pos,`拾晶鸦 +${value}`,'normal');
+            showPopup(pos,`拾晶鸦 +${gained}`,'headshot');
             sound.playUpgradePick();
             updateHud();
           });
-          crowTime=1.5;
+          crowTime=permanentLevel('crow_scout')>=10?0.6:0.85;
         } else crowTime=.12;
       }
       if(peckTime<=0 && activeWolves.length && crowAttack(volleyTarget())) peckTime=2.1/rallyMul;

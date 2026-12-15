@@ -770,6 +770,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     if (row.caption) return {row,h:row.link ? 32 : 23};
     if (row.damage) return {row,h:43};
     if(row.buildGuide) return {row,h:65};
+    if(row.buildTraining){type(12);const lines=wrap(g,row.nextLabel,inner-56,offerTokens);return {row,lines,h:60+16*lines.length+(row.flash?18:0)};}
     if(row.buildChoices) return {row,h:139};
     if(row.buildBasic){type(12);const lines=wrap(g,row.detail,inner-64,offerTokens);return {row,lines,h:35+16*lines.length};}
     if(row.campLinks) return {row,h:43};
@@ -1129,6 +1130,35 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
             box(g,x-12,cy-13,24,26,5,'#101f2b','#637c84');
             iconAt(g,id,x,cy,23);
           });
+        } else if (row.buildTraining) {
+          const pressed=gesture?.target===row.run && !gesture.drag;
+          box(g,left+.5,cursor+1,inner-1,h-2,10,gradient(g,cursor,h,'#263447','#172434'),row.flash?'#f1c76e':'#59758d');
+          label(`永久升级 · Lv.${row.level}/${row.max}`,left+12,cursor+19,'#ffe3a8',13,760,inner-62);
+          const qx=right-34, qy=cursor+9;
+          box(g,qx,qy,24,24,12,pressed?'#4d5c78':row.showAll?'#4e4532':'#213548',row.showAll?'#e8c274':'#7ea2bd');
+          g.textAlign='center';
+          label('?',qx+12,qy+16,row.showAll?'#ffe4a8':'#d2e8f7',13,780,14);
+          g.textAlign='left';
+          register(row,qx-4,qy-4,32,32);
+          const barX=left+12, barY=cursor+33, barW=inner-24, barH=8;
+          box(g,barX,barY,barW,barH,4,'#0f1c2a','#41586e');
+          const fillW=Math.max(0,Math.min(barW,barW*(row.level/row.max)));
+          if(fillW>2) box(g,barX,barY,fillW,barH,4,gradient(g,barY,barH,'#ffe29e','#d79b42'));
+          for (const lv of [5,10,20]) {
+            const mx=barX+barW*(lv/row.max), reached=row.level>=lv;
+            g.beginPath(); g.arc(mx,barY+barH/2,5,0,Math.PI*2);
+            g.fillStyle=reached?'#ffdf8e':'#1a2b3d'; g.fill();
+            g.strokeStyle=reached?'#fff2c6':'#6d88a2'; g.lineWidth=1.4; g.stroke();
+            g.textAlign='center';
+            label(String(lv),mx,barY+barH+11,reached?'#ffe29e':'#9db4c8',9,700,18);
+          }
+          g.textAlign='left';
+          let ty=barY+barH+26;
+          if(row.flash) {
+            label(row.flash,left+12,ty,'#ffe69e',12,750,inner-24);
+            ty+=18;
+          }
+          lines.forEach((line,i)=>label(line,left+12,ty+i*16,'#d2e5ed',12,500,inner-24));
         } else if (row.buildBasic) {
           box(g,left+.5,cursor+1,inner-1,h-2,8,row.done?'#203d34':'#1b3440',row.done?'#68ad88':'#4c6873');
           iconAt(g,row.icon,left+22,cy,30);
@@ -1297,8 +1327,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           glint(row,left,cursor,inner,h);
           if (row.info) {
             const infX=right-46;
-            box(g,infX+2,cursor+5,39,25,7,'#193a42','#50948f');
-            label(row.info.title,infX+8,cursor+22,'#c7e9df',12,650,30);
+            box(g,infX+2,cursor+5,39,25,7,row.info.highlight?'#493b21':'#193a42',row.info.highlight?'#e5ba6a':'#50948f');
+            label(row.info.title,infX+8,cursor+22,row.info.highlight?'#ffe6a6':'#c7e9df',12,650,30);
             register(row.info,infX,cursor,46,39);
           }
           register(row,left,cursor,inner,h);

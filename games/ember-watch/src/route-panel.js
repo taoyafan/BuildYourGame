@@ -147,7 +147,20 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     const g = p.guide;
     guideFrame = requestAnimationFrame(() => {
       guideFrame = 0;
-      if (panel.hidden || p.guide !== g || (delayGuide && page === 'map')) return;
+      if (panel.hidden || (delayGuide && page === 'map')) return;
+      if (!p.guide) {
+        if (page === 'pack' && p.cleared >= 6 && !p.upgradeGuideDone) {
+          const targetCard = panel.querySelector('[data-item="' + (p.weapon || 'spear') + '"]') || panel.querySelector('.gear-card');
+          if (targetCard) {
+            showSpotlight(targetCard, '装备永久升级已开放！点物品右侧「详情」可用金币强化。', {
+              label: '知道了',
+              onClick: () => { p.upgradeGuideDone = true; saveExpedition(p); clearSpotlight(); },
+            });
+          }
+        }
+        return;
+      }
+      if (p.guide !== g) return;
       if (lessons[g]) {
         const [target, prompt, detail] = lessons[g];
         if (page === 'map') {
@@ -240,13 +253,15 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     drummer:'同伴支援', collector:'晶石运营', crow_scout:'拾晶 · 补刀',
     spike_barricade:'拦截 · 聚怪', frost_pool:'区域减速', flame_gate:'附魔 · 范围火力', snare_traps:'单点拦截',
   };
-  function openBuildDetails(id) {
+  let trainingShowAll = false, trainingFlash = '';
+  function openBuildDetails(id, keepFlash = false) {
+    if (!keepFlash) { trainingShowAll = false; trainingFlash = ''; }
     const info=getBuildInfo(id);
     if (!info) return;
     const unit=info.evolution.unit;
     const weaponId=unit==='spear'?id:(p.weapon||'spear');
     const deployed=new Set([...p.party,p.frontPlan,...p.blueprints]);
-    const combos=buildCombos(unit,availableSynergies(deployed).map(row=>row.id),deployed,weaponId);
+    const combos=p.cleared>=7 ? buildCombos(unit,availableSynergies(deployed).map(row=>row.id),deployed,weaponId) : [];
     let modal=document.getElementById('build-detail-modal');
     if (!modal) {
       modal=element(document.body,'div','','social-modal hidden');
@@ -256,9 +271,9 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     const heading=element(modal,'div','','social-head');
     const level=trainingLevel(p,id);
     element(heading,'strong',ITEM_NAMES[id]+(level?' · Lv.'+level:''));
-    const close=()=>modal.classList.add('hidden');
+    const close=()=>{ trainingFlash=''; modal.classList.add('hidden'); };
     button(heading,'关闭',close,'close-btn');
-    const canTrain=p.cleared>=5 && TRAINING_EFFECTS[id];
+    const canTrain=p.cleared>=6 && TRAINING_EFFECTS[id];
     const price=canTrain ? TRAINING_PRICES[level] : 0;
     const effects=TRAINING_EFFECTS[id];
     const next=TRAINING_MILESTONES.find(lv=>lv>level);
@@ -268,7 +283,10 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       gold:p.gold,
       price,
       disabled:!price || p.gold<price,
-      nextLabel:next ? `升至 Lv.${next} 解锁 · ${next===5?effects[0]+'：'+effects[1]:next===10?effects[2]:effects[3]}` : '已满级 · 全部永久特性已激活',
+      showAll:trainingShowAll,
+      flash:trainingFlash,
+      toggleAll:()=>{ trainingShowAll=!trainingShowAll; openBuildDetails(id,true); },
+      nextLabel:next ? `下一节点 Lv.${next} · ${next===5?effects[0]+'：'+effects[1]:next===10?effects[2]:effects[3]}` : '已满级 · 全部永久特性已激活',
       milestones:[
         { lv:5, active:level>=5, title:'Lv.5 · '+effects[0], detail:effects[1] },
         { lv:10, active:level>=10, title:'Lv.10 · 机制强化', detail:effects[2] },
@@ -276,9 +294,11 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       ],
       run:()=>{
         if (buyTraining(p,id)) {
+          trainingFlash = `✦ 已升至 Lv.${level + 1}！`;
+          window.dispatchEvent(new CustomEvent('ember:upgrade-sfx'));
           syncGlobalGold();
           render();
-          openBuildDetails(id);
+          openBuildDetails(id, true);
         }
       },
     } : null;
@@ -333,7 +353,13 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     if (category === '武器') element(body, 'small', (id === 'blast' ? '爆炸1伤 · 最多4目标' : '普通1伤 · 满蓄2伤') + ' · 间隔0.6秒 · 满蓄0.9秒', 'gear-values');
     if (page==='pack' && p.cleared>=1) {
       const info=getBuildInfo(id);
-      if (info) card.openBuildDetail=()=>openBuildDetails(id);
+      if (info) {
+        card.openBuildDetail=()=>openBuildDetails(id);
+        if (p.cleared>=6 && TRAINING_EFFECTS[id] && (note==='首发' || note==='后援')) {
+          const lv=trainingLevel(p,id), next=TRAINING_MILESTONES.find(m=>m>lv), price=TRAINING_PRICES[lv];
+          if (next && lv+1===next && price && p.gold>=price) card.dataset.milestoneReady='true';
+        }
+      }
     }
     if (note) element(card, 'b', note, 'gear-state');
     return card;
@@ -565,8 +591,8 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       p.trainingRefundNotice=0;
       saveExpedition(p);
     }
-    if(trainingRefundHint) element(scroll,'p','已返还旧操练投入 +'+trainingRefundHint+' 金币，可在物品「图解」中自由升级。');
-    if(p.cleared>=3){
+    if(trainingRefundHint) element(scroll,'p','已返还旧操练投入 +'+trainingRefundHint+' 金币，可在物品「详情」中自由升级。');
+    if(p.cleared>=7){
       const links=availableSynergies(new Set([...p.party,p.frontPlan,...p.blueprints]));
       if(links.length){
         const hint=button(scroll,'阵容联动 '+links.length+' 项',()=>lineupLinkDetails(links),'lineup-links');
