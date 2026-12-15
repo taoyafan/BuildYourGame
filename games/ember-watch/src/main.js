@@ -2059,15 +2059,23 @@ function clearUnlockPreview() {
   if (!unlockPreview) return;
   for (const sw of unlockPreview.waves) sw.dispose();
   removeAndDispose(unlockPreview.group);
+  if (unlockPreview.savedCamPos) {
+    camera.position.copy(unlockPreview.savedCamPos);
+    camera.quaternion.copy(unlockPreview.savedCamQuat);
+  }
   unlockPreview = null;
 }
 function startUnlockPreview(itemId) {
   clearUnlockPreview();
+  const savedCamPos = camera.position.clone();
+  const savedCamQuat = camera.quaternion.clone();
+  camera.position.set(0, 4.3, 4.8);
+  camera.lookAt(0, -3.6, -10.5);
   const group = new THREE.Group();
   scene.add(group);
   const wolves = [];
   const spawnDemoWolf = (x, z) => {
-    const visual = createProceduralWolf({ scale: 1 });
+    const visual = createProceduralWolf({ scale: 1.08 });
     visual.root.position.set(x, 0, z);
     group.add(visual.root);
     wolves.push({ visual, x, z, baseX: x, baseZ: z });
@@ -2095,7 +2103,7 @@ function startUnlockPreview(itemId) {
     group.add(projectile);
     spawnDemoWolf(-1.1, -11); spawnDemoWolf(0.1, -11.8); spawnDemoWolf(1.1, -10.8);
   }
-  unlockPreview = { itemId, group, actor, projectile, barricade, wolves, waves: [], time: 0, burstDone: false };
+  unlockPreview = { itemId, group, actor, projectile, barricade, wolves, waves: [], time: 0, burstDone: false, savedCamPos, savedCamQuat };
 }
 function updateUnlockPreview(dt) {
   if (!unlockPreview) return;
@@ -2424,6 +2432,7 @@ function endRun(won, withdrawn=false) {
       if(social) social.cells.unshift(share); else rows.push({social:true,cells:[share]});
     }
     panels.show({ key:'reward', title:headline, rows, actions,
+      previewDemo: Boolean(unlockPreview),
       stars:won && !daily ? earnedStars : 0, hearts:fenceHp });
   }
   showResult();

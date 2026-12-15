@@ -509,13 +509,13 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const tx=left+62, tw=priceX-tx-8;
     const baseline=cy-(details.length*19+23)/2+16;
     const short=!row.sold && row.missing>0;
-    const tag=evolution?'二选一':synergy?'联动':short?'尚缺 '+row.missing:row.newArmory?'新上架':
-      row.progress ? `${'●'.repeat(row.progress.done)}${'○'.repeat(row.progress.need-row.progress.done)}${row.progress.done===row.progress.need-1?' 下次进阶':' 进阶'}` : row.tag;
+    const progressTag = row.progress ? `${'●'.repeat(row.progress.done)}${'○'.repeat(row.progress.need-row.progress.done)}${short ? ' 缺'+row.missing : row.progress.done===row.progress.need-1 ? ' 下次进阶' : ' 进阶'}` : '';
+    const tag=evolution?'二选一':synergy?'联动':progressTag || (short?'尚缺 '+row.missing:row.newArmory?'新上架':row.tag);
     type(11,600);
     const tagW=tag ? g.measureText(tag).width+12 : 0;
     type(16,750);
     const nameW=g.measureText(row.title).width;
-    const showTag=tag && (evolution || synergy || short || nameW+tagW+8<=tw);
+    const showTag=tag && (evolution || synergy || short || Boolean(row.progress) || nameW+tagW+8<=tw);
     const titleW=showTag ? Math.max(12,Math.min(nameW,tw-tagW-8)) : tw;
     label(row.title,tx,baseline,row.disabled ? muted : '#ffe1a3',16,750,titleW);
     if (showTag) {
@@ -826,12 +826,20 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     }
     const map = model.dock, pack = model.page === 'pack', supply = model.page === 'supply';
     const shop = model.key === 'shop', result = model.key === 'reward';
+    const previewDemo = result && Boolean(model.previewDemo);
     const w = Math.max(1,Math.min(pack || supply ? 520 : 438,width-24));
     const x = (width-w)/2, pad = w<310 ? 12 : 15, left=x+pad;
     const inner = w-2*pad, right=left+inner;
-    if (!map) {
+    if (!map && !previewDemo) {
       g.fillStyle = 'rgba(4,12,20,.68)';
       g.fillRect(0,0,width,height);
+    }
+    if (previewDemo) {
+      const badgeW = 148, bx = (width - badgeW) / 2, by = top + 10;
+      box(g, bx, by, badgeW, 26, 13, 'rgba(9,20,36,.78)', '#d5b26e');
+      g.textAlign = 'center';
+      label('✦ 新解锁实机演示', width / 2, by + 17, '#ffe4a8', 12, 700, badgeW - 12);
+      g.textAlign = 'left';
     }
     const available = Math.max(1,height-top-bottom-16);
     if(model.rank){
@@ -868,15 +876,16 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     let listHeight = bodyH+rows.reduce((sum,r)=>sum+r.h+7,0);
     const headerH = camp ? 117 + (model.income && model.interestTip ? 22 : 0) + (model.threats?.length ? 28 : 0) : 55;
     const header = (map ? 45 : result ? (model.stars ? 84 : 53) : headerH)+mapH+(pin ? fixedHeight : 0);
-    const panelH = pack ? available : supply ? Math.min(available,662) : Math.min(available,header+listHeight+footer);
+    const maxH = previewDemo ? Math.max(240, Math.round(available * 0.54)) : available;
+    const panelH = pack ? available : supply ? Math.min(available,662) : Math.min(maxH,header+listHeight+footer);
     const landscape = supply && rows.find(item=>item.row.stage && !item.row.fx);
     if (landscape) {
       const extra=Math.max(0,panelH-header-footer-listHeight);
       landscape.h+=extra;
       listHeight+=extra;
     }
-    const y = map ? height-bottom-10-panelH : top+8+(available-panelH)/2;
-    dockTop = map ? y-1 : 0;
+    const y = (map || previewDemo) ? height-bottom-10-panelH : top+8+(available-panelH)/2;
+    dockTop = (map || previewDemo) ? y-1 : 0;
     frame(x,y,w,panelH);
     if (map) {
       heading(model.title,left,y+31,inner-136);
