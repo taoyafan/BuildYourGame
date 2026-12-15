@@ -156,6 +156,49 @@ function drawResources(g,view,state) {
   }
   g.restore();
 }
+// The same two slots belong to the unit, regardless of which camp card paid for them.
+function buildMetrics(builds,width,compact) {
+  const step=compact?32:39, pitch=compact?29:32;
+  const columns=Math.max(1,Math.floor((width+3)/step));
+  return {step,pitch,columns, height:builds?.length?Math.ceil(builds.length/columns)*pitch:0};
+}
+export function buildStripHeight(builds,width,compact=false) {
+  return buildMetrics(builds,width,compact).height;
+}
+export function drawBuildStrip(g,builds,x,y,width,{compact=false,center=false}={}) {
+  const {step,pitch,columns,height}=buildMetrics(builds,width,compact);
+  if(!height) return 0;
+  const cellW=step-5, cellH=compact?21:23;
+  g.save();
+  g.textBaseline='middle';
+  g.textAlign='center';
+  builds.forEach((item,i)=>{
+    const row=Math.floor(i/columns), col=i%columns;
+    const length=Math.min(columns,builds.length-row*columns);
+    const bx=x+col*step+(center?(width-length*step+5)/2:0), by=y+row*pitch;
+    const cx=bx+cellW/2;
+    g.lineWidth=item.evolved?1.75:1;
+    box(g,bx,by,cellW,cellH,6,item.evolved?'#48351c':'#162630',item.evolved?'#ffd478':item.ready?'#efd89a':'#53606a');
+    iconAt(g,item.id,cx,by+cellH*.48,compact?21:24);
+    if(item.evolved){
+      g.font='bold 10px '+sans; g.fillStyle='#fff1bd';
+      g.fillText('✦',bx+cellW-5,by+4.5,9);
+    }
+    if(item.charge!=null){
+      const n=Math.max(0,Math.min(2,item.charge));
+      for(let j=0;j<2;j++){
+        const sx=cx-11+j*12;
+        box(g,sx,by+cellH+3,10,3.5,1.75,j<n?(n===2?'#ffdb76':'#d59f58'):'#26333b',j<n?'#e8b368':'#576572');
+      }
+    } else if(item.level){
+      box(g,bx+cellW-12,by+cellH-7,12,10,4,'#382b21',item.evolved?'#c98c3f':'#546471');
+      g.font='bold 8px '+sans;g.fillStyle=item.evolved?'#ffeab8':'#edf0e7';
+      g.fillText(String(item.level),bx+cellW-6,by+cellH-2,10);
+    }
+  });
+  g.restore();
+  return height;
+}
 export function drawBattleHud(g, view, state, style) {
   const {width,top} = view;
   g.save();
@@ -179,7 +222,7 @@ export function drawBattleHud(g, view, state, style) {
   waveMarkers(g,state.waves,state.night,29+titleW,cy,track,style?.isolateMarkerGlow);
   pill(g,18+chip,cy-15,kw,30);
   text(kill,28+chip,cy,'#e1ecfb',12,kw-18);
-  let x=12, y=top+45;
+  let y=top+45;
   if (state.boss !== null) {
     const w = Math.min(256,width-24), bx=(width-w)/2;
     pill(g,bx,y,w,26,'#9e575e');
@@ -188,19 +231,8 @@ export function drawBattleHud(g, view, state, style) {
     if (state.boss > 0) box(g,bx+72,y+10,(w-84)*state.boss,6,3,'#fc8277');
     y+=31;
   }
-  for (const item of state.builds) {
-    const w=33;
-    if (x+w>width-10) { x=12; y+=26; }
-    pill(g,x,y,w,23,item.evolved?'#f3c46e':'rgba(226,184,103,.45)');
-    iconAt(g,item.id,x+15,y+11,24);
-    if (item.level || item.evolved) {
-      pill(g,x+21,y+9,13,13,item.evolved?'#e4be74':'#748996');
-      text(item.evolved?'✦':String(item.level),x+24,y+16,item.evolved?'#ffdc82':'#d6e7e8',9,8);
-    }
-    if (item.ready) text('瞬蓄',x+38,y+11,'#ffe7a9',11,35);
-    x+=w+(item.ready?45:5);
-  }
+  y+=drawBuildStrip(g,state.builds,12,y,width-24);
   drawResources(g,view,state);
   g.restore();
-  return y+23;
+  return y+2;
 }

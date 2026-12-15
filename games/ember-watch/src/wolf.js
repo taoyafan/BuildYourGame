@@ -725,9 +725,19 @@ export function createProceduralWolf(options = {}) {
     bHead.getWorldPosition(headOut);
   }
 
+  let fractureMesh=null;
+  function clearFracture() {
+    if(!fractureMesh) return;
+    bChest.remove(fractureMesh);
+    fractureMesh.geometry.dispose();
+    fractureMesh.material.dispose();
+    fractureMesh=null;
+  }
   return {
     root,
+    clearFracture,
     fracture(gold) {
+      clearFracture();
       const glow=new THREE.MeshBasicMaterial({color:gold?0xffd567:0x91eeff,side:THREE.DoubleSide,toneMapped:false});
       const seams=batch(bChest,glow);
       for(const side of [-1,1]){
@@ -737,7 +747,8 @@ export function createProceduralWolf(options = {}) {
         seams.face(0xffffff,[0,.2,.37],[side*.13,.06,.42],[side*.2,.12,.41]);
         seams.face(0xffffff,[side*.2,.12,.41],[side*.13,.06,.42],[side*.29,-.19,.28]);
       }
-      seams.finish().castShadow=false;
+      fractureMesh=seams.finish();
+      fractureMesh.castShadow=false;
     },
     attachNode: bChest,
     scaleFactor: isElite ? 1.22 : 1.0,

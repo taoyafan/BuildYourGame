@@ -32,7 +32,7 @@ export function webHost() {
       // Keep the entire hit area clear without adding a second row on notched screens.
       const minTop = getSafeTopMin();
       const top = minTop > 0 ? Math.max(minTop, inset) : inset;
-      return { followAnchor: getFollowAnchor().rect, width: window.innerWidth, height: window.innerHeight, ratio: uiPixelRatio(window.innerWidth,window.innerHeight,window.devicePixelRatio),
+      return { followAnchor: getFollowAnchor()?.rect ?? null, width: window.innerWidth, height: window.innerHeight, ratio: uiPixelRatio(window.innerWidth,window.innerHeight,window.devicePixelRatio),
         top, bottom: parseFloat(css.paddingBottom) || 0 };
     },
     onResize(resize) {
@@ -59,6 +59,11 @@ export function webHost() {
       controls.textContent = '';
       if (!model) return;
       controls.setAttribute('aria-label', model.title);
+      if(model.showcase){
+        const info=document.createElement('p');
+        info.textContent=model.showcase.name+' · '+model.showcase.detail;
+        controls.appendChild(info);
+      }
       if (model.stars) {
         const stars=document.createElement('p');
         stars.textContent=model.stars+' 星 · 剩 '+model.hearts+' 颗心';
@@ -67,7 +72,8 @@ export function webHost() {
       if (model.key === 'shop') {
         const summary = document.createElement('p');
         summary.textContent = [model.subtitle,model.balance,model.income,model.interestTip,model.shopLocked?'未购商品已锁定':'',
-          model.threats?.length?'下夜：'+model.threats.map(item=>item.title+' '+item.count+' 只').join('、'):''].filter(Boolean).join(' · ');
+          model.threats?.length?'下夜：'+model.threats.map(item=>item.title+' '+item.count+' 只').join('、'):'',
+          model.builds?.map(item=>item.name+(item.evolved?' 已进阶':item.charge!=null?' '+item.charge+'/2进阶':'' )).join('、')].filter(Boolean).join(' · ');
         controls.appendChild(summary);
       }
       for (const item of [...(model.shopLock?[model.shopLock]:[]), ...(model.rows || []).flatMap(row => row.cells || row), ...(model.actions || []), ...(model.navigation || []), ...(model.toolbar || []), ...(model.guide?.action ? [model.guide.action] : [])]) {

@@ -124,13 +124,14 @@ export function createBattleEffects(layer) {
     for (const p of popups) {
       const t = (p.until - now) / 750;
       g.globalAlpha = Math.min(1, t * 3);
-      g.font = 'bold 16px system-ui, sans-serif';
-      g.fillStyle = p.kind === 'normal' ? '#ffffff' : '#ffdb82';
+      const pierce=p.kind==='pierce', size=pierce?18+p.intensity*3:16;
+      g.font = 'bold '+size+'px system-ui, sans-serif';
+      g.fillStyle = pierce?['#ffe6a3','#ffd780','#fff4d1'][p.intensity]:p.kind === 'normal' ? '#ffffff' : '#ffdb82';
       g.strokeStyle = '#14212a';
-      g.lineWidth = 3;
-      const y = Math.max(top + 20, p.y - 43 * (1 - t));
-      g.strokeText(p.text, p.x, y);
-      g.fillText(p.text, p.x, y);
+      g.lineWidth = pierce?4:3;
+      const y = Math.max(top + size+3, p.y - (pierce?30:0) - 43 * (1 - t));
+      const x=pierce?Math.min(width-46,Math.max(46,p.x)):p.x;
+      g.strokeText(p.text,x,y);g.fillText(p.text,x,y);
     }
     g.globalAlpha = 1;
     layer.dirty();
@@ -140,6 +141,6 @@ export function createBattleEffects(layer) {
     clear() { previous = ''; popups.length = 0; banner = null; layer.visible(false); },
     showBanner(title, sub) { banner = { title, sub, until: performance.now() + 3200 }; },
     toast(title) { toast = { title, until: performance.now() + 2600 }; },
-    popup(x, y, text, kind) { popups.push({ x, y, text, kind, until: performance.now() + 750 }); },
+    popup(x, y, text, kind, intensity=0) { popups.push({ x, y, text, kind, intensity, until: performance.now() + 750 }); },
   };
 }

@@ -1,3 +1,4 @@
+import { buildStripHeight, drawBuildStrip } from './battle-hud.js';
 import { drawRecruitReveal } from './recruit-effects.js';
 import { waveMarkers, box, iconAt, gradient, gem, coinAt, recruitTicketAt, ticketPaint, lockSealAt, wolfAt, serif, sans, supplyLandscape } from './canvas-art.js';
 import { ITEM_RARITY } from './expedition.js';
@@ -100,7 +101,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       bottom:Math.min(y+h,clipBottom), run:row.run });
   }
 
-  let dockTop = 0, spotlight = null;
+  let dockTop = 0, spotlight = null, showcaseRect=null;
   function focusArea(x,y,w,h) {
     const right=x+w, bottom=y+h;
     if (!spotlight) spotlight={x,y,right,bottom};
@@ -332,6 +333,9 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     iconAt(g,id,cx,cy,size);
     g.restore();
   }
+  function campHeadingBase() {
+    return 117+(model.income && model.interestTip?22:0)+(model.threats?.length?28:0);
+  }
   function campHeading(left,y,w) {
     // A slow first 3D frame must not consume the entire delivery animation.
     const now=performance.now(), dt=Math.min(50,now-arrivalFrame);
@@ -398,6 +402,13 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
         hits.push({x:bx-4,y:at-5,right:from+tw+3,bottom:at+33,run:model.showThreats});
       }
     }
+    const h=buildStripHeight(model.builds,w-14,true);
+    if(h){
+      const by=y+campHeadingBase()-3;
+      box(g,left,by-2,w,h+2,8,'#14232e','#3b5260');
+      drawBuildStrip(g,model.builds,left+7,by,w-14,{compact:true,center:true});
+    }
+
     g.textAlign='left';
   }
 
@@ -509,8 +520,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const tx=left+62, tw=priceX-tx-8;
     const baseline=cy-(details.length*19+23)/2+16;
     const short=!row.sold && row.missing>0;
-    const progressTag = row.progress ? `${'●'.repeat(row.progress.done)}${'○'.repeat(row.progress.need-row.progress.done)}${short ? ' 缺'+row.missing : row.progress.done===row.progress.need-1 ? ' 下次进阶' : ' 进阶'}` : '';
-    const tag=evolution?'二选一':synergy?'联动':progressTag || (short?'尚缺 '+row.missing:row.newArmory?'新上架':row.tag);
+    const tag=evolution?'二选一':synergy?'联动':(short?'尚缺 '+row.missing:row.newArmory?'新上架':row.tag);
     type(11,600);
     const tagW=tag ? g.measureText(tag).width+12 : 0;
     type(16,750);
@@ -810,14 +820,63 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     return {row,titles,details,h:Math.max(row.icon ? 55 : 44,h)};
   }
 
+  function paintShowcase() {
+    const {width,height,top,bottom}=view;
+    const data=model.showcase;
+    const available=Math.max(1,height-top-bottom-16);
+    const narrow=available<315;
+    const shellW=Math.max(1,Math.min(466,width-24));
+    const left=(width-shellW)/2;
+    const viewportW=Math.max(1,shellW-22);
+    const fixed=narrow?122:159;
+    const viewportH=Math.max(1,Math.min(viewportW*1.03,available-fixed));
+    const shellH=viewportH+fixed;
+    const y=top+8+Math.max(0,(available-shellH)*.32);
+    const rect={x:Math.round(left+11),y:Math.round(y+(narrow?37:48)),
+      w:Math.floor(viewportW),h:Math.floor(viewportH)};
+    const info=rect.y+rect.h;
+    g.fillStyle=gradient(g,0,height,'#101f2f','#060e18');
+    g.fillRect(0,0,width,height);
+    frame(left,y,shellW,shellH);
+    box(g,left+10,y+8,shellW-20,narrow?24:32,6,'#182d37');
+    g.textAlign='center';
+    label(model.title,width/2,y+(narrow?28:32),'#ffe6a6',narrow?16:19,770,shellW-50);
+    g.textAlign='left';
+    if(data.live && rect.h>2){
+      g.save();
+      g.globalCompositeOperation='destination-out';
+      box(g,rect.x,rect.y,rect.w,rect.h,10,'#fff');
+      g.restore();
+      showcaseRect=rect;
+    } else {
+      box(g,rect.x,rect.y,rect.w,rect.h,10,gradient(g,rect.y,rect.h,'#304860','#111e2a'));
+      iconAt(g,data.itemId,width/2,rect.y+rect.h*.49,Math.min(132,rect.h*.72));
+    }
+    g.lineWidth=1.1;
+    box(g,rect.x,rect.y,rect.w,rect.h,10,null,'#a78d5e');
+    if(rect.h>88){
+      box(g,rect.x+9,rect.y+9,66,19,8,'#112630','#546876');
+      label('据点 '+data.postId,rect.x+16,rect.y+23,'#d3e6e4',10,680,48);
+    }
+    const small=narrow?29:36;
+    iconAt(g,data.itemId,rect.x+small/2+2,info+(narrow?19:24),small);
+    label(data.name,rect.x+small+10,info+(narrow?22:27),'#ffe5ad',narrow?15:19,800,rect.w-small-16);
+    label(data.detail,rect.x+small+10,info+(narrow?37:46),'#c1d8dc',narrow?10:12,480,rect.w-small-18);
+    const action=model.actions?.[0];
+    if(action) button(action,rect.x,y+shellH-(narrow?43:52),rect.w,narrow?34:40,'primary');
+    clipTop=clipBottom=0;
+    limit=offset=0;
+  }
+
   function paint() {
     if (animation !== null) { cancelAnimationFrame(animation); animation = null; }
-    hits=[]; dockTop=0; spotlight=null;
+    hits=[]; dockTop=0; spotlight=null; showcaseRect=null;
     wagon=null;flights.length=0;
     const { width, height, ratio, top, bottom } = view;
     g.setTransform(ratio,0,0,ratio,0,0);
     g.clearRect(0,0,width,height);
     if (!model) { onPaint(); return; }
+    if (model.showcase) { paintShowcase(); onPaint(); return; }
     if (model.follow) {
       limit=offset=0;
       paintFollow(model);
@@ -826,20 +885,12 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     }
     const map = model.dock, pack = model.page === 'pack', supply = model.page === 'supply';
     const shop = model.key === 'shop', result = model.key === 'reward';
-    const previewDemo = result && Boolean(model.previewDemo);
     const w = Math.max(1,Math.min(pack || supply ? 520 : 438,width-24));
     const x = (width-w)/2, pad = w<310 ? 12 : 15, left=x+pad;
     const inner = w-2*pad, right=left+inner;
-    if (!map && !previewDemo) {
+    if (!map) {
       g.fillStyle = 'rgba(4,12,20,.68)';
       g.fillRect(0,0,width,height);
-    }
-    if (previewDemo) {
-      const badgeW = 148, bx = (width - badgeW) / 2, by = top + 10;
-      box(g, bx, by, badgeW, 26, 13, 'rgba(9,20,36,.78)', '#d5b26e');
-      g.textAlign = 'center';
-      label('✦ 新解锁实机演示', width / 2, by + 17, '#ffe4a8', 12, 700, badgeW - 12);
-      g.textAlign = 'left';
     }
     const available = Math.max(1,height-top-bottom-16);
     if(model.rank){
@@ -874,18 +925,18 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const mapH = map ? (intel.length+rewards.length)*20+4 : 0;
     const bodyH = intro.length ? intro.length*19+9 : 0;
     let listHeight = bodyH+rows.reduce((sum,r)=>sum+r.h+7,0);
-    const headerH = camp ? 117 + (model.income && model.interestTip ? 22 : 0) + (model.threats?.length ? 28 : 0) : 55;
+    const buildH=camp?buildStripHeight(model.builds,inner-14,true):0;
+    const headerH = camp ? campHeadingBase()+(buildH?buildH+5:0) : 55;
     const header = (map ? 45 : result ? (model.stars ? 84 : 53) : headerH)+mapH+(pin ? fixedHeight : 0);
-    const maxH = previewDemo ? Math.max(240, Math.round(available * 0.54)) : available;
-    const panelH = pack ? available : supply ? Math.min(available,662) : Math.min(maxH,header+listHeight+footer);
+    const panelH = pack ? available : supply ? Math.min(available,662) : Math.min(available,header+listHeight+footer);
     const landscape = supply && rows.find(item=>item.row.stage && !item.row.fx);
     if (landscape) {
       const extra=Math.max(0,panelH-header-footer-listHeight);
       landscape.h+=extra;
       listHeight+=extra;
     }
-    const y = (map || previewDemo) ? height-bottom-10-panelH : top+8+(available-panelH)/2;
-    dockTop = (map || previewDemo) ? y-1 : 0;
+    const y = map ? height-bottom-10-panelH : top+8+(available-panelH)/2;
+    dockTop = map ? y-1 : 0;
     frame(x,y,w,panelH);
     if (map) {
       heading(model.title,left,y+31,inner-136);
@@ -1326,6 +1377,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   }
   const hit = (x,y) => hits.find(b => x >= b.x && x < b.right && y >= b.y && y < b.bottom);
   return {
+    get showcaseRect() { return showcaseRect; },
     get dockTop() { return dockTop; },
     get model() { return model; },
     show(next) {

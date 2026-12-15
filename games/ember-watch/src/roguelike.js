@@ -126,10 +126,9 @@ export const UPGRADE_CARDS = [
   early('war_rally','全军鼓舞','余量强化',14,9,'同伴攻击频率提高 10%。','war_rally','normal','fallback'),
 ];
 export const CAMP_CARDS = new Map(UPGRADE_CARDS.map(card=>[card.id,card]));
-export function evolutionProgress(card, owned, choices) {
-  if (!card || card.kind !== 'basic' || choices?.[card.unit]) return null;
-  const done = card.unit === 'spear' ? spearPurchases(owned) : Math.max(0, Number(owned[card.id]) || 0);
-  return done < 2 ? { done, need: 2 } : null;
+export function buildCharge(unit, owned) {
+  const count=unit==='spear'?spearPurchases(owned):Number(owned[unit+'_training'])||0;
+  return Math.max(0,Math.min(2,count));
 }
 export function getBuildInfo(id) {
   const unit = ['spear','blast','lance'].includes(id) ? 'spear' : id;
@@ -386,6 +385,7 @@ export function createSpikeBarricadeVisual() {
   const root = new THREE.Group();
   root.position.set(0, 0, BARRICADE_CONFIG.z);
 
+  const heat=[];
   const halves=[-1,1].map(s=>{
     const half=new THREE.Group();
     half.rotation.order='YXZ';
@@ -403,6 +403,15 @@ export function createSpikeBarricadeVisual() {
       box(0xd49857,x,.077,.195,.17,.087,.019);
     }
     finish();
+    const paint=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.55,depthWrite:false,
+      blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false});
+    const embers=batch(half,paint);
+    for(let j=0;j<5;j++){
+      const x=s*(.47+j*.92), tip=.35+.13*Math.sin(j*4);
+      embers.face(0xffb057,[x-.10,tip-.27,.071],[x+.10,tip-.27,.071],[x,tip+.31,-.073]);
+      embers.face(0xff5b26,[x+.108,tip-.39,-.15],[x+.105,tip-.22,.071],[x,tip+.28,-.073]);
+    }
+    const hot=embers.finish();hot.visible=false;hot.castShadow=false;heat.push(hot);
     return half;
   });
   const [leftHalf,rightHalf]=halves;
@@ -447,7 +456,11 @@ export function createSpikeBarricadeVisual() {
     }
     return bites;
   }
-  return { root, triggerRattle, update, bite, get bites(){return bites;} };
+  return { root, triggerRattle, update, bite,
+    setThornHeat(active,t){
+      for(const part of heat){part.visible=active; if(active) part.material.opacity=.44+.18*Math.sin(t*4);}
+    },
+    get bites(){return bites;} };
 }
 
 /**

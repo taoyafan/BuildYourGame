@@ -1,5 +1,7 @@
 import { stationWatcher } from './watchers.js';
 import { createCompositor } from './composite.js';
+import { createUnlockShowcase, showcaseDetail } from './unlock-showcase.js';
+import { createAllyAura, createEmberPatch, createFrostMist, createIceShell, createInstantChargeVisual } from './evolution-vfx.js';
 import { bindMenuPanels } from './canvas-menus.js';
 import { createGameUI } from './game-ui.js';
 import { webHost } from './web-panels.js';
@@ -24,7 +26,7 @@ import {
   SPEAR_GRAVITY,
 } from './spear.js';
 import {
-  BUILD, CAMP_CARDS, SPEAR_BASICS, ALLY_IDS, DEFENSE_IDS, SYNERGIES, campCandidates, rollCampCards, evolutionProgress,
+  BUILD, CAMP_CARDS, SPEAR_BASICS, ALLY_IDS, DEFENSE_IDS, SYNERGIES, campCandidates, rollCampCards, buildCharge,
   createSupportAlly, createFrostHunterVisual, createFrostPoolVisual,
   createFrostSpearMesh,
   createTorchThrowerVisual,
@@ -247,6 +249,7 @@ handTipAnchor.position.set(0, 0, 0.96);
 heldSpearMesh.add(handTipAnchor);
 
 const chargeFx = createChargeEffect(heldSpearMesh);
+const instantPulse=createInstantChargeVisual(heldSpearMesh);
 const aimGuide = createAimConeGuide(scene, AIM_GUIDE_SPEC);
 
 // 教学期专用：光锥末端高亮圈（打中狼＝亮白锁定，没打中＝贴地金环），让玩家知道「要看光的末端」
@@ -586,6 +589,8 @@ function useTerminal(unit) {
 const freshBuildWave = () => ({sniper:0,sniperLock:0,icefire:0,assist:0,assistIndex:0,
   freeze:0,ravenBuff:0,ravenPickups:0,mineDrops:0,mineKills:0,burnZones:[],openingThrow:true,terminals:new Set()});
 let buildWave=freshBuildWave(), damageBySource={};
+let frostMistFx=null;
+const allyAuraFx=new WeakMap();
 let quiver = BASE_QUIVER_MAX;
 let quiverRegen = 0;
 let embers = 0;
@@ -846,6 +851,41 @@ function grantSniper(w, shot) {
   showPopup(w.visual.root.position,'下一矛瞬蓄','headshot');
   updateHud();
 }
+function updateEvolutionEnvironment(t,active) {
+  const poisonous=active && icePool && evolution('frost_pool','poison');
+  if(poisonous){
+    if(!frostMistFx) frostMistFx=createFrostMist(scene,icePool.position);
+    frostMistFx.update(t);
+  } else if(frostMistFx){
+    frostMistFx.dispose();
+    frostMistFx=null;
+  }
+  spikeBarricade?.setThornHeat(active && evolution('spike_barricade','thorns'),t);
+  const rally=active && (buildWave.ravenBuff>0 || drumBuff>0&&evolution('drummer','fury'));
+  const sync=root=>{
+    if(!root) return;
+    let aura=allyAuraFx.get(root);
+    if(rally && !aura) { aura=createAllyAura(root);allyAuraFx.set(root,aura); }
+    aura?.update(rally,t);
+  };
+  sync(torchThrower?.root);sync(frostHunter?.root);
+  for(const ally of supports.values()) sync(ally.root);
+}
+function clearRoundEvolutionVfx() {
+  for(const zone of buildWave.burnZones) zone.visual?.dispose();
+  buildWave.burnZones.length=0;
+  instantPulse.update(false,0);
+  updateEvolutionEnvironment(0,false);
+}
+function pierceImpact(s,point) {
+  const step=s.hitWolves.size;
+  if(!s.isCharged || !evolution('spear','pierce') || step<2 || step>4) return;
+  const intensity=step-2;
+  const color=[0xffcf78,0xffaf55,0xffedb3][intensity];
+  spawnBurst(point,color,15+intensity*9);
+  shockwaves.push(createFlameShockwave(scene,point,1.25+intensity*.40,color));
+  showPopup(point,'穿星 ×'+step,'pierce',intensity);
+}
 function moveBuildTime(dt) {
   if (gameState!=='playing') return;
   const wasReady=buildWave.sniper>0;
@@ -856,6 +896,7 @@ function moveBuildTime(dt) {
   for (let i=buildWave.burnZones.length-1;i>=0;i--) {
     const zone=buildWave.burnZones[i];
     zone.life-=dt; zone.tick-=dt;
+    zone.visual?.update(BUILD.torch_thrower.burnTime-zone.life,zone.life);
     if (zone.tick<=0) {
       zone.tick+=BUILD.torch_thrower.burnTick;
       const wolves=activeWolves.filter(w=>Math.hypot(w.x-zone.at.x,w.z-zone.at.z)<=zone.radius && !(w.burnDelay>0));
@@ -865,7 +906,7 @@ function moveBuildTime(dt) {
         secondaryHit(w,BUILD.torch_thrower.burnDmg,'torch_thrower',{color:0xff8743});
       });
     }
-    if (zone.life<=0) buildWave.burnZones.splice(i,1);
+    if (zone.life<=0) { zone.visual?.dispose();buildWave.burnZones.splice(i,1); }
   }
 }
 function volleyTarget() {
@@ -932,6 +973,7 @@ function startWolfDeath(w, knockDir, isGold = false) {
   const len = Math.hypot(dx, dz) || 1;
   w.stopHowl?.();
   if(w.visual.circle) w.visual.circle.visible=false;
+  w.iceVisual?.update(false,0);
   w.visual.fracture(isGold);
   w.visual.setFlash(.78);
   dyingWolves.push({
@@ -1025,6 +1067,7 @@ function disposeObject3D(obj) {
   if (!obj) return;
   try {
     obj.traverse((child) => {
+      if (child.isInstancedMesh) child.dispose?.();
       if (child.geometry && typeof child.geometry.dispose === 'function') child.geometry.dispose();
       const mat = child.material;
       if (Array.isArray(mat)) mat.forEach((m) => m && typeof m.dispose === 'function' && m.dispose());
@@ -1081,13 +1124,13 @@ function spawnBurst(pos, colorHex, count = 24) {
   bursts.push({ pts, geo, mat, velocities, life: 0.65, maxLife: 0.65 });
 }
 
-function showPopup(worldPos, text, kind = 'normal') {
+function showPopup(worldPos, text, kind = 'normal', intensity = 0) {
   tmpProj.copy(worldPos).project(camera);
   if (tmpProj.z > 1) return;
   const x = (tmpProj.x * 0.5 + 0.5) * window.innerWidth;
   const y = (-tmpProj.y * 0.5 + 0.5) * window.innerHeight;
 
-  panels.effects.popup(x, y, text, kind);
+  panels.effects.popup(x, y, text, kind, intensity);
 }
 
 let lastIntel = '';
@@ -1310,6 +1353,7 @@ function hideTutorialTip() {
 }
 
 function advanceToNextWave() {
+  clearRoundEvolutionVfx();
   waveIndex++;
   buildWave=freshBuildWave();
   waveTimer = 0;
@@ -1428,6 +1472,7 @@ function persistRunCheckpoint() {
 }
 
 function openShop(checkpoint = null) {
+  clearRoundEvolutionVfx();
   gameState = 'shop';
   resetAimGesture();
   clearStuckSpears();
@@ -1504,16 +1549,14 @@ function renderShop() {
       actions:[{title:'返回营地',run:renderShop}],
     });
   };
-  const gateOpen = evolutionGateOpen();
   const rows = shopOffers.map(offer => {
     const { card, level, price, sold } = offer;
     const reserve=profile.party.slice(1).includes(card.id) || profile.blueprints.includes(card.id);
     const badge = card.maxStacks > 1 ? ` · Lv.${level + 1}` : '';
     const icon = card.kind==='evolution' && card.unit==='spear' ? (profile.weapon || 'spear') : card.icon;
     const title = (card.kind==='evolution' && card.unit==='spear' ? '进阶 · '+(ITEM_NAMES[icon]||'标枪') : card.name) + badge;
-    const progress = gateOpen && !sold ? evolutionProgress(card, ownedUpgrades, runEvolutions) : null;
     return {
-      reserve, deliveryId:offer.deliveryId, held:shopLocked&&!sold, progress,
+      reserve, deliveryId:offer.deliveryId, held:shopLocked&&!sold,
       icon, title, detail: card.desc(level), price, sold, tier:card.tier, tag:price<card.cost?'体验价':reserve?'后援':card.tag, missing:price-embers,
       status: sold ? '已购' : embers < price ? `${price} 晶石 · 尚缺 ${price - embers}` : `${card.tag} · ${price} 晶石`,
       disabled: sold || embers < price,
@@ -1590,7 +1633,7 @@ function renderShop() {
     key: 'shop', title: '营地', balance: `${embers} 晶石`,
     subtitle: `${daily ? '挑战' : activePost.name} · ${waveIndex + 1}/${WAVES.length}`,
     waves: daily ? [] : WAVES, completed: waveIndex + 1,
-    threats, showThreats:threats.length?openThreats:null, shopLocked, shopLock,
+    builds:buildStripItems(), threats, showThreats:threats.length?openThreats:null, shopLocked, shopLock,
     ...campIncomeText(lastCampBreakdown, showInterestTip),
     rows, actions,
   });
@@ -1772,8 +1815,10 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
   }
   if (fromTorch && evolution('torch_thrower','tar')) {
     const field=buildWave.burnZones;
-    if (field.length>=3) field.shift();
-    field.push({at:centerPos.clone(),life:BUILD.torch_thrower.burnTime,tick:BUILD.torch_thrower.burnTick,radius:radius*.82});
+    if (field.length>=3) field.shift().visual?.dispose();
+    const at=centerPos.clone(), burnRadius=radius*.82;
+    field.push({at,life:BUILD.torch_thrower.burnTime,tick:BUILD.torch_thrower.burnTick,radius:burnRadius,
+      visual:createEmberPatch(scene,at,burnRadius)});
   }
   if (icefireAt) {
     burstBuildDamage(icefireAt,BUILD.icefire.radius,BUILD.icefire.damage,source,0x9cf2ff);
@@ -2053,121 +2098,35 @@ function finishPiercingLesson() {
   showWaveBanner('一矛穿双狼！','');
 }
 
-const UNLOCK_PREVIEW_ITEMS = { 1: 'torch_thrower', 2: 'spike_barricade', 3: 'frost_hunter', 5: 'blast' };
-let unlockPreview = null;
+let unlockPreview=null, redrawResultScene=false;
 function clearUnlockPreview() {
   if (!unlockPreview) return;
-  for (const sw of unlockPreview.waves) sw.dispose();
-  removeAndDispose(unlockPreview.group);
-  if (unlockPreview.savedCamPos) {
-    camera.position.copy(unlockPreview.savedCamPos);
-    camera.quaternion.copy(unlockPreview.savedCamQuat);
-  }
-  unlockPreview = null;
+  unlockPreview.dispose();
+  unlockPreview=null;
+  redrawResultScene=true;
 }
-function startUnlockPreview(itemId) {
+
+function presentUnlock(itemId,postId,onAccept) {
   clearUnlockPreview();
-  const savedCamPos = camera.position.clone();
-  const savedCamQuat = camera.quaternion.clone();
-  camera.position.set(0, 4.3, 4.8);
-  camera.lookAt(0, -3.6, -10.5);
-  const group = new THREE.Group();
-  scene.add(group);
-  const wolves = [];
-  const spawnDemoWolf = (x, z) => {
-    const visual = createProceduralWolf({ scale: 1.08 });
-    visual.root.position.set(x, 0, z);
-    group.add(visual.root);
-    wolves.push({ visual, x, z, baseX: x, baseZ: z });
-  };
-  let actor = null, projectile = null, barricade = null;
-  if (itemId === 'torch_thrower') {
-    actor = createTorchThrowerVisual();
-    group.add(stationWatcher(actor, OUTPOST_SLOTS.allies[0]));
-    projectile = createTorchMesh();
-    group.add(projectile);
-    spawnDemoWolf(-1.2, -10.5); spawnDemoWolf(0, -11.5); spawnDemoWolf(1.2, -10.3);
-  } else if (itemId === 'frost_hunter') {
-    actor = createFrostHunterVisual();
-    group.add(stationWatcher(actor, OUTPOST_SLOTS.allies[1]));
-    projectile = createFrostSpearMesh();
-    group.add(projectile);
-    spawnDemoWolf(-0.9, -11.5); spawnDemoWolf(0.9, -10.6);
-  } else if (itemId === 'spike_barricade') {
-    barricade = createSpikeBarricadeVisual();
-    group.add(barricade.root);
-    spawnDemoWolf(-0.7, -14); spawnDemoWolf(0.7, -15.5);
-  } else if (itemId === 'blast') {
-    projectile = createSpearMesh();
-    igniteSpearMesh(projectile);
-    group.add(projectile);
-    spawnDemoWolf(-1.1, -11); spawnDemoWolf(0.1, -11.8); spawnDemoWolf(1.1, -10.8);
-  }
-  unlockPreview = { itemId, group, actor, projectile, barricade, wolves, waves: [], time: 0, burstDone: false, savedCamPos, savedCamQuat };
-}
-function updateUnlockPreview(dt) {
-  if (!unlockPreview) return;
-  const p = unlockPreview;
-  const cycle = 2.6;
-  p.time += dt;
-  if (p.time >= cycle) {
-    p.time = 0;
-    p.burstDone = false;
-    for (const w of p.wolves) {
-      w.x = w.baseX; w.z = w.baseZ;
-      w.visual.root.position.set(w.x, 0, w.z);
-      w.visual.setFlash(0);
-    }
-    if (p.actor?.triggerThrow) p.actor.triggerThrow();
-  }
-  const t = p.time / cycle;
-  for (let i = p.waves.length - 1; i >= 0; i--) {
-    if (!p.waves[i].update(dt)) { p.waves[i].dispose(); p.waves.splice(i, 1); }
-  }
-  if (p.actor?.update) p.actor.update(dt, p.time);
-  if (p.itemId === 'spike_barricade') {
-    const stopZ = BARRICADE_CONFIG.z - 0.9;
-    for (const w of p.wolves) {
-      const adv = Math.min(stopZ, w.baseZ + t * 14);
-      const blocked = adv >= stopZ - 0.05;
-      w.visual.root.position.set(w.x + (blocked ? Math.sin(p.time * 30) * 0.08 : 0), 0, adv);
-      w.visual.update(dt, blocked ? 'blocked' : 'run');
-    }
-    if (p.barricade) p.barricade.root.rotation.z = t > 0.45 ? Math.sin(p.time * 28) * 0.04 : 0;
-    return;
-  }
-  const hitAt = 0.52;
-  const start = p.itemId === 'torch_thrower' ? OUTPOST_SLOTS.allies[0]
-    : p.itemId === 'frost_hunter' ? OUTPOST_SLOTS.allies[1]
-    : new THREE.Vector3(0.4, 2.2, 2.2);
-  const target = new THREE.Vector3(0, 0.5, -11.0);
-  if (p.projectile) {
-    if (t < hitAt) {
-      p.projectile.visible = true;
-      const u = t / hitAt;
-      const pos = new THREE.Vector3().lerpVectors(start, target, u);
-      pos.y += Math.sin(u * Math.PI) * (p.itemId === 'frost_hunter' ? 1.2 : 2.6);
-      p.projectile.position.copy(pos);
-      p.projectile.lookAt(target);
-    } else {
-      p.projectile.visible = false;
-      if (!p.burstDone) {
-        p.burstDone = true;
-        const color = p.itemId === 'frost_hunter' ? 0x7ef2ff : 0xff8c38;
-        p.waves.push(createFlameShockwave(scene, target, p.itemId === 'frost_hunter' ? 2.4 : 3.2, color));
-      }
-    }
-  }
-  for (const w of p.wolves) {
-    const hit = t >= hitAt;
-    w.visual.setFlash(hit ? Math.max(0, 1 - (t - hitAt) * 3.2) : 0);
-    w.visual.root.position.set(w.x, 0, w.baseZ + (hit ? (t - hitAt) * 0.3 : t * 2.2));
-    w.visual.update(dt, 'run');
-  }
+  if(!itemId) return onAccept();
+  try { unlockPreview=createUnlockShowcase(itemId); }
+  catch(err) { console.warn('军备演示暂不可用',err); }
+  let accepted=false;
+  panels.show({
+    key:'unlock-showcase',title:'新军备解锁',
+    showcase:{name:ITEM_NAMES[itemId], detail:showcaseDetail(itemId), itemId, postId, live:Boolean(unlockPreview)},
+    actions:[{title:'收下',primary:true,retry:true,run:()=>{
+      if(accepted) return;
+      accepted=true;
+      clearUnlockPreview();
+      onAccept();
+    }}],
+  });
 }
 
 function clearEntities() {
   clearUnlockPreview();
+  clearRoundEvolutionVfx();
   raising=null; peckTime=1; feathers=0; magnetPrompt=0;
   for(const ally of supports.values()) removeAndDispose(ally.root);
   supports.clear();
@@ -2237,17 +2196,29 @@ function clearEntities() {
   updateHud();
 }
 
+function buildStripItems() {
+  const unlocked=Boolean(profile) && evolutionGateOpen();
+  const weapon=profile?.weapon || 'spear';
+  const weaponLv=SPEAR_BASICS.reduce((sum,id)=>sum+(Number(ownedUpgrades[id])||0),0)
+    +(Number(ownedUpgrades.sharp_spear)||0);
+  const entry=(unit,id,level,hasBasics)=>({
+    id, name:ITEM_NAMES[id], level,
+    evolved:Boolean(runEvolutions[unit]),
+    charge:unlocked && hasBasics && !runEvolutions[unit] ? buildCharge(unit,ownedUpgrades) : null,
+    ready:unit==='spear' && buildWave.sniper>0,
+  });
+  return [
+    ...(unlocked||weaponLv?[entry('spear',weapon,weaponLv,true)]:[]),
+    ...[...ALLY_IDS,...DEFENSE_IDS,'triple_volley','knockback'].filter(formationHas)
+      .map(id=>entry(id,id,training(id),ALLY_IDS.includes(id))),
+  ];
+}
+
 function updateHud() {
   panels.updateHud({
     stage: `${daily ? '挑战' : activePost.name} · ${Math.min(waveIndex + 1, WAVES.length)}/${WAVES.length}`,
     kills, embers, hp: fenceHp, maxHp: MAX_FENCE_HP, night: waveIndex, waves: WAVES,
-    quiver, quiverMax: runMods.quiverMax, boss: bossHealth,
-    builds: [
-      ...(SPEAR_BASICS.some(id=>ownedUpgrades[id])?[{id:'spear',name:'标枪',level:SPEAR_BASICS.filter(formationHas).length,evolved:Boolean(runEvolutions.spear),ready:buildWave.sniper>0}]:[]),
-      ...[...ALLY_IDS,...DEFENSE_IDS,'triple_volley','knockback'].filter(formationHas).map(id=>({
-        id,name:ITEM_NAMES[id],level:training(id),evolved:Boolean(runEvolutions[id]),
-      })),
-    ],
+    quiver, quiverMax: runMods.quiverMax, boss: bossHealth, builds:buildStripItems(),
   });
 }
 
@@ -2331,6 +2302,7 @@ function startRun(startWaveIdx = 0) {
 
 function endRun(won, withdrawn=false) {
   if(gameState!=='playing' && !(withdrawn && gameState==='shop')) return;
+  clearRoundEvolutionVfx();
   clearRunCheckpoint();
   const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
   const challengeWasLit = profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
@@ -2373,9 +2345,6 @@ function endRun(won, withdrawn=false) {
     panels.show(null);
     openMap(page, rewardTargetGroup);
   }
-  if (first && won && !daily && UNLOCK_PREVIEW_ITEMS[activePost.id]) {
-    startUnlockPreview(UNLOCK_PREVIEW_ITEMS[activePost.id]);
-  }
   function showResult() {
     const pick = first && activePost.id === 7 && !profile.armory.length;
     const rows = [];
@@ -2400,7 +2369,7 @@ function endRun(won, withdrawn=false) {
           if (!claimArmory(profile, id, 0)) return;
           choice = id;
           rewardTargetGroup = id === 'lance' ? 'weapons' : 'allies';
-          showResult();
+          presentUnlock(id,activePost.id,showResult);
         },
       }));
       rows.push({choices:true,cells},{note:true,title:'点选一件领取，另一件可在军需中兑换。'},...resultDamageRows());
@@ -2432,10 +2401,10 @@ function endRun(won, withdrawn=false) {
       if(social) social.cells.unshift(share); else rows.push({social:true,cells:[share]});
     }
     panels.show({ key:'reward', title:headline, rows, actions,
-      previewDemo: Boolean(unlockPreview),
       stars:won && !daily ? earnedStars : 0, hearts:fenceHp });
   }
-  showResult();
+  if(first && won && !daily && activePost.id!==7) presentUnlock(rewardIcon(activePost.id),activePost.id,showResult);
+  else showResult();
 
   if (daily) {
     if (cleared >= 5) unlockAchievement('endless_5');
@@ -3169,7 +3138,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
 initUserSettings();
 window.addEventListener('keydown', (e) => {
   if (!elRankModal.classList.contains('hidden') || !elSettingsModal.classList.contains('hidden')) return;
-  if (panels.key === 'reward' && ['Space', 'KeyR'].includes(e.code)) {
+  if (['reward','unlock-showcase'].includes(panels.key) && ['Space', 'KeyR'].includes(e.code)) {
     e.preventDefault();
     if (!e.repeat) panels.retry();
     return;
@@ -3272,7 +3241,8 @@ function animate(now) {
   try {
     animateFrame(now);
     if (composite) {
-      if (gameState === 'reading' || gameState === 'victory' || gameState === 'gameover') renderer.render(scene, camera);
+      if ((gameState === 'reading' || gameState === 'victory' || gameState === 'gameover') && !panels.showcaseRect)
+        renderer.render(scene,camera);
       composite();
     }
   } catch (err) {
@@ -3302,9 +3272,13 @@ function animateFrame(now) {
   updateEnemyIntel();
   if(table?.active) { table.render(rawDt); return; }
   if (gameState==='victory' || gameState==='gameover') {
-    if (unlockPreview) {
-      updateUnlockPreview(rawDt);
-      renderer.render(scene, camera);
+    const viewport=panels.showcaseRect;
+    if(unlockPreview && viewport){
+      unlockPreview.update(rawDt);
+      unlockPreview.render(renderer,viewport);
+    } else if(redrawResultScene){
+      redrawResultScene=false;
+      if(!composite) renderer.render(scene,camera);
     }
     return;
   }
@@ -3330,6 +3304,7 @@ function animateFrame(now) {
   }
 
   moveBuildTime(dt);
+  updateEvolutionEnvironment(elapsed,gameState==='playing');
   updateEnvironment(dt, elapsed);
 
   // 受伤红闪衰减
@@ -3419,6 +3394,7 @@ function animateFrame(now) {
     );
   }
   chargeFx.update(rawDt, chargeVal, visibleHeld && isCharging, chargeReady, elapsed);
+  instantPulse.update(visibleHeld && buildWave.sniper>0,elapsed);
 
   // 在右手姿态更新完毕后再刷新 3D 弧形光锥，使光锥尖端严丝合缝从右手矛尖延展
   if (activeAiming) {
@@ -3677,6 +3653,8 @@ function animateFrame(now) {
     }
 
     const root=w.visual.root;
+    if(w.frozen>0 && !w.iceVisual) w.iceVisual=createIceShell(root);
+    w.iceVisual?.update(w.frozen>0,elapsed);
     if(w.visual.flank) w.visual.flank.visible=w.state==='exposed';
     if(w.visual.circle){
       w.visual.circle.visible=w.state==='howl';
@@ -3718,6 +3696,8 @@ function animateFrame(now) {
       }
     }
     if (w.frozen>0) {
+      if(!w.iceVisual) w.iceVisual=createIceShell(root);
+      w.iceVisual.update(true,elapsed);
       w.frozen-=dt; w.visual.update(dt,'idle');
       continue;
     }
@@ -4063,6 +4043,7 @@ function animateFrame(now) {
       if (dHeadSq <= headR * headR || dBodySq <= bodyR * bodyR) {
         s.hitWolves.add(w);
         if (s.hitWolves.size === 1) spearsHit++;
+        else pierceImpact(s,tmpBody);
 
         const rawHeadshot = dHeadSq <= headR * headR;
         if (s.isFlaming) {
