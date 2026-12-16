@@ -86,11 +86,11 @@ export const CHALLENGE_STAGE_COUNT = 10;
 // Keep a permanent beacon even if more challenge stages are added later.
 export const CHALLENGE_BEACON_STAGE = 10;
 export const CHALLENGE_MODIFIERS = [
-  { id: 'tier1', tier: 1, name: '1阶 · 初探兽潮', desc: '均衡兽潮与经典配队考验，通关解锁 2 阶', speedMul: 1.0, bossHp: 26, firstGold: 30, firstTickets: 2 },
-  { id: 'swift', tier: 2, name: '2阶 · 疾风夹击', desc: '双翼快狼增多、整体提速，考验冰霜控场与火海清杂', speedMul: 1.09, bossHp: 30, firstGold: 60, firstTickets: 2 },
-  { id: 'iron', tier: 3, name: '3阶 · 铁甲推进', desc: '披甲兽高频成群冲阵，考验贯甲矛、重弩与破甲构筑', speedMul: 1.03, bossHp: 34, firstGold: 90, firstTickets: 2 },
-  { id: 'elite', tier: 4, name: '4阶 · 精英狂潮', desc: '赤眸精英与远排嚎叫狼高频齐出，考验精准打断与成型质变', speedMul: 1.07, bossHp: 40, firstGold: 120, firstTickets: 3 },
-  { id: 'abyss', tier: 5, name: '5阶 · 永夜炼狱', desc: '疾风、铁甲、嚎叫与高密精英全开，终局满配与联动试金石', speedMul: 1.13, bossHp: 48, firstGold: 180, firstTickets: 4 },
+  { id: 'tier1', tier: 1, name: '1阶 · 初探兽潮', desc: '原版血量均衡兽潮，通关解锁 2 阶', speedMul: 1.0, hpMul: 1.0, bossHp: 26, goldPerNight: 4, firstGold: 60, firstTickets: 2 },
+  { id: 'swift', tier: 2, name: '2阶 · 疾风夹击', desc: '永夜侵蚀：怪血 ×1.4 · 双翼快狼提速，考验控场与火海', speedMul: 1.09, hpMul: 1.4, bossHp: 36, goldPerNight: 16, firstGold: 180, firstTickets: 2 },
+  { id: 'iron', tier: 3, name: '3阶 · 铁甲推进', desc: '永夜侵蚀：怪血 ×1.8 · 披甲兽成群冲阵，考验破甲与升级', speedMul: 1.03, hpMul: 1.8, bossHp: 46, goldPerNight: 32, firstGold: 400, firstTickets: 2 },
+  { id: 'elite', tier: 4, name: '4阶 · 精英狂潮', desc: '永夜侵蚀：怪血 ×2.2 · 赤眸与嚎叫高频齐出，考验完整联动', speedMul: 1.07, hpMul: 2.2, bossHp: 58, goldPerNight: 55, firstGold: 750, firstTickets: 3 },
+  { id: 'abyss', tier: 5, name: '5阶 · 永夜炼狱', desc: '永夜侵蚀：怪血 ×2.4 · 全威胁终局试炼，需高阶升级与满配联动', speedMul: 1.13, hpMul: 2.4, bossHp: 72, goldPerNight: 85, firstGold: 1200, firstTickets: 4 },
 ];
 export const CHALLENGE_MAX_TIER = CHALLENGE_MODIFIERS.length;
 export const CHALLENGE_MAX_SCORE = CHALLENGE_MAX_TIER * CHALLENGE_STAGE_COUNT;
@@ -129,11 +129,17 @@ function createChallengeStage(nightNum, mod) {
   const speedScale = (1 + Math.min(0.24, tier * 0.02)) * (mod.speedMul || 1);
   const isBoss = nightNum >= 10 && nightNum % 5 === 0;
   const spawns = [];
-  // 锁定常规怪血量契约不变（灰狼1/赤眸2/嚎叫3/啃障4/披甲5），通过高阶怪密度与节奏拉开 5 阶难度
-  const scaleWolf = (w) => ({
-    ...w,
-    speed: Number((w.speed * speedScale).toFixed(2)),
-  });
+  const hpMul = mod.hpMul || 1;
+  // 主线严格锁死同外形血量；星辉岛 2~5 阶通过显性「永夜侵蚀」阶数词条按 hpMul 拉开战力跨步
+  const scaleWolf = (w) => {
+    const baseHp = typeof w.hp === 'number' ? w.hp : (ENEMY_STATS[w.type]?.hp ?? 1);
+    const scaledHp = w.type === 'boss' ? baseHp : Number((baseHp * hpMul).toFixed(2));
+    return {
+      ...w,
+      hp: scaledHp,
+      speed: Number((w.speed * speedScale).toFixed(2)),
+    };
+  };
 
   if (isBoss) {
     spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: mod.bossHp || 26 });

@@ -26,6 +26,23 @@ export const TRAINING_EFFECTS = {
 export function trainingLevel(data,id) {
   return Math.min(TRAINING_PRICES.length, Math.max(0,Math.floor(Number(data?.itemTraining?.[id])||0)));
 }
+export function trainingDamageMul(level) {
+  const lv = Math.max(0, Math.floor(Number(level) || 0));
+  return 1 + 0.025 * lv;
+}
+export function trainingTempoMul(level) {
+  const lv = Math.max(0, Math.floor(Number(level) || 0));
+  return 1 + 0.012 * lv;
+}
+export function trainingPower(level) {
+  const lv = Math.max(0, Math.floor(Number(level) || 0));
+  const milestone = (lv >= 5 ? 1.08 : 1) * (lv >= 10 ? 1.10 : 1) * (lv >= 20 ? 1.12 : 1);
+  return trainingDamageMul(lv) * trainingTempoMul(lv) * milestone;
+}
+export function trainingCostTo(level) {
+  const lv = Math.min(TRAINING_PRICES.length, Math.max(0, Math.floor(Number(level) || 0)));
+  return TRAINING_PRICES.slice(0, lv).reduce((sum, p) => sum + p, 0);
+}
 export function trainingRegularSummary(id, level) {
   const lv = Math.max(0, Math.floor(Number(level) || 0));
   if (lv <= 0) return '每升 1 级均直接提升基础能力（普通升级即生效）';

@@ -1,4 +1,5 @@
 import { loadContainerData, saveContainerData } from './platform.js';
+import { getChallengeTier } from './campaign.js';
 import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel } from './item-training.js';
 
 const KEY = 'ember_watch_expedition_1';
@@ -207,13 +208,14 @@ export function saveExpedition(p) {
 export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,challengeTier=1) {
   const today = beijingDay();
   if (daily) {
-    const tier = Math.max(1, Math.min(5, Math.floor(Number(challengeTier) || 1)));
+    const tierCfg = getChallengeTier(challengeTier);
+    const tier = tierCfg.tier;
     const firstTierClear = won && tier > (p.challengeClearedTier || 0);
     const firstToday = p.lastEndlessBonusDay !== today;
     const bonus = firstToday ? 15 : 0;
-    const tierFirstGold = firstTierClear ? tier * 30 : 0;
-    const tierFirstTickets = firstTierClear ? (tier >= 5 ? 4 : tier >= 4 ? 3 : 2) : 0;
-    const income = kills + (3 + tier - 1) * nights + bonus + tierFirstGold;
+    const tierFirstGold = firstTierClear ? tierCfg.firstGold : 0;
+    const tierFirstTickets = firstTierClear ? tierCfg.firstTickets : 0;
+    const income = kills + (tierCfg.goldPerNight || 4) * nights + bonus + tierFirstGold;
     p.gold += income;
     if (firstToday) p.lastEndlessBonusDay = today;
     const rankScore = nights > 0 ? (tier - 1) * 10 + Math.min(10, nights) : 0;

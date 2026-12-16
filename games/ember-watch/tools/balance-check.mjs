@@ -10,6 +10,7 @@ import {
   NIGHT_SALARY, INTEREST_STEP, INTEREST_MAX, INTEREST_PER_STEP, SHOP_REFRESH_BASE,
 } from '../src/campaign.js';
 import {BUILD,CAMP_CARDS,campCandidates,rollCampCards} from '../src/roguelike.js';
+import {TRAINING_PRICES, trainingPower, trainingCostTo} from '../src/item-training.js';
 
 const SPAWN_Z = -32;
 // 真实起跳扑脸线为 -4.6（而非最终扣心点 -0.8），更能反映真机压迫感
@@ -306,16 +307,27 @@ function calcPeak5sHp(spawns) {
 // ==========================================
 // 三、输出体检报告
 // ==========================================
-console.log('=== 表 1：现有卡牌 1U 战力标尺对照（8 晶石 = 1U ≈ 0.35 有效 DPS）===');
-console.log('卡牌           | 售价 | 标尺U | 目标DPS | 估算有效DPS | 偏差     | 备注');
-console.log('---------------|------|-------|---------|-------------|----------|-----');
+console.log('=== 表 1：横向统一 U 值标尺校验（8 晶石 = 1U ≈ 0.35 有效 DPS，按档位校验）===');
+console.log('卡牌           | 档位          | 售价 | 标尺U | 目标DPS | 估算DPS | 倍率  | 状态   | 备注');
+console.log('---------------|---------------|------|-------|---------|---------|-------|--------|-----');
+const TIER_BANDS = {
+  '基础强化': [0.68, 1.25],
+  '部署·普通': [0.95, 1.55],
+  '部署·稀有': [0.95, 1.50],
+  '防线·普通': [0.95, 1.35],
+  '防线·稀有': [0.95, 1.35],
+  '部署·传说': [1.30, 1.85],
+  '质变进阶': [1.05, 1.60],
+  '联动(1.8-2.2U)': [1.20, 1.85],
+};
 for (const c of CARD_AUDIT) {
   const u = c.cost / 8;
   const target = u * UNIT_DPS;
   const ratio = c.effDps / target;
-  const flag = ratio >= 1.35 ? '🔴偏强' : ratio <= 0.65 ? '🔵偏弱' : '🟢正常';
+  const [lo, hi] = TIER_BANDS[c.kind] || [0.75, 1.35];
+  const flag = ratio > hi ? '🔴超标' : ratio < lo ? '🔵偏弱' : '🟢合规';
   console.log(
-    `${c.name.padEnd(7, '　')} | ${String(c.cost).padStart(4)} | ${u.toFixed(1).padStart(5)} | ${target.toFixed(2).padStart(7)} | ${c.effDps.toFixed(2).padStart(11)} | ${flag} | ${c.note}`
+    `${c.name.padEnd(7, '　')} | ${c.kind.padEnd(10, ' ')} | ${String(c.cost).padStart(4)} | ${u.toFixed(1).padStart(5)} | ${target.toFixed(2).padStart(7)} | ${c.effDps.toFixed(2).padStart(7)} | ${ratio.toFixed(2).padStart(5)} | ${flag} | ${c.note}`
   );
 }
 
@@ -454,4 +466,38 @@ for (const [name,waves] of [['山口双塔',skirmish],['星辉岛·铁甲',chall
       '主线质变 '+pct('ascendedAt'),'至少一张联动 '+pct('links')].join(' | '));
   }
 }
-console.log('注：波次表为无操作误差的近似压强，不包含所有质变连锁；成型率衡量货架/预算，不代表通关率。');
+console.log('\n=== 表 5：纵向闭环校验（局外金币 → 4件主力平均等级 → 供给战力 P_supply vs 阶数需求 P_req）===');
+let mainlineGold = 0;
+for (const op of OUTPOSTS) {
+  const k = op.nights.reduce((s, n) => s + n.spawns.length, 0);
+  const n = op.nights.length;
+  mainlineGold += k + 2 * n + 5 + (op.id - 1) * 3 + (5 + (op.id - 1) * 2) + 15;
+}
+function avgLevelForGold(gold, slots = 4) {
+  let lv = 0;
+  while (lv < TRAINING_PRICES.length && trainingCostTo(lv + 1) * slots <= gold) lv++;
+  return lv;
+}
+console.log(`主线 1~10 首通+满星总金币: ${mainlineGold}（4件主力平均可达 Lv.${avgLevelForGold(mainlineGold)}）`);
+console.log('挑战阶              | 怪血倍率 | C-10总HP | 首通金币 | 重复金币 | 累计金币(首通+1刷) | 4主力Lv | 供给战力 | 阶数需求 | 比值  | 结论');
+console.log('--------------------|----------|----------|----------|----------|--------------------|---------|----------|----------|-------|------');
+let cumGold = mainlineGold;
+const baseC10Hp = createChallengeStages(CHALLENGE_MODIFIERS[0])[9].spawns.reduce((s, w) => s + (w.hp || (ENEMY_STATS[w.type]?.hp ?? 1)), 0);
+for (const mod of CHALLENGE_MODIFIERS) {
+  const stages = createChallengeStages(mod);
+  const totalKills = stages.reduce((s, n) => s + n.spawns.length, 0);
+  const c10Hp = stages[9].spawns.reduce((s, w) => s + (w.hp || (ENEMY_STATS[w.type]?.hp ?? 1)), 0);
+  const repeatGold = totalKills + mod.goldPerNight * 10;
+  const firstGold = repeatGold + mod.firstGold;
+  const avgLv = avgLevelForGold(cumGold, 4);
+  const pSupply = trainingPower(avgLv);
+  // 需求战力按该阶 C-10 总血量相对 1 阶基线 + 移速压迫折算（假设成型质变联动提供额外 1.45x 基础容错）
+  const pReq = (c10Hp / baseC10Hp) * (mod.speedMul || 1) * 0.68;
+  const ratio = pSupply / pReq;
+  const verdict = ratio < 0.78 ? '🔴偏难' : ratio > 1.28 ? '🔵偏松' : '🟢阶梯合理';
+  console.log(
+    `${mod.name.padEnd(11, '　')} | ×${mod.hpMul.toFixed(1).padStart(5)} | ${c10Hp.toFixed(0).padStart(8)} | ${String(firstGold).padStart(8)} | ${String(repeatGold).padStart(8)} | ${String(cumGold).padStart(18)} | Lv.${String(avgLv).padStart(2)}  | ${pSupply.toFixed(2).padStart(8)} | ${pReq.toFixed(2).padStart(8)} | ${ratio.toFixed(2).padStart(5)} | ${verdict}`
+  );
+  cumGold += firstGold + repeatGold;
+}
+console.log('注：波次表为无操作误差的近似压强，不包含所有质变连锁；表 5 衡量「上一阶首通+1次复刷」的金币能否平滑支撑进入下一阶。');

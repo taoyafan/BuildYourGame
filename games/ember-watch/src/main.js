@@ -13,7 +13,7 @@ import { setupDevTools } from './dev-tools.js';
 import { openSharePoster, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { createShareActions } from './share-actions.js';
 import { battleStory } from './share-content.js';
-import { trainingLevel } from './item-training.js';
+import { trainingLevel, trainingDamageMul, trainingTempoMul } from './item-training.js';
 import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
 import { createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, buildBattleRoute, OUTPOST_SLOTS } from './scene.js';
@@ -814,7 +814,7 @@ function subtractWolfHp(w, raw, source) {
     BUILD.defense_resonance.damage:0;
   const cap=1+warmth+rally+wealth;
   const vulnerable=1+brittle+formation;
-  const base=Math.min(w.hp,raw*(1+0.025*level+specialization+gateTempo)*cap*vulnerable);
+  const base=Math.min(w.hp,raw*(trainingDamageMul(level)+specialization+gateTempo)*cap*vulnerable);
   let trap=0;
   if (source!=='snare_traps' && w.snarePrimed && w.state==='blocked' && w.blockSource==='snare') {
     trap=Math.min(w.hp-base,base*BUILD.snare_traps.firstHitBonus);
@@ -941,7 +941,7 @@ function crowAttack(w, bonus=false) {
 }
 function allyTempo(unit) {
   const lv = unit ? permanentLevel(unit) : 0;
-  const trainingSpeed = lv * 0.012 + (lv >= 10 ? 0.08 : 0);
+  const trainingSpeed = (trainingTempoMul(lv) - 1) + (lv >= 10 ? 0.08 : 0);
   const drumLv = permanentLevel('drummer');
   return (1+(ownedUpgrades.war_rally||0)*.1+trainingSpeed)*
     (drumBuff>0?1.48+training('drummer')*BUILD.drummer.auraPerLevel+drumLv*0.008:1);
@@ -3471,7 +3471,7 @@ function animateFrame(now) {
 
   if (gameState === 'playing' && quiver < runMods.quiverMax) {
     const spearLv = permanentLevel('spear');
-    const regenTime = QUIVER_REGEN_TIME / (1 + 0.15 * (ownedUpgrades.spear_pouch || 0) + spearLv * 0.012 + (spearLv >= 10 ? .10 : 0));
+    const regenTime = QUIVER_REGEN_TIME / (trainingTempoMul(spearLv) + 0.15 * (ownedUpgrades.spear_pouch || 0) + (spearLv >= 10 ? .10 : 0));
     quiverRegen += dt;
     if (quiverRegen >= regenTime) {
       quiverRegen = 0;
