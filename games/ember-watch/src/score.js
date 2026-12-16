@@ -1,3 +1,5 @@
+import { createMapMusic } from './map-music.js';
+
 // 《雪下有火》: 24 bars, four beats each. The same phrasing stays in time as the scenery changes.
 const stepSeconds=.375;
 const harmony={
@@ -60,8 +62,9 @@ function instrument(ctx,kind) {
 
 export function createScore() {
   let musicBus,ctx,next=0,step=0,mode='',sleeping=true,rush=0;
-  const samples=new Map(), active=new Set();
+  const samples=new Map(), active=new Set(), map=createMapMusic();
   function stop(){
+    map.stop();
     if(sleeping) return;
     sleeping=true;
     for(const source of active) {
@@ -123,10 +126,20 @@ export function createScore() {
   function update(context,scene,pressure=false){
     if(!context || !scene || context.state==='suspended' || context.state==='interrupted' || context.state==='closed'){stop();return;}
     if(context!==ctx){
-      stop();musicBus?.disconnect();samples.clear();ctx=context;
+      stop();musicBus?.disconnect();samples.clear();ctx=context;mode='';
       musicBus=ctx.createGain();musicBus.connect(ctx.destination);
     }
     const now=ctx.currentTime;
+    if(scene==='map'){
+      if(mode!=='map'||!sleeping){
+        stop();mode='map';
+        musicBus.gain.cancelScheduledValues(now);
+        musicBus.gain.setValueAtTime(.80,now);
+      }
+      map.update(ctx,musicBus,now);
+      return;
+    }
+    map.stop();
     if(scene==='victory'||scene==='defeat'){
       if(!sleeping && mode===scene) return;
       stop();sleeping=false;mode=scene;next=0;
