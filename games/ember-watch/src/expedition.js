@@ -1,6 +1,6 @@
 import { loadContainerData, saveContainerData } from './platform.js';
 import { getChallengeTier } from './campaign.js';
-import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel } from './item-training.js';
+import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel, trainingCostTo } from './item-training.js';
 
 const KEY = 'ember_watch_expedition_1';
 const RUN_CHECKPOINT_KEY = 'ember_watch_run_checkpoint_1';
@@ -29,6 +29,16 @@ export function buyTraining(p,id) {
   p.itemTraining[id]=level+1;
   saveExpedition(p);
   return true;
+}
+export function resetTraining(p,id) {
+  if (!p || !TRAINING_IDS.includes(id)) return 0;
+  const level = trainingLevel(p, id);
+  if (level <= 0) return 0;
+  const refund = trainingCostTo(level);
+  p.gold += refund;
+  delete p.itemTraining[id];
+  saveExpedition(p);
+  return refund;
 }
 export function syncAchievementTickets(p,unlockedCount) {
   if (!p) return 0;

@@ -6,13 +6,13 @@ import { unlockAchievement } from './achievements.js';
 import { openFollowGuide } from './share-follow.js';
 import { getBuildInfo, availableSynergies } from './roguelike.js';
 import { branchCaption, buildCombos } from './build-visuals.js';
-import { TRAINING_GROUPS, TRAINING_PRICES, TRAINING_EFFECTS, TRAINING_MILESTONES, trainingLevel, trainingRegularSummary } from './item-training.js';
+import { TRAINING_GROUPS, TRAINING_PRICES, TRAINING_EFFECTS, TRAINING_MILESTONES, trainingLevel, trainingRegularSummary, trainingCostTo } from './item-training.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   ARMORY_PRICE,
   SUPPLY_PRICES, RECRUIT_POOL, RECRUIT_PITY, RECRUIT_SINGLE_COST, RECRUIT_TEN_COST,
   getRecruitPoolStatus, canClaimFollowGift, beijingDay, setRecruitFocus, recruitFocusInfo,
-  buyTraining,
+  buyTraining, resetTraining,
   saveExpedition, advanceGuide, claimArmory, buySupplyItem, doRecruit,
 } from './expedition.js';
 
@@ -301,6 +301,17 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
           openBuildDetails(id, true);
         }
       },
+      refundAmount: level > 0 ? trainingCostTo(level) : 0,
+      reset: level > 0 ? () => {
+        const refunded = resetTraining(p, id);
+        if (refunded > 0) {
+          trainingFlash = `✦ 已重置，全额返还 +${refunded} 金币`;
+          window.dispatchEvent(new CustomEvent('ember:upgrade-sfx'));
+          syncGlobalGold();
+          render();
+          openBuildDetails(id, true);
+        }
+      } : null,
     } : null;
     modal.buildDiagram={
       unit, icon:id, role:roleLabels[id],

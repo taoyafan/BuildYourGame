@@ -50,6 +50,12 @@ function buildPage(el, fallback, symbols) {
         disabled: tr.disabled,
         run: tr.run,
       });
+      if (tr.reset) {
+        actions.push({
+          title: `免费重置（返 +${tr.refundAmount} 金）`,
+          run: tr.reset,
+        });
+      }
     }
     const close=el.querySelector('.close-btn');
     actions.push({title:'关闭',run:()=>close.click()});
