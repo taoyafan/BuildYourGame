@@ -2,7 +2,7 @@ import { stationWatcher } from './watchers.js';
 import { interceptAllyShot, isFastWolf, POUNCE_HIT_Z, pounceRate, wolfLaneX } from './ally-aim.js';
 import { createCompositor } from './composite.js';
 import { createUnlockShowcase, showcaseDetail } from './unlock-showcase.js';
-import { createAllyAura, createEmberPatch, createFrostMist, createIceShell, createInstantChargeVisual } from './evolution-vfx.js';
+import { createAllyAura, createEmberPatch, createEvolutionImpact, createFrostMist, createIceShell, createInstantChargeVisual } from './evolution-vfx.js';
 import { bindMenuPanels } from './canvas-menus.js';
 import { createGameUI } from './game-ui.js';
 import { webHost } from './web-panels.js';
@@ -701,6 +701,15 @@ const stuckSpears = [];
 const bursts = [];
 const shardDebris = [];
 const shockwaves = [];
+const evolutionImpactLimits=new Map();
+function evolutionImpact(point,kind,radius,stage=0,heading=0){
+  if(shockwaves.length>=35)return;
+  const now=motionClock;
+  if((evolutionImpactLimits.get(kind)??-Infinity)>now)return;
+  const interval=({wealth:.80,resonance:.66,brittle:.25,tar:.11})[kind];
+  if(interval)evolutionImpactLimits.set(kind,now+interval);
+  shockwaves.push(createEvolutionImpact(scene,point,kind,radius,stage,heading));
+}
 
 const sharedShardGeo = new THREE.OctahedronGeometry(0.14, 0);
 const sharedShadowShardMat = new THREE.MeshStandardMaterial({
@@ -821,6 +830,12 @@ function subtractWolfHp(w, raw, source) {
     w.snarePrimed=false;
   }
   w.hp=Math.max(0,w.hp-base-trap);
+  if(brittle||formation||wealth){
+    const hitAt=new THREE.Vector3(w.x,.68,w.z);
+    if(brittle)evolutionImpact(hitAt,'brittle',.87);
+    if(formation)evolutionImpact(hitAt,'resonance',1.26);
+    if(wealth)evolutionImpact(hitAt,'wealth',.92);
+  }
   if (!(piercingLesson && piercingLesson.targets.includes(w))) {
     damageBySource[source]=(damageBySource[source]||0)+base;
     if (trap>0) damageBySource.snare_traps=(damageBySource.snare_traps||0)+trap;
@@ -899,7 +914,7 @@ function pierceImpact(s,point) {
   const intensity=step-2;
   const color=[0xffcf78,0xffaf55,0xffedb3][intensity];
   spawnBurst(point,color,15+intensity*9);
-  shockwaves.push(createFlameShockwave(scene,point,1.25+intensity*.40,color));
+  evolutionImpact(point,'pierce',1.42+intensity*.47,intensity);
   showPopup(point,'穿星 ×'+step,'pierce',intensity);
 }
 function moveBuildTime(dt) {
@@ -922,6 +937,7 @@ function moveBuildTime(dt) {
         .slice(0, Math.max(0, budget));
       if (wolves.length) shockwaves.push(createFlameShockwave(scene,zone.at,zone.radius,0xff8743));
       wolves.forEach(w=>{
+        evolutionImpact(new THREE.Vector3(w.x,.22,w.z),'tar',.94);
         w.burnDelay=BUILD.torch_thrower.burnTick*.85;
         secondaryHit(w,BUILD.torch_thrower.burnDmg,'torch_thrower',{color:0xff8743});
       });
@@ -972,6 +988,7 @@ function assistShot(s,w) {
   if (s.isCharged && !s.shot.assisted && formationHas('spear_assist') && ALLY_IDS.filter(formationHas).length>=2 &&
       buildWave.assist<=0 && supportingVolley(false,w)) {
     s.shot.assisted=true; buildWave.assist=BUILD.spear_assist.cooldown;
+    evolutionImpact(new THREE.Vector3(w.x,.74,w.z),'assist',1.65);
   }
 }
 function readSavedDamage(record) {
@@ -1838,6 +1855,9 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
   if(firstFlame && meta.gate) radius+=.5;
   shockwaves.push(createFlameShockwave(scene, centerPos, radius));
   spawnBurst(centerPos, 0xff7724, fromTorch ? 20 : 34);
+  if(fromTorch && evolution('torch_thrower','blast'))evolutionImpact(centerPos,'blast',radius);
+  if(fromTorch && evolution('torch_thrower','tar'))evolutionImpact(centerPos,'tar',radius*.88);
+  if(meta.gate && shot?.gateEcho)evolutionImpact(centerPos,'echo',radius*.84);
   sound.playFlameBoom();
   shakeIntensity = Math.max(shakeIntensity, fromTorch ? 0.06 : 0.16);
   if (!fromTorch && shot) impact(shot,.08);
@@ -1923,9 +1943,13 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
   }
   if (icefireAt) {
     burstBuildDamage(icefireAt,BUILD.icefire.radius,BUILD.icefire.damage,source,0x9cf2ff);
+    evolutionImpact(icefireAt,'icefire',BUILD.icefire.radius);
     showPopup(icefireAt,'冰火骤裂','weakspot');
   }
-  if (chainAt) burstBuildDamage(chainAt,BUILD.flame_gate.chainRadius,BUILD.flame_gate.chainDmg,'flame_gate',0xff9041);
+  if (chainAt){
+    evolutionImpact(chainAt,'chain',BUILD.flame_gate.chainRadius);
+    burstBuildDamage(chainAt,BUILD.flame_gate.chainRadius,BUILD.flame_gate.chainDmg,'flame_gate',0xff9041);
+  }
   if(interrupted) showPopup(centerPos,interrupted,'weakspot');
   if (boomKills > 0) {
     if (!fromTorch) unlockAchievement('flame_boom');
@@ -2272,6 +2296,7 @@ function clearEntities() {
   // 冲击环的网格直接挂在 scene 上：必须显式移除，否则重开后永久留在雪地上
   for (const sw of shockwaves) sw.dispose();
   shockwaves.length = 0;
+  evolutionImpactLimits.clear();
 
   tutorialEndRing.visible = false;
 
@@ -3798,8 +3823,9 @@ function animateFrame(now) {
     }
 
     const root=w.visual.root;
-    if(w.frozen>0 && !w.iceVisual) w.iceVisual=createIceShell(root);
-    w.iceVisual?.update(w.frozen>0,elapsed);
+    const brittle=evolution('frost_hunter','brittle') && isSlowed(w);
+    if((w.frozen>0||brittle) && !w.iceVisual) w.iceVisual=createIceShell(root);
+    w.iceVisual?.update(w.frozen>0,elapsed,brittle);
     if(w.visual.flank) w.visual.flank.visible=w.state==='exposed';
     if(w.visual.circle){
       w.visual.circle.visible=w.state==='howl';
@@ -4063,6 +4089,7 @@ function animateFrame(now) {
           if (freeze) {
             buildWave.freeze=BUILD.frost_hunter.freezeCooldown;
             shockwaves.push(createFlameShockwave(scene,new THREE.Vector3(w.x,.22,w.z),radius,0x8beaef));
+            evolutionImpact(new THREE.Vector3(w.x,.20,w.z),'freeze',radius);
             showPopup(tmpBody,'极寒冻结','weakspot');
           }
           const group=[w,...activeWolves.filter(near=>near!==w && Math.hypot(near.x-w.x,near.z-w.z)<=radius).slice(0,2+Number(level===2))];
@@ -4092,6 +4119,7 @@ function animateFrame(now) {
           activeWolves.splice(j, 1);
           showPopup(tmpBody, isArb ? '重弩击杀' : '冰霜击碎', 'normal');
           if (isArb && w.type==='armor' && evolution('arbalest','shatter')) {
+            evolutionImpact(tmpBody,'armor',BUILD.arbalest.shatterRadius);
             burstBuildDamage(tmpBody.clone(),BUILD.arbalest.shatterRadius,BUILD.arbalest.shatterDamage,'arbalest',0xe3cead,true);
             updateHud();
             hitBolt=--b.pierceLeft<=0;
@@ -4159,6 +4187,7 @@ function animateFrame(now) {
         s.gateInfused = true;
         if (s.isCharged && !s.shot.gateEcho && evolution('flame_gate','echo')) {
           s.shot.gateEcho=true;
+          evolutionImpact(new THREE.Vector3(crossX,crossY,FLAME_GATE_CONFIG.z),'echo',2.0,0,Math.atan2(-s.vel.x,-s.vel.z));
           const extra=s.vel.clone().applyAxisAngle(new THREE.Vector3(0,1,0),crossX>0?.125:-.125);
           spawnSingleSpear(new THREE.Vector3(crossX,crossY,FLAME_GATE_CONFIG.z-.09),extra,true,s.shot,true);
         }
