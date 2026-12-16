@@ -9,15 +9,15 @@ export const BUILD = {
   frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:1.4, freezeCooldown:3.2, brittle:.45 },
   arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:4, shatterDamage:2.2, shatterRadius:3.3 },
   drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.40, rallyDuration:3.4, rallyInterval:5 },
-  collector:{ income:5, perLevel:1, loot:2, lootCap:5, interestRate:.15, interestCap:8 },
-  crow_scout:{ perLevel:.26, bonusCrystal:1, cadence:4, resonance:.30, resonanceTime:4.0, diveDamage:1.8, divePush:1.4 },
+  collector:{ income:10, perLevel:3, loot:4, lootCap:8, interestRate:.20, interestCap:10 },
+  crow_scout:{ perLevel:.26, bonusCrystal:2, cadence:4, resonance:.30, resonanceTime:4.0, diveDamage:1.8, divePush:1.4 },
   spike_barricade:{ thorn:.72, biteThorn:1.25, fracturePush:3.0, fractureStun:1.2 },
   frost_pool:{ slipTime:.65, poison:.45, poisonInterval:.75 },
   flame_gate:{ echoDamage:1.0, chainDmg:2.0, chainRadius:3.0 },
   snare_traps:{ armorRelease:3.2, breakDamage:1.2, firstHitBonus:1.0 },
   icefire:{ damage:2.2, radius:3.4, cooldown:1.1 },
   spear_assist:{ cooldown:1.8 },
-  defense_resonance:{ damage:.38 },
+  defense_resonance:{ damage:.45 },
   crystal_war:{ step:10, bonus:.10, cap:.50 },
 };
 const pct = value => Math.round(value * 100) + '%';
@@ -88,16 +88,16 @@ const WEAPON_NAMES = {spear:'标枪',torch_thrower:'火把掷手',frost_hunter:'
   collector:'采集员',crow_scout:'拾晶鸦',spike_barricade:'拒马',frost_pool:'霜池',flame_gate:'烈焰门',snare_traps:'捕兽夹'};
 
 export const SYNERGIES = [
-  { id:'icefire', unit:'flame_gate', name:'冰火骤裂', cost:13,
+  { id:'icefire', unit:'flame_gate', name:'冰火骤裂', cost:30,
     condition:'霜晶猎手或霜池 + 火把掷手或烈焰门', desc:'火焰命中减速敌人时溅出额外冰火伤害；有短冷却。',
     ready:has=>(has('frost_hunter')||has('frost_pool'))&&(has('torch_thrower')||has('flame_gate')) },
-  { id:'spear_assist', unit:'spear', name:'标枪协击', cost:13,
+  { id:'spear_assist', unit:'spear', name:'标枪协击', cost:30,
     condition:'场上至少 2 名同伴，至少 1 名会攻击', desc:'满蓄矛命中后，1 名有攻击能力的同伴追击，轮流出手；有短冷却。',
     ready:has=>ALLY_IDS.filter(has).length>=2 && ['torch_thrower','frost_hunter','arbalest','crow_scout'].some(has) },
-  { id:'defense_resonance', unit:'spike_barricade', name:'防线共鸣', cost:12,
+  { id:'defense_resonance', unit:'spike_barricade', name:'防线共鸣', cost:30,
     condition:'场上部署至少 2 种防线', desc:'被防线控制或烈焰门灼伤的敌人额外承受 '+pct(BUILD.defense_resonance.damage)+' 伤害。',
     ready:has=>DEFENSE_IDS.filter(has).length>=2 },
-  { id:'crystal_war', unit:'collector', name:'以富养战', cost:11,
+  { id:'crystal_war', unit:'collector', name:'以富养战', cost:30,
     condition:'场上有晶石采集员或拾晶鸦', desc:'每留 '+BUILD.crystal_war.step+' 晶石提高全队 '+pct(BUILD.crystal_war.bonus)+' 伤害，上限 '+pct(BUILD.crystal_war.cap)+'。',
     ready:has=>has('collector')||has('crow_scout') },
 ];
@@ -108,22 +108,22 @@ const basic = (id,name,unit,cost,levels,description) => ({
   ...early(id,name,'基础强化',cost,levels,description,unit,'normal','basic'),icon:basicIcons[id]||unit,
 });
 export const UPGRADE_CARDS = [
-  basic('swift_throw','疾风连掷','spear',8,1,'缩短每次取矛间隔，便于短按快投。'),
-  basic('rapid_pierce','极速蓄力','spear',11,1,'缩短蓄满时间，满蓄矛可贯穿 4 只狼。'),
-  basic('spear_pouch','矛袋','spear',8,2,'容量 +1，回矛更快，并立即补充一支。'),
-  ...ALLY_IDS.map(id=>early(id,id==='collector'?'晶石采集员':WEAPON_NAMES[id],'同伴',12,1,UNIT_BASES[id])),
-  ...DEFENSE_IDS.map(id=>early(id,id==='spike_barricade'?'尖刺拒马':id==='flame_gate'?'附魔烈焰门':WEAPON_NAMES[id],'防线',11,1,UNIT_BASES[id])),
-  early('knockback','震退','强化蓝图',12,1,'满蓄命中可震退附近狼群并打断特殊动作。'),
-  early('triple_volley','三连齐射','强化蓝图',15,1,'满蓄时多投两支伴随标枪，只消耗一支矛。'),
-  ...Object.entries(BASICS).map(([unit,[name,desc]])=>basic(unit+'_training',name,unit,8,2,desc)),
+  basic('swift_throw','疾风连掷','spear',10,1,'缩短每次取矛间隔，便于短按快投。'),
+  basic('rapid_pierce','极速蓄力','spear',10,1,'缩短蓄满时间，满蓄矛可贯穿 4 只狼。'),
+  basic('spear_pouch','矛袋','spear',10,2,'容量 +1，回矛更快，并立即补充一支。'),
+  ...ALLY_IDS.map(id=>early(id,id==='collector'?'晶石采集员':WEAPON_NAMES[id],'同伴',20,1,UNIT_BASES[id])),
+  ...DEFENSE_IDS.map(id=>early(id,id==='spike_barricade'?'尖刺拒马':id==='flame_gate'?'附魔烈焰门':WEAPON_NAMES[id],'防线',20,1,UNIT_BASES[id])),
+  early('knockback','震退','强化蓝图',20,1,'满蓄命中可震退附近狼群并打断特殊动作。'),
+  early('triple_volley','三连齐射','强化蓝图',20,1,'满蓄时多投两支伴随标枪，只消耗一支矛。'),
+  ...Object.entries(BASICS).map(([unit,[name,desc]])=>basic(unit+'_training',name,unit,10,2,desc)),
   ...Object.entries(VARIANTS).map(([unit,choices])=>({
-    ...early(unit+'_evolution','进阶 · '+WEAPON_NAMES[unit],'二选一',unit==='spear'?16:DEFENSE_IDS.includes(unit)?12:15,1,
+    ...early(unit+'_evolution','进阶 · '+WEAPON_NAMES[unit],'二选一',30,1,
       choices.map(choice=>choice[1]).join(' / '),unit,'evolution','evolution'),
     choices:choices.map(([id,name,desc])=>({id,name,desc})),
   })),
   ...SYNERGIES.map(c=>({...early(c.id,c.name,'联动',c.cost,1,c.desc,c.unit,'synergy','synergy'),ready:c.ready})),
-  early('sharp_spear','锋锐磨矛','余量强化',14,9,'标枪直击伤害 +1，爆炸伤害 +0.5。','sharp_spear','normal','fallback'),
-  early('war_rally','全军鼓舞','余量强化',14,9,'同伴攻击频率提高 10%。','war_rally','normal','fallback'),
+  early('sharp_spear','锋锐磨矛','余量强化',30,9,'标枪直击伤害 +1，爆炸伤害 +0.5。','sharp_spear','normal','fallback'),
+  early('war_rally','全军鼓舞','余量强化',30,9,'同伴攻击频率提高 10%。','war_rally','normal','fallback'),
 ];
 export const CAMP_CARDS = new Map(UPGRADE_CARDS.map(card=>[card.id,card]));
 export function buildCharge(unit, owned) {

@@ -1,5 +1,5 @@
 import { loadContainerData, saveContainerData } from './platform.js';
-import { getChallengeTier } from './campaign.js';
+import { getChallengeTier, CHALLENGE_MAX_TIER } from './campaign.js';
 import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel, trainingCostTo } from './item-training.js';
 
 const KEY = 'ember_watch_expedition_1';
@@ -145,14 +145,14 @@ function normalize(data = {}) {
     recruitPity:Math.max(0,Math.floor(Number(data.recruitPity)||0)),
     lastEndlessBonusDay:typeof data.lastEndlessBonusDay==='string'?data.lastEndlessBonusDay:'',
     bestEndlessNight:Math.max(0,Math.floor(Number(data.bestEndlessNight)||0)),
-    challengeClearedTier:Math.min(5,Math.max(
+    challengeClearedTier:Math.min(CHALLENGE_MAX_TIER,Math.max(
       Math.floor(Number(data.challengeClearedTier)||0),
       Math.floor(Number(data.bestEndlessNight)||0) >= 10 ? 1 : 0
     )),
     selectedChallengeTier:1,
     battleSeconds:Math.max(0,Math.floor(Number(data.battleSeconds)||0)),
   };
-  p.selectedChallengeTier = Math.max(1, Math.min(Math.min(5, p.challengeClearedTier + 1), Math.floor(Number(data.selectedChallengeTier) || (p.challengeClearedTier + 1))));
+  p.selectedChallengeTier = Math.max(1, Math.min(Math.min(CHALLENGE_MAX_TIER, p.challengeClearedTier + 1), Math.floor(Number(data.selectedChallengeTier) || (p.challengeClearedTier + 1))));
   const tier=starTier(p.stars);
   const hasTickets=typeof data.tickets==='number' && Number.isFinite(data.tickets);
   p.tickets=hasTickets?nonnegative(data.tickets):p.cleared*FIRST_CLEAR_TICKETS+tier;
@@ -232,7 +232,7 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,chal
     if (rankScore > p.bestEndlessNight) p.bestEndlessNight = rankScore;
     if (firstTierClear) {
       p.challengeClearedTier = tier;
-      p.selectedChallengeTier = Math.min(5, tier + 1);
+      p.selectedChallengeTier = Math.min(CHALLENGE_MAX_TIER, tier + 1);
     }
     const dailyTickets = nights >= CHALLENGE_TICKET_NIGHTS && p.lastChallengeTicketDay !== today ? CHALLENGE_TICKETS : 0;
     if (dailyTickets) p.lastChallengeTicketDay = today;

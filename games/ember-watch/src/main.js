@@ -41,7 +41,7 @@ import {
   createFlameShockwave,
 } from './roguelike.js';
 import {
-  OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, CHALLENGE_MAX_SCORE, CHALLENGE_MODIFIERS,
+  OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, CHALLENGE_MAX_TIER, CHALLENGE_MAX_SCORE, CHALLENGE_MODIFIERS,
   createChallengeStages, getDailyChallengeMod, getChallengeTier, challengeRankScore, formatChallengeRank,
   ENEMY_STATS,
   NIGHT_SALARY,
@@ -619,7 +619,7 @@ const loot = createLootSystem(scene);
 function spawnTutorialCrystal() {
   const px = tutorialKillPos ? tutorialKillPos.x : 0;
   const pz = tutorialKillPos ? tutorialKillPos.z : -6.5;
-  loot.spawnCrystal(px, pz, 8, { scale: 1.8, beam: true, life: 14, tutorial: true });
+  loot.spawnCrystal(px, pz, 10, { scale: 1.8, beam: true, life: 14, tutorial: true });
 }
 // 教学晶石自然过期（没被抓）：1.6 秒后再补一颗；补完 3 颗都没抓就放行，不再卡住出怪
 loot.setOnExpire(() => {
@@ -2449,7 +2449,7 @@ function endRun(won, withdrawn=false) {
     rows.push({ summary:true, title:'本局结算',
       stats:[[daily ? `${currentTier}阶守住关数` : '守住夜数', cleared + ' / ' + WAVES.length], ['击退影狼', kills]],
       rewards:[{currency:'gold',title:'金币',value:income,bonus},...(tickets?[{currency:'ticket',title:'招募券',value:tickets}]:[])] });
-    if (firstTierClear && currentTier < 5) rows.push({ note:true, title:`✦ 已解锁星辉岛 ${currentTier + 1} 阶挑战！` });
+    if (firstTierClear && currentTier < CHALLENGE_MAX_TIER) rows.push({ note:true, title:`✦ 已解锁星辉岛 ${currentTier + 1} 阶挑战！` });
     if (firstIslandLight) rows.push({ note:true, title:'星辉岛的烽火已永久点亮' });
     if (info && !pick) {
       const icon = choice || rewardIcon(activePost.id) || profile.armory[0];

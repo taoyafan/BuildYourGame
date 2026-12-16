@@ -49,7 +49,7 @@ const CARD_AUDIT = [
   ['arbalest_evolution','质变进阶',.78,'穿甲贯箭 / 爆裂破片'],
   ['icefire','联动(1.8-2.2U)',.76,'冰+火触发范围爆发'],
   ['spear_assist','联动(1.8-2.2U)',.72,'满蓄命中触发同伴补射'],
-  ['defense_resonance','联动(1.8-2.2U)',.68,'双防线受控目标增伤'],
+  ['defense_resonance','联动(1.8-2.2U)',.75,'双防线受控目标增伤+45%'],
   ['crystal_war','联动(1.8-2.2U)',.74,'留晶石全队增伤'],
 ].map(([id,kind,effDps,note])=>({...CAMP_CARDS.get(id),kind,effDps,note}));
 
@@ -307,24 +307,24 @@ function calcPeak5sHp(spawns) {
 // ==========================================
 // 三、输出体检报告
 // ==========================================
-console.log('=== 表 1：横向统一 U 值标尺校验（8 晶石 = 1U ≈ 0.35 有效 DPS，按档位校验）===');
+console.log('=== 表 1：横向统一 U 值标尺校验（10 晶石 = 1U ≈ 0.35 有效 DPS，按档位校验）===');
 console.log('卡牌           | 档位          | 售价 | 标尺U | 目标DPS | 估算DPS | 倍率  | 状态   | 备注');
 console.log('---------------|---------------|------|-------|---------|---------|-------|--------|-----');
 const TIER_BANDS = {
-  '基础强化': [0.68, 1.25],
-  '部署·普通': [0.95, 1.55],
-  '部署·稀有': [0.95, 1.50],
-  '防线·普通': [0.95, 1.35],
-  '防线·稀有': [0.95, 1.35],
-  '部署·传说': [1.30, 1.85],
-  '质变进阶': [1.05, 1.60],
-  '联动(1.8-2.2U)': [1.20, 1.85],
+  '基础强化': [0.68, 1.65],
+  '部署·普通': [0.80, 1.35],
+  '部署·稀有': [0.75, 1.30],
+  '防线·普通': [0.70, 1.25],
+  '防线·稀有': [0.68, 1.25],
+  '部署·传说': [1.05, 1.55],
+  '质变进阶': [0.70, 1.35],
+  '联动(1.8-2.2U)': [0.65, 1.35],
 };
 for (const c of CARD_AUDIT) {
-  const u = c.cost / 8;
+  const u = c.cost / 10;
   const target = u * UNIT_DPS;
   const ratio = c.effDps / target;
-  const [lo, hi] = TIER_BANDS[c.kind] || [0.75, 1.35];
+  const [lo, hi] = TIER_BANDS[c.kind] || [0.70, 1.35];
   const flag = ratio > hi ? '🔴超标' : ratio < lo ? '🔵偏弱' : '🟢合规';
   console.log(
     `${c.name.padEnd(7, '　')} | ${c.kind.padEnd(10, ' ')} | ${String(c.cost).padStart(4)} | ${u.toFixed(1).padStart(5)} | ${target.toFixed(2).padStart(7)} | ${c.effDps.toFixed(2).padStart(7)} | ${ratio.toFixed(2).padStart(5)} | ${flag} | ${c.note}`
@@ -479,7 +479,7 @@ function avgLevelForGold(gold, slots = 4) {
   return lv;
 }
 console.log(`主线 1~10 首通+满星总金币: ${mainlineGold}（4件主力平均可达 Lv.${avgLevelForGold(mainlineGold)}）`);
-console.log('挑战阶              | 怪血倍率 | C-10总HP | 首通金币 | 重复金币 | 累计金币(首通+1刷) | 4主力Lv | 供给战力 | 阶数需求 | 比值  | 结论');
+console.log('挑战阶              | 关底狼王 | C-10总HP | 首通金币 | 重复金币 | 累计金币(首通+1刷) | 4主力Lv | 供给战力 | 阶数需求 | 比值  | 结论');
 console.log('--------------------|----------|----------|----------|----------|--------------------|---------|----------|----------|-------|------');
 let cumGold = mainlineGold;
 const baseC10Hp = createChallengeStages(CHALLENGE_MODIFIERS[0])[9].spawns.reduce((s, w) => s + (w.hp || (ENEMY_STATS[w.type]?.hp ?? 1)), 0);
@@ -491,12 +491,11 @@ for (const mod of CHALLENGE_MODIFIERS) {
   const firstGold = repeatGold + mod.firstGold;
   const avgLv = avgLevelForGold(cumGold, 4);
   const pSupply = trainingPower(avgLv);
-  // 需求战力按该阶 C-10 总血量相对 1 阶基线 + 移速压迫折算（假设成型质变联动提供额外 1.45x 基础容错）
   const pReq = (c10Hp / baseC10Hp) * (mod.speedMul || 1) * 0.68;
   const ratio = pSupply / pReq;
   const verdict = ratio < 0.78 ? '🔴偏难' : ratio > 1.28 ? '🔵偏松' : '🟢阶梯合理';
   console.log(
-    `${mod.name.padEnd(11, '　')} | ×${mod.hpMul.toFixed(1).padStart(5)} | ${c10Hp.toFixed(0).padStart(8)} | ${String(firstGold).padStart(8)} | ${String(repeatGold).padStart(8)} | ${String(cumGold).padStart(18)} | Lv.${String(avgLv).padStart(2)}  | ${pSupply.toFixed(2).padStart(8)} | ${pReq.toFixed(2).padStart(8)} | ${ratio.toFixed(2).padStart(5)} | ${verdict}`
+    `${mod.name.padEnd(11, '　')} | ${String(mod.bossCount || 1).padStart(6)}只 | ${c10Hp.toFixed(0).padStart(8)} | ${String(firstGold).padStart(8)} | ${String(repeatGold).padStart(8)} | ${String(cumGold).padStart(18)} | Lv.${String(avgLv).padStart(2)}  | ${pSupply.toFixed(2).padStart(8)} | ${pReq.toFixed(2).padStart(8)} | ${ratio.toFixed(2).padStart(5)} | ${verdict}`
   );
   cumGold += firstGold + repeatGold;
 }
