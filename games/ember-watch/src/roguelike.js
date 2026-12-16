@@ -5,20 +5,20 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 // This is the single source of truth for in-run prices, effects and player-facing copy.
 export const BUILD = {
   spear: { pierceStep:1.0, pierceMax:3.0, pierceExtra:2, forkArea:1.55, instantWindow:5, instantCooldown:2.4 },
-  torch_thrower:{ rangePerLevel:.35, tempoPerLevel:.17, burnDmg:.56, burnTick:.5, burnTime:3.2, blastPush:1.5 },
-  frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:.9, freezeCooldown:4.8, brittle:.18 },
-  arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:3, shatterDamage:1.25, shatterRadius:2.6 },
-  drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.18, rallyDuration:2.8, rallyInterval:5 },
-  collector:{ income:5, perLevel:1, loot:2, lootCap:4, interestRate:.15, interestCap:8 },
-  crow_scout:{ perLevel:.26, bonusCrystal:1, cadence:4, resonance:.12, resonanceTime:3.2, diveDamage:1, divePush:.8 },
-  spike_barricade:{ thorn:.72, biteThorn:1.25, fracturePush:2.4, fractureStun:.85 },
-  frost_pool:{ slipTime:.48, poison:.45, poisonInterval:.75 },
-  flame_gate:{ echoDamage:.55, chainDmg:1.2, chainRadius:2.3 },
-  snare_traps:{ armorRelease:2.8, breakDamage:1, firstHitBonus:.65 },
-  icefire:{ damage:1.1, radius:2.5, cooldown:1.8 },
-  spear_assist:{ cooldown:3.4 },
-  defense_resonance:{ damage:.14 },
-  crystal_war:{ step:10, bonus:.06, cap:.30 },
+  torch_thrower:{ rangePerLevel:.35, tempoPerLevel:.17, burnDmg:.65, burnTick:.45, burnTime:3.6, blastPush:2.6, blastRadius:.75, blastTargets:2 },
+  frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:1.4, freezeCooldown:3.2, brittle:.45 },
+  arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:4, shatterDamage:2.2, shatterRadius:3.3 },
+  drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.40, rallyDuration:3.4, rallyInterval:5 },
+  collector:{ income:5, perLevel:1, loot:2, lootCap:5, interestRate:.15, interestCap:8 },
+  crow_scout:{ perLevel:.26, bonusCrystal:1, cadence:4, resonance:.30, resonanceTime:4.0, diveDamage:1.8, divePush:1.4 },
+  spike_barricade:{ thorn:.72, biteThorn:1.25, fracturePush:3.0, fractureStun:1.2 },
+  frost_pool:{ slipTime:.65, poison:.45, poisonInterval:.75 },
+  flame_gate:{ echoDamage:1.0, chainDmg:2.0, chainRadius:3.0 },
+  snare_traps:{ armorRelease:3.2, breakDamage:1.2, firstHitBonus:1.0 },
+  icefire:{ damage:2.2, radius:3.4, cooldown:1.1 },
+  spear_assist:{ cooldown:1.8 },
+  defense_resonance:{ damage:.38 },
+  crystal_war:{ step:10, bonus:.10, cap:.50 },
 };
 const pct = value => Math.round(value * 100) + '%';
 const early = (id,name,tag,cost,maxStacks,description,unit=id,tier='normal',kind='deploy') =>
@@ -54,8 +54,8 @@ const VARIANTS = {
     ['pierce','穿星递增','满蓄贯穿数 +'+BUILD.spear.pierceExtra+'，每多命中一只伤害额外 +'+BUILD.spear.pierceStep+'；范围标枪也能贯穿。'],
     ['snipe','狙击瞬蓄','爆头击杀后，'+BUILD.spear.instantWindow+' 秒内下一支矛无需蓄力。']],
   torch_thrower:[
-    ['tar','焦油火海','落点燃烧 '+BUILD.torch_thrower.burnTime+' 秒，踏入的狼持续受伤。'],
-    ['blast','震爆火把','火把炸退附近敌人，可打断嚎叫与啃咬。']],
+    ['tar','焦油火海','落点留下 '+BUILD.torch_thrower.burnTime+' 秒熊熊火海，踏入的普通狼迅速烧死。'],
+    ['blast','震爆火把','大幅扩大爆炸范围并强力震退狼群，可打断嚎叫与啃咬。']],
   frost_hunter:[
     ['freeze','极寒冻结','每隔数秒，下一枚冰矛短暂冻结命中点附近的狼。'],
     ['brittle','碎冰易伤','减速中的敌人额外承受 '+pct(BUILD.frost_hunter.brittle)+' 伤害。']],
@@ -78,8 +78,8 @@ const VARIANTS = {
     ['slip','冰面滑倒','普通敌人首次踏入霜池时会打滑停顿。'],
     ['poison','刺骨寒毒','影狼在霜池内持续受到冰伤。']],
   flame_gate:[
-    ['echo','双倍炽矛','每次满蓄投矛首次穿门，额外分出一支半伤火矛。'],
-    ['chain','连环引燃','穿门火矛首个击杀引发二次爆炸，每次投矛只触发一回。']],
+    ['echo','双倍炽矛','每次满蓄投矛首次穿门，额外分出一支全额伤害火矛。'],
+    ['chain','连环引燃','穿门火矛首个击杀引发大范围二次爆炸，每次投矛只触发一回。']],
   snare_traps:[
     ['break','破甲重夹','捕兽夹造成伤害并暂时破掉披甲兽正面减伤。'],
     ['volatile','诱爆夹','敌人被夹期间首次受击额外承受 '+pct(BUILD.snare_traps.firstHitBonus)+' 伤害。']],
@@ -170,7 +170,7 @@ export function rollCampCards(cards, {count=3, firstVisits=false, previous=[], p
   const spearInvested=spearPurchases(owned);
   const weight = card => {
     if(card.kind==='evolution') return DEFENSE_IDS.includes(card.unit)?4:13;
-    if(card.kind==='synergy') return 2.1;
+    if(card.kind==='synergy') return 1.2;
     if(card.kind==='basic'){
       if(card.unit==='spear') return spearInvested===1?6.0:3.0;
       return owned[card.id]?6.8:4.8;

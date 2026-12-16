@@ -1436,6 +1436,9 @@ function rollShopOffers(previous = [], held = []) {
   if (!daily && activePost.id === 2 && profile.cleared < 2 && possible.has('torch_thrower_training')) {
     pinned.push('torch_thrower_training');
   }
+  if (!daily && activePost.id === 2 && profile.cleared < 2 && possible.has('torch_thrower_evolution')) {
+    pinned.push('torch_thrower_evolution');
+  }
   if (runPlan==='spike_barricade' && possible.has(runPlan) && !ownedUpgrades[runPlan] && pinned.length<count) pinned.push(runPlan);
   const ids=rollCampCards(all,{count,firstVisits:shopVisit<=2,previous,pinned,owned:ownedUpgrades});
   shopOffers=ids.map(id=>{
@@ -4057,7 +4060,10 @@ function animateFrame(now) {
     if (hitBolt || b.pos.y <= 0.12 || b.age > 3.5) {
       if (b.kind === 'torch' && b.age <= 3.5) {
         const level=training('torch_thrower');
-        triggerFlameExplosion(new THREE.Vector3(b.pos.x,.3,b.pos.z),2.1+BUILD.torch_thrower.rangePerLevel*level,1,true,3+Number(level===2));
+        const blastEvo = evolution('torch_thrower', 'blast');
+        const torchRadius = 2.1 + BUILD.torch_thrower.rangePerLevel * level + (blastEvo ? BUILD.torch_thrower.blastRadius : 0);
+        const torchCap = 3 + Number(level === 2) + (blastEvo ? BUILD.torch_thrower.blastTargets : 0);
+        triggerFlameExplosion(new THREE.Vector3(b.pos.x, .3, b.pos.z), torchRadius, 1, true, torchCap);
       }
       removeAndDispose(b.mesh);
       allyBolts.splice(i, 1);
