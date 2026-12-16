@@ -32,6 +32,12 @@ npm --prefix games/ember-watch run build:wechat   # 产物：dist/wechat（正�
 - **TapTap 配置**：公开客户端 ID 维护在 [platforms/taptap/config.json](platforms/taptap/config.json)（不存凭据）；字段留空时自动隐藏对应入口，普通浏览器无宿主 `tap` 对象时同样不展示平台入口，须在 TapTap 宿主真机联调。
 - **微信导入**：微信开发者工具路径见 [hosts/](../../hosts/) 对应主机文件；更新 `dist/wechat` 后完整重启工具再导入。
 
+## 高价值运行烟测
+
+- `npm run smoke:taptap` 构建真正的 Dev H5，再用无头 Chromium 走沙盒沙盘、配队、补给、营地、实际战斗帧、多敌人同屏、结算与二选一，然后回沙盘。拦截网页 JS 异常、游戏吞掉但记录的异常、着色器错误和 Dev「画面遇到异常」。不代替 TapTap 宿主真机或精确玩法断言。
+- 按需运行，不加入每次编辑的默认流程。要求 Node 22+ 与 Chrome/Chromium（必要时 `CHROMIUM` 指定路径，隔离容器内可另设 `CHROMIUM_NO_SANDBOX=1`）。用 `node tools/runtime-smoke.mjs --prove-detector` 在已构建 Dev 包上验证捕捉器会拦截真实页面异常；负对照不进游戏。
+- 保留标准：能走到玩家真实入口，且覆盖已见过的崩溃类别或关键交互。不要往这里加语法检测、纯函数小例子或像素快照。
+
 ## 版本号同步
 
 改动程序代码时，同步递增 [VERSION](VERSION) 与 [package.json](package.json) 中的 `version` 字段（纯文档改动不递增）。

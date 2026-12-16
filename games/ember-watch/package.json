@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "smoke:taptap": "node platforms/taptap/build.mjs --dev && node tools/runtime-smoke.mjs",
     "build:wechat": "node platforms/wechat/build.mjs",
     "build:taptap": "node platforms/taptap/build.mjs",
     "build:xhs": "node platforms/xiaohongshu/build.mjs"
