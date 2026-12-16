@@ -5,7 +5,7 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 // This is the single source of truth for in-run prices, effects and player-facing copy.
 export const BUILD = {
   spear: { pierceStep:1.0, pierceMax:3.0, pierceExtra:2, forkArea:1.55, instantWindow:5, instantCooldown:2.4 },
-  torch_thrower:{ rangePerLevel:.20, tempoPerLevel:.28, burnDmg:.65, burnTick:.45, burnTime:3.6, blastPush:2.6, blastRadius:.75, blastTargets:2 },
+  torch_thrower:{ rangePerLevel:.20, tempoPerLevel:.28, burnDmg:.65, burnTick:.45, burnTime:3.6, burnTickCap:5, burnTotalCap:10, blastPush:2.6, blastRadius:.75, blastTargets:2 },
   frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:1.4, freezeCooldown:3.2, brittle:.45 },
   arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:4, shatterDamage:2.2, shatterRadius:3.3 },
   drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.40, rallyDuration:3.4, rallyInterval:5 },
@@ -18,7 +18,7 @@ export const BUILD = {
   icefire:{ damage:2.2, radius:3.4, cooldown:1.1 },
   spear_assist:{ cooldown:1.8 },
   defense_resonance:{ damage:.45 },
-  crystal_war:{ step:10, bonus:.10, cap:.50 },
+  crystal_war:{ step:10, bonus:.05, cap:.30 },
 };
 const pct = value => Math.round(value * 100) + '%';
 const early = (id,name,tag,cost,maxStacks,description,unit=id,tier='normal',kind='deploy') =>

@@ -849,10 +849,14 @@ function secondaryHit(w, dmg, source, {armorPierce=false,color=0xaaf0ff}={}) {
   updateHud();
   return true;
 }
-function burstBuildDamage(center, radius, damage, source, color, armorPierce=false) {
+function burstBuildDamage(center, radius, damage, source, color, armorPierce=false, maxTargets=6) {
   shockwaves.push(createFlameShockwave(scene,center,radius,color));
-  for (const wolf of [...activeWolves]) {
-    if (Math.hypot(wolf.x-center.x,wolf.z-center.z)<=radius) secondaryHit(wolf,damage,source,{armorPierce,color});
+  const targets = activeWolves
+    .filter(w => Math.hypot(w.x - center.x, w.z - center.z) <= radius)
+    .sort((a, b) => b.z - a.z)
+    .slice(0, maxTargets);
+  for (const wolf of targets) {
+    secondaryHit(wolf,damage,source,{armorPierce,color});
   }
 }
 function grantSniper(w, shot) {
@@ -911,14 +915,19 @@ function moveBuildTime(dt) {
     zone.visual?.update(BUILD.torch_thrower.burnTime-zone.life,zone.life);
     if (zone.tick<=0) {
       zone.tick+=BUILD.torch_thrower.burnTick;
-      const wolves=activeWolves.filter(w=>Math.hypot(w.x-zone.at.x,w.z-zone.at.z)<=zone.radius && !(w.burnDelay>0));
+      const budget = Math.min(BUILD.torch_thrower.burnTickCap, zone.hitsLeft ?? BUILD.torch_thrower.burnTotalCap);
+      const wolves = activeWolves
+        .filter(w => Math.hypot(w.x - zone.at.x, w.z - zone.at.z) <= zone.radius && !(w.burnDelay > 0))
+        .sort((a, b) => b.z - a.z)
+        .slice(0, Math.max(0, budget));
       if (wolves.length) shockwaves.push(createFlameShockwave(scene,zone.at,zone.radius,0xff8743));
       wolves.forEach(w=>{
         w.burnDelay=BUILD.torch_thrower.burnTick*.85;
         secondaryHit(w,BUILD.torch_thrower.burnDmg,'torch_thrower',{color:0xff8743});
       });
+      zone.hitsLeft = (zone.hitsLeft ?? BUILD.torch_thrower.burnTotalCap) - wolves.length;
     }
-    if (zone.life<=0) { zone.visual?.dispose();buildWave.burnZones.splice(i,1); }
+    if (zone.life<=0 || (zone.hitsLeft ?? 1) <= 0) { zone.visual?.dispose();buildWave.burnZones.splice(i,1); }
   }
 }
 function volleyTarget() {
@@ -1909,7 +1918,7 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     const field=buildWave.burnZones;
     if (field.length>=3) field.shift().visual?.dispose();
     const at=centerPos.clone(), burnRadius=radius*.82;
-    field.push({at,life:BUILD.torch_thrower.burnTime,tick:0,radius:burnRadius,
+    field.push({at,life:BUILD.torch_thrower.burnTime,tick:0,hitsLeft:BUILD.torch_thrower.burnTotalCap,radius:burnRadius,
       visual:createEmberPatch(scene,at,burnRadius)});
   }
   if (icefireAt) {
