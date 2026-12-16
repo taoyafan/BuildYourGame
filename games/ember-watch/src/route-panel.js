@@ -1,12 +1,12 @@
 import { itemKind } from './item-icons.js';
-import { OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, getDailyChallengeMod } from './campaign.js';
+import { OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, CHALLENGE_MAX_TIER, getChallengeTier, formatChallengeRank } from './campaign.js';
 import { hasFollowFeature } from './platform.js';
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openFollowGuide } from './share-follow.js';
 import { getBuildInfo, availableSynergies } from './roguelike.js';
 import { branchCaption, buildCombos } from './build-visuals.js';
-import { TRAINING_GROUPS, TRAINING_PRICES, TRAINING_EFFECTS, TRAINING_MILESTONES, trainingLevel } from './item-training.js';
+import { TRAINING_GROUPS, TRAINING_PRICES, TRAINING_EFFECTS, TRAINING_MILESTONES, trainingLevel, trainingRegularSummary } from './item-training.js';
 import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   ARMORY_PRICE,
@@ -286,7 +286,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       showAll:trainingShowAll,
       flash:trainingFlash,
       toggleAll:()=>{ trainingShowAll=!trainingShowAll; openBuildDetails(id,true); },
-      nextLabel:next ? `下一节点 Lv.${next} · ${next===5?effects[0]+'：'+effects[1]:next===10?effects[2]:effects[3]}` : '已满级 · 全部永久特性已激活',
+      nextLabel:trainingRegularSummary(id, level) + '\n' + (next ? `下一里程碑 Lv.${next} · ${next===5?effects[0]+'：'+effects[1]:next===10?effects[2]:effects[3]}` : '已满级 · 全部永久特性已激活'),
       milestones:[
         { lv:5, active:level>=5, title:'Lv.5 · '+effects[0], detail:effects[1] },
         { lv:10, active:level>=10, title:'Lv.10 · 机制强化', detail:effects[2] },
@@ -381,15 +381,23 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
   }
   function mapPage(post) {
     if (selected === OUTPOSTS.length) {
-      const mod = getDailyChallengeMod();
-      const lit = p.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
-      heading(panel, '挑战 · 共 ' + CHALLENGE_STAGE_COUNT + ' 关', '星辉岛', false);
-      element(panel, 'p', mod.name + ' · ' + mod.desc, 'post-intel');
-      const bonus=p.lastEndlessBonusDay!==beijingDay() ? ' · 首战 +15 金币' : '';
-      element(panel, 'p', '最佳 ' + (p.bestEndlessNight||0) + ' 关 · ' +
-        (lit ? '烽火已点亮' : '第 ' + CHALLENGE_BEACON_STAGE + ' 关点亮烽火') + bonus, 'route-reward');
+      const unlockedTier = Math.min(CHALLENGE_MAX_TIER, (p.challengeClearedTier || 0) + 1);
+      const curTier = Math.max(1, Math.min(unlockedTier, p.selectedChallengeTier || unlockedTier));
+      p.selectedChallengeTier = curTier;
+      const mod = getChallengeTier(curTier);
+      const lit = (p.challengeClearedTier || 0) >= 1 || p.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
+      const clearedThis = curTier <= (p.challengeClearedTier || 0);
+      heading(panel, `星辉岛挑战 · ${curTier}/${CHALLENGE_MAX_TIER} 阶 · 共 ${CHALLENGE_STAGE_COUNT} 关`, mod.name, false);
+      element(panel, 'p', mod.desc, 'post-intel');
+      const bonus = p.lastEndlessBonusDay !== beijingDay() ? ' · 今日首战 +15 金币' : '';
+      const tierReward = clearedThis
+        ? `本阶已通关 · 历史最佳 ${formatChallengeRank(p.bestEndlessNight)}`
+        : `首通奖励：+${mod.firstGold} 金币 · +${mod.firstTickets} 招募券${curTier < CHALLENGE_MAX_TIER ? ` · 解锁 ${curTier + 1} 阶` : ''}`;
+      element(panel, 'p', tierReward + bonus, 'route-reward');
       const nav = element(panel, 'div', '', 'route-nav');
-      button(nav, lit ? '再次挑战' : '出征挑战', () => begin(true), 'march', p.cleared >= 7 && !p.armory.length);
+      button(nav, '‹', () => { p.selectedChallengeTier = Math.max(1, curTier - 1); saveExpedition(p); render(); }, 'step', curTier <= 1).setAttribute('aria-label', '上一难度阶');
+      button(nav, clearedThis ? '再次挑战' : `出征 ${curTier} 阶`, () => begin(true), 'march', p.cleared >= 7 && !p.armory.length);
+      button(nav, '›', () => { p.selectedChallengeTier = Math.min(unlockedTier, curTier + 1); saveExpedition(p); render(); }, 'step', curTier >= unlockedTier).setAttribute('aria-label', '下一难度阶');
       const tabs = element(panel, 'div', '', 'kit-tabs');
       const pack=button(tabs, '配队', () => changePage('pack'));
       pack.dataset.guide='open-pack';

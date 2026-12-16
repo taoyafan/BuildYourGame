@@ -134,8 +134,14 @@ function normalize(data = {}) {
     recruitPity:Math.max(0,Math.floor(Number(data.recruitPity)||0)),
     lastEndlessBonusDay:typeof data.lastEndlessBonusDay==='string'?data.lastEndlessBonusDay:'',
     bestEndlessNight:Math.max(0,Math.floor(Number(data.bestEndlessNight)||0)),
+    challengeClearedTier:Math.min(5,Math.max(
+      Math.floor(Number(data.challengeClearedTier)||0),
+      Math.floor(Number(data.bestEndlessNight)||0) >= 10 ? 1 : 0
+    )),
+    selectedChallengeTier:1,
     battleSeconds:Math.max(0,Math.floor(Number(data.battleSeconds)||0)),
   };
+  p.selectedChallengeTier = Math.max(1, Math.min(Math.min(5, p.challengeClearedTier + 1), Math.floor(Number(data.selectedChallengeTier) || (p.challengeClearedTier + 1))));
   const tier=starTier(p.stars);
   const hasTickets=typeof data.tickets==='number' && Number.isFinite(data.tickets);
   p.tickets=hasTickets?nonnegative(data.tickets):p.cleared*FIRST_CLEAR_TICKETS+tier;
@@ -198,19 +204,30 @@ export function saveExpedition(p) {
   try { localStorage.setItem(KEY,JSON.stringify(snapshot)); } catch {}
   pending=pending.catch(()=>false).then(()=>saveContainerData(KEY,snapshot));
 }
-export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0) {
+export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,challengeTier=1) {
   const today = beijingDay();
   if (daily) {
+    const tier = Math.max(1, Math.min(5, Math.floor(Number(challengeTier) || 1)));
+    const firstTierClear = won && tier > (p.challengeClearedTier || 0);
     const firstToday = p.lastEndlessBonusDay !== today;
     const bonus = firstToday ? 15 : 0;
-    const income = kills + 3 * nights + bonus;
+    const tierFirstGold = firstTierClear ? tier * 30 : 0;
+    const tierFirstTickets = firstTierClear ? (tier >= 5 ? 4 : tier >= 4 ? 3 : 2) : 0;
+    const income = kills + (3 + tier - 1) * nights + bonus + tierFirstGold;
     p.gold += income;
     if (firstToday) p.lastEndlessBonusDay = today;
-    if (nights > p.bestEndlessNight) p.bestEndlessNight = nights;
-    const tickets=nights>=CHALLENGE_TICKET_NIGHTS && p.lastChallengeTicketDay!==today?CHALLENGE_TICKETS:0;
-    if (tickets) { p.tickets+=tickets; p.lastChallengeTicketDay=today; }
+    const rankScore = nights > 0 ? (tier - 1) * 10 + Math.min(10, nights) : 0;
+    if (rankScore > p.bestEndlessNight) p.bestEndlessNight = rankScore;
+    if (firstTierClear) {
+      p.challengeClearedTier = tier;
+      p.selectedChallengeTier = Math.min(5, tier + 1);
+    }
+    const dailyTickets = nights >= CHALLENGE_TICKET_NIGHTS && p.lastChallengeTicketDay !== today ? CHALLENGE_TICKETS : 0;
+    if (dailyTickets) p.lastChallengeTicketDay = today;
+    const tickets = dailyTickets + tierFirstTickets;
+    if (tickets) p.tickets += tickets;
     saveExpedition(p);
-    return { income, tickets, first:false, endlessBonus:bonus, earnedStars:0, firstPerfect:false, perfectBonus:0 };
+    return { income, tickets, first:false, firstTierClear, tierFirstGold, endlessBonus:bonus, earnedStars:0, firstPerfect:false, perfectBonus:0 };
   }
   const first=won && post===p.cleared+1;
   const earnedStars = won ? Math.max(1, Math.min(3, Math.floor(Number(heartsLeft) || 1))) : 0;

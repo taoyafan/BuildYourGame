@@ -26,6 +26,16 @@ export const TRAINING_EFFECTS = {
 export function trainingLevel(data,id) {
   return Math.min(TRAINING_PRICES.length, Math.max(0,Math.floor(Number(data?.itemTraining?.[id])||0)));
 }
+export function trainingRegularSummary(id, level) {
+  const lv = Math.max(0, Math.floor(Number(level) || 0));
+  if (lv <= 0) return '每升 1 级均直接提升基础能力（普通升级即生效）';
+  if (id === 'drummer') return `当前常规加成：鼓舞时长 +${(lv * 0.05).toFixed(2)}s · 攻速光环 +${Math.round(lv * 0.8)}%`;
+  if (id === 'collector') return `当前常规加成：每夜额外晶石 +${Math.floor(lv / 2)}（每 2 级 +1）`;
+  if (id === 'spike_barricade') return `当前常规加成：拦截时长 +${(lv * 0.06).toFixed(2)}s · 反伤 +${Math.round(lv * 2.5)}%`;
+  if (id === 'frost_pool') return `当前常规加成：额外减速 +${(lv * 0.6).toFixed(1)}% · 寒毒伤 +${Math.round(lv * 2.5)}%`;
+  const speedLabel = ['spear','blast','lance'].includes(id) ? '回矛速度' : '出手频率';
+  return `当前常规加成：伤害 +${Math.round(lv * 2.5)}% · ${speedLabel} +${Math.round(lv * 1.2)}%`;
+}
 export function legacyRefund(training) {
   return ['weapon','allies','defense'].reduce((sum,id)=>{
     const level=Math.min(LEGACY_TRAINING_PRICES.length,Math.max(0,Math.floor(Number(training?.[id])||0)));

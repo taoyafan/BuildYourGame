@@ -41,7 +41,8 @@ import {
   createFlameShockwave,
 } from './roguelike.js';
 import {
-  OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, CHALLENGE_MODIFIERS, createChallengeStages, getDailyChallengeMod,
+  OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, CHALLENGE_MAX_SCORE, CHALLENGE_MODIFIERS,
+  createChallengeStages, getDailyChallengeMod, getChallengeTier, challengeRankScore, formatChallengeRank,
   ENEMY_STATS,
   NIGHT_SALARY,
   campIncomeText, nextWaveThreats,
@@ -372,7 +373,7 @@ function formatRankVal(score, boardMeta) {
       night -= post.nights.length;
     }
   }
-  if (boardMeta.id === 3 && Number(score) > CHALLENGE_STAGE_COUNT) return `${score} 夜（旧版）`;
+  if (boardMeta.id === 3) return formatChallengeRank(score);
   if (boardMeta.format === 'duration') {
     const s = Math.max(0, Math.floor(Number(score) || 0));
     const m = Math.floor(s / 60);
@@ -637,6 +638,7 @@ let flameGate = null;
 let spikeBarricade = null;
 
 let hitstopTimer = 0;
+let finaleSlowTimer = 0;
 // One impact envelope per release, shared by the entire volley.
 function impact(shot,duration) {
   if(duration<=shot.hold) return;
@@ -792,7 +794,7 @@ function iceContains(x,z) {
 function standingInIce(w) { return iceContains(w.x,w.z); }
 function iceMoveMultiplier() {
   const lv=permanentLevel('frost_pool');
-  return Math.max(.35,.48-.002*lv-(lv>=5?.04:0)-(lv>=10?.035:0));
+  return Math.max(.26,.48-.006*lv-(lv>=5?.04:0)-(lv>=10?.035:0));
 }
 function isSlowed(w) { return w.slowTimer>0 || w.frozen>0 || standingInIce(w); }
 function formationHas(cardId) { return ownedUpgrades[cardId]>0; }
@@ -812,7 +814,7 @@ function subtractWolfHp(w, raw, source) {
     BUILD.defense_resonance.damage:0;
   const cap=1+warmth+rally+wealth;
   const vulnerable=1+brittle+formation;
-  const base=Math.min(w.hp,raw*(1+0.0075*level+specialization+gateTempo)*cap*vulnerable);
+  const base=Math.min(w.hp,raw*(1+0.025*level+specialization+gateTempo)*cap*vulnerable);
   let trap=0;
   if (source!=='snare_traps' && w.snarePrimed && w.state==='blocked' && w.blockSource==='snare') {
     trap=Math.min(w.hp-base,base*BUILD.snare_traps.firstHitBonus);
@@ -938,9 +940,11 @@ function crowAttack(w, bonus=false) {
   return true;
 }
 function allyTempo(unit) {
-  const trainingSpeed=unit && permanentLevel(unit)>=10 ? .08 : 0;
+  const lv = unit ? permanentLevel(unit) : 0;
+  const trainingSpeed = lv * 0.012 + (lv >= 10 ? 0.08 : 0);
+  const drumLv = permanentLevel('drummer');
   return (1+(ownedUpgrades.war_rally||0)*.1+trainingSpeed)*
-    (drumBuff>0?1.48+training('drummer')*BUILD.drummer.auraPerLevel:1);
+    (drumBuff>0?1.48+training('drummer')*BUILD.drummer.auraPerLevel+drumLv*0.008:1);
 }
 function supportingVolley(all, preferred) {
   const target=preferred && activeWolves.includes(preferred)?preferred:volleyTarget();
@@ -986,15 +990,24 @@ function startWolfDeath(w, knockDir, isGold = false) {
   w.iceVisual?.update(false,0);
   w.visual.fracture(isGold);
   w.visual.setFlash(.78);
+  const isFinaleKill = gameState === 'playing' && waveIndex + 1 >= WAVES.length &&
+    WAVES[waveIndex] && waveSpawnCursor >= WAVES[waveIndex].spawns.length &&
+    activeWolves.length <= 1 && !(piercingLesson && piercingLesson.targets.includes(w));
+  if (isFinaleKill) {
+    finaleSlowTimer = 0.72;
+    shakeIntensity = Math.max(shakeIntensity, 0.28);
+    spawnBurst(new THREE.Vector3(w.x, 1.0, w.z), 0xffe296, 36);
+    triggerHaptic('heavy');
+  }
   dyingWolves.push({
     visual: w.visual,
     vx: (dx / len) * (w.isElite ? 4.8 : 6.4),
     vy: w.isElite ? 1.5 : 2.1,
     vz: (dz / len) * (w.isElite ? 4.8 : 6.4),
     age: 0,
-    duration: isGold ? .34 : .26,
+    duration: isFinaleKill ? .65 : (isGold ? .34 : .26),
     baseScale: w.visual.root.scale.x,
-    isGold,
+    isGold: isGold || isFinaleKill,
   });
 }
 
@@ -1439,6 +1452,9 @@ function rollShopOffers(previous = [], held = []) {
   if (!daily && activePost.id === 2 && profile.cleared < 2 && possible.has('torch_thrower_evolution')) {
     pinned.push('torch_thrower_evolution');
   }
+  if (!daily && activePost.id === 2 && profile.cleared < 2 && possible.has('spear_evolution') && pinned.length < count) {
+    pinned.push('spear_evolution');
+  }
   if (runPlan==='spike_barricade' && possible.has(runPlan) && !ownedUpgrades[runPlan] && pinned.length<count) pinned.push(runPlan);
   const ids=rollCampCards(all,{count,firstVisits:shopVisit<=2,previous,pinned,owned:ownedUpgrades});
   shopOffers=ids.map(id=>{
@@ -1498,6 +1514,7 @@ function openShop(checkpoint = null) {
     const vault = evolution('collector','vault') && ownedUpgrades.collector
       ? Math.min(BUILD.collector.interestCap,Math.floor(embers*BUILD.collector.interestRate)) : 0;
     const collectorBonus = ownedUpgrades.collector ? BUILD.collector.income + BUILD.collector.perLevel*training('collector') + vault
+      + Math.floor(permanentLevel('collector') / 2)
       + (mastery('collector')?2:0) + (permanentLevel('collector')>=10?1:0)
       + (terminal('collector')&&embers<=8?3:0) : 0;
     const bonusTotal = salary + interest + collectorBonus;
@@ -2380,13 +2397,15 @@ function startRun(startWaveIdx = 0) {
 
 function endRun(won, withdrawn=false) {
   if(gameState!=='playing' && !(withdrawn && gameState==='shop')) return;
+  finaleSlowTimer = 0;
   clearRoundEvolutionVfx();
   clearRunCheckpoint();
   const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
-  const challengeWasLit = profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
-  const {income,tickets,first,endlessBonus,earnedStars,firstPerfect,perfectBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily,fenceHp);
+  const currentTier = daily ? (endlessMod?.tier || profile.selectedChallengeTier || 1) : 1;
+  const challengeWasLit = (profile.challengeClearedTier || 0) >= 1 || profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
+  const {income,tickets,first,firstTierClear,tierFirstGold,endlessBonus,earnedStars,firstPerfect,perfectBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily,fenceHp,currentTier);
   const totalBattleSec = recordBattleTime(profile, runBattleSec);
-  const firstIslandLight=daily && !challengeWasLit && profile.bestEndlessNight>=CHALLENGE_BEACON_STAGE;
+  const firstIslandLight=daily && !challengeWasLit && ((profile.challengeClearedTier || 0) >= 1 || profile.bestEndlessNight>=CHALLENGE_BEACON_STAGE);
   if (daily) {
     // A direct retry can defer the island ceremony until the player next opens the map.
     freshBeacon = profile.cleared>=5 && (firstIslandLight || (freshBeacon && returnFrom===OUTPOSTS.length));
@@ -2426,10 +2445,11 @@ function endRun(won, withdrawn=false) {
   function showResult() {
     const pick = first && activePost.id === 7 && !profile.armory.length;
     const rows = [];
-    const bonus = endlessBonus ? `含今日首战 +${endlessBonus}` : firstPerfect ? `含首次满星 +${perfectBonus}` : '';
+    const bonus = tierFirstGold ? `含 ${currentTier} 阶首通 +${tierFirstGold}` : endlessBonus ? `含今日首战 +${endlessBonus}` : firstPerfect ? `含首次满星 +${perfectBonus}` : '';
     rows.push({ summary:true, title:'本局结算',
-      stats:[[daily ? '守住关数' : '守住夜数', cleared + ' / ' + WAVES.length], ['击退影狼', kills]],
+      stats:[[daily ? `${currentTier}阶守住关数` : '守住夜数', cleared + ' / ' + WAVES.length], ['击退影狼', kills]],
       rewards:[{currency:'gold',title:'金币',value:income,bonus},...(tickets?[{currency:'ticket',title:'招募券',value:tickets}]:[])] });
+    if (firstTierClear && currentTier < 5) rows.push({ note:true, title:`✦ 已解锁星辉岛 ${currentTier + 1} 阶挑战！` });
     if (firstIslandLight) rows.push({ note:true, title:'星辉岛的烽火已永久点亮' });
     if (info && !pick) {
       const icon = choice || rewardIcon(activePost.id) || profile.armory[0];
@@ -2481,8 +2501,26 @@ function endRun(won, withdrawn=false) {
     panels.show({ key:'reward', title:headline, rows, actions,
       stars:won && !daily ? earnedStars : 0, hearts:fenceHp });
   }
-  if(first && won && !daily && activePost.id!==7) presentUnlock(rewardIcon(activePost.id),activePost.id,showResult);
-  else showResult();
+  function showProducerThanks(next) {
+    panels.show({
+      key: 'producer-thanks',
+      title: '给守到最后的你',
+      body: '嗨，谢谢你真的玩到这里！',
+      rows: [
+        { note: true, title: '我是《微光守望》的制作人亚凡——一个一边担心被 AI 替代随时准备被裁员、一边又用 AI 业余做游戏的奶爸。' },
+        { note: true, title: '这是我做的第三个小游戏，前两个已经胎死腹中、我连上线都没敢上。我就想做出一款足够精良的作品，希望它能让你暂时忘掉生活的烦恼，也想让做独立游戏的人和玩家相信：一个人，也能把游戏做好。' },
+        { note: true, title: '如果哪里玩着不爽，非常欢迎去社区直接吐槽，每一条我都会看并尽快修。要是觉得这游戏还不错，能顺手给个评价、或者发给朋友一起守两把夜，对我来说真的特别重要！' },
+        { note: true, title: '—— 亚凡' },
+      ],
+      actions: [{ title: '继续查看结算', primary: true, run: next }],
+    });
+  }
+  const afterUnlock = () => {
+    if (first && won && !daily && activePost.id === 10) showProducerThanks(showResult);
+    else showResult();
+  };
+  if(first && won && !daily && activePost.id!==7) presentUnlock(rewardIcon(activePost.id),activePost.id,afterUnlock);
+  else afterUnlock();
 
   if (daily) {
     if (cleared >= 5) unlockAchievement('endless_5');
@@ -2500,11 +2538,12 @@ function endRun(won, withdrawn=false) {
 
   const clearedWaves = cleared;
   const snap = getProfileSnapshot();
+  const runChallengeScore = daily && clearedWaves > 0 ? challengeRankScore(currentTier, clearedWaves) : 0;
   if (!isDevSandbox()) tapRanks?.submitScores({
     progress: !daily && clearedWaves > 0 ? progressNight(clearedWaves) : 0,
     achievements: snap.unlockedCount,
     // Periodic challenge ranks only receive the current, non-withdrawn result.
-    challenge: daily && !withdrawn && clearedWaves <= CHALLENGE_STAGE_COUNT ? clearedWaves : 0,
+    challenge: daily && !withdrawn ? runChallengeScore : 0,
     duration: totalBattleSec,
     stars: !daily && won ? totalMainlineStars() : 0,
   });
@@ -2516,8 +2555,8 @@ function endRun(won, withdrawn=false) {
   if (snap.unlockedCount > 0) {
     submitRankScore(2, snap.unlockedCount);
   }
-  if (daily && clearedWaves > 0) {
-    submitRankScore(3, Math.min(CHALLENGE_STAGE_COUNT, clearedWaves));
+  if (daily && runChallengeScore > 0) {
+    submitRankScore(3, runChallengeScore);
   }
   if (totalBattleSec > 0) {
     submitRankScore(4, totalBattleSec);
@@ -2868,7 +2907,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
     tapRanks?.submitScores({
       progress: snap.bestWave,
       achievements: snap.unlockedCount,
-      challenge: profile.bestEndlessNight <= CHALLENGE_STAGE_COUNT ? profile.bestEndlessNight : 0,
+      challenge: profile.bestEndlessNight <= CHALLENGE_MAX_SCORE ? profile.bestEndlessNight : 0,
       duration: profile.battleSeconds,
       stars: totalMainlineStars(),
     }, ['all']);
@@ -2878,7 +2917,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
     daily=isDaily;
     if (daily) {
       activePost = OUTPOSTS[2];
-      endlessMod = getDailyChallengeMod();
+      endlessMod = getChallengeTier(profile.selectedChallengeTier || 1);
       WAVES = createChallengeStages(endlessMod);
     } else {
       activePost=OUTPOSTS[index];
@@ -3397,11 +3436,14 @@ function animateFrame(now) {
     slowFrames = Math.max(0, slowFrames - 1);
   }
 
-  // 顿帧期间减慢逻辑时间，保留震撼打击感
+  // 顿帧与末夜终结慢动作子弹时间
   let dt = rawDt;
   if (hitstopTimer > 0) {
     hitstopTimer -= rawDt;
     dt = rawDt * 0.08;
+  } else if (finaleSlowTimer > 0) {
+    finaleSlowTimer = Math.max(0, finaleSlowTimer - rawDt);
+    dt = rawDt * 0.22;
   }
 
   moveBuildTime(dt);
@@ -3428,7 +3470,8 @@ function animateFrame(now) {
   if (throwKick > 0) throwKick = Math.max(0, throwKick - rawDt * 5.2);
 
   if (gameState === 'playing' && quiver < runMods.quiverMax) {
-    const regenTime = QUIVER_REGEN_TIME / (1 + 0.15 * (ownedUpgrades.spear_pouch || 0) + (permanentLevel('spear')>=10 ? .10 : 0));
+    const spearLv = permanentLevel('spear');
+    const regenTime = QUIVER_REGEN_TIME / (1 + 0.15 * (ownedUpgrades.spear_pouch || 0) + spearLv * 0.012 + (spearLv >= 10 ? .10 : 0));
     quiverRegen += dt;
     if (quiverRegen >= regenTime) {
       quiverRegen = 0;
@@ -3461,7 +3504,8 @@ function animateFrame(now) {
 
   // 相机轻微 FOV 拉伸 + 击杀脉冲 + 瞄准微倾 + 震动（竖屏自动加宽基础 FOV）
   const baseFov = getBaseFov();
-  const targetFov = (isCharging ? baseFov - chargeVal * 4.5 : baseFov) + fovPulse;
+  const finaleZoom = finaleSlowTimer > 0 ? -7.5 * Math.min(1, finaleSlowTimer / 0.4) : 0;
+  const targetFov = (isCharging ? baseFov - chargeVal * 4.5 : baseFov) + fovPulse + finaleZoom;
   camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 12);
   camera.updateProjectionMatrix();
 
@@ -3575,7 +3619,8 @@ function animateFrame(now) {
     if(supports.has('drummer') && activeWolves.length && (drumTime-=dt)<=0) {
       const drummer=supports.get('drummer'); drummer.triggerThrow();
       spawnBurst(drummer.root.position,0xf8b85a,14);
-      drumBuff=BUILD.drummer.rallyDuration+(mastery('drummer')?.45:0)+(permanentLevel('drummer')>=10?.35:0);
+      const drumLv = permanentLevel('drummer');
+      drumBuff=BUILD.drummer.rallyDuration + drumLv * 0.05 + (mastery('drummer')?.45:0) + (drumLv>=10?.35:0);
       if(useTerminal('drummer')) {
         for(const wolf of activeWolves) if(!wolf.isElite && wolf.z>-23) pushWolf(wolf,1.05,.31);
       }
@@ -3877,7 +3922,8 @@ function animateFrame(now) {
       } else if (runMods.hasBarricade && !w.passedBarricade && Math.abs(w.x)<1.95 && w.z>=BARRICADE_CONFIG.z-0.85 && w.z<BARRICADE_CONFIG.z+0.5) {
         w.state = 'blocked';
         w.blockSource = 'barricade';
-        w.blockTimer = w.type==='breaker'?1.55:BARRICADE_CONFIG.holdDuration+(mastery('spike_barricade')?.35:0)+(permanentLevel('spike_barricade')>=10?.18:0);
+        const barLv = permanentLevel('spike_barricade');
+        w.blockTimer = w.type==='breaker'?1.55:BARRICADE_CONFIG.holdDuration + barLv * 0.06 + (mastery('spike_barricade')?.35:0) + (barLv>=10?.18:0);
         w.z = BARRICADE_CONFIG.z - 0.85;
         if (spikeBarricade) spikeBarricade.triggerRattle();
         if (!w.isElite && w.type!=='breaker' && useTerminal('spike_barricade')) {

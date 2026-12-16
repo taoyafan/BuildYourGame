@@ -86,96 +86,132 @@ export const CHALLENGE_STAGE_COUNT = 10;
 // Keep a permanent beacon even if more challenge stages are added later.
 export const CHALLENGE_BEACON_STAGE = 10;
 export const CHALLENGE_MODIFIERS = [
-  { id: 'swift', name: '疾风狼潮', desc: '双翼快狼增多、整体移速略升', speedMul: 1.08 },
-  { id: 'iron', name: '铁甲冲阵', desc: '披甲兽提前并更频繁冲阵，考验破甲与侧腹狙击', speedMul: 1.0 },
-  { id: 'elite', name: '精英狂潮', desc: '赤眸精英与远排嚎叫狼高频施压', speedMul: 1.0 },
+  { id: 'tier1', tier: 1, name: '1阶 · 初探兽潮', desc: '均衡兽潮与经典配队考验，通关解锁 2 阶', speedMul: 1.0, bossHp: 26, firstGold: 30, firstTickets: 2 },
+  { id: 'swift', tier: 2, name: '2阶 · 疾风夹击', desc: '双翼快狼增多、整体提速，考验冰霜控场与火海清杂', speedMul: 1.09, bossHp: 30, firstGold: 60, firstTickets: 2 },
+  { id: 'iron', tier: 3, name: '3阶 · 铁甲推进', desc: '披甲兽高频成群冲阵，考验贯甲矛、重弩与破甲构筑', speedMul: 1.03, bossHp: 34, firstGold: 90, firstTickets: 2 },
+  { id: 'elite', tier: 4, name: '4阶 · 精英狂潮', desc: '赤眸精英与远排嚎叫狼高频齐出，考验精准打断与成型质变', speedMul: 1.07, bossHp: 40, firstGold: 120, firstTickets: 3 },
+  { id: 'abyss', tier: 5, name: '5阶 · 永夜炼狱', desc: '疾风、铁甲、嚎叫与高密精英全开，终局满配与联动试金石', speedMul: 1.13, bossHp: 48, firstGold: 180, firstTickets: 4 },
 ];
+export const CHALLENGE_MAX_TIER = CHALLENGE_MODIFIERS.length;
+export const CHALLENGE_MAX_SCORE = CHALLENGE_MAX_TIER * CHALLENGE_STAGE_COUNT;
 
-export function getDailyChallengeMod(date = new Date()) {
-  const day = Math.floor((date.getTime()+8*3600000) / 86400000);
-  return CHALLENGE_MODIFIERS[Math.abs(day) % CHALLENGE_MODIFIERS.length];
+export function getChallengeTier(tier = 1) {
+  const idx = Math.max(0, Math.min(CHALLENGE_MODIFIERS.length - 1, Math.floor(Number(tier) || 1) - 1));
+  return CHALLENGE_MODIFIERS[idx];
+}
+export function getDailyChallengeMod(tierOrDate = 1) {
+  if (typeof tierOrDate === 'number') return getChallengeTier(tierOrDate);
+  return CHALLENGE_MODIFIERS[0];
+}
+export function challengeRankScore(tier, cleared) {
+  const c = Math.max(0, Math.min(CHALLENGE_STAGE_COUNT, Math.floor(Number(cleared) || 0)));
+  if (c <= 0) return 0;
+  const t = Math.max(1, Math.min(CHALLENGE_MAX_TIER, Math.floor(Number(tier) || 1)));
+  return (t - 1) * CHALLENGE_STAGE_COUNT + c;
+}
+export function formatChallengeRank(score) {
+  const s = Math.max(0, Math.floor(Number(score) || 0));
+  if (s <= 0) return '0 关';
+  if (s > CHALLENGE_MAX_SCORE) return `${s} 夜（旧版）`;
+  const t = Math.floor((s - 1) / CHALLENGE_STAGE_COUNT) + 1;
+  const c = ((s - 1) % CHALLENGE_STAGE_COUNT) + 1;
+  return c === CHALLENGE_STAGE_COUNT ? `${t}阶通关` : `${t}阶 · ${c}关`;
 }
 
-export function createChallengeStages(mod = getDailyChallengeMod()) {
-  return Array.from({ length: CHALLENGE_STAGE_COUNT }, (_, index) => createChallengeStage(index + 1, mod));
+export function createChallengeStages(mod = getChallengeTier(1)) {
+  const resolved = typeof mod === 'number' ? getChallengeTier(mod) : (mod || CHALLENGE_MODIFIERS[0]);
+  return Array.from({ length: CHALLENGE_STAGE_COUNT }, (_, index) => createChallengeStage(index + 1, resolved));
 }
 
 function createChallengeStage(nightNum, mod) {
   const tier = Math.max(0, nightNum - 1);
+  const rank = mod.tier || 1;
   const speedScale = (1 + Math.min(0.24, tier * 0.02)) * (mod.speedMul || 1);
   const isBoss = nightNum >= 10 && nightNum % 5 === 0;
   const spawns = [];
-  // 锁定常规怪血量契约不变（灰狼1/赤眸2/嚎叫3/啃障4/披甲5），拉开波次间隔避免满屏冲脸
+  // 锁定常规怪血量契约不变（灰狼1/赤眸2/嚎叫3/啃障4/披甲5），通过高阶怪密度与节奏拉开 5 阶难度
   const scaleWolf = (w) => ({
     ...w,
     speed: Number((w.speed * speedScale).toFixed(2)),
   });
 
   if (isBoss) {
-    spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: 26 });
+    spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: mod.bossHp || 26 });
     spawns.push(...runners(3.5), breaker(5.4), elite(7.0, -2.2), elite(8.2, 2.2));
     spawns.push(armor(9.8, { crosses: 1 }), howl(11.4), ...pack(12.6, 0, 3), ...runners(14.5));
     spawns.push(breaker(16.2), armor(17.8, { crosses: 0 }), elite(19.4, -2.2), elite(20.6, 2.2));
-    if (mod.id === 'iron') {
+    if (mod.id === 'iron' || mod.id === 'abyss') {
       spawns.push(armor(6.4, { crosses: 1 }), armor(15.2, { crosses: 0 }));
-    } else if (mod.id === 'swift') {
+    }
+    if (mod.id === 'swift' || mod.id === 'abyss') {
       spawns.push(...runners(8.8), ...runners(17.0));
-    } else {
+    }
+    if (mod.id === 'elite' || mod.id === 'abyss') {
       spawns.push(howl(6.4), elite(13.8, -2.2), elite(15.0, 2.2));
+    }
+    if (mod.id === 'abyss') {
+      spawns.push(breaker(12.0), armor(21.5, { crosses: 0 }), howl(18.5));
     }
   } else {
     const groups = Math.min(5, 2 + Math.floor(nightNum / 2));
     let t = 0.5;
     for (let g = 0; g < groups; g++) {
       const side = g % 2 === 0 ? -1.8 : 1.8;
-      // 基础群平滑递增：C-1~4 为 2~3，C-5~7 为 3，C-8~9 为 3~4
-      const count = nightNum >= 8 ? (g % 2 === 0 ? 4 : 3) : nightNum >= 5 ? 3 : (g % 2 === 0 && nightNum >= 4 ? 3 : 2);
+      // 基础群随关数与难度阶递增
+      const baseCount = nightNum >= 8 ? (g % 2 === 0 ? 4 : 3) : nightNum >= 5 ? 3 : (g % 2 === 0 && nightNum >= 4 ? 3 : 2);
+      const count = baseCount + (rank >= 4 && g % 2 === 0 ? 1 : 0);
       spawns.push(...pack(t, side * 0.6, count, 6.4));
 
-      // 基础双翼快狼：C-4 1 组 → C-7 2 组 → C-9 3 组
+      // 基础双翼快狼
       if (nightNum >= 4 && (g === 1 || (nightNum >= 7 && g === groups - 1) || (nightNum >= 9 && g === 0))) {
         spawns.push(...runners(t + 1.5));
       }
-      // 啃障狼：C-3 1 只 → C-7 起 2 只
+      // 啃障狼
       if (nightNum >= 3 && (g === 0 || (nightNum >= 7 && g === groups - 1))) {
         spawns.push(breaker(t + 0.6));
       }
-      // 赤眸精英：C-2 起 1~2 只 → C-5 起 3 只 → C-7 起每组 1 只 → C-9 额外加 1 只
+      // 赤眸精英
       if (nightNum >= 2 && (g % 2 === 1 || (nightNum >= 5 && g === 0) || nightNum >= 7)) {
         spawns.push(elite(t + 1.0, -side));
       }
       if (nightNum >= 9 && g === 2) {
         spawns.push(elite(t + 1.6, side));
       }
-      // 远排嚎叫狼：C-4 起 1 只 → C-7 起 2 只
+      // 远排嚎叫狼
       if (nightNum >= 4 && (g === groups - 1 || (nightNum >= 7 && g === 1))) {
         spawns.push(howl(t + 1.6));
       }
-      // 披甲兽：C-6 起 1 只 → C-8 起 2 只（C-9 第二只 0 次直冲）
+      // 披甲兽
       if (nightNum >= 6 && (g === Math.floor(groups / 2) || (nightNum >= 8 && g === groups - 1))) {
         spawns.push(armor(t + 0.8, { crosses: nightNum >= 9 && g === groups - 1 ? 0 : 1 }));
       }
 
-      // 三大每日主题平滑贯穿 C-1~C-10
-      if (mod.id === 'swift') {
-        if (g % 2 === 0) spawns.push(wolf(t + 1.4, side, 'strafe', 8.0));
-        if (nightNum >= 5 && g === 2) spawns.push(...runners(t + 1.9));
-      } else if (mod.id === 'iron') {
+      // 各难度阶专属压迫特征
+      if (mod.id === 'swift' || mod.id === 'abyss') {
+        if (g % 2 === 0) spawns.push(wolf(t + 1.3, side, 'strafe', 8.2));
+        if (nightNum >= 4 && g === 1) spawns.push(...runners(t + 1.8));
+        if (nightNum >= 7 && g === 2) spawns.push(...runners(t + 1.7));
+      }
+      if (mod.id === 'iron' || mod.id === 'abyss') {
         if (nightNum === 1 && g === 1) {
           spawns.push(elite(t + 1.2, 0));
-        } else if (nightNum === 3 && g === 1) {
+        } else if (nightNum === 2 && g === 1) {
           spawns.push(armor(t + 1.2, { speed: 4.1, crosses: 2 }));
-        } else if (nightNum >= 4 && (g === 0 || (nightNum >= 7 && g === 2))) {
-          spawns.push(armor(t + 0.8, { crosses: nightNum >= 8 && g > 0 ? 0 : 1 }));
+        } else if (nightNum >= 3 && (g === 0 || (nightNum >= 6 && g === 2))) {
+          spawns.push(armor(t + 0.8, { crosses: nightNum >= 7 && g > 0 ? 0 : 1 }));
         }
-      } else if (mod.id === 'elite') {
+      }
+      if (mod.id === 'elite' || mod.id === 'abyss') {
         if (g % 2 === 0) spawns.push(elite(t + 1.0, side));
-        if ((nightNum >= 4 && g === 0) || (nightNum >= 8 && g === 2)) {
+        if ((nightNum >= 3 && g === 0) || (nightNum >= 7 && g === 2)) {
           spawns.push(howl(t + 1.5));
         }
       }
+      if (mod.id === 'abyss' && nightNum >= 5 && g === groups - 1) {
+        spawns.push(breaker(t + 1.1));
+      }
 
-      t += Math.max(3.0, 4.1 - tier * 0.1);
+      t += Math.max(2.7, 4.1 - tier * 0.1 - (rank - 1) * 0.08);
     }
   }
   if (nightNum>=7) {
@@ -183,11 +219,10 @@ function createChallengeStage(nightNum, mod) {
     spawns.push(wolf(last+.55, nightNum%2===0?2.4:-2.4, 'straight', 7.2));
   }
   spawns.sort((a, b) => a.delay - b.delay);
-  // 挑战晶石预算（C-1: 12, C-2: 14, C-3: 16, C-4~C-10: 18），前两关就能顺手买出核心防线/同伴
-  const crystalBudget = Math.min(14, 9 + nightNum);
+  const crystalBudget = Math.min(16, 9 + nightNum + (rank >= 3 ? 1 : 0) + (rank >= 5 ? 1 : 0));
   return {
-    name: `挑战模式 · 第 ${nightNum} 关`,
-    subtitle: `${mod.name} · ${mod.desc}`,
+    name: `${mod.name} · 第 ${nightNum} 关`,
+    subtitle: mod.desc,
     spawns: spawns.map(scaleWolf),
     kind: isBoss ? 'boss' : nightNum % 5 === 0 ? 'elite' : 'normal',
     crystalDrop: buildCrystalDrop(spawns, crystalBudget, isBoss),

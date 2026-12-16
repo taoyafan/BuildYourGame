@@ -5,7 +5,7 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 // This is the single source of truth for in-run prices, effects and player-facing copy.
 export const BUILD = {
   spear: { pierceStep:1.0, pierceMax:3.0, pierceExtra:2, forkArea:1.55, instantWindow:5, instantCooldown:2.4 },
-  torch_thrower:{ rangePerLevel:.35, tempoPerLevel:.17, burnDmg:.65, burnTick:.45, burnTime:3.6, blastPush:2.6, blastRadius:.75, blastTargets:2 },
+  torch_thrower:{ rangePerLevel:.20, tempoPerLevel:.28, burnDmg:.65, burnTick:.45, burnTime:3.6, blastPush:2.6, blastRadius:.75, blastTargets:2 },
   frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:1.4, freezeCooldown:3.2, brittle:.45 },
   arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:4, shatterDamage:2.2, shatterRadius:3.3 },
   drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.40, rallyDuration:3.4, rallyInterval:5 },
@@ -42,7 +42,7 @@ const UNIT_BASES = {
   snare_traps: '夹住过境影狼，松开后自动复位。',
 };
 const BASICS = {
-  torch_thrower:['炽焰投术', '爆炸范围和投掷频率随等级提升。'],
+  torch_thrower:['炽焰投术', '大幅加快投火频率，连续轰炸狼群，并小幅扩大范围。'],
   frost_hunter:['寒霜棱刺', '扩张减速溅射范围，延长减速时间。'],
   arbalest:['重型箭匣', '提高射击频率和对披甲兽的伤害。'],
   drummer:['激昂鼓点', '擂鼓更频繁，鼓舞时同伴出手更快。'],
