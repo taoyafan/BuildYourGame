@@ -281,7 +281,7 @@ const tmpMark = new THREE.Vector3();
 // 4. 共用 Canvas 界面与菜单控制器
 // ==========================================
 const { tapTap, tapRanks, shareAdapter } = createPlatformServices({
-  isShareBlocked: isDevSandbox,
+  isShareBlocked: () => false,
   openPoster: openSharePoster,
 });
 const panels = createGameUI(window.emberHost || webHost());
@@ -1020,8 +1020,8 @@ function startWolfDeath(w, knockDir, isGold = false) {
     WAVES[waveIndex] && waveSpawnCursor >= WAVES[waveIndex].spawns.length &&
     activeWolves.length <= 1 && !(piercingLesson && piercingLesson.targets.includes(w));
   if (isFinaleKill) {
-    finaleSlowTimer = 0.72;
-    shakeIntensity = Math.max(shakeIntensity, 0.28);
+    finaleSlowTimer = 0.92;
+    shakeIntensity = Math.max(shakeIntensity, 0.30);
     spawnBurst(new THREE.Vector3(w.x, 1.0, w.z), 0xffe296, 36);
     triggerHaptic('heavy');
   }
@@ -2522,10 +2522,7 @@ function endRun(won, withdrawn=false) {
     }
     const report={ daily, won, withdrawn, place:activePost.name, cleared,
       total:WAVES.length, kills, earnedStars, firstIslandLight };
-    const share=isDevSandbox()
-      ? {title:'预览战报',icon:'share',run:()=>openSharePoster({...battleStory(report),modalTitle:'预览战报'},
-        {footer:'Dev 沙盒 · 不发送分享'}).catch(()=>panels.effects.toast('暂时无法生成战报'))}
-      : sharing.action('battle',{profile,result:report,
+    const share = sharing.action('battle',{profile,result:report,
           onReward:pick?null:mode=>launchBonusTenPull(mode,showResult)},
         {title:'分享战报',modalTitle:'分享守夜战报'});
     if(share){
@@ -3477,7 +3474,7 @@ function animateFrame(now) {
     dt = rawDt * 0.08;
   } else if (finaleSlowTimer > 0) {
     finaleSlowTimer = Math.max(0, finaleSlowTimer - rawDt);
-    dt = rawDt * 0.22;
+    dt = rawDt * 0.14;
   }
 
   moveBuildTime(dt);
@@ -3538,7 +3535,7 @@ function animateFrame(now) {
 
   // 相机轻微 FOV 拉伸 + 击杀脉冲 + 瞄准微倾 + 震动（竖屏自动加宽基础 FOV）
   const baseFov = getBaseFov();
-  const finaleZoom = finaleSlowTimer > 0 ? -7.5 * Math.min(1, finaleSlowTimer / 0.4) : 0;
+  const finaleZoom = finaleSlowTimer > 0 ? -13.5 * Math.min(1, finaleSlowTimer / 0.45) : 0;
   const targetFov = (isCharging ? baseFov - chargeVal * 4.5 : baseFov) + fovPulse + finaleZoom;
   camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 12);
   camera.updateProjectionMatrix();

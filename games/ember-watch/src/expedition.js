@@ -217,6 +217,9 @@ export function saveExpedition(p) {
 }
 export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,challengeTier=1) {
   const today = beijingDay();
+  if (!won && kills <= 0 && nights <= 0) {
+    return { income: 0, tickets: 0, first: false, firstTierClear: false, tierFirstGold: 0, endlessBonus: 0, earnedStars: 0, firstPerfect: false, perfectBonus: 0 };
+  }
   if (daily) {
     const tierCfg = getChallengeTier(challengeTier);
     const tier = tierCfg.tier;

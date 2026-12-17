@@ -102,7 +102,7 @@ export function createScore() {
  function setup(context){
   stop();output?.disconnect();dry?.disconnect();space?.disconnect();activeRoom?.disconnect();
   ctx=context;buf.clear();offsets.clear();mode='';activeRoom=null;
-  output=ctx.createGain();output.gain.value=.80;output.connect(ctx.destination);
+  output=ctx.createGain();output.gain.value=1.22;output.connect(ctx.destination);
   dry=ctx.createGain();space=ctx.createGain();dry.gain.value=.0001;space.gain.value=.0001;dry.connect(output);
   if(typeof ctx.createConvolver==='function'){
    try{

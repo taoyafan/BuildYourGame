@@ -149,13 +149,27 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       guideFrame = 0;
       if (panel.hidden || (delayGuide && page === 'map')) return;
       if (!p.guide) {
-        if (page === 'pack' && p.cleared >= 6 && !p.upgradeGuideDone) {
-          const targetCard = panel.querySelector('[data-item="' + (p.weapon || 'spear') + '"]') || panel.querySelector('.gear-card');
-          if (targetCard) {
-            showSpotlight(targetCard, '装备永久升级已开放！点物品右侧「详情」可用金币强化。', {
-              label: '知道了',
-              onClick: () => { p.upgradeGuideDone = true; saveExpedition(p); clearSpotlight(); },
+        if (p.cleared >= 6 && !p.upgradeGuideDone) {
+          if (page === 'map') {
+            showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '装备永久升级已开放！点「配队」可用金币强化武器、同伴与防线。', {
+              label: '去看看',
+              onClick: () => { changePage('pack'); },
             });
+            return;
+          }
+          if (page === 'pack') {
+            if (group !== 'all' && group !== 'weapons' && group !== 'allies') {
+              group = 'weapons';
+              render();
+              return;
+            }
+            const targetCard = panel.querySelector('[data-item="' + (p.weapon || 'spear') + '"]') || panel.querySelector('.gear-card');
+            if (targetCard) {
+              showSpotlight(targetCard, '点武器、同伴或防线右侧的「详情」，即可用金币永久升级并支持全额重置。', {
+                label: '知道了',
+                onClick: () => { p.upgradeGuideDone = true; saveExpedition(p); clearSpotlight(); },
+              });
+            }
           }
         }
         return;
@@ -830,12 +844,12 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       const pullRow = element(recBox, 'div', '', 'gacha-pull-row');
       pullRow.dataset.guide = 'recruit-pulls';
       if (!drawn) {
-        const free = button(pullRow, '今日免费 · 1 抽', () => runRecruit('daily'), 'gacha-pull-btn free');
+        const free = button(pullRow, '今日免费 1 抽', () => runRecruit('daily'), 'gacha-pull-btn free');
         free.dataset.dot = 'true';
       } else {
         button(
           pullRow,
-          poolStatus.allOwned ? '已集齐' : `单抽 · ${RECRUIT_SINGLE_COST} 券`,
+          poolStatus.allOwned ? '已集齐' : `单抽 ${RECRUIT_SINGLE_COST} 券`,
           () => runRecruit('ticket1'),
           'gacha-pull-btn',
           poolStatus.allOwned || p.tickets < RECRUIT_SINGLE_COST
@@ -843,7 +857,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       }
       button(
         pullRow,
-        poolStatus.allOwned ? '已集齐' : `10 连抽 · ${RECRUIT_TEN_COST} 券`,
+        poolStatus.allOwned ? '已集齐' : `10 连抽 ${RECRUIT_TEN_COST} 券`,
         () => runRecruit('ticket10'),
         'gacha-pull-btn main-ten',
         poolStatus.allOwned || p.tickets < RECRUIT_TEN_COST

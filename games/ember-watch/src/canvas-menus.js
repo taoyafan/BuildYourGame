@@ -45,14 +45,14 @@ function buildPage(el, fallback, symbols) {
         }
       }
       actions.push({
-        title: tr.price ? `升级 Lv.${tr.level+1}（${tr.price} 金币）` : '已满级',
+        title: tr.price ? `升级（${tr.price} 金币）` : '已满级',
         primary: Boolean(tr.price && !tr.disabled),
         disabled: tr.disabled,
         run: tr.run,
       });
       if (tr.reset) {
         actions.push({
-          title: `免费重置（返 +${tr.refundAmount} 金）`,
+          title: `重置（+${tr.refundAmount} 金）`,
           run: tr.reset,
         });
       }

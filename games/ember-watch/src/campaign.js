@@ -30,7 +30,12 @@ export const OUTPOSTS = [
       piercingPair: {frontX:-0.65, frontZ:-4.0, backZ:-6.5, backSpread:0} },
     night('赤眸影狼可用蓄力或爆头击破',[elite(0.5), ...pack(4,1,2), elite(7)])]],
   ['林缘营地','拒马蓝图',[
-    night('火把落在最前的影狼身边',[...pack(0.5,0,3,5).map(w=>({...w,startZ:-17})),wolf(4,-3),wolf(6,3)]),
+    night('火把落在最前的影狼身边',[
+      wolf(0.5, 0, 'straight', 5.0, { startZ: -16.4 }),
+      wolf(0.55, -0.82, 'straight', 5.0, { startZ: -17.3 }),
+      wolf(0.55, 0.82, 'straight', 5.0, { startZ: -17.3 }),
+      wolf(4, -3), wolf(6, 3),
+    ]),
     night('两拨狼群相继进入射程',[...pack(0.4,-1,3),...pack(3.8,1,3)]),
     night('留一矛给赤眸',[elite(0.5,-3),wolf(3,3),wolf(5,-2),elite(7,2)]),
     night('守住混合兽潮',[...pack(0.5,-1,3),elite(4),...strongPack(8)])]],
