@@ -32,9 +32,9 @@ export const OUTPOSTS = [
   ['林缘营地','拒马蓝图',[
     night('火把落在最前的影狼身边',[
       wolf(0.5, 0, 'straight', 5.0, { startZ: -16.4 }),
-      wolf(0.55, -0.82, 'straight', 5.0, { startZ: -17.3 }),
-      wolf(0.55, 0.82, 'straight', 5.0, { startZ: -17.3 }),
-      wolf(4, -3), wolf(6, 3),
+      wolf(0.54, -0.65, 'straight', 5.0, { startZ: -16.80 }),
+      wolf(0.54, 0.65, 'straight', 5.0, { startZ: -16.80 }),
+      wolf(3.1, -3), wolf(5.7, 3),
     ]),
     night('两拨狼群相继进入射程',[...pack(0.4,-1,3),...pack(3.8,1,3)]),
     night('留一矛给赤眸',[elite(0.5,-3),wolf(3,3),wolf(5,-2),elite(7,2)]),

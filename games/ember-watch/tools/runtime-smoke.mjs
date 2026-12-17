@@ -131,7 +131,7 @@ try{
    if(id==='torch'){
      await until(()=>evaluate("window.__emberDevTorchProbe.length>0"),'玩家不干预的火把首投');
      const first=await evaluate('window.__emberDevTorchProbe[0]');
-     if(first.kills<2)fail('火把首投未击杀两只：'+JSON.stringify(first));
+     if(first.kills!==3)fail('火把首投未击杀三只：'+JSON.stringify(first));
      console.log('首投命中 '+first.hits+'，击杀 '+first.kills);
    }
    if(id==='fresh' && await evaluate("localStorage.getItem('ember_watch_expedition_1')")!==stored)

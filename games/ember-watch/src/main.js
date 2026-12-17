@@ -3141,6 +3141,10 @@ if (globalThis.__EMBER_DEV__ !== false) {
         next.selectedChallengeTier=Math.min(3,next.challengeClearedTier+1);
         next.bestEndlessNight=0;next.lastEndlessBonusDay='';
       }
+      if(kind==='torch'){
+        next.cleared=1;next.itemTraining={};next.armory=[];next.supplyOwned=[];
+        next.weapon='spear';next.tool='hook';next.party=['torch_thrower'];next.frontPlan='torch_thrower';next.blueprints=[];
+      }
       if(kind==='training'){next.magnetHintDone=false;next.upgradeGuideDone=false;next.cleared=5;next.tool='hook';next.guide='';}
       if(kind==='wallet'){next.tickets=99;next.lastDraw=beijingDay();next.supplyOwned=[];next.guide='';}
       Object.assign(profile, next);
@@ -4155,7 +4159,7 @@ function animateFrame(now) {
       if (b.kind === 'torch' && b.age <= 3.5) {
         const level=training('torch_thrower');
         const blastEvo = evolution('torch_thrower', 'blast');
-        const torchRadius = (activePost.id===2 && !daily && waveIndex===0 ? 3.6 : 2.55) + BUILD.torch_thrower.rangePerLevel * level + (blastEvo ? BUILD.torch_thrower.blastRadius : 0);
+        const torchRadius = 2.1 + BUILD.torch_thrower.rangePerLevel * level + (blastEvo ? BUILD.torch_thrower.blastRadius : 0);
         const torchCap = 3 + Number(level === 2) + (blastEvo ? BUILD.torch_thrower.blastTargets : 0);
         triggerFlameExplosion(new THREE.Vector3(b.pos.x, .3, b.pos.z), torchRadius, 1, true, torchCap);
       }
