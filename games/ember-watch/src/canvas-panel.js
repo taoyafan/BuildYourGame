@@ -225,15 +225,17 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     g.textAlign='center';
     if(row.recruitCost){
       const baseline=y+h/2+5, iconSize=16, costGap=3, actionGap=10;
-      type(13,700);
-      const costWidth=g.measureText(row.recruitCost).width;
+      const cost='×'+row.recruitCost;
+      type(12,650);
+      const costWidth=g.measureText(cost).width;
       type(14,780);
       const actionWidth=g.measureText(title).width;
-      const costX=x+(w-costWidth-costGap-iconSize-actionGap-actionWidth)/2;
+      const actionX=x+(w-actionWidth-actionGap-iconSize-costGap-costWidth)/2;
+      const iconX=actionX+actionWidth+actionGap+iconSize/2;
       g.textAlign='left';
-      label(row.recruitCost,costX,baseline,color,13,700,costWidth+1);
-      recruitTicketAt(g,costX+costWidth+costGap+iconSize/2,y+h/2,iconSize);
-      label(title,costX+costWidth+costGap+iconSize+actionGap,baseline,color,14,780,actionWidth+1);
+      label(title,actionX,baseline,color,14,780,actionWidth+1);
+      recruitTicketAt(g,iconX,y+h/2,iconSize);
+      label(cost,iconX+iconSize/2+costGap,baseline,color,12,650,costWidth+1);
     }else
     label(title,x+w/2,y+h/2+(arrow ? 7 : 5),pressed ? ink : color,
       arrow ? 25 : kind === 'drawTen' || secondary ? 14 : primary || hot ? buttonSize+2 : kind === 'tab' ? buttonSize-1 : buttonSize,650,w-10);
