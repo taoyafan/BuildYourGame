@@ -13,8 +13,11 @@ const tapConfig = JSON.parse(fs.readFileSync(path.join(platformDir, 'config.json
 const pkgDir = path.join(gameRoot, 'dist', 'taptap', 'pkg');
 
 fs.rmSync(pkgDir, { recursive: true, force: true });
-fs.mkdirSync(path.join(pkgDir, 'assets'), { recursive: true });
+fs.mkdirSync(path.join(pkgDir, 'assets', 'share'), { recursive: true });
 fs.copyFileSync(path.join(gameRoot, 'assets/items.png'), path.join(pkgDir, 'assets/items.png'));
+for (const file of ['wolf.jpg', 'camp.jpg']) {
+  fs.copyFileSync(path.join(gameRoot, 'assets', 'share', file), path.join(pkgDir, 'assets', 'share', file));
+}
 
 const adapterPath = path.join(platformDir, 'adapter.js');
 const bundle = await esbuild.build({
