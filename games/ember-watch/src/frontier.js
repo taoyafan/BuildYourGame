@@ -3,7 +3,7 @@ import { buildSandscape, island } from './sandscape.js';
 import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
-function stationMarker(index,challenge=false,tier=false) {
+function stationMarker(index,tier=false) {
   const canvas=textureCanvas();
   canvas.width=192; canvas.height=216;
   const ctx=canvas.getContext('2d');
@@ -13,33 +13,23 @@ function stationMarker(index,challenge=false,tier=false) {
   sprite.userData.index=index;
   sprite.renderOrder=4;
   function paint(lit,selected,stars) {
-    const accent=tier?(lit?'#b9fbff':'#a7b8fa'):lit ? '#ffd37a' : challenge ? '#debcff' : '#fff3c8';
+    const accent=tier?(lit?'#d0caed':selected?'#dfd8ee':'#b7accd'):lit ? '#ffd37a' : '#fff3c8';
     ctx.clearRect(0,0,192,216);
     const fill=ctx.createLinearGradient(0,12,0,195);
-    fill.addColorStop(0,(challenge||tier) ? (lit?'#2b667f':'#39436f') : lit ? '#1a6363' : '#9a5029');
-    fill.addColorStop(1,(challenge||tier) ? '#192442' : lit ? '#09273c' : '#4a1e1a');
+    fill.addColorStop(0,tier ? (lit?'#495279':'#514766') : lit ? '#1a6363' : '#9a5029');
+    fill.addColorStop(1,tier ? (lit?'#192641':'#2f2240') : lit ? '#09273c' : '#4a1e1a');
     ctx.beginPath(); ctx.moveTo(96,8); ctx.lineTo(171,44); ctx.lineTo(171,137);
     ctx.lineTo(96,195); ctx.lineTo(21,137); ctx.lineTo(21,44); ctx.closePath();
     ctx.strokeStyle='#15253a99'; ctx.lineWidth=14; ctx.stroke();
     ctx.fillStyle=fill; ctx.fill();
     ctx.strokeStyle=accent; ctx.lineWidth=selected?9:5; ctx.stroke();
     ctx.textAlign='center'; ctx.fillStyle='#fff5d4';
-    ctx.font=challenge?'bold 41px "Noto Serif CJK SC", serif':'bold 74px "Noto Serif CJK SC", serif';
-    if(tier){
-      const shape=[[[.34,.36],[.50,.22],[.50,.57],[.65,.57]],[[.32,.36],[.42,.25],[.60,.25],[.65,.34],[.33,.57],[.66,.57]],[[.34,.25],[.61,.25],[.47,.40],[.64,.42],[.66,.51],[.57,.59],[.34,.59]]][index];
-      ctx.beginPath();ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=10;ctx.strokeStyle='#e4fcff';
-      shape.forEach(([x,y],i)=>i?ctx.lineTo(x*192,y*188):ctx.moveTo(x*192,y*188));ctx.stroke();
-      ctx.lineCap='butt';ctx.lineJoin='miter';
-    }else ctx.fillText(challenge?'星辉岛':String(index+1),96,103);
+    ctx.font='bold 74px "Noto Serif CJK SC", serif';
+    ctx.fillText(String(index+1),96,103);
     ctx.fillStyle=accent;
     ctx.font='bold 35px "Noto Serif CJK SC", serif';
-    if(tier){
-      ctx.beginPath();
-      ctx.moveTo(96,119);ctx.lineTo(104,136);ctx.lineTo(121,144);ctx.lineTo(104,152);
-      ctx.lineTo(96,169);ctx.lineTo(88,152);ctx.lineTo(71,144);ctx.lineTo(88,136);ctx.closePath();
-      if(lit)ctx.fill();else {ctx.strokeStyle=accent;ctx.lineWidth=4;ctx.stroke();}
-    }else ctx.fillText(challenge ? (lit?'再战':'挑战') : lit ? '★'.repeat(stars)+'☆'.repeat(3-stars) : '可守',96,148);
-    const size=tier?(selected?1.74:1.48):selected ? 2.15 : 1.81;
+    ctx.fillText(tier?(lit?'★':'☆'):lit?'★'.repeat(stars)+'☆'.repeat(3-stars):'可守',96,148);
+    const size=selected?2.15:1.81;
     sprite.scale.set(size,size*1.125,1);
     texture.needsUpdate=true;
   }
@@ -108,7 +98,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   const challenge=posts.length;
   const stations=[...positions,island].map((pos,i)=>{
     const special=i===challenge;
-    const {sprite,paint}=stationMarker(i,special);
+    const {sprite,paint}=stationMarker(i);
     sprite.position.copy(pos); sprite.position.y=special ? 4.27 : 3.03;
     const target=new THREE.Mesh(targetShape,shardMat);
     target.position.copy(pos); target.position.y=.8;
@@ -143,7 +133,9 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     const terrain=makeChallengeLandscape(group,n,makeChallengeSite);
     const lens=new THREE.Mesh(shardShape,amethyst);lens.position.set(0,.49,1.00);lens.scale.setScalar(.56);
     const glow=halo(violet);glow.position.set(0,.58,1.00);glow.scale.setScalar(1.25);
-    const {sprite,paint}=stationMarker(n,false,true);sprite.position.set(0,2.67,1.00);
+    const {sprite,paint}=stationMarker(n,true);
+    if(tier===3) sprite.position.set(.72,3.15,.65);
+    else sprite.position.set(0,4.65,.18);
     const target=new THREE.Mesh(targetShape,shardMat);target.visible=false;target.scale.setScalar(.50);target.position.set(0,.60,1.0);
     for(const hit of [sprite,target]){hit.userData.index=challenge;hit.userData.tier=tier;}
     group.add(lens,glow,target,sprite);world.add(group);

@@ -415,10 +415,10 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       const site=['雪林营地','岩峡关口','星辉双塔'][curTier-1];
       heading(panel, `星辉岛挑战 · ${curTier}/${CHALLENGE_MAX_TIER} 阶 · 共 ${CHALLENGE_STAGE_COUNT} 关`, site, false);
       element(panel, 'p', mod.name+' · '+mod.desc, 'post-intel');
-      const bonus = p.lastEndlessBonusDay !== beijingDay() ? ' · 今日首战 +15 金币' : '';
+      const bonus = p.lastEndlessBonusDay !== beijingDay() ? ' · 首战额外+15金' : '';
       const tierReward = clearedThis
         ? `本阶已通关 · 历史最佳 ${formatChallengeRank(p.bestEndlessNight)}`
-        : `首通奖励：+${mod.firstGold} 金币 · +${mod.firstTickets} 招募券${curTier < CHALLENGE_MAX_TIER ? ` · 解锁 ${curTier + 1} 阶` : ''}`;
+        : `首通 · ${mod.firstGold}金币 · ${mod.firstTickets}招募券${curTier < CHALLENGE_MAX_TIER ? ` · 开${curTier + 1}阶` : ''}`;
       element(panel, 'p', tierReward + bonus, 'route-reward');
       const nav = element(panel, 'div', '', 'route-nav');
       button(nav, clearedThis ? '再次挑战' : `出征 ${curTier} 阶`, () => begin(true), 'march', p.cleared >= 7 && !p.armory.length);
