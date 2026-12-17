@@ -181,20 +181,10 @@ export function setupDevTools({
       </div>
       <div class="dev-note">当前处于纯内存沙盒（不写本地/云存档，不上报榜单）。当前已通 ${p.cleared} 关 · 金币 ${p.gold} · 主武器 ${p.weapon}。</div>
       <div class="dev-sec">
-        <div class="dev-sec-title">界面直达</div>
-        <div class="dev-row">
-          <button class="dev-btn primary" type="button" data-ui="map">沙盘</button>
-          <button class="dev-btn primary" type="button" data-ui="pack">配队</button>
-          <button class="dev-btn primary" type="button" data-ui="supply">补给</button>
-          <button class="dev-btn primary" type="button" data-ui="battle">战斗</button>
-          <button class="dev-btn primary" type="button" data-ui="camp">营地</button>
-          <button class="dev-btn primary" type="button" data-ui="reward">首通结算</button>
-          <button class="dev-btn primary" type="button" data-ui="choice">军备二选一</button>
-        </div>
-      </div>
-      <div class="dev-sec">
         <div class="dev-sec-title">1. 待验收存档 · 只影响 Dev 沙盒</div>
         <div class="dev-row">
+          <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
+          <button class="dev-btn" data-check="max">全解锁 · 完整配队与地图</button>
           <button class="dev-btn" data-check="armory-audit">军需与第十据点奖励</button>
         </div>
       </div>
@@ -276,9 +266,6 @@ export function setupDevTools({
       modal.classList.add('hidden');
       onExitSandbox();
     };
-    card.querySelectorAll('[data-ui]').forEach(btn => {
-      btn.onclick = () => { modal.classList.add('hidden'); onUiPreview(btn.dataset.ui); };
-    });
     card.querySelectorAll('[data-check]').forEach(btn=>{
       btn.onclick=()=>{
         const id=btn.dataset.check;

@@ -3145,6 +3145,10 @@ if (globalThis.__EMBER_DEV__ !== false) {
     onApplyPreset: (kind) => {
       if (!profile) return;
       const next = makeDevPreset(kind==='fresh'?'fresh':'max');
+      if(kind==='max'){
+        next.challengeClearedTier=3;next.selectedChallengeTier=3;
+        next.upgradeGuideDone=true;next.magnetHintDone=true;next.supplyLessonDone=true;
+      }
       if(kind.startsWith('tier')||kind.startsWith('reveal')||kind==='before-island'){
         next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;
       }
@@ -3266,7 +3270,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
         return;
       }
       if(kind==='fresh'){activePost=OUTPOSTS[0];WAVES=activePost.nights;openBattleTerrain();startRun(0);return;}
-      if(kind==='before-island'||kind==='equipment-guide'){openMap('map');return;}
+      if(kind==='before-island'||kind==='equipment-guide'||kind==='max'){openMap('map');return;}
       if(kind==='interest-two'){
         daily=false;activePost=OUTPOSTS[3];endlessMod=null;WAVES=activePost.nights;
         openBattleTerrain();startRun(0);

@@ -32,6 +32,11 @@ npm --prefix games/ember-watch run build:wechat   # 产物：dist/wechat（正�
 - **TapTap 配置**：公开客户端 ID 维护在 [platforms/taptap/config.json](platforms/taptap/config.json)（不存凭据）；字段留空时自动隐藏对应入口，普通浏览器无宿主 `tap` 对象时同样不展示平台入口，须在 TapTap 宿主真机联调。
 - **微信导入**：微信开发者工具路径见 [hosts/](../../hosts/) 对应主机文件；更新 `dist/wechat` 后完整重启工具再导入。
 
+## Dev 验收存档
+
+- 每个 Dev 包必须保留「白板新号」和「全解锁」两个常驻存档，即使当轮只验一件事。精简时只替换/移除已经验过的版本专项存档；不要动真实玩家存档、旧自测包或正式包。
+- 优先用专项预设引到实际操作入口，保留沙盒跳关、结算和退出还原；不提供独立的「界面直达」区。
+
 ## 高价值运行烟测
 
 - `npm run smoke:taptap` 构建真正的 Dev H5，再用无头 Chromium 走沙盒沙盘、配队、补给、营地、实际战斗帧、多敌人同屏、结算与二选一，然后回沙盘。拦截网页 JS 异常、游戏吞掉但记录的异常、着色器错误和 Dev「画面遇到异常」。不代替 TapTap 宿主真机或精确玩法断言。
