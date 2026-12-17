@@ -7,5 +7,6 @@
 | 造游工坊 | 维护 | [Cocos 项目与发布说明](games/studio-sim/README.md) |
 | 微光守望 | 开发与联调 | [Three.js 原型与三端构建](games/ember-watch/README.md) |
 | 一笔复刻 | 实验验证 | [试玩与构建说明](games/one-stroke/README.md) |
+| 踏云天梯 | 立项开发 | [3D 仙侠攀登与小红书实验](games/cloud-stair/README.md) |
 
 [工作室待办](TODO.md) · [开发与验证流程](workflow/README.md) · [共享素材](shared/assets/README.md) · [本机环境](hosts/)
