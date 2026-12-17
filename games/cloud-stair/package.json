@@ -1,0 +1,14 @@
+{
+  "name": "cloud-stair",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs"
+  },
+  "dependencies": {
+    "three": "0.172.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
