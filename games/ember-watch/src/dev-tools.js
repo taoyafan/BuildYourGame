@@ -196,6 +196,9 @@ export function setupDevTools({
         <div class="dev-sec-title">1. 待验收存档 · 只影响 Dev 沙盒</div>
         <div class="dev-row">
           <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
+          <button class="dev-btn" data-check="before-island">星辉岛 · 主线未解锁</button>
+          <button class="dev-btn" data-check="reveal1">星辉岛 · 过一阶开雾</button>
+          <button class="dev-btn" data-check="reveal2">星辉岛 · 过二阶开雾</button>
           <button class="dev-btn" data-check="tier0">01 星辉岛 · 初入</button>
           <button class="dev-btn" data-check="tier1">02 星辉岛 · 一阶已亮</button>
           <button class="dev-btn" data-check="tier2">03 星辉岛 · 二阶已亮</button>

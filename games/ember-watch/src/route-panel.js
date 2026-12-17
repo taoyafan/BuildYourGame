@@ -927,6 +927,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     selected = index;
     panel.textContent = '';
     panel.dataset.page = page;
+    panel.dataset.challenge=page==='map'&&selected===OUTPOSTS.length?'true':'false';
     panel.dataset.locate = page==='pack'?locatedItem:'';
     document.body.classList.toggle('subpage-open', !panel.hidden && page !== 'map');
     const totalStars = Array.isArray(p.stars) ? p.stars.reduce((s, n) => s + (n || 0), 0) : 0;

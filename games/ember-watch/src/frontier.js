@@ -1,8 +1,9 @@
+import { challengePositions, makeChallengeLandscape, makeChallengeWaters } from './challenge-islands.js';
 import { buildSandscape, island } from './sandscape.js';
 import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
-function stationMarker(index,challenge=false) {
+function stationMarker(index,challenge=false,tier=false) {
   const canvas=textureCanvas();
   canvas.width=192; canvas.height=216;
   const ctx=canvas.getContext('2d');
@@ -12,11 +13,11 @@ function stationMarker(index,challenge=false) {
   sprite.userData.index=index;
   sprite.renderOrder=4;
   function paint(lit,selected,stars) {
-    const accent=lit ? '#ffd37a' : challenge ? '#debcff' : '#fff3c8';
+    const accent=tier?(lit?'#b9fbff':'#a7b8fa'):lit ? '#ffd37a' : challenge ? '#debcff' : '#fff3c8';
     ctx.clearRect(0,0,192,216);
     const fill=ctx.createLinearGradient(0,12,0,195);
-    fill.addColorStop(0,challenge ? '#593f80' : lit ? '#1a6363' : '#9a5029');
-    fill.addColorStop(1,challenge ? '#211939' : lit ? '#09273c' : '#4a1e1a');
+    fill.addColorStop(0,(challenge||tier) ? (lit?'#2b667f':'#39436f') : lit ? '#1a6363' : '#9a5029');
+    fill.addColorStop(1,(challenge||tier) ? '#192442' : lit ? '#09273c' : '#4a1e1a');
     ctx.beginPath(); ctx.moveTo(96,8); ctx.lineTo(171,44); ctx.lineTo(171,137);
     ctx.lineTo(96,195); ctx.lineTo(21,137); ctx.lineTo(21,44); ctx.closePath();
     ctx.strokeStyle='#15253a99'; ctx.lineWidth=14; ctx.stroke();
@@ -24,11 +25,21 @@ function stationMarker(index,challenge=false) {
     ctx.strokeStyle=accent; ctx.lineWidth=selected?9:5; ctx.stroke();
     ctx.textAlign='center'; ctx.fillStyle='#fff5d4';
     ctx.font=challenge?'bold 41px sans-serif':'bold 74px sans-serif';
-    ctx.fillText(challenge?'星辉岛':String(index+1),96,103);
+    if(tier){
+      const shape=[[[.34,.36],[.50,.22],[.50,.57],[.65,.57]],[[.32,.36],[.42,.25],[.60,.25],[.65,.34],[.33,.57],[.66,.57]],[[.34,.25],[.61,.25],[.47,.40],[.64,.42],[.66,.51],[.57,.59],[.34,.59]]][index];
+      ctx.beginPath();ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=10;ctx.strokeStyle='#e4fcff';
+      shape.forEach(([x,y],i)=>i?ctx.lineTo(x*192,y*188):ctx.moveTo(x*192,y*188));ctx.stroke();
+      ctx.lineCap='butt';ctx.lineJoin='miter';
+    }else ctx.fillText(challenge?'星辉岛':String(index+1),96,103);
     ctx.fillStyle=accent;
     ctx.font='bold 35px sans-serif';
-    ctx.fillText(challenge ? (lit?'再战':'挑战') : lit ? '★'.repeat(stars)+'☆'.repeat(3-stars) : '可守',96,148);
-    const size=selected ? 2.15 : 1.81;
+    if(tier){
+      ctx.beginPath();
+      ctx.moveTo(96,119);ctx.lineTo(104,136);ctx.lineTo(121,144);ctx.lineTo(104,152);
+      ctx.lineTo(96,169);ctx.lineTo(88,152);ctx.lineTo(71,144);ctx.lineTo(88,136);ctx.closePath();
+      if(lit)ctx.fill();else {ctx.strokeStyle=accent;ctx.lineWidth=4;ctx.stroke();}
+    }else ctx.fillText(challenge ? (lit?'再战':'挑战') : lit ? '★'.repeat(stars)+'☆'.repeat(3-stars) : '可守',96,148);
+    const size=tier?(selected?1.74:1.48):selected ? 2.15 : 1.81;
     sprite.scale.set(size,size*1.125,1);
     texture.needsUpdate=true;
   }
@@ -126,26 +137,26 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     }
     return {sprite,paint,target,shard,flame,base};
   });
-  const beacons=Array.from({length:3},(_,n)=>{
-    const pos=island.clone().add(new THREE.Vector3(n===0?0:n===1?-1.9:-2.4,0,-n*5.1));
-    const group=new THREE.Group(), tier=n+1;group.position.copy(pos);group.position.y=.54;
-    const deck=new THREE.Mesh(new THREE.CylinderGeometry(.94,1.32,.76,7),baseMat);
-    deck.position.y=-.37;
-    const snow=new THREE.Mesh(new THREE.CylinderGeometry(.97,.95,.13,7),new THREE.MeshLambertMaterial({color:0xafa9cc}));
-    snow.position.y=.062;group.add(snow);
-    const road=new THREE.InstancedMesh(dotShape,amethyst,4);
-    const mat=new THREE.Matrix4();
-    for(let j=0;j<4;j++)road.setMatrixAt(j,mat.makeTranslation((n===2?.13:.38)*(j+1),.12,.72*(j+1)));
-    if(n>0)group.add(road);
-    const lens=new THREE.Mesh(shardShape,amethyst);lens.position.y=.43;lens.scale.setScalar(.56);
-    const glow=halo(violet);glow.position.y=.49;glow.scale.setScalar(.82);
-    const {sprite,paint}=stationMarker(n,false);sprite.position.y=1.22;sprite.scale.multiplyScalar(.62);
-    const target=new THREE.Mesh(targetShape,shardMat);target.visible=false;target.scale.setScalar(.50);target.position.y=.41;
+  makeChallengeWaters(world);
+  const beacons=challengePositions.map(([x,z],n)=>{
+    const pos=new THREE.Vector3(x,0,z), tier=n+1, group=new THREE.Group();
+    group.position.copy(pos);
+    const terrain=makeChallengeLandscape(group,n);
+    const lens=new THREE.Mesh(shardShape,amethyst);lens.position.set(0,.78,.2);lens.scale.setScalar(.56);
+    const glow=halo(violet);glow.position.set(0,.87,.2);glow.scale.setScalar(1.25);
+    const {sprite,paint}=stationMarker(n,false,true);sprite.position.set(0,2.36,.12);
+    const target=new THREE.Mesh(targetShape,shardMat);target.visible=false;target.scale.setScalar(.50);target.position.y=.65;
     for(const hit of [sprite,target]){hit.userData.index=challenge;hit.userData.tier=tier;}
-    group.add(deck,lens,glow,target,sprite);world.add(group);
-    return {group,glow,sprite,target,lens,paint,tier,pos,road};
+    group.add(lens,glow,target,sprite);world.add(group);
+    const road=new THREE.InstancedMesh(dotShape,amethyst,10), mat=new THREE.Matrix4(), pt=new THREE.Vector3();
+    const prev=n?new THREE.Vector3(...[challengePositions[n-1][0],0,challengePositions[n-1][1]]):island;
+    for(let j=0;j<10;j++){
+      pt.lerpVectors(prev,pos,(j+2)/13);road.setMatrixAt(j,mat.makeTranslation(pt.x,-.78,pt.z));
+    }
+    road.computeBoundingSphere();world.add(road);
+    return {group,glow,sprite,target,lens,paint,tier,pos,road,terrain};
   });
-  let challengeCleared=0, viewedTier=1;
+  let challengeCleared=0, viewedTier=1, islandReveal=null, shellAge=0;
   let current=0,focus=0,selected=0,active=false,press=null,zoom=1,departure=null;
   let completed=0,stars=[],challengeLit=false,challengeTried=false,time=0,sequence=null,pan=0;
   const last=()=>Math.min(completed,posts.length-1);
@@ -159,8 +170,8 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   }
   // A rounded envelope around explored land. Only the camera can overscroll.
   function bound(x,z,drag){
-    const near=3.25, far=-last()*5.8-3.25;
-    const minX=completed>=5?-8.2:-3.6, maxX=3.9, r=2.55;
+    const near=3.25, far=Math.min(-last()*5.8-3.25,completed>=5?challengePositions[Math.min(challengeCleared,2)][1]-5:0);
+    const minX=completed>=5?challengePositions[Math.min(challengeCleared+1,2)][0]-2.9:-3.6, maxX=3.9, r=2.55;
     const cx=THREE.MathUtils.clamp(x,minX+r,maxX-r);
     const cz=THREE.MathUtils.clamp(z,far+r,near-r);
     const len=Math.hypot(x-cx,z-cz);
@@ -172,7 +183,12 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     targets.length=0;
     stations.forEach(({sprite,paint,target,shard,flame,base},i)=>{
       const special=i===challenge;
-      if(special){sprite.visible=shard.visible=flame.visible=false;return;}
+      if(special){
+        const gate=completed>=5&&!(sequence?.fork);
+        sprite.visible=gate;shard.visible=flame.visible=false;
+        if(gate){paint(false,false,0);targets.push(sprite,target);}
+        return;
+      }
       const open=special ? completed>=5 : i<=completed;
       const lit=special ? challengeLit : i<completed;
       sprite.visible=open;
@@ -186,17 +202,35 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       targets.push(sprite,target);
       paint(lit,i===selected,stars[i]||0);
     });
-    for(const b of beacons){
-      b.group.visible=completed>=5;
-      const lit=b.tier<=challengeCleared, open=b.tier<=challengeCleared+1;
-      b.paint(lit,selected===challenge&&b.tier===viewedTier,lit?1:0);
-      b.sprite.material.opacity=open?1:.48;b.road.visible=open;b.lens.visible=open;b.glow.visible=open;
-      b.glow.material.opacity=lit?.80:.22;
-      if(b.group.visible&&open)targets.unshift(b.sprite,b.target);
-    }
+    refreshIslands();
     ring.position.copy(selected===challenge ? challengePos() : positions[selected]);
     ring.material.color.setHex(selected===challenge?0xdcb3ff:0xffdf84);
     if(selected===challenge) ring.position.y=.53;
+  }
+  function refreshIslands(){
+    const settled=islandReveal&&islandReveal.age<.64?islandReveal.tier-1:challengeCleared;
+    const reach=Math.min(3,settled+1);
+    for(const b of beacons){
+      const lit=b.tier<=settled,open=b.tier<=reach;
+      const unlocking=islandReveal&&b.tier===islandReveal.tier+1;
+      const fraction=unlocking?THREE.MathUtils.smoothstep(islandReveal.age,.64,1.28):1;
+      b.group.visible=completed>=5;
+      b.sprite.visible=b.lens.visible=b.glow.visible=open&&fraction>.55;
+      b.road.visible=b.group.visible&&open&&fraction>.7;
+      b.terrain.update(open,lit,fraction);
+      b.lens.scale.setScalar(lit?.82:.49+.06*Math.sin(shellAge*3));
+      b.glow.material.opacity=lit?.84:.22+.09*Math.sin(shellAge*3);
+      if(b.group.visible&&open&&!islandReveal)targets.unshift(b.sprite,b.target);
+      const key=Number(lit)+':'+(selected===challenge&&b.tier===viewedTier);
+      if(b.key!==key){b.paint(lit,selected===challenge&&b.tier===viewedTier,lit?1:0);b.key=key;}
+    }
+  }
+  function finishIslandReveal(){
+    if(!islandReveal)return;
+    islandReveal=null;
+    wave.visible=spark.visible=false;
+    for(const v of trails[1])v.visible=false;
+    repaint();
   }
   function finishSequence() {
     if(!sequence) return;
@@ -210,7 +244,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     done?.();
   }
   function pick(i,tier=0) {
-    finishSequence();
+    finishIslandReveal();finishSequence();
     selected=i===challenge && completed>=5 ? i : THREE.MathUtils.clamp(i,0,last());
     if(selected===challenge&&tier)viewedTier=Math.min(challengeCleared+1,Math.max(1,tier));
     center(selected);
@@ -218,7 +252,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     onSelect(selected,tier);
   }
   canvas.addEventListener('pointerdown',e=>{
-    if(!active || departure || e.isPrimary===false || e.button!==0) return;
+    if(!active || departure || islandReveal || e.isPrimary===false || e.button!==0) return;
     finishSequence();
     vx=vz=0;
     press={id:e.pointerId,x:e.clientX,y:e.clientY,startX:pan,z:-current*5.8,
@@ -337,7 +371,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   return {
     get active(){return active;},
     show(index,cleared,from=index,ratings=[],options={}) {
-      finishSequence();
+      finishIslandReveal();finishSequence();
       active=true; completed=cleared; stars=ratings; challengeLit=Boolean(options.challengeLit);
       challengeTried=challengeLit || Boolean(options.challengeTried);
       challengeCleared=options.challengeCleared||0;
@@ -350,7 +384,13 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       current=from===challenge && completed>=5 ? focusOf(from) : THREE.MathUtils.clamp(from,0,last());
       pan=from===challenge && completed>=5 ? island.x : positions[current].x;
       pick(index);
-      if(options.ignite) {
+      if(options.islandIgnition && index===challenge){
+        islandReveal={tier:options.islandIgnition,age:0,waiting:options.waiting};
+        viewedTier=Math.min(3,options.islandIgnition+1);
+        targetX=challengePos().x;focus=focusOf(challenge);
+        const src=beacons[islandReveal.tier-1].pos;
+        pan=src.x;current=-src.z/5.8;repaint();
+      }else if(options.ignite) {
         const fork=from===4 && selected===5 && completed===5;
         if(fork){
           const branch=stations[challenge];
@@ -368,12 +408,27 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
         }
       }
     },
-    hide(){finishSequence(); active=false; press=null; departure=null;},
+    hide(){finishIslandReveal();finishSequence(); active=false; press=null; departure=null;},
     select:pick,
     depart(callback){if(!departure){finishSequence(); press=null; center(selected); departure=callback;}},
     render(dt) {
-      time+=dt;
-      if(!sequence){
+      time+=dt;shellAge+=dt;
+      if(islandReveal){
+        const cue=islandReveal;
+        if(!cue.waiting?.()){
+          cue.age+=dt;
+          const a=beacons[cue.tier-1].pos,b=beacons[Math.min(2,cue.tier)].pos;
+          const t=THREE.MathUtils.smoothstep(cue.age,.38,1.46);
+          pan=THREE.MathUtils.lerp(a.x,b.x,t);
+          current=-THREE.MathUtils.lerp(a.z,b.z,t)/5.8;
+          wave.visible=cue.age>.17&&cue.age<.88;
+          wave.position.copy(a);wave.position.y=.36;wave.material.color.setHex(0x9df3ff);
+          wave.material.opacity=Math.max(0,1-cue.age/.95);wave.scale.setScalar(.4+cue.age*2.3);
+          if(cue.tier<3)streak(1,a,b,t);
+          targets.splice(0,targets.length,...targets.filter(o=>!o.userData.tier));refreshIslands();
+          if(cue.age>1.58)finishIslandReveal();
+        }
+      }else if(!sequence){
         if(!press?.drag){
           const [x,z]=bound(targetX+vx*dt,-focus*5.8+vz*dt,false);
           targetX=x; focus=-z/5.8;
@@ -394,6 +449,16 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       const x=pan;
       camera.position.set(x+5,16,z+13); camera.lookAt(x,0,z+1.5);
       renderer.render(world,camera);
+      if(globalThis.__EMBER_DEV__===true && window.__emberDevIslandTrace){
+        const stage=beacons.map(b=>{
+          const p=b.sprite.getWorldPosition(new THREE.Vector3()).project(camera);
+          return {n:b.tier,crest:b.sprite.visible&&b.group.visible,lit:b.key?.startsWith('1:'),
+            hit:targets.includes(b.sprite),x:(p.x+1)*window.innerWidth/2,y:(1-p.y)*window.innerHeight/2};
+        });
+        const gateTarget=stations[challenge].sprite, g=gateTarget.position.clone().project(camera);
+        const gate={visible:gateTarget.visible,x:(g.x+1)*window.innerWidth/2,y:(1-g.y)*window.innerHeight/2};
+        window.__emberDevIslandTrace={stage,gate,tier:viewedTier,focused:selected===challenge,revealing:!!islandReveal};
+      }
       if(departure && zoom>=1.65) {const go=departure; active=false; press=null; departure=null; go();}
     }
   };

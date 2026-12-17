@@ -14,7 +14,7 @@ function buildPage(el, fallback, symbols) {
   const rows = [], actions = [];
   const heading = el.querySelector('.kit-heading h2, .social-head strong, .settings-title');
   const guide = el.querySelector('[data-canvas-guide]');
-  const field = { key: el.id + (el.dataset.page || ''), page: el.dataset.page, dock: map, title: text(heading) || fallback, rows, actions, locate:el.dataset.locate };
+  const field = { key: el.id + (el.dataset.page || ''), page: el.dataset.page, dock: map, challenge:el.dataset.challenge==='true', title: text(heading) || fallback, rows, actions, locate:el.dataset.locate };
   if (el.id === 'follow-modal') {
     const claim=el.querySelector('#follow-claim-btn'), close=el.querySelector('#follow-close-btn');
     field.follow={

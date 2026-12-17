@@ -170,7 +170,7 @@ let endlessMod=null;
 let profile;
 let returnFrom=0;
 let nextFocus=0;
-let freshBeacon=false;
+let freshBeacon=false, freshIslandTier=0;
 const supports=new Map();
 let icePool=null;
 let rubbleTime=0;
@@ -2429,13 +2429,13 @@ function endRun(won, withdrawn=false) {
   clearRunCheckpoint();
   const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
   const currentTier = daily ? (endlessMod?.tier || profile.selectedChallengeTier || 1) : 1;
-  const challengeWasLit = (profile.challengeClearedTier || 0) >= 1 || profile.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
   const {income,tickets,first,firstTierClear,tierFirstGold,endlessBonus,earnedStars,firstPerfect,perfectBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily,fenceHp,currentTier);
   const totalBattleSec = recordBattleTime(profile, runBattleSec);
-  const firstIslandLight=daily && !challengeWasLit && ((profile.challengeClearedTier || 0) >= 1 || profile.bestEndlessNight>=CHALLENGE_BEACON_STAGE);
+  const firstIslandLight=daily && firstTierClear && currentTier===1;
   if (daily) {
     // A direct retry can defer the island ceremony until the player next opens the map.
-    freshBeacon = profile.cleared>=5 && (firstIslandLight || (freshBeacon && returnFrom===OUTPOSTS.length));
+    freshBeacon=false;
+    if(firstTierClear)freshIslandTier=currentTier;
     nextFocus = profile.cleared >= 5 ? OUTPOSTS.length : Math.min(9,profile.cleared);
     returnFrom = nextFocus;
   } else {
@@ -3016,13 +3016,13 @@ async function openMap(initialPage = 'map', initialGroup = 'all', initialSupplyT
   panel.setDelayGuide(freshBeacon);
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars,{
     ...islandProgress(),
-    ignite:freshBeacon,
+    ignite:freshBeacon, islandIgnition:freshIslandTier,
     waiting:()=>!panel.onMap,
     done:()=>panel.setDelayGuide(false),
   });
   panel.show(initialPage, initialGroup, initialSupplyTab);
   submitMainlineStars();
-  freshBeacon=false;
+  freshBeacon=false;freshIslandTier=0;
 }
 document.getElementById('atlas-rank-btn').addEventListener('click', () => openRankModal(hasRankFeature() || tapRanks ? 'rank' : 'ach'));
 const SETTINGS_STORAGE_KEY = 'ember_watch_settings_1';
@@ -3117,7 +3117,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
     panels.effects.clear();
     resetAimGesture();
     setKeepScreenOn(false);
-    freshBeacon=false;
+    freshBeacon=false;freshIslandTier=0;
     daily=false;
     endlessMod=null;
     gameState='gameover';
@@ -3138,6 +3138,14 @@ if (globalThis.__EMBER_DEV__ !== false) {
     onApplyPreset: (kind) => {
       if (!profile) return;
       const next = makeDevPreset(kind==='fresh'?'fresh':'max');
+      if(kind.startsWith('tier')||kind.startsWith('reveal')||kind==='before-island'){
+        next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;
+      }
+      if(kind==='before-island')next.cleared=4;
+      if(kind.startsWith('reveal')){
+        next.challengeClearedTier=Number(kind.slice(-1))-1;next.selectedChallengeTier=next.challengeClearedTier+1;
+        next.bestEndlessNight=0;next.lastEndlessBonusDay='';
+      }
       if(kind.startsWith('tier')){
         next.challengeClearedTier=Number(kind.slice(-1));
         next.selectedChallengeTier=Math.min(3,next.challengeClearedTier+1);
@@ -3232,6 +3240,15 @@ if (globalThis.__EMBER_DEV__ !== false) {
         return;
       }
       if(kind==='fresh'){activePost=OUTPOSTS[0];WAVES=activePost.nights;setBattleRoute(activePost.id);startRun(0);return;}
+      if(kind==='before-island'){openMap('map');return;}
+      if(kind.startsWith('reveal')){
+        const tier=Number(kind.slice(-1));
+        daily=true;activePost=OUTPOSTS[2];
+        endlessMod=CHALLENGE_MODIFIERS.find(m=>m.tier===tier);
+        WAVES=createChallengeStages(endlessMod);setBattleRoute(activePost.id);startRun(WAVES.length-1);
+        // Go through the real challenge settlement in the sandbox before returning to the map.
+        endRun(true);return;
+      }
       if(kind==='wallet'){openMap('supply','all','recruit');return;}
       if(kind==='island'){nextFocus=OUTPOSTS.length;openMap('map');return;}
       if (['map','pack','supply'].includes(kind)) {

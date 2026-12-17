@@ -108,7 +108,7 @@ export function buildSandscape(world,positions) {
 
   // Carved snow shelves flank the river. The water sits below the bridge deck.
   const river=-17.4;
-  box(0x115070,0,-1.02,river,34,.1,13);
+  box(0x115070,2.0,-1.02,river,29.5,.1,13);
   for(let i=0;i<80;i++) {
     const x=rand()*22-11,z=river+rand()*9-4.5;
     round(i%7 ? 0x20698b : 0x73c1d2,x,-.92,z,.13+rand()*.88,.01,.024+rand()*.04,1,5);

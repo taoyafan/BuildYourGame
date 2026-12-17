@@ -41,7 +41,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   let clipTop = 0, clipBottom = 0;
 
   function type(size, weight = 400) {
-    g.font = style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
+    g.font = model?.challenge ? weight+' '+size+'px '+serif : style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
   }
   function label(value, x, y, color, size, weight, maxWidth) {
     type(size, weight);
@@ -204,11 +204,12 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const active = !row.disabled && (row.selected || row.focus);
     const primary = !row.disabled && (kind === 'primary' || kind === 'drawTen');
     const hot = !row.disabled && kind === 'fire';
+    const islandPrimary=primary&&model?.challenge;
     const secondary = kind === 'free' || kind === 'gift';
-    const border = row.disabled ? '#34474c' : hot ? '#ffb35e' : primary || active ? '#efc97e'
+    const border = islandPrimary?'#97e9f3':row.disabled ? '#34474c' : hot ? '#ffb35e' : primary || active ? '#efc97e'
       : kind === 'free' ? '#63c6b4' : kind === 'gift' ? '#a78349' : '#526563';
-    const color = row.disabled ? '#849696' : hot || primary ? '#35200c' : active || kind === 'gift' ? '#ffe3a6' : ink;
-    const paint = pressed ? '#56706b' : row.disabled ? '#16282e' :
+    const color = islandPrimary?'#11233f':row.disabled ? '#849696' : hot || primary ? '#35200c' : active || kind === 'gift' ? '#ffe3a6' : ink;
+    const paint = islandPrimary ? gradient(g,y,h,'#c0f4ff','#839fd2') : pressed ? '#56706b' : row.disabled ? '#16282e' :
       hot ? gradient(g,y,h,'#ffae53','#fb742f') :
       primary ? gradient(g,y,h,'#f9dfa0','#d8a551') :
       active ? gradient(g,y,h,'#465441','#303e34') :
