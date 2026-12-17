@@ -1,3 +1,4 @@
+import { captureFinisher, frameFinisher } from './finisher-camera.js';
 import { stationWatcher } from './watchers.js';
 import { interceptAllyShot, isFastWolf, POUNCE_HIT_Z, pounceRate, wolfLaneX } from './ally-aim.js';
 import { createCompositor } from './composite.js';
@@ -1021,7 +1022,8 @@ function startWolfDeath(w, knockDir, isGold = false, spear=null) {
     activeWolves.length <= 1 && !(piercingLesson && piercingLesson.targets.includes(w));
   if (isFinaleKill) {
     const first=!daily && activePost.id===1 && !profile.cleared;
-    finaleLens={target:w.visual.root,tip:spear?.pos?.clone(),axis:spear?.vel?.clone().normalize(),first};
+    finaleLens=captureFinisher(w.visual.root,spear?.vel,first);
+    if(finaleLens)finaleLens.duration=first&&spear?1.02:.82;
     finaleSlowTimer = first&&spear?1.02:.82;
     shakeIntensity = Math.max(shakeIntensity, 0.30);
     spawnBurst(new THREE.Vector3(w.x, 1.0, w.z), 0xffe296, 36);
@@ -3215,6 +3217,20 @@ if (globalThis.__EMBER_DEV__ !== false) {
     onUiPreview: (kind) => {
       resetDevScene();
       nextFocus=Math.min(OUTPOSTS.length-1,profile.cleared);
+      if(kind==='finisher'||kind==='finisher-boss'){
+        const boss=kind==='finisher-boss';
+        profile.cleared=boss?9:0;profile.weapon='spear';profile.frontPlan='';profile.party=[];profile.itemTraining={};
+        activePost=OUTPOSTS[boss?9:0];WAVES=activePost.nights;setBattleRoute(activePost.id);startRun(WAVES.length-1);
+        // An actual live spear hit through the battle loop, not an animation replay.
+        waveSpawnCursor=WAVES[waveIndex].spawns.length;
+        const wolf=spawnWolf({type:boss?'boss':'straight',x:boss?.9:-.54,startZ:boss?-8.9:-7.6,speed:0,hp:1});
+        const head=new THREE.Vector3(),body=new THREE.Vector3();
+        wolf.visual.root.updateWorldMatrix(true,true);wolf.visual.getHitCenters(head,body);
+        const launch=body.clone().add(new THREE.Vector3(boss?-1.2:1.3,.12,3.45));
+        const velocity=body.clone().sub(launch).normalize().multiplyScalar(29);velocity.y+=.7;
+        spawnSingleSpear(launch,velocity,true,{hold:0,pushed:new Set()});
+        return;
+      }
       if(kind==='fresh'){activePost=OUTPOSTS[0];WAVES=activePost.nights;setBattleRoute(activePost.id);startRun(0);return;}
       if(kind==='wallet'){openMap('supply','all','recruit');return;}
       if(kind==='island'){nextFocus=OUTPOSTS.length;openMap('map');return;}
@@ -3542,8 +3558,7 @@ function animateFrame(now) {
 
   // 相机轻微 FOV 拉伸 + 击杀脉冲 + 瞄准微倾 + 震动（竖屏自动加宽基础 FOV）
   const baseFov = getBaseFov();
-  const finaleZoom = finaleSlowTimer > 0 ? -13.5 * Math.min(1, finaleSlowTimer / 0.45) : 0;
-  const targetFov = (isCharging ? baseFov - chargeVal * 4.5 : baseFov) + fovPulse + finaleZoom;
+  const targetFov = (isCharging ? baseFov - chargeVal * 4.5 : baseFov) + fovPulse;
   camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 12);
   camera.updateProjectionMatrix();
 
@@ -3553,16 +3568,11 @@ function animateFrame(now) {
   camera.lookAt(pointerNDC.x * 3.0, 0.9 + pointerNDC.y * 0.65, -18);
 
   if(finaleSlowTimer>0 && finaleLens && gameState==='playing'){
-    const {target,tip,axis,first}=finaleLens,t=1-finaleSlowTimer/(first&&tip?1.02:.82);
-    const focus=target.position.clone().add(new THREE.Vector3(0,.88,0));
-    const side=first&&axis?new THREE.Vector3(-axis.x*.62+axis.z*.63,.15,-axis.z*.62-axis.x*.63):new THREE.Vector3(1.15,.13,1.62);
-    side.normalize().multiplyScalar((first?2.06:2.34)*(target.scale.x||1));
-    if(first&&tip)focus.lerp(tip,Math.max(0,.44-t*1.55));
-    const strength=THREE.MathUtils.smoothstep(t,0,.125)*(1-THREE.MathUtils.smoothstep(t,.77,1));
-    const q=camera.quaternion.clone();
-    camera.position.lerp(focus.clone().add(side),strength);camera.lookAt(focus);camera.quaternion.slerp(q,1-strength);
-    camera.fov=THREE.MathUtils.lerp(camera.fov,window.innerHeight>window.innerWidth?51:43,strength);camera.updateProjectionMatrix();
+    const observe=globalThis.__EMBER_DEV__===true&&isDevSandbox()&&Array.isArray(window.__emberDevFinisherFrames)
+      ? frame=>window.__emberDevFinisherFrames.push(frame):null;
+    frameFinisher(camera,finaleLens,1-finaleSlowTimer/finaleLens.duration,observe);
   }
+
   // 第一人称右手标枪姿态（竖屏略微内收，确保手机上清晰可见矛尖与弧形光锥起点）
   // 冷却期间播放右手向肩后取矛再举起的动作；箭袋空时手中无矛
   const visibleHeld = gameState === 'playing' && quiver > 0 && !(finaleLens&&finaleSlowTimer>.12);

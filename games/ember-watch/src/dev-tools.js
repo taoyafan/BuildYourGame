@@ -205,6 +205,8 @@ export function setupDevTools({
           <button class="dev-btn" data-check="wallet">07 补给 · 金币框与招募券</button>
           <button class="dev-btn" data-check="reward">08 结算 · 战报与奖励</button>
           <button class="dev-btn" data-check="training">09 第 6 据点 · 升级引导</button>
+          <button class="dev-btn" data-check="finisher">末击构图 · 首关</button>
+          <button class="dev-btn" data-check="finisher-boss">末击构图 · 狼王</button>
           <button class="dev-btn" data-check="torch">10 第 2 据点 1 夜 · 火把</button>
           <button class="dev-btn" data-check="torch2">11 第 2 据点 2 夜 · 火把</button>
           <button class="dev-btn" data-check="torch5">12 第 5 据点 1 夜 · 火把</button>

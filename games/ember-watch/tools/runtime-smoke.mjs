@@ -114,8 +114,8 @@ try{
    await quiet(settle);
    console.log('✓ '+kind);
  };
- for(const id of ['fresh','tier0','tier1','tier2','tier3','armor','camp','wallet','reward','training','torch','torch2','torch5','torch9']){
-   stage='验收存档 '+id;await open();if(id.startsWith('torch'))await evaluate('window.__emberDevTorchProbe=[]');await click('#dev-modal [data-check="'+id+'"]');
+ for(const id of ['fresh','tier0','tier1','tier2','tier3','armor','camp','wallet','reward','training','finisher','finisher-boss','torch','torch2','torch5','torch9']){
+   stage='验收存档 '+id;await open();if(id.startsWith('finisher'))await evaluate('window.__emberDevFinisherFrames=[]');if(id.startsWith('torch'))await evaluate('window.__emberDevTorchProbe=[]');await click('#dev-modal [data-check="'+id+'"]');
    await wait('#dev-modal.hidden');
    if(id.startsWith('tier')||id==='wallet')await wait('body.view-map');
    if(id==='wallet')await wait('.gacha-pull-row');
@@ -139,6 +139,15 @@ try{
        if(second.kills!==3)fail('第二组三狼未清：'+JSON.stringify(second));
        console.log('同夜第二投：命中 '+second.hits+'，击杀 '+second.kills);
      }
+   }
+   if(id.startsWith('finisher')){
+     await until(()=>evaluate('window.__emberDevFinisherFrames.length>=4'),'竖屏末击特写');
+     const frames=await evaluate('window.__emberDevFinisherFrames');
+     const sizes=frames.map(f=>Math.max(f.width,f.height));
+     const edges=frames.map(f=>f.maxEdge);
+     const min=Math.min(...sizes),max=Math.max(...sizes),edge=Math.max(...edges);
+     console.log(id+' 特写',JSON.stringify({min,max,edge,frames:frames.length,aspect:frames[0].aspect}));
+     if(min<.58||max>.70||edge>.72||frames[0].aspect>=1)fail('末击主体比例或越界不合格');
    }
    if(id==='fresh' && await evaluate("localStorage.getItem('ember_watch_expedition_1')")!==stored)
      fail('白板试用写入了真实进度');
