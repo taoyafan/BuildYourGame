@@ -42,13 +42,13 @@ export function iconAt(g, id, cx, cy, size, category) {
 // The camp and the collector unlock use the same painted location and wagon art.
 export function campWagon(g,x,y,size=76){ iconAt(g,'wagon',x,y,size); }
 
-export function campBackdrop(g,left,y,w,height=65){
+export function campBackdrop(g,left,y,w,height=65,{stars=true}={}){
   const expanded=height>110;
   const ground=y+(expanded?height*.77:height-6), tall=expanded?2.5:1;
   g.save();
   box(g,left,y,w,height,10,gradient(g,y-10,height+5,'#101c34','#41698a'));
   g.clip();
-  for(let j=0;j<26;j++){
+  for(let j=0;stars&&j<26;j++){
     g.fillStyle=j%4?'#9cbcd8':'#fff2d0';
     g.fillRect(left+(j*43)%w,y+2+(j*13)%26*tall,1.3,1.3);
   }

@@ -13,7 +13,7 @@ const SPECS={
   knockback:['signal',0xe0bdff,'震退 · 打断扑击与呼援'],
   blast:['strike',0xffb862,'范围 · 命中爆开火焰'],
   magnet:['loot',0x8df1ee,'收集 · 同时吸回附近晶石'],
-  lance:['strike',0xffd079,'破甲 · 直穿正面甲板'],
+  lance:['armor',0xffd079,'破甲 · 正面命中不受甲板减伤'],
   arbalest:['strike',0xffe29d,'支援 · 自动瞄准披甲兽'],
   collector:['delivery',0xffd68a,'经营 · 进营额外带回晶石'],
   frost_pool:['field',0x9cdfff,'防线 · 减缓穿过霜池的狼'],
@@ -127,7 +127,9 @@ export function createUnlockShowcase(id) {
   const screen=new THREE.Vector2(),oldPort=new THREE.Vector4(),oldScissor=new THREE.Vector4();
   const sparkPaint=sceneDressing(stage,accent);
   const left=vec(-2.05,.34,.49), hitPoint=vec(1.43,.47,-.14);
-  const baseRing=pedestal(stage,left.x,left.z,accent);
+  const armorDemo=kind==='armor';
+  const baseRing=armorDemo?null:pedestal(stage,left.x,left.z,accent);
+  const armorAim=vec(0,0,0),armorRay=vec(0,0,0),armorTail=vec(0,0,0);
   const frostDemo=id==='frost_hunter', frostHit=1.26, frostSprint=1.38, frostSlow=.17;
   const frostTrail=[];
   if(frostDemo){
@@ -189,10 +191,10 @@ export function createUnlockShowcase(id) {
       volley.push({unit,shot,from:vec(x,1.04,z),target:vec(1.42+i*.64,.68,-.1+i*.29)});
     }
   }
-  if(kind==='strike' || id==='knockback'){
+  if(kind==='strike' || armorDemo || id==='knockback'){
     product=stagedModel(id==='torch_thrower'?createTorchMesh():id==='frost_hunter'||id==='arbalest'?createFrostSpearMesh():createSpearMesh({charged:true}));
     if(id==='blast') igniteSpearMesh(product);
-    if(id==='lance' || id==='blast' || id==='knockback'){
+    if(id==='blast' || id==='knockback'){
       prop=stagedModel(createSpearMesh({charged:true}));
       if(id==='blast') igniteSpearMesh(prop);
       prop.position.set(left.x,.92,left.z);prop.rotation.set(-.49,.62,.21);prop.scale.setScalar(1.26);
@@ -208,7 +210,7 @@ export function createUnlockShowcase(id) {
       gems.push({gem,p});
     }
   } else {
-    const count=kind==='field'||id==='frost_hunter'||id==='arbalest'?2:3;
+    const count=armorDemo?1:kind==='field'||id==='frost_hunter'||id==='arbalest'?2:3;
     const armored=id==='lance'||id==='arbalest';
     for(let i=0;i<count;i++){
       const visual=createProceduralWolf({style:'shadow',variant:armored&&i===0?'elite':'normal',enableEyeLight:false});
@@ -228,7 +230,7 @@ export function createUnlockShowcase(id) {
     emitAt.copy(w.visual.root.position);emitAt.y=.85; effectTime=age;
     addWave(emitAt,.85+(id==='blast'?1.05:.38));
   }
-  const tour=kind==='loot'?2.95:3.18;
+  const tour=armorDemo?4.6:kind==='loot'?2.95:3.18;
   function reset(){
     age=0; cast=false; hits=0; effectTime=-4;
     for(const {visual} of wolves){
@@ -255,7 +257,7 @@ export function createUnlockShowcase(id) {
     for(let i=waves.length-1;i>=0;i--){
       if(!waves[i].update(dt)){waves[i].dispose();waves.splice(i,1);}
     }
-    baseRing.material.opacity=.33+.13*Math.sin(age*4.6);
+    if(baseRing)baseRing.material.opacity=.33+.13*Math.sin(age*4.6);
     actor?.update(dt,age);
     const force=kind==='signal'||kind==='field', contact=kind==='field'?1.02:1.26;
     if(!cast && age>=.53 && (actor || kind==='signal')){
@@ -263,7 +265,36 @@ export function createUnlockShowcase(id) {
       if(id==='drummer') addWave(actor.root.position,3.95,0xffd08a);
     }
     const individual=id==='arbalest';
-    if(product){
+    if(armorDemo){
+      const w=wolves[0], piercing=age>=2.3, phase=age%2.3, hit=phase>=1.11, after=Math.max(0,phase-1.11);
+      w.visual.root.position.set(.88+Math.sin(Math.min(1,after*5)*Math.PI)*.075,0,0);
+      w.visual.root.rotation.y=-1.32;
+      w.visual.update(dt,'idle');
+      w.visual.setFlash(hit?Math.max(0,(piercing?.76:.29)-after*3):0);
+      w.visual.attachNode.updateWorldMatrix(true,false);
+      armorAim.set(0,.15,.235);w.visual.attachNode.localToWorld(armorAim);
+      armorRay.copy(armorAim).sub(fireFrom).normalize();
+      // compare contact at the same point; place the spear origin behind its tip.
+      armorTail.copy(armorAim).addScaledVector(armorRay,-.86);
+      if(!hit) travel(product,fireFrom,armorTail,(phase-.53)/.58,.18);
+      else {
+        product.visible=after<.34;
+        product.position.copy(armorTail).addScaledVector(armorRay,after*(piercing?4.8:-2.1));
+        if(!piercing)product.position.y-=after*1.15;
+        v.copy(product.position).add(armorRay);product.lookAt(v);
+        if(!piercing)product.rotateY(-after*3.4);
+      }
+      for(const [i,{s}] of shards.entries()){
+        s.visible=hit && after<.22 && i<(piercing?3:5);
+        if(!s.visible)continue;
+        const u=after/.22;
+        s.position.copy(armorAim);
+        s.position.x+=(piercing?1:-1)*u*(.13+.20*(i%2));
+        s.position.y+=(.13+(i%3)*.09)*Math.sin(u*Math.PI*.75);
+        s.position.z+=(i-2)*.10*u;
+        s.scale.setScalar(Math.max(.04,(1-u)*.5));
+      }
+    }else if(product){
       const second=individual && age>=1.59;
       if(second && age-dt<1.59) actor?.triggerThrow();
       const w=wolves[second?1:0];
@@ -288,7 +319,7 @@ export function createUnlockShowcase(id) {
         barrier.root.position.z+=.15-BARRICADE_CONFIG.z;
       }
     }
-    for(const [i,w] of wolves.entries()){
+    for(const [i,w] of armorDemo?[]:wolves.entries()){
       const root=w.visual.root;
       if(frostDemo){
         // Watch the back-lane wolf sprint in, then keep running much more slowly after impact.
@@ -344,7 +375,7 @@ export function createUnlockShowcase(id) {
       if(prop){prop.position.y=1.12+.08*Math.sin(age*5);prop.rotation.y=.39+.15*Math.sin(age*2.5);}
       if(age>1.87 && hits===0){hits=1;effectTime=age;emitAt.copy(arrive);addWave(arrive,.84);}
     }
-    for(const [i,{s,tag}] of shards.entries()){
+    for(const [i,{s,tag}] of armorDemo?[]:shards.entries()){
       const k=(age-effectTime)/.69;
       s.visible=k>=0&&k<1;
       if(!s.visible) continue;
@@ -365,13 +396,19 @@ export function createUnlockShowcase(id) {
 
   return {
     update,
+    armorReadout:armorDemo?()=>{const piercing=age>=2.3;return {piercing,damage:age%2.3<1.11?0:piercing?2:1};}:null,
     render(renderer,rect){
       if(disposed || !rect || rect.w<2 || rect.h<2) return;
       renderer.getSize(screen);
-      const aspect=rect.w/rect.h, halfH=Math.max(2.38,3.55/aspect);
+      const aspect=rect.w/rect.h, halfH=armorDemo?Math.max(1.85,2.55/aspect):Math.max(2.38,3.55/aspect);
       camera.left=-halfH*aspect; camera.right=halfH*aspect; camera.top=halfH; camera.bottom=-halfH;
-      camera.position.set(1.75+Math.sin(age*.95)*.4,3.75,8.25);
-      camera.lookAt(0,.76,0);
+      if(armorDemo){
+        camera.position.set(-2.5,2.25,7.8);
+        camera.lookAt(.04,1.0,0);
+      }else{
+        camera.position.set(1.75+Math.sin(age*.95)*.4,3.75,8.25);
+        camera.lookAt(0,.76,0);
+      }
       camera.updateProjectionMatrix();
       renderer.getViewport(oldPort); renderer.getScissor(oldScissor);
       const wasScissor=renderer.getScissorTest(), oldClear=renderer.autoClear;

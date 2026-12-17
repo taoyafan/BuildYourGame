@@ -850,7 +850,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   function paintCampDelivery(rect,income){
     const t=((performance.now()-campDeliveryStart)/1000)%3.9;
     const {x,y,w,h}=rect;
-    const {ground,fireX}=campBackdrop(g,x,y,w,h);
+    const {ground,fireX}=campBackdrop(g,x,y,w,h,{stars:false});
     const carSize=Math.min(106,w*.30);
     const ratio=Math.max(0,Math.min(1,(t-.34)/1.46));
     const travel=ratio*ratio*(3-2*ratio);
@@ -863,9 +863,6 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const cx=carX-carSize*.67+Math.sin(t*17)*(arrived?0:1.8);
     iconAt(g,'collector',cx,carY-8,Math.min(68,carSize*.72),'同伴');
     campWagon(g,carX,carY,carSize);
-    for(const [dx,dy,size] of [[-.16,-.07,15],[.02,-.13,20],[.15,-.06,16]]) {
-      gem(g,carX+dx*carSize,carY+dy*carSize,size);
-    }
     const balanceX=x+w*.62, balanceY=y+Math.max(44,h*.22);
     const spring=arrived?Math.sin(Math.min(1,(t-1.8)*3)*Math.PI)*5:0;
     box(g,balanceX-47,balanceY-16,94,32,8,'#142c3e','#86b9d1');
@@ -873,8 +870,10 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     g.textAlign='center';
     label(String(12+(arrived?income:0)),balanceX+9,balanceY+7-spring,'#ffe3ab',20,800,45);
     if(arrived){
-      box(g,balanceX+51,balanceY-13-spring,51,26,7,'#15383f','#7bd4bc');
-      label('+'+income,balanceX+77,balanceY+5-spring,'#adf8df',15,800,45);
+      const lift=16*Math.min(1,(t-1.8)*1.8);
+      const gainX=Math.min(x+w-28,fireX-10), gainY=carY-carSize*.42-lift;
+      box(g,gainX-23,gainY-15,46,25,7,'#15383f','#7bd4bc');
+      label('+'+income,gainX,gainY+3,'#adf8df',15,800,42);
     }
     g.restore();
     animation=requestAnimationFrame(paint);
@@ -911,6 +910,18 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       box(g,rect.x,rect.y,rect.w,rect.h,10,'#fff');
       g.restore();
       showcaseRect=rect;
+      if(data.armorReadout){
+        const {piercing,damage}=data.armorReadout();
+        const cx=rect.x+rect.w*.58, top=rect.y+Math.max(37,rect.h*.19), cardW=Math.min(164,rect.w*.65);
+        const color=piercing?'#f6c175':'#a9c3d9';
+        box(g,cx-cardW/2,top,cardW,46,7,'#172a3a',color);
+        g.textAlign='center';
+        label(piercing?'贯甲矛':'微光标枪',cx,top+17,'#fff0d4',13,780,cardW-12);
+        for(let i=0;i<5;i++)box(g,cx-60+i*17,top+29,13,7,1,i>=5-damage?'#425166':'#e39b6b');
+        if(damage)label('−'+damage,cx+47,top+36,color,14,850,28);
+        g.textAlign='left';
+        animation=requestAnimationFrame(paint);
+      }
     } else {
       box(g,rect.x,rect.y,rect.w,rect.h,10,gradient(g,rect.y,rect.h,'#304860','#111e2a'));
       iconAt(g,data.itemId,width/2,rect.y+rect.h*.49,Math.min(132,rect.h*.72));

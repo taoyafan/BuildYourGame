@@ -185,7 +185,8 @@ export function setupDevTools({
         <div class="dev-row">
           <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
           <button class="dev-btn" data-check="max">全解锁 · 完整配队与地图</button>
-          <button class="dev-btn" data-check="armory-audit">军需与第十据点奖励</button>
+          <button class="dev-btn" data-check="lance-demo">贯甲矛 · 正面破甲</button>
+          <button class="dev-btn" data-check="collector-return">晶石采集员 · 小车归营</button>
         </div>
       </div>
       <div class="dev-sec">
@@ -272,6 +273,7 @@ export function setupDevTools({
         onApplyPreset(id);modal.classList.add('hidden');
         if(id==='beacon-first')onJumpResult(0);
         else if(id==='first-branch')onJumpResult(4);
+        else if(id==='lance-demo')onJumpResult(6);
         else if(id==='collector-return')onJumpResult(7);
         else if(id==='final-reward')onJumpResult(9);
         else if(id.startsWith('tier'))onUiPreview('island');

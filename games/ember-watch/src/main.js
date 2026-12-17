@@ -2239,7 +2239,7 @@ function presentUnlock(itemId,postId,onAccept) {
   let accepted=false;
   const card={
     key:'unlock-showcase',title:'新军备解锁',
-    showcase:{name:ITEM_NAMES[itemId], detail:showcaseDetail(itemId), itemId, postId, campDelivery, live:Boolean(unlockPreview)},
+    showcase:{name:ITEM_NAMES[itemId], detail:showcaseDetail(itemId), itemId, postId, campDelivery, armorReadout:unlockPreview?.armorReadout, live:Boolean(unlockPreview)},
     actions:[{title:'收下',primary:true,retry:true,run:()=>{
       if(accepted) return;
       accepted=true;
