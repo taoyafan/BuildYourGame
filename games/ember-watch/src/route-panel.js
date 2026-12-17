@@ -143,7 +143,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
   }
   function syncSpotlight() {
     clearSpotlight();
-    if (panel.hidden || !p.guide || (delayGuide && page === 'map')) return;
+    if (panel.hidden || (!p.guide && (p.cleared<6||p.upgradeGuideDone)) || (delayGuide && page === 'map')) return;
     const g = p.guide;
     guideFrame = requestAnimationFrame(() => {
       guideFrame = 0;
@@ -420,9 +420,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         : `首通奖励：+${mod.firstGold} 金币 · +${mod.firstTickets} 招募券${curTier < CHALLENGE_MAX_TIER ? ` · 解锁 ${curTier + 1} 阶` : ''}`;
       element(panel, 'p', tierReward + bonus, 'route-reward');
       const nav = element(panel, 'div', '', 'route-nav');
-      button(nav, '‹', () => { p.selectedChallengeTier = Math.max(1, curTier - 1); saveExpedition(p); render(); }, 'step', curTier <= 1).setAttribute('aria-label', '上一难度阶');
       button(nav, clearedThis ? '再次挑战' : `出征 ${curTier} 阶`, () => begin(true), 'march', p.cleared >= 7 && !p.armory.length);
-      button(nav, '›', () => { p.selectedChallengeTier = Math.min(unlockedTier, curTier + 1); saveExpedition(p); render(); }, 'step', curTier >= unlockedTier).setAttribute('aria-label', '下一难度阶');
       const tabs = element(panel, 'div', '', 'kit-tabs');
       const pack=button(tabs, '配队', () => changePage('pack'));
       pack.dataset.guide='open-pack';
@@ -849,7 +847,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       } else {
         button(
           pullRow,
-          poolStatus.allOwned ? '已集齐' : `单抽 ${RECRUIT_SINGLE_COST} 券`,
+          poolStatus.allOwned ? '已集齐' : `${RECRUIT_SINGLE_COST} 券 1抽`,
           () => runRecruit('ticket1'),
           'gacha-pull-btn',
           poolStatus.allOwned || p.tickets < RECRUIT_SINGLE_COST
@@ -857,7 +855,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       }
       button(
         pullRow,
-        poolStatus.allOwned ? '已集齐' : `10 连抽 ${RECRUIT_TEN_COST} 券`,
+        poolStatus.allOwned ? '已集齐' : `${RECRUIT_TEN_COST} 券 10连抽`,
         () => runRecruit('ticket10'),
         'gacha-pull-btn main-ten',
         poolStatus.allOwned || p.tickets < RECRUIT_TEN_COST

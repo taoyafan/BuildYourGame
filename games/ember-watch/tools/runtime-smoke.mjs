@@ -86,11 +86,26 @@ try{
  await send('Runtime.enable');await send('Page.enable');await send('Log.enable');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+   window.__smokeMarks={};
+   const tag=(proto)=>{
+     if(!proto)return;
+     const draw=proto.fillText;
+     proto.fillText=function(text,x,y,...rest){
+       const t=this.getTransform(), w=this.canvas.width, h=this.canvas.height;
+       if(w>=390&&h>=600&&(text==='?'&&this.fillStyle==='#d9f1ff'||text==='营地利息'||text==='营地'||text==='装备永久升级已开放！'))
+         window.__smokeMarks[text]=[390*(x*t.a+y*t.c+t.e)/w,844*(x*t.b+y*t.d+t.f)/h];
+       return draw.call(this,text,x,y,...rest);
+     };
+   };
+   tag(window.CanvasRenderingContext2D?.prototype);tag(window.OffscreenCanvasRenderingContext2D?.prototype);
+ `});
  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
  await wait('canvas');await wait('#dev-badge');
  await click('#dev-badge');await wait('#dev-modal input');
  await evaluate(`(()=>{document.querySelector('#dev-modal input').value=${JSON.stringify(process.env.EMBER_DEV_CODE||'ew')};document.querySelector('#dev-modal [data-ok]').click();})()`);
  await wait('#dev-modal [data-check="tier0"]');await click('#dev-modal [data-check="tier0"]');
+ const stored=await evaluate("localStorage.getItem('ember_watch_expedition_1')");
  const open=async()=>{if(!await exists('#dev-modal:not(.hidden) [data-ui]'))await click('#dev-badge');await wait('#dev-modal:not(.hidden) [data-ui]');};
  const route=async(kind,settle)=>{
    stage=kind;await open();await click('#dev-modal [data-ui="'+kind+'"]');
@@ -99,12 +114,29 @@ try{
    await quiet(settle);
    console.log('✓ '+kind);
  };
- for(const id of ['tier0','tier1','tier2','tier3','armor','camp','wallet','reward','training','torch']){
-   stage='验收存档 '+id;await open();await click('#dev-modal [data-check="'+id+'"]');
+ for(const id of ['fresh','tier0','tier1','tier2','tier3','armor','camp','wallet','reward','training','torch']){
+   stage='验收存档 '+id;await open();if(id==='torch')await evaluate('window.__emberDevTorchProbe=[]');await click('#dev-modal [data-check="'+id+'"]');
    await wait('#dev-modal.hidden');
    if(id.startsWith('tier')||id==='wallet')await wait('body.view-map');
    if(id==='wallet')await wait('.gacha-pull-row');
-   await quiet(530);console.log('✓ '+stage);
+   await quiet(530);
+   if(id==='camp'){
+     const q=await evaluate("window.__smokeMarks['?']");
+     if(!q)fail('营地 ? 未绘制');
+     const [x,y0]=q,y=y0-4;console.log('利息入口坐标',q);
+     await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+     await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+     await until(()=>evaluate("Boolean(window.__smokeMarks['营地利息'])"),'利息说明弹层');
+   }
+   if(id==='torch'){
+     await until(()=>evaluate("window.__emberDevTorchProbe.length>0"),'玩家不干预的火把首投');
+     const first=await evaluate('window.__emberDevTorchProbe[0]');
+     if(first.kills<2)fail('火把首投未击杀两只：'+JSON.stringify(first));
+     console.log('首投命中 '+first.hits+'，击杀 '+first.kills);
+   }
+   if(id==='fresh' && await evaluate("localStorage.getItem('ember_watch_expedition_1')")!==stored)
+     fail('白板试用写入了真实进度');
+   console.log('✓ '+stage);
  }
  await route('map',850);await route('pack',700);await route('supply',700);
  await route('camp',950);

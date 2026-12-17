@@ -219,7 +219,7 @@ export function createScore() {
    dry.gain.cancelScheduledValues(now);space.gain.cancelScheduledValues(now);
    dry.gain.setTargetAtTime(.16,now,.025);
    space.gain.setTargetAtTime(.028,now,.040);
-   const sceneGain=scene==='camp'?1.48:scene==='battle'?1.28:scene==='boss'?1.18:1.29;
+   const sceneGain=scene==='camp'?1.91:scene==='battle'?1.61:scene==='boss'?1.46:1.49;
    dry.gain.setTargetAtTime(sceneGain,now+.11,.055);
    space.gain.setTargetAtTime(.46*sceneGain,now+.11,.11);
    if(scene==='victory'||scene==='defeat'){result(scene,now+.10);return;}

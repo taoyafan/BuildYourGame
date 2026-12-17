@@ -217,14 +217,15 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     box(g,x+.5,y+.5,w-1,h-1,kind === 'tab' ? 5 : 7,paint,border);
     const arrow = kind === 'step';
     g.textAlign='center';
-    const ticket=/^(单抽|10 连抽) \d+ 券$/.test(title);
+    const ticket=/^(\d+) 券 (1抽|10连抽)$/.exec(title);
     if(ticket){
-      title=title.replace(/ 券$/,'');type(14,650);
-      const width=Math.min(w-33,g.measureText(title).width);
-      recruitTicketAt(g,x+w/2-width/2-7,y+h/2,16);
-    }
-    label(title,x+w/2+(ticket?8:0),y+h/2+(arrow ? 7 : 5),pressed ? ink : color,
-      arrow ? 25 : kind === 'drawTen' || secondary ? 14 : primary || hot ? buttonSize+2 : kind === 'tab' ? buttonSize-1 : buttonSize,650,w-(ticket?28:10));
+      const middle=x+w/2;
+      recruitTicketAt(g,middle-34,y+h/2,16);
+      label(ticket[1]+' 券',middle-12,y+h/2+5,color,13,750,28);
+      label(ticket[2],middle+23,y+h/2+5,color,13,760,48);
+    }else
+    label(title,x+w/2,y+h/2+(arrow ? 7 : 5),pressed ? ink : color,
+      arrow ? 25 : kind === 'drawTen' || secondary ? 14 : primary || hot ? buttonSize+2 : kind === 'tab' ? buttonSize-1 : buttonSize,650,w-10);
     g.textAlign='left';
     if (row.dot) redDot(x+w-10,y+9);
     if (scrolls) register(row,x,y,w,h);
@@ -802,6 +803,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     if (row.caption) return {row,h:row.link ? 32 : 23};
     if (row.damage) return {row,h:43};
     if(row.buildGuide) return {row,h:65};
+    if(row.trainingActions)return {row,h:47};
     if(row.buildTraining){type(12);const lines=wrap(g,row.nextLabel,inner-56,offerTokens);return {row,lines,h:60+16*lines.length+(row.flash?18:0)};}
     if(row.buildChoices) return {row,h:139};
     if(row.buildBasic){type(12);const lines=wrap(g,row.detail,inner-64,offerTokens);return {row,lines,h:35+16*lines.length};}
@@ -1165,6 +1167,9 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
             box(g,x-12,cy-13,24,26,5,'#101f2b','#637c84');
             iconAt(g,id,x,cy,23);
           });
+        } else if(row.trainingActions){
+          const a=row.buttons, w=(inner-(a.length-1)*8)/a.length;
+          a.forEach((action,i)=>button(action,left+i*(w+8),cursor+1,w,39,action.primary?'primary':'normal',action.title,true));
         } else if (row.buildTraining) {
           const pressed=gesture?.target===row.run && !gesture.drag;
           box(g,left+.5,cursor+1,inner-1,h-2,10,gradient(g,cursor,h,'#263447','#172434'),row.flash?'#f1c76e':'#59758d');

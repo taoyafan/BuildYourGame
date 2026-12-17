@@ -31,32 +31,24 @@ function buildPage(el, fallback, symbols) {
   if (el.id === 'build-detail-modal' && el.buildDiagram) {
     const data=el.buildDiagram;
     if (data.training) field.balance = data.training.gold + ' 金币';
-    rows.push({buildGuide:true,icon:data.icon,role:data.role,condition:data.condition,basics:data.basics});
-    if(data.upgrades.length) rows.push({section:true,title:'营地基础强化'},...data.upgrades.map(row=>({buildBasic:true,...row})));
-    rows.push({buildChoices:true,unit:data.unit,icon:data.icon,choices:data.choices});
-    if(data.combos.length) rows.push({section:true,title:'可刷出的联动 · 需在营地买下'},...data.combos.map(row=>({buildLink:true,...row})));
     if(data.training) {
       const tr=data.training;
       rows.push({buildTraining:true,level:tr.level,max:tr.max,nextLabel:tr.nextLabel,flash:tr.flash,showAll:tr.showAll,run:tr.toggleAll});
       if(tr.showAll) {
-        field.revealBottom=true;
+        field.revealBottom=false;
         for (const m of tr.milestones) {
           rows.push({buildBasic:true,icon:data.icon,title:m.title+(m.active?' · 已激活':''),detail:m.detail,done:m.active});
         }
       }
-      actions.push({
-        title: tr.price ? `升级（${tr.price} 金币）` : '已满级',
-        primary: Boolean(tr.price && !tr.disabled),
-        disabled: tr.disabled,
-        run: tr.run,
-      });
-      if (tr.reset) {
-        actions.push({
-          title: `重置（+${tr.refundAmount} 金）`,
-          run: tr.reset,
-        });
-      }
+      rows.splice(1,0,{trainingActions:true,buttons:[
+        {title:tr.price?'升级（'+tr.price+' 金币）':'已满级',primary:true,disabled:tr.disabled,run:tr.run},
+        ...(tr.reset?[{title:'重置（+'+tr.refundAmount+' 金）',run:tr.reset}]:[])
+      ]});
     }
+    rows.push({buildGuide:true,icon:data.icon,role:data.role,condition:data.condition,basics:data.basics});
+    if(data.upgrades.length) rows.push({section:true,title:'营地基础强化'},...data.upgrades.map(row=>({buildBasic:true,...row})));
+    rows.push({buildChoices:true,unit:data.unit,icon:data.icon,choices:data.choices});
+    if(data.combos.length) rows.push({section:true,title:'可刷出的联动 · 需在营地买下'},...data.combos.map(row=>({buildLink:true,...row})));
     const close=el.querySelector('.close-btn');
     actions.push({title:'关闭',run:()=>close.click()});
     return field;

@@ -127,32 +127,40 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     return {sprite,paint,target,shard,flame,base};
   });
   const beacons=Array.from({length:3},(_,n)=>{
-    const pos=island.clone().add(new THREE.Vector3(-1.82+n*1.75,0,1.54+(n===1?.34:0)));
+    const pos=island.clone().add(new THREE.Vector3(n===0?0:n===1?-1.9:-2.4,0,-n*5.1));
     const group=new THREE.Group(), tier=n+1;group.position.copy(pos);group.position.y=.54;
-    const deck=new THREE.Mesh(new THREE.CylinderGeometry(.47,.61,.29,6),baseMat);
+    const deck=new THREE.Mesh(new THREE.CylinderGeometry(.94,1.32,.76,7),baseMat);
+    deck.position.y=-.37;
+    const snow=new THREE.Mesh(new THREE.CylinderGeometry(.97,.95,.13,7),new THREE.MeshLambertMaterial({color:0xafa9cc}));
+    snow.position.y=.062;group.add(snow);
+    const road=new THREE.InstancedMesh(dotShape,amethyst,4);
+    const mat=new THREE.Matrix4();
+    for(let j=0;j<4;j++)road.setMatrixAt(j,mat.makeTranslation((n===2?.13:.38)*(j+1),.12,.72*(j+1)));
+    if(n>0)group.add(road);
     const lens=new THREE.Mesh(shardShape,amethyst);lens.position.y=.43;lens.scale.setScalar(.56);
     const glow=halo(violet);glow.position.y=.49;glow.scale.setScalar(.82);
     const {sprite,paint}=stationMarker(n,false);sprite.position.y=1.22;sprite.scale.multiplyScalar(.62);
     const target=new THREE.Mesh(targetShape,shardMat);target.visible=false;target.scale.setScalar(.50);target.position.y=.41;
     for(const hit of [sprite,target]){hit.userData.index=challenge;hit.userData.tier=tier;}
     group.add(deck,lens,glow,target,sprite);world.add(group);
-    return {group,glow,sprite,target,lens,paint,tier};
+    return {group,glow,sprite,target,lens,paint,tier,pos,road};
   });
-  let challengeCleared=0;
+  let challengeCleared=0, viewedTier=1;
   let current=0,focus=0,selected=0,active=false,press=null,zoom=1,departure=null;
   let completed=0,stars=[],challengeLit=false,challengeTried=false,time=0,sequence=null,pan=0;
   const last=()=>Math.min(completed,posts.length-1);
-  const focusOf=i=>i===challenge ? -island.z/5.8 : i;
+  const challengePos=()=>beacons[viewedTier-1].pos;
+  const focusOf=i=>i===challenge ? -challengePos().z/5.8 : i;
   let targetX=0, vx=0, vz=0;
   function center(i){
     focus=focusOf(i);
-    targetX=i===challenge?island.x:positions[i].x;
+    targetX=i===challenge?challengePos().x:positions[i].x;
     vx=vz=0;
   }
   // A rounded envelope around explored land. Only the camera can overscroll.
   function bound(x,z,drag){
     const near=3.25, far=-last()*5.8-3.25;
-    const minX=completed>=5?-5.1:-3.6, maxX=3.9, r=2.55;
+    const minX=completed>=5?-8.2:-3.6, maxX=3.9, r=2.55;
     const cx=THREE.MathUtils.clamp(x,minX+r,maxX-r);
     const cz=THREE.MathUtils.clamp(z,far+r,near-r);
     const len=Math.hypot(x-cx,z-cz);
@@ -164,6 +172,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     targets.length=0;
     stations.forEach(({sprite,paint,target,shard,flame,base},i)=>{
       const special=i===challenge;
+      if(special){sprite.visible=shard.visible=flame.visible=false;return;}
       const open=special ? completed>=5 : i<=completed;
       const lit=special ? challengeLit : i<completed;
       sprite.visible=open;
@@ -180,11 +189,12 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     for(const b of beacons){
       b.group.visible=completed>=5;
       const lit=b.tier<=challengeCleared, open=b.tier<=challengeCleared+1;
-      b.paint(lit,false,lit?1:0);b.lens.visible=open;b.glow.visible=open;
+      b.paint(lit,selected===challenge&&b.tier===viewedTier,lit?1:0);
+      b.sprite.material.opacity=open?1:.48;b.road.visible=open;b.lens.visible=open;b.glow.visible=open;
       b.glow.material.opacity=lit?.80:.22;
       if(b.group.visible&&open)targets.unshift(b.sprite,b.target);
     }
-    ring.position.copy(selected===challenge ? island : positions[selected]);
+    ring.position.copy(selected===challenge ? challengePos() : positions[selected]);
     ring.material.color.setHex(selected===challenge?0xdcb3ff:0xffdf84);
     if(selected===challenge) ring.position.y=.53;
   }
@@ -202,6 +212,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   function pick(i,tier=0) {
     finishSequence();
     selected=i===challenge && completed>=5 ? i : THREE.MathUtils.clamp(i,0,last());
+    if(selected===challenge&&tier)viewedTier=Math.min(challengeCleared+1,Math.max(1,tier));
     center(selected);
     repaint();
     onSelect(selected,tier);
@@ -330,6 +341,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       active=true; completed=cleared; stars=ratings; challengeLit=Boolean(options.challengeLit);
       challengeTried=challengeLit || Boolean(options.challengeTried);
       challengeCleared=options.challengeCleared||0;
+      viewedTier=Math.min(3,challengeCleared+1,Math.max(1,options.challengeTier||1));
       press=null; zoom=1; departure=null;
       wave.visible=spark.visible=false; ring.visible=true;
       const mainIgnition=options.ignite && from!==challenge;

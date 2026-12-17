@@ -638,7 +638,7 @@ let flameGate = null;
 let spikeBarricade = null;
 
 let hitstopTimer = 0;
-let finaleSlowTimer = 0;
+let finaleSlowTimer = 0, finaleLens=null;
 // One impact envelope per release, shared by the entire volley.
 function impact(shot,duration) {
   if(duration<=shot.hold) return;
@@ -1007,7 +1007,7 @@ function resultDamageRows() {
   })),...(headshots?[{note:true,title:'单局高光 · 精准爆头 '+headshots+' 次'}]:[])];
 }
 
-function startWolfDeath(w, knockDir, isGold = false) {
+function startWolfDeath(w, knockDir, isGold = false, spear=null) {
   const dx = knockDir ? knockDir.x : 0;
   const dz = knockDir ? knockDir.z : -1;
   const len = Math.hypot(dx, dz) || 1;
@@ -1020,7 +1020,9 @@ function startWolfDeath(w, knockDir, isGold = false) {
     WAVES[waveIndex] && waveSpawnCursor >= WAVES[waveIndex].spawns.length &&
     activeWolves.length <= 1 && !(piercingLesson && piercingLesson.targets.includes(w));
   if (isFinaleKill) {
-    finaleSlowTimer = 0.92;
+    const first=!daily && activePost.id===1 && !profile.cleared;
+    finaleLens={target:w.visual.root,tip:spear?.pos?.clone(),axis:spear?.vel?.clone().normalize(),first};
+    finaleSlowTimer = first&&spear?1.02:.82;
     shakeIntensity = Math.max(shakeIntensity, 0.30);
     spawnBurst(new THREE.Vector3(w.x, 1.0, w.z), 0xffe296, 36);
     triggerHaptic('heavy');
@@ -1742,8 +1744,12 @@ function renderShop(initialOffset) {
     waves: daily ? [] : WAVES, completed: waveIndex + 1,
     builds, threats, showThreats:threats.length?openThreats:null, shopLocked, shopLock,
     ...campIncomeText(lastCampBreakdown, showInterestTip),
-    showInterest:()=>panels.effects.toast(
-      `每存 ${INTEREST_STEP} 晶石 +${INTEREST_PER_STEP}（普通上限 +${INTEREST_MAX}）；金库另加 ${Math.round(BUILD.collector.interestRate*100)}%（上限 +${BUILD.collector.interestCap}）`),
+    showInterest:()=>{
+      const offset=panels.scrollOffset;
+      panels.show({key:'camp-interest',title:'营地利息',body:
+        '每存 '+INTEREST_STEP+' 晶石，过夜获得 '+INTEREST_PER_STEP+' 晶石（普通上限 '+INTEREST_MAX+'）。利息金库另加结余的 '+Math.round(BUILD.collector.interestRate*100)+'%（上限 '+BUILD.collector.interestCap+'）。',
+        actions:[{title:'返回营地',primary:true,run:()=>renderShop(offset)}]});
+    },
     rows, actions,
   });
 }
@@ -1936,6 +1942,8 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
       onWolfHurt(w);
     }
   }
+  if(globalThis.__EMBER_DEV__===true && fromTorch && activePost.id===2 && waveIndex===0 && isDevSandbox() && Array.isArray(window.__emberDevTorchProbe))
+    window.__emberDevTorchProbe.push({hits:hitList.length,kills:boomKills});
   if (fromTorch && evolution('torch_thrower','tar')) {
     const field=buildWave.burnZones;
     if (field.length>=3) field.shift().visual?.dispose();
@@ -2414,7 +2422,7 @@ function startRun(startWaveIdx = 0) {
 
 function endRun(won, withdrawn=false) {
   if(gameState!=='playing' && !(withdrawn && gameState==='shop')) return;
-  finaleSlowTimer = 0;
+  finaleSlowTimer = 0;finaleLens=null;
   clearRoundEvolutionVfx();
   clearRunCheckpoint();
   const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
@@ -2988,6 +2996,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
 function islandProgress(){
   return {
     challengeCleared:profile.challengeClearedTier||0,
+    challengeTier:profile.selectedChallengeTier||1,
     challengeLit:profile.bestEndlessNight>=CHALLENGE_BEACON_STAGE,
     challengeTried:profile.bestEndlessNight>0 || !!profile.lastEndlessBonusDay,
   };
@@ -3126,13 +3135,13 @@ if (globalThis.__EMBER_DEV__ !== false) {
     },
     onApplyPreset: (kind) => {
       if (!profile) return;
-      const next = makeDevPreset('max');
+      const next = makeDevPreset(kind==='fresh'?'fresh':'max');
       if(kind.startsWith('tier')){
         next.challengeClearedTier=Number(kind.slice(-1));
         next.selectedChallengeTier=Math.min(3,next.challengeClearedTier+1);
         next.bestEndlessNight=0;next.lastEndlessBonusDay='';
       }
-      if(kind==='training'){next.magnetHintDone=false;next.tool='hook';next.guide='';}
+      if(kind==='training'){next.magnetHintDone=false;next.upgradeGuideDone=false;next.cleared=5;next.tool='hook';next.guide='';}
       if(kind==='wallet'){next.tickets=99;next.lastDraw=beijingDay();next.supplyOwned=[];next.guide='';}
       Object.assign(profile, next);
       nextFocus = Math.min(9, profile.cleared);
@@ -3202,6 +3211,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
     onUiPreview: (kind) => {
       resetDevScene();
       nextFocus=Math.min(OUTPOSTS.length-1,profile.cleared);
+      if(kind==='fresh'){activePost=OUTPOSTS[0];WAVES=activePost.nights;setBattleRoute(activePost.id);startRun(0);return;}
       if(kind==='wallet'){openMap('supply','all','recruit');return;}
       if(kind==='island'){nextFocus=OUTPOSTS.length;openMap('map');return;}
       if (['map','pack','supply'].includes(kind)) {
@@ -3538,9 +3548,20 @@ function animateFrame(now) {
   camera.position.set(camBasePos.x + sx, camBasePos.y + sy, camBasePos.z);
   camera.lookAt(pointerNDC.x * 3.0, 0.9 + pointerNDC.y * 0.65, -18);
 
+  if(finaleSlowTimer>0 && finaleLens && gameState==='playing'){
+    const {target,tip,axis,first}=finaleLens,t=1-finaleSlowTimer/(first&&tip?1.02:.82);
+    const focus=target.position.clone().add(new THREE.Vector3(0,.88,0));
+    const side=first&&axis?new THREE.Vector3(-axis.x*.62+axis.z*.63,.15,-axis.z*.62-axis.x*.63):new THREE.Vector3(1.15,.13,1.62);
+    side.normalize().multiplyScalar((first?2.06:2.34)*(target.scale.x||1));
+    if(first&&tip)focus.lerp(tip,Math.max(0,.44-t*1.55));
+    const strength=THREE.MathUtils.smoothstep(t,0,.125)*(1-THREE.MathUtils.smoothstep(t,.77,1));
+    const q=camera.quaternion.clone();
+    camera.position.lerp(focus.clone().add(side),strength);camera.lookAt(focus);camera.quaternion.slerp(q,1-strength);
+    camera.fov=THREE.MathUtils.lerp(camera.fov,window.innerHeight>window.innerWidth?51:43,strength);camera.updateProjectionMatrix();
+  }
   // 第一人称右手标枪姿态（竖屏略微内收，确保手机上清晰可见矛尖与弧形光锥起点）
   // 冷却期间播放右手向肩后取矛再举起的动作；箭袋空时手中无矛
-  const visibleHeld = gameState === 'playing' && quiver > 0;
+  const visibleHeld = gameState === 'playing' && quiver > 0 && !(finaleLens&&finaleSlowTimer>.12);
   heldSpearPivot.visible = visibleHeld;
   if (visibleHeld) {
     const isPortrait = window.innerHeight > window.innerWidth;
@@ -4134,7 +4155,7 @@ function animateFrame(now) {
       if (b.kind === 'torch' && b.age <= 3.5) {
         const level=training('torch_thrower');
         const blastEvo = evolution('torch_thrower', 'blast');
-        const torchRadius = 2.1 + BUILD.torch_thrower.rangePerLevel * level + (blastEvo ? BUILD.torch_thrower.blastRadius : 0);
+        const torchRadius = (activePost.id===2 && !daily && waveIndex===0 ? 3.6 : 2.55) + BUILD.torch_thrower.rangePerLevel * level + (blastEvo ? BUILD.torch_thrower.blastRadius : 0);
         const torchCap = 3 + Number(level === 2) + (blastEvo ? BUILD.torch_thrower.blastTargets : 0);
         triggerFlameExplosion(new THREE.Vector3(b.pos.x, .3, b.pos.z), torchRadius, 1, true, torchCap);
       }
@@ -4268,7 +4289,7 @@ function animateFrame(now) {
           spawnBurst(hitPos, burstColor, isBigKill ? 34 : 22);
           spawnShards(hitPos, s.vel, isBigKill, isBigKill ? 9 : 6);
           shockwaves.push(createFlameShockwave(scene, new THREE.Vector3(w.x, 0.45, w.z), isBigKill ? 2.1 : 1.35));
-          startWolfDeath(w, s.vel, isBigKill);
+          startWolfDeath(w, s.vel, isBigKill,s);
           activeWolves.splice(j, 1);
 
           impact(s.shot,s.kills>=2 ? .12 : isAir ? .11 : isBigKill ? .09 : .04);

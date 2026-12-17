@@ -37,7 +37,7 @@ function osc(p) {
   return sine[n]+(sine[n+1]-sine[n])*(p-i);
 }
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-const volume=[.083,.047,.051,.041,.044];
+const volume=[.079,.058,.068,.059,.057];
 const attack=[.009,.012,.29,.28,.14];
 const release=[1.08,1.35,.54,.61,.48];
 const pans=[-.09,.30,.17,.05,-.26];
