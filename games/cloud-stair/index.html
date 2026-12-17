@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#203d3a">
 <title>踏云天梯</title>
-<!-- INLINE_STYLE -->
+<link rel="stylesheet" href="./ui.css">
 <main id="game" aria-label="踏云天梯">
   <div id="scene" aria-hidden="true"></div>
   <div id="vignette" aria-hidden="true"></div>
@@ -28,6 +28,20 @@
       <button type="button" class="cta" id="start">踏上天梯 <span aria-hidden="true">↑</span></button>
       <small>按住屏幕蓄力 · 松开迈步</small>
     </div>
+    <div id="revive" class="result" hidden>
+      <section class="result-card" aria-labelledby="revive-title">
+        <div class="chapter" id="revive-mark">差半步登云</div>
+        <h2 id="revive-title">原阶续命</h2>
+        <p id="revive-detail">已登至第 0 阶，选一种方式立即回到当前台阶继续攀登。</p>
+        <div class="revive-actions">
+          <button type="button" class="cta revive-btn" id="revive-comment">去评论区打卡复活<small>发完点卡片回来即续命（每局 1 次）</small></button>
+          <button type="button" class="cta revive-btn revive-btn-alt" id="revive-note">发笔记晒绝景复活<small>自动生成高清竖版明信片（每局 1 次）</small></button>
+          <button type="button" class="revive-btn revive-btn-soft" id="revive-follow">关注作者 · 每局多 1 次复活<small id="revive-follow-sub">点击右上角「···」关注作者后点击领取</small></button>
+        </div>
+        <p class="revive-tip" id="revive-tip" hidden></p>
+        <button type="button" class="revive-skip" id="revive-skip">暂不复活，查看结算</button>
+      </section>
+    </div>
     <div id="result" class="result" hidden>
       <section class="result-card" aria-labelledby="result-title">
         <div class="chapter" id="result-mark">云间一跤</div>
@@ -41,5 +55,5 @@
   </div>
   <noscript>请开启 JavaScript 后再开始攀登。</noscript>
 </main>
-<!-- INLINE_GAME -->
+<script src="./app.js" defer></script>
 </html>

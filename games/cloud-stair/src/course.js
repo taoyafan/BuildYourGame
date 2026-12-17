@@ -2,6 +2,8 @@ export const CHARGE_MS = 1040;
 export const MIN_STRIDE = 0.64;
 export const MAX_STRIDE = 5.65;
 export const CLOUD_GATE = 8;
+export const GUIDE_STEPS = 3;
+export const SLOPE = 0.38;
 
 // Alternating distances make repeating the previous successful hold unreliable.
 // Width changes only at legible boundaries; there is no hidden random correction.
@@ -25,7 +27,7 @@ const stair = (i, x, s) => {
   const depth = i === 0 ? 2.75 : gate ? 1.75 : i < 4 ? 1.69 : i < CLOUD_GATE ? 1.48 : i < 16 ? 1.24 : 1.02;
   const width = i === 0 ? 3.04 : gate ? 2.90 : i < CLOUD_GATE ? 2.28 : i < 16 ? 1.98 : 1.76;
   const perfect = i < 4 ? 0.32 : gate ? 0.27 : i < 16 ? 0.26 : 0.22;
-  return { i, x, s, depth, width, y: s * 0.38, perfect, gate };
+  return { i, x, s, depth, width, y: s * SLOPE, perfect, gate };
 };
 
 export function makeCourse() {
@@ -34,12 +36,40 @@ export function makeCourse() {
   return steps;
 }
 
-export function predict(from, step, charge) {
+export function predict(from, currentStep, nextStep, charge) {
   const s = from.s + strideFor(charge);
-  const offset = s - step.s;
-  const edge = step.depth * 0.5 - 0.04;
-  const kind = Math.abs(offset) <= edge
-    ? Math.abs(offset) <= step.perfect ? 'perfect' : 'land'
-    : offset < 0 ? 'short' : 'long';
-  return { kind, s, x: step.x, y: step.y, offset };
+  const nextOffset = s - nextStep.s;
+  const nextEdge = nextStep.depth * 0.5 - 0.04;
+  if (Math.abs(nextOffset) <= nextEdge) {
+    return {
+      kind: Math.abs(nextOffset) <= nextStep.perfect ? 'perfect' : 'land',
+      s,
+      x: nextStep.x,
+      y: nextStep.y,
+      offset: nextOffset,
+      stay: false,
+    };
+  }
+  const stayOffset = s - currentStep.s;
+  const stayEdge = currentStep.depth * 0.5 - 0.04;
+  if (Math.abs(stayOffset) <= stayEdge) {
+    return {
+      kind: 'stay',
+      s,
+      x: currentStep.x,
+      y: currentStep.y,
+      offset: stayOffset,
+      stay: true,
+    };
+  }
+  const span = Math.max(0.001, nextStep.s - currentStep.s);
+  const t = clamp((s - currentStep.s) / span, 0, 1);
+  return {
+    kind: nextOffset < 0 ? 'short' : 'long',
+    s,
+    x: mix(currentStep.x, nextStep.x, t),
+    y: s * SLOPE,
+    offset: nextOffset,
+    stay: false,
+  };
 }

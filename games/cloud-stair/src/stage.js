@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { CLOUD_GATE, clamp, ease, mix } from './course.js';
+import { CLOUD_GATE, GUIDE_STEPS, clamp, ease, mix } from './course.js';
 import { makeClimber } from './climber.js';
 import { makeScenery, stairMeshes } from './scenery.js';
 
@@ -114,13 +114,15 @@ export function createStage(mount, steps, kit) {
       shadow.position.set(point.x,on.y+.008,-point.s);
       shadow.visible=Math.abs(on.s-point.s)<on.depth*.48 && point.y>=on.y-.022 && !tumble;
       shadow.scale.setScalar(1-clamp((point.y-on.y)*.45,0,.42));
-      aim.visible=!!probable && !intro && !end;
-      if(probable){
-        aim.position.set(probable.x,probable.y+.022,-probable.s);
+      const showGuide = !!probable && !intro && !end && tile.i < GUIDE_STEPS;
+      aim.visible = showGuide;
+      if(showGuide){
+        const guideFade = tile.i === GUIDE_STEPS - 1 ? 0.55 : 1;
+        aim.position.set(probable.x, probable.y + .022, -probable.s);
         aim.scale.setScalar(.77 + charge*.4);
-        const onStone=probable.kind==='land'||probable.kind==='perfect';
-        aim.material.opacity=onStone?.95:.66;
-        aimBorder.material.opacity=onStone?.85:.51;
+        const onStone=probable.kind==='land'||probable.kind==='perfect'||probable.kind==='stay';
+        aim.material.opacity=(onStone?.95:.58)*guideFade;
+        aimBorder.material.opacity=(onStone?.85:.44)*guideFade;
       }
       focus.visible=!!next&&!intro&&!end&&!tumble;
       if(next){
@@ -175,6 +177,33 @@ export function createStage(mount, steps, kit) {
       renderer.render(scene,camera);
       if(!low&&time>2&&dt>.037&&dt<.17)poor+=Math.min(.1,dt);else poor=Math.max(0,poor-dt*.5);
       if(!low&&poor>1.05){low=true;renderer.shadowMap.enabled=false;scene.environment=null;resize();}
+    },
+    captureScenic() {
+      if (pausedGPU) return '';
+      const prevAim = aim.visible;
+      const prevFocus = focus.visible;
+      const prevPos = camera.position.clone();
+      const prevFov = camera.fov;
+      try {
+        aim.visible = false;
+        focus.visible = false;
+        camera.fov = Math.min(62, prevFov + 8);
+        camera.position.y -= 0.35;
+        camera.position.z += 0.9;
+        camera.lookAt(viewpoint.x, viewpoint.y + 0.65, viewpoint.z - 2.2);
+        camera.updateProjectionMatrix();
+        renderer.render(scene, camera);
+        return renderer.domElement.toDataURL('image/jpeg', 0.86);
+      } catch {
+        return '';
+      } finally {
+        aim.visible = prevAim;
+        focus.visible = prevFocus;
+        camera.position.copy(prevPos);
+        camera.fov = prevFov;
+        camera.updateProjectionMatrix();
+        camera.lookAt(viewpoint);
+      }
     },
   };
   return api;

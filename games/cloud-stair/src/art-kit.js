@@ -118,10 +118,9 @@ vArtP=position;
 }
 
 export async function loadArtKit() {
-  const array=Uint8Array.from(atob(__SHANMEN_KIT__), (char)=>char.charCodeAt(0));
   const [gltf, panorama]=await Promise.all([
-    new GLTFLoader().parseAsync(array.buffer,''),
-    textureFromImage('data:image/jpeg;base64,'+__JADE_PANORAMA__),
+    new GLTFLoader().loadAsync('./assets/shanmen-kit.glb'),
+    textureFromImage('./assets/sea-of-clouds.jpg'),
   ]);
   const texture=mineralMap(), lookup=new Map(), models=new Map();
   gltf.scene.traverse((o)=>{
