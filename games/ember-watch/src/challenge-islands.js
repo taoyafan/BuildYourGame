@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { textureCanvas } from './viewport.js';
 
-// West of the mainland snow mesh (its edge is x=-16), with a water gap around every island.
+// The three challenge clearings on the west bank of the mainland.
 export const challengePositions=[[-6.4,-24.15],[-8.5,-29.05],[-8.1,-34.2]];
 function cloudTexture(){
  const canvas=textureCanvas();canvas.width=canvas.height=128;

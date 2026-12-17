@@ -40,8 +40,8 @@ function glowTexture(violet=false) {
   const canvas=textureCanvas();
   canvas.width=canvas.height=96;
   const g=canvas.getContext('2d'), fill=g.createRadialGradient(48,48,0,48,48,48);
-  fill.addColorStop(0,violet?'#f5dcff':'#ffefaaff');
-  fill.addColorStop(.25,violet?'#b680ffb0':'#ffb83391');
+  fill.addColorStop(0,violet?'#f5dcffff':'#ffefaaff');
+  fill.addColorStop(.25,violet?'#b680ff91':'#ffb83391');
   fill.addColorStop(1,violet?'#793cff00':'#ff850000');
   g.fillStyle=fill; g.fillRect(0,0,96,96);
   const texture=new THREE.CanvasTexture(canvas);
@@ -94,6 +94,24 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   const dotShape=new THREE.CylinderGeometry(.095,.095,.045,6);
   const baseShape=new THREE.CylinderGeometry(.41,.53,.2,8);
   const baseMat=new THREE.MeshLambertMaterial({color:0x424362,toneMapped:false});
+  function beacon(parent,pos,baseHeight,cool=false){
+    const base=baseHeight===null?null:new THREE.Mesh(baseShape,baseMat);
+    if(base){base.position.copy(pos);base.position.y=baseHeight;parent.add(base);}
+    const shard=new THREE.Mesh(shardShape,cool?amethyst:shardMat);
+    shard.position.copy(pos); shard.position.y=(baseHeight??1.67)+.59;
+    shard.scale.y=1.68;
+    const flame=halo(cool?violet:glow);
+    flame.position.copy(shard.position);
+    parent.add(shard,flame);
+    return {base,shard,flame};
+  }
+  function pulseBeacon({shard,flame},next,pulse){
+    if(!flame.visible) return;
+    shard.rotation.y=time*1.6;
+    shard.scale.set(next?.52:1,next?.95:1.68,next?.52:1);
+    flame.scale.setScalar(next?1.12+.75*pulse:1.88+.22*pulse);
+    flame.material.opacity=next?.26+.32*pulse:.8;
+  }
   const dots=[],targets=[];
   const challenge=posts.length;
   const stations=[...positions,island].map((pos,i)=>{
@@ -103,18 +121,9 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     const target=new THREE.Mesh(targetShape,shardMat);
     target.position.copy(pos); target.position.y=.8;
     target.visible=false; target.userData.index=i;
-    const base=special ? null : new THREE.Mesh(baseShape,baseMat);
-    if(base) {
-      base.position.copy(pos);
-      base.position.y=i>=2 && i<=4 ? .255 : .09;
-      world.add(base);
-    }
-    const shard=new THREE.Mesh(shardShape,special?amethyst:shardMat);
-    shard.position.copy(pos); shard.position.y=special?2.26:.68;
-    shard.scale.y=1.68;
-    const flame=halo(special?violet:glow);
-    flame.position.copy(shard.position);
-    world.add(target,sprite,shard);
+    const light=beacon(world,pos,special?null:i>=2&&i<=4?.255:.09,special);
+    if(!special){light.shard.position.y=.68;light.flame.position.y=.68;}
+    world.add(target,sprite);
     if(i>0 && !special) {
       const trail=new THREE.InstancedMesh(dotShape,shardMat,7);
       const matrix=new THREE.Matrix4(), point=new THREE.Vector3();
@@ -125,29 +134,34 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       trail.computeBoundingSphere();
       dots[i]=trail; world.add(trail);
     }
-    return {sprite,paint,target,shard,flame,base};
+    return {sprite,paint,target,...light};
   });
   const beacons=challengePositions.map(([x,z],n)=>{
     const pos=new THREE.Vector3(x,0,z), tier=n+1, group=new THREE.Group();
     group.position.copy(pos);
     const terrain=makeChallengeLandscape(group,n,makeChallengeSite);
-    const lens=new THREE.Mesh(shardShape,amethyst);lens.position.set(0,.49,1.00);lens.scale.setScalar(.56);
-    const glow=halo(violet);glow.position.set(0,.58,1.00);glow.scale.setScalar(1.25);
+    const beaconZ=tier===2?.16:1;
+    const light=beacon(group,new THREE.Vector3(0,0,beaconZ),.09,true);
     const {sprite,paint}=stationMarker(n,true);
     if(tier===3) sprite.position.set(.72,3.15,.65);
     else sprite.position.set(0,4.65,.18);
     const target=new THREE.Mesh(targetShape,shardMat);target.visible=false;target.scale.setScalar(.50);target.position.set(0,.60,1.0);
     for(const hit of [sprite,target]){hit.userData.index=challenge;hit.userData.tier=tier;}
-    group.add(lens,glow,target,sprite);world.add(group);
-    const road=new THREE.InstancedMesh(new THREE.CylinderGeometry(.107,.107,.05,6),amethyst,10), mat=new THREE.Matrix4(), pt=new THREE.Vector3();
-    const prev=n?new THREE.Vector3(...[challengePositions[n-1][0],0,challengePositions[n-1][1]]):positions[4];
-    for(let j=0;j<10;j++){
-      pt.lerpVectors(prev,pos,(j+2)/13);road.setMatrixAt(j,mat.makeTranslation(pt.x,.135,pt.z));
+    group.add(target,sprite);world.add(group);
+    const count=tier===2?15:tier===1?12:10;
+    const road=new THREE.InstancedMesh(dotShape,amethyst,count), mat=new THREE.Matrix4();
+    const [ax,az]=n?challengePositions[n-1]:[positions[4].x,positions[4].z];
+    const route=tier===1?[[ax,az],[-3.60,-22.05],[-4.88,-22.03],[x,z+beaconZ]]
+      :tier===2?[[ax,az+1],[-5.20,-24.35],[-5.34,-26.13],[-6.48,-27.59],[x,z+beaconZ]]
+      :[[ax,az+.16],[x,z+beaconZ]];
+    const path=new THREE.CatmullRomCurve3(route.map(([px,pz])=>new THREE.Vector3(px,.135,pz)),false,'centripetal');
+    for(let j=0;j<count;j++){
+      const pt=path.getPointAt(.10+.8*j/(count-1));road.setMatrixAt(j,mat.makeTranslation(pt.x,pt.y,pt.z));
     }
     road.computeBoundingSphere();world.add(road);
-    return {group,glow,sprite,target,lens,paint,tier,pos,road,terrain};
+    return {group,sprite,target,paint,tier,pos,road,terrain,...light};
   });
-  let challengeCleared=0, viewedTier=1, islandReveal=null, shellAge=0;
+  let challengeCleared=0, viewedTier=1, islandReveal=null;
   let current=0,focus=0,selected=0,active=false,press=null,zoom=1,departure=null;
   let completed=0,stars=[],challengeLit=false,challengeTried=false,time=0,sequence=null,pan=0;
   const last=()=>Math.min(completed,posts.length-1);
@@ -192,7 +206,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     refreshIslands();
     ring.position.copy(selected===challenge ? challengePos() : positions[selected]);
     ring.material.color.setHex(selected===challenge?0xdcb3ff:0xffdf84);
-    if(selected===challenge) ring.position.y=.53;
+    if(selected===challenge){ring.position.z+=beacons[viewedTier-1].base.position.z;ring.position.y=.26;}
   }
   function refreshIslands(){
     const settled=islandReveal&&islandReveal.age<.64?islandReveal.tier-1:challengeCleared;
@@ -204,11 +218,10 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       const unlocking=islandReveal&&b.tier===islandReveal.tier+1;
       const fraction=unlocking?THREE.MathUtils.smoothstep(islandReveal.age,.64,1.28):1;
       b.group.visible=completed>=5;
-      b.sprite.visible=b.lens.visible=b.glow.visible=open&&fraction>.55;
+      b.sprite.visible=b.base.visible=b.shard.visible=b.flame.visible=open&&fraction>.55;
+      b.lit=lit;
       b.road.visible=b.group.visible&&open&&fraction>.7;
       b.terrain.update(open,lit,fraction);
-      b.lens.scale.setScalar(lit?.82:.49+.06*Math.sin(shellAge*3));
-      b.glow.material.opacity=lit?.84:.22+.09*Math.sin(shellAge*3);
       if(b.group.visible&&open&&!islandReveal&&!targets.includes(b.sprite))targets.unshift(b.sprite,b.target);
       const key=Number(lit)+':'+(selected===challenge&&b.tier===viewedTier);
       if(b.key!==key){b.paint(lit,selected===challenge&&b.tier===viewedTier,lit?1:0);b.key=key;}
@@ -304,13 +317,9 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
         flame.material.opacity=challengeLit ? .78 : .28;
         return;
       }
-      const next=i===challenge || i===completed;
-      shard.rotation.y=time*1.6;
-      shard.scale.x=shard.scale.z=next ? .52 : 1;
-      shard.scale.y=next ? .95 : 1.68;
-      flame.scale.setScalar(next ? 1.12+.75*pulse : 1.88+.22*pulse);
-      flame.material.opacity=next ? .26+.32*pulse : .8;
+      pulseBeacon({shard,flame},i===challenge || i===completed,pulse);
     });
+    for(const b of beacons) if(b.group.visible) pulseBeacon(b,!b.lit,pulse);
     if(!sequence) return;
     if(sequence.waiting()) {
       stations[sequence.from].shard.scale.setScalar(0);
@@ -399,7 +408,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     select:pick,
     depart(callback){if(!departure){finishSequence(); press=null; center(selected); departure=callback;}},
     render(dt) {
-      time+=dt;shellAge+=dt;
+      time+=dt;
       if(islandReveal){
         const cue=islandReveal;
         if(!cue.waiting?.()){

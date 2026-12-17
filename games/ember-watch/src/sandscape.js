@@ -31,6 +31,7 @@ export function buildSandscape(world,positions) {
   const material=new THREE.MeshLambertMaterial({vertexColors:true,toneMapped:false,side:THREE.DoubleSide});
   const light=addTerritoryLight(material,positions,challengePositions);
   const reserved=(x,z)=>x<-4.8&&challengePositions.some(([a,b])=>Math.hypot(x-a,(z-b)*.84)<3.14);
+  const nearClearing=(x,z)=>x<-3.05&&Math.hypot((x-challengePositions[0][0])*.82,(z-challengePositions[0][1]-.38)*.92)<3.6;
   let seed=387;
   function rand() {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
@@ -45,13 +46,15 @@ export function buildSandscape(world,positions) {
       round(j===2 ? 0xe4f3ff : snow,x,y+.115*h,z,r*.764,h*.325,r*.764,.01,7);
     }
   }
-  function crag(x,z,w,h,d,white=true) {
+  function crag(x,z,w,h,d,white=true,draw=true) {
     const base=Array.from({length:7},(_,i)=>{
       const a=tau*(i+.18*rand())/7;
       return [w*Math.cos(a),d*Math.sin(a)];
     });
     const dx=x+w*(rand()-.5)*.48;
-    loft(rand()<.5 ? rock : shale,base,[[-.08,1,x,z],[h*.74,.87,dx,z],[h,.62,dx,z]]);
+    const tone=rand()<.5 ? rock : shale;
+    if(!draw) return;
+    loft(tone,base,[[-.08,1,x,z],[h*.74,.87,dx,z],[h,.62,dx,z]]);
     if (white) loft(snow,base,[[h*.82,.84,dx,z],[h*1.04,.64,dx,z]]);
   }
   function lamp(x,y,z) {
@@ -163,12 +166,20 @@ export function buildSandscape(world,positions) {
         const dx=3.8+rand()*4.6, dz=rand()*6-3;
         const px=x+s*dx,pz=z+dz;
         if(reserved(px,pz)||Math.abs(pz-river)<5.65 || (pz < -19 && pz > -23 && px<0)) continue;
-        if(valley && j%3) crag(px,pz,1+rand()*1.24,1+(dx-3)*.64+rand(),1.44);
-        else pine(px,pz,1.36+rand()*2.45);
+        if(valley && j%3) {
+          const w=1+rand()*1.24,h=1+(dx-3)*.64+rand();
+          crag(px,pz,w,h,1.44,true,!nearClearing(px,pz));
+        } else {
+          const h=1.36+rand()*2.45;
+          if(!nearClearing(px,pz)) pine(px,pz,h);
+        }
       }
       for(let j=0;j<7;j++) {
         const px=x+s*(2.8+rand()*2.8), pz=z+rand()*5-2.5;
-        if(!reserved(px,pz)&&Math.abs(pz-river)>5.4) crag(px,pz,.15+rand()*.47,.12+rand()*.43,.44);
+        if(!reserved(px,pz)&&Math.abs(pz-river)>5.4) {
+          const w=.15+rand()*.47,h=.12+rand()*.43;
+          crag(px,pz,w,h,.44,true,!nearClearing(px,pz));
+        }
       }
     }
     finish();
@@ -228,8 +239,8 @@ export function buildSandscape(world,positions) {
     // Use the same main-map cabins, pines, angular rock and snow. The branch
     // occupies reserved clearings in the continuous mainland ground mesh.
     if(index===0){
-      cabin(-.58,-.75);pine(-1.57,.55,2.25);pine(1.23,-.41,2.40);
-      pine(-.65,-1.91,2.85);crag(1.19,.72,.68,1.04,.84);
+      cabin(-1.08,-1.52);pine(-2.67,-.20,2.45);pine(2.10,-1.33,2.55);
+      pine(-1.28,-2.71,2.65);crag(2.63,-.35,.52,.82,.65);
     }else if(index===1){
       crag(-1.62,-.46,.65,1.83,1.22);crag(1.68,-.72,.55,2.02,1.22);
       crag(-1.85,1.15,.47,.77,.73);pine(.88,-1.47,1.86);
@@ -243,13 +254,6 @@ export function buildSandscape(world,positions) {
       watchtower(-1.09,-.91,1.74);watchtower(1.33,-1.10,1.48);
       crag(-1.63,.45,.49,1.09,.83);crag(1.63,.75,.56,.81,.78);
       for(const side of [-1,1])round(blue,side*.85,.06,.44,.20,.81,.19,.1,5,.23*side);
-    }
-    // Regular faceted stone socket, not a floating token or circular island.
-    box(0x405478,.04,.01,1.00,1.14,.14,.83,0,.85);
-    box(snow,.04,.14,1.00,1.02,.07,.73,0,.9);
-    for(const side of [-1,1]){
-      box(beam,side*.77,.02,1.03,.13,.55,.14);
-      box(index===2?blue:cold,side*.77,.56,1.03,.24,.23,.21);
     }
     return finish();
   }
