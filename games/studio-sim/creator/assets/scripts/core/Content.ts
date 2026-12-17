@@ -20,7 +20,7 @@ export function guideOn(state: any) {
   const first = state.catalog[0];
   const needMarket = !!(first?.leanDetail || []).length;
   const needPromo = !!first?.promo;
-  const reviewDone = !!(seen.review && seen.bookDiagnosis && seen.bookReasons && (!needMarket || seen.bookMarket) && (!needPromo || seen.bookPromo));
+  const reviewDone = !!(seen.review && seen.bookStats && seen.bookDiagnosis && seen.bookReasons && (!needMarket || seen.bookMarket) && (!needPromo || seen.bookPromo));
   return !!state.company && !state.tutorial.skipped && (state.catalog.length === 0 || (state.catalog.length === 1 && !reviewDone));
 }
 
@@ -999,7 +999,7 @@ function bookMenu(state: any, id: string) {
   return {
     title: '《' + book.name + '》',
     blocks: [
-      { type: 'stats', items: [['累计回款', money(book.received)], ['项目投入', money(book.invested)], thirdStat], tone: thirdTone },
+      { type: 'stats', items: [['累计回款', money(book.received)], ['项目投入', money(book.invested)], thirdStat], tone: thirdTone, anchor: 'book-stats' },
       ...(diagnosis.length ? [{ type: 'diagnosis', items: diagnosis, anchor: 'book-diagnosis' }] : []),
       ...(book.review?.reasons?.length ? [{ type: 'section', title: '下作最值钱的改法', help: '在同一净增量预算上限内估算：按实际工期算薪资（补空缺岗位扣去缩工期省下的工资与房租，已有专职则按人数平均）、两段估算稳定度（修缺陷/试玩后再提测试覆盖，封顶 95 分）、扩大体量（含研发与推广增量）、调推广档位或避开冷门行情，只列纯利润最高的三条。' }, { type: 'reasons', items: book.review.reasons, anchor: 'book-reasons' }] : []),
       { type: 'cover', book },
@@ -1797,12 +1797,14 @@ function tutorialStep(state: any, route: any, playing: boolean, ui?: any): Guide
   switch (route.menu) {
     case 'event': {
       const released = state.event?.id === 'release' ? state.catalog.find((book: any) => book.id === state.lastRelease) : null;
-      if (released?.tutorial && !seen.firstReviewTap) return { anchor: 'review', text: '首作发售了！点「查看首作复盘」，看看这作赢在哪、下一作怎么改更赚钱。', tap: 'firstReviewTap' };
+      if (released?.tutorial && !seen.firstReleasePayout) return explain('firstReleasePayout', 'payout', '这里是首日到账与预计总回款。');
+      if (released?.tutorial && !seen.firstReviewTap) return { anchor: 'review', text: '点「查看首作复盘」，看看本作复盘。', tap: 'firstReviewTap' };
       return null;
     }
     case 'book': {
       const book = state.catalog.find((item: any) => item.id === route.id);
       if (book?.tutorial) {
+        if (!seen.bookStats) return explain('bookStats', 'book-stats', '这里是累计回款、投入与预计总回款。');
         if ((book.review?.diagnosis || []).length && !seen.bookDiagnosis) return explain('bookDiagnosis', 'book-diagnosis', '这四格一眼看清本作赢在哪、输在哪：质量、体量、宣发和行情。');
         if ((book.review?.reasons || []).length && !seen.bookReasons) return explain('bookReasons', 'book-reasons', '这里按同等投入排出了最划算的改法，下一作照着补短板或调策略，赚得会明显更多。');
         if ((book.leanDetail || []).length && !seen.bookMarket) return explain('bookMarket', 'book-market', '这里记着发售时各方向赶上的行情冷热和综合需求，下一作立项前先看历史行情，尽量避开冷门。');
