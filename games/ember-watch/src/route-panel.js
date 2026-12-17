@@ -58,9 +58,9 @@ const REWARD_INFO = [
   ['永久军备 · 二选一', ['贯甲矛 / 重弩手'], '选择一件立刻收入配队，另一件将上架军需', '直接点选领取'],
   ['新同伴 · 永久解锁', ['晶石采集员'], `部署后每夜进营地额外带回 ${BUILD.collector.income} 晶石`, '可在配队页加入首发或后援'],
   ['新蓝图 · 永久解锁', ['霜池蓝图'], '经过池面的敌人持续减速', '可在配队页放入后援'],
-  ['新同伴 · 永久解锁', ['战鼓手'], '周期擂鼓，短时加快同伴攻击', '可在配队页加入首发或后援'],
+  ['新蓝图 · 永久解锁', ['捕兽夹蓝图'], '夹住经过的影狼，松开后自动复位', '在配队页装入后援蓝图位'],
 ];
-const REWARD_GROUPS = ['allies','blueprints','allies','blueprints','weapons','tools','all','allies','blueprints','allies'];
+const REWARD_GROUPS = ['allies','blueprints','allies','blueprints','weapons','tools','all','allies','blueprints','blueprints'];
 export function rewardGroup(postId) {
   return REWARD_GROUPS[postId - 1] || 'all';
 }
@@ -897,7 +897,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     } else {
       const listBox = element(wrap, 'div', '', 'supply-box');
       listBox.dataset.guide = 'supply-list';
-      element(listBox, 'p', '招募券兑换防线和军备，或在「补给」定向抽传说。首通、成就、星数和每日挑战可赚取。');
+      element(listBox, 'p', '金币兑换防线，招募券兑换军备或去「补给」定向抽传说。');
       if (missingArmory) {
         const card = itemCard(listBox, missingArmory, ARMORY_PRICE + ' 招募券', () => {
           if (claimArmory(p, missingArmory, ARMORY_PRICE)) {
@@ -910,18 +910,21 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         if(hints.armory){ featuredArmory=missingArmory; p.armorySeen=true; saveExpedition(p); }
         if (featuredArmory===missingArmory) { card.dataset.unlocked='true'; card.dataset.newArmory='true'; }
       }
-      for (const id of ['snare_traps', 'flame_gate']) {
+      for (const id of ['snare_traps', 'flame_gate', ...(p.cleared>=10?['drummer']:[])]) {
         const owned = p.supplyOwned.includes(id);
         const price = SUPPLY_PRICES[id];
-        const card = itemCard(listBox, id, owned ? '已拥有' : price + ' 招募券' + (p.tickets < price ? ' · 尚缺 ' + (price - p.tickets) : ''), () => {
-          if (owned || p.tickets < price) return;
+        const currency = id==='drummer' ? 'ticket' : 'gold';
+        const funds = currency==='ticket' ? p.tickets : p.gold;
+        const costLabel = currency==='ticket' ? ' 招募券' : ' 金币';
+        const card = itemCard(listBox, id, owned ? '已拥有' : price + costLabel + (funds < price ? ' · 尚缺 ' + (price - funds) : ''), () => {
+          if (owned || funds < price) return;
           if (buySupplyItem(p, id)) {
             message = '已兑换 · ' + ITEM_NAMES[id];
             render();
           }
-        }, owned || p.tickets < price);
+        }, owned || funds < price);
         card.dataset.price = price;
-        card.dataset.currency = 'ticket';
+        card.dataset.currency = currency;
         card.dataset.owned = String(owned);
       }
     }

@@ -225,8 +225,9 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       b.lit=lit;
       b.road.visible=open&&fraction>.7;
       if(open&&!islandReveal&&!targets.includes(b.sprite))targets.unshift(b.sprite,b.target);
-      const key=Number(lit)+':'+(selected===challenge&&b.tier===viewedTier);
-      if(b.key!==key){b.paint(lit,selected===challenge&&b.tier===viewedTier,lit?1:0);b.key=key;}
+      const emphasized=selected===challenge&&b.tier===viewedTier&&!(lit&&b.tier===beacons.length);
+      const key=Number(lit)+':'+emphasized;
+      if(b.key!==key){b.paint(lit,emphasized,lit?1:0);b.key=key;}
     }
   }
   function finishIslandReveal(){

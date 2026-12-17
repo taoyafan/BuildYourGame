@@ -5,7 +5,7 @@ import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel, trainingCos
 const KEY = 'ember_watch_expedition_1';
 const RUN_CHECKPOINT_KEY = 'ember_watch_run_checkpoint_1';
 export const ARMORY_PRICE = 5;
-export const SUPPLY_PRICES = {snare_traps:5,flame_gate:7};
+export const SUPPLY_PRICES = {snare_traps:5,flame_gate:7,drummer:5};
 export const RECRUIT_POOL = ['crow_scout', 'triple_volley'];
 export const RECRUIT_PITY = 20;
 export const RECRUIT_BASE_RATE = .06;
@@ -73,7 +73,7 @@ export const ITEM_NAMES = {
 };
 
 export function rewardIcon(postId) {
-  return ['coin','torch_thrower','spike_barricade','frost_hunter','knockback','blast','magnet',null,'collector','frost_pool','drummer'][postId];
+  return ['coin','torch_thrower','spike_barricade','frost_hunter','knockback','blast','magnet',null,'collector','frost_pool','snare_traps'][postId];
 }
 
 function markNewGear(p,id) {
@@ -91,7 +91,7 @@ export function availableItems(p) {
       ...(c>=3?['frost_hunter']:[]),
       ...p.armory.filter(id=>id==='arbalest'),
       ...(c>=8?['collector']:[]),
-      ...(c>=10?['drummer']:[]),
+      ...(supply.includes('drummer')?['drummer']:[]),
       ...(supply.includes('crow_scout')?['crow_scout']:[]),
     ],
     defenses:[...(c>=2?['spike_barricade']:[]), ...(c>=9?['frost_pool']:[])],
@@ -125,7 +125,8 @@ function normalize(data = {}) {
     }),
     gold: Math.max(0,Math.floor(Number(data.gold)||0)), thirdSlot:Boolean(data.thirdSlot),
     armory:['lance','arbalest'].filter(id=>Array.isArray(data.armory)&&data.armory.includes(id)),
-    supplyOwned:['crow_scout','triple_volley','snare_traps','flame_gate'].filter(id=>Array.isArray(data.supplyOwned)&&data.supplyOwned.includes(id)),
+    supplyOwned:['crow_scout','triple_volley','snare_traps','flame_gate','drummer'].filter(id=>Array.isArray(data.supplyOwned)&&data.supplyOwned.includes(id)),
+    finalBlueprintV1:data.finalBlueprintV1 === true,
     fourthSlot:Boolean(data.thirdSlot && data.fourthSlot),
     extraBlueprint:data.extraBlueprint === true || (!Array.isArray(data.blueprints) && data.cleared >= 3),
     legacyKnockback: data.cleared===3 && (data.legacyKnockback ?? true),
@@ -186,7 +187,12 @@ export async function loadExpedition() {
   try { local=JSON.parse(localStorage.getItem(KEY)); } catch {}
   const remote=await loadContainerData(KEY);
   const saved=remote.data;
-  return normalize((saved && (!local || saved.updated>=local.updated) ? saved : local)||{});
+  const data=(saved && (!local || saved.updated>=local.updated) ? saved : local)||{};
+  const legacyFinish=Number(data.cleared)>=10 && data.finalBlueprintV1!==true;
+  // The old final reward was implicit in the cleared count, not in the owned list.
+  const profile=normalize(legacyFinish ? {...data,supplyOwned:[...(Array.isArray(data.supplyOwned)?data.supplyOwned:[]),'drummer']} : data);
+  if (legacyFinish && grantFinalBlueprint(profile)) saveExpedition(profile);
+  return profile;
 }
 let devSandbox = false;
 export function setDevSandbox(enabled) { devSandbox = Boolean(enabled); }
@@ -198,7 +204,7 @@ export function makeDevPreset(kind) {
     stars: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
     gold: 9999, tickets:99, itemTraining:{blast:20,torch_thrower:10,frost_hunter:5,spike_barricade:10},
     armory: ['lance', 'arbalest'],
-    supplyOwned: ['crow_scout', 'triple_volley', 'snare_traps', 'flame_gate'],
+    supplyOwned: ['crow_scout', 'triple_volley', 'snare_traps', 'flame_gate', 'drummer'], finalBlueprintV1:true,
     weapon: 'blast',
     tool: 'magnet',
     party: ['torch_thrower', 'frost_hunter', 'arbalest', 'drummer'],
@@ -214,6 +220,16 @@ export function saveExpedition(p) {
   const snapshot=JSON.parse(JSON.stringify(p));
   try { localStorage.setItem(KEY,JSON.stringify(snapshot)); } catch {}
   pending=pending.catch(()=>false).then(()=>saveContainerData(KEY,snapshot));
+}
+function grantFinalBlueprint(p) {
+  if(p.cleared<10 || p.finalBlueprintV1) return false;
+  p.finalBlueprintV1=true;
+  if(p.supplyOwned.includes('snare_traps')) p.gold+=SUPPLY_PRICES.snare_traps;
+  else {
+    p.supplyOwned.push('snare_traps');
+    markNewGear(p,'snare_traps');
+  }
+  return true;
 }
 export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,challengeTier=1) {
   const today = beijingDay();
@@ -245,6 +261,7 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,chal
     return { income, tickets, first:false, firstTierClear, tierFirstGold, endlessBonus:bonus, earnedStars:0, firstPerfect:false, perfectBonus:0 };
   }
   const first=won && post===p.cleared+1;
+  const finalBlueprintRefund=first && post===10 && !p.finalBlueprintV1 && p.supplyOwned.includes('snare_traps') ? SUPPLY_PRICES.snare_traps : 0;
   const earnedStars = won ? Math.max(1, Math.min(3, Math.floor(Number(heartsLeft) || 1))) : 0;
   const prevStars = (Array.isArray(p.stars) && p.stars[post - 1]) || 0;
   const firstPerfect = won && earnedStars === 3 && prevStars < 3;
@@ -258,7 +275,8 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,chal
   }
   if(first) {
     p.cleared=post;
-    markNewGear(p,rewardIcon(post));
+    if(post===10) grantFinalBlueprint(p);
+    else markNewGear(p,rewardIcon(post));
     p.party=normalize(p).party;
     // First barricade goes in by hand. Later unlocks fill a free wagon space.
     const newlyUnlocked = {9:'frost_pool'}[post];
@@ -285,7 +303,7 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,chal
   p.starTicketTier=Math.max(p.starTicketTier,newTier);
   p.tickets+=tickets;
   saveExpedition(p);
-  return { income, tickets, first, endlessBonus:0, earnedStars, firstPerfect, perfectBonus };
+  return { income, tickets, first, finalBlueprintRefund, endlessBonus:0, earnedStars, firstPerfect, perfectBonus };
 }
 
 export function advanceGuide(p) {
@@ -311,8 +329,9 @@ export function claimArmory(p,id,price) {
 
 export function buySupplyItem(p, id) {
   const price = SUPPLY_PRICES[id];
-  if (!price || p.supplyOwned.includes(id) || p.gold < price) return false;
-  p.gold -= price;
+  if (!price || (id==='drummer' && p.cleared<10) || p.supplyOwned.includes(id) || (id==='drummer' ? p.tickets : p.gold) < price) return false;
+  if(id==='drummer') p.tickets-=price;
+  else p.gold-=price;
   p.supplyOwned.push(id);
   markNewGear(p,id);
   if ((id === 'snare_traps' || id === 'flame_gate' || id === 'triple_volley') && p.blueprints.length < blueprintCapacity(p)) {

@@ -2436,7 +2436,7 @@ function endRun(won, withdrawn=false) {
   clearRunCheckpoint();
   const cleared=won?WAVES.length:waveIndex+Number(withdrawn && gameState==='shop');
   const currentTier = daily ? (endlessMod?.tier || profile.selectedChallengeTier || 1) : 1;
-  const {income,tickets,first,firstTierClear,tierFirstGold,endlessBonus,earnedStars,firstPerfect,perfectBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily,fenceHp,currentTier);
+  const {income,tickets,first,firstTierClear,tierFirstGold,endlessBonus,finalBlueprintRefund,earnedStars,firstPerfect,perfectBonus}=settleExpedition(profile,activePost.id,won,kills,cleared,daily,fenceHp,currentTier);
   const totalBattleSec = recordBattleTime(profile, runBattleSec);
   const firstIslandLight=daily && firstTierClear && currentTier===1;
   if (daily) {
@@ -2485,7 +2485,8 @@ function endRun(won, withdrawn=false) {
       rewards:[{currency:'gold',title:'金币',value:income,bonus},...(tickets?[{currency:'ticket',title:'招募券',value:tickets}]:[])] });
     if (firstTierClear && currentTier < CHALLENGE_MAX_TIER) rows.push({ note:true, title:`✦ 已解锁星辉岛 ${currentTier + 1} 阶挑战！` });
     if (firstIslandLight) rows.push({ note:true, title:'星辉岛的烽火已永久点亮' });
-    if (info && !pick) {
+    if (finalBlueprintRefund) rows.push({note:true,title:'已拥有捕兽夹，返还 '+finalBlueprintRefund+' 金币'});
+    if (info && !pick && !finalBlueprintRefund) {
       const icon = choice || rewardIcon(activePost.id) || profile.armory[0];
       const alternate = choice === 'lance' ? 'arbalest' : 'lance';
       rows.push({ unlock:choice ? '永久军备 · 已收入配队' : info.tag, title: choice ? ITEM_NAMES[choice] : info.unlocks.join(' · '),
@@ -2550,7 +2551,7 @@ function endRun(won, withdrawn=false) {
     if (first && won && !daily && activePost.id === 10) showProducerThanks(showResult);
     else showResult();
   };
-  if(first && won && !daily && activePost.id!==7) presentUnlock(rewardIcon(activePost.id),activePost.id,afterUnlock);
+  if(first && won && !daily && activePost.id!==7 && !finalBlueprintRefund) presentUnlock(rewardIcon(activePost.id),activePost.id,afterUnlock);
   else afterUnlock();
 
   if (daily) {
