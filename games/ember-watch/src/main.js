@@ -8,14 +8,14 @@ import { createGameUI } from './game-ui.js';
 import { webHost } from './web-panels.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { createSandTable } from './frontier.js';
-import { loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, syncAchievementTickets, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
+import { beijingDay, loadExpedition, saveExpedition, settleExpedition, claimArmory, recordBattleTime, syncAchievementTickets, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
 import { setupDevTools } from './dev-tools.js';
 import { openSharePoster, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { createShareActions } from './share-actions.js';
 import { battleStory } from './share-content.js';
 import { trainingLevel, trainingDamageMul, trainingTempoMul } from './item-training.js';
 import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
-import { createProceduralWolf } from './wolf.js';
+import { addArmorVisual, createProceduralWolf } from './wolf.js';
 import { buildSnowOutpostScene, buildBattleRoute, OUTPOST_SLOTS } from './scene.js';
 import {
   createSpearMesh,
@@ -1742,6 +1742,8 @@ function renderShop(initialOffset) {
     waves: daily ? [] : WAVES, completed: waveIndex + 1,
     builds, threats, showThreats:threats.length?openThreats:null, shopLocked, shopLock,
     ...campIncomeText(lastCampBreakdown, showInterestTip),
+    showInterest:()=>panels.effects.toast(
+      `每存 ${INTEREST_STEP} 晶石 +${INTEREST_PER_STEP}（普通上限 +${INTEREST_MAX}）；金库另加 ${Math.round(BUILD.collector.interestRate*100)}%（上限 +${BUILD.collector.interestCap}）`),
     rows, actions,
   });
 }
@@ -2037,26 +2039,7 @@ function addEnemyTraits(visual, type) {
     }
     return;
   }
-  if (type === 'armor') {
-    // 披甲兽：保持原有的正面 3 块银色肩/前甲，侧腹与背部裸露以呼应“侧身打侧腹”机制
-    const flank=new THREE.Group();
-    const rune=new THREE.MeshBasicMaterial({color:0xffbf47,toneMapped:false});
-    for(const side of [-1,1]) for(let i=0;i<3;i++){
-      const mark=new THREE.Mesh(new THREE.OctahedronGeometry(.18),rune);
-      mark.position.set(.34*side,.01,-.24-.17*i);
-      mark.rotation.x=.4;
-      mark.scale.set(.41,i===1?1.52:1,.42);
-      flank.add(mark);
-    }
-    visual.attachNode.add(flank); flank.visible=false; visual.flank=flank;
-    const material = new THREE.MeshStandardMaterial({ color: 0x91a2a7, flatShading: true, roughness: 0.65 });
-    for (let i = 0; i < 3; i++) {
-      const plate = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), material);
-      const angle = (i * Math.PI * 2) / 3;
-      plate.position.set(Math.sin(angle) * 0.26, 0.15 + Math.cos(angle) * 0.18, 0.17);
-      plate.scale.set(1.25, 0.85, 0.75);
-      visual.attachNode.add(plate);
-    }
+  if(type==='armor'){addArmorVisual(visual);
     return;
   }
   // 啃障兽：大幅加粗的前突巨型攻城双角 + 赤橙粗壮肩刺，远景轮廓极具破坏感
@@ -3004,11 +2987,12 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
 });
 function islandProgress(){
   return {
+    challengeCleared:profile.challengeClearedTier||0,
     challengeLit:profile.bestEndlessNight>=CHALLENGE_BEACON_STAGE,
     challengeTried:profile.bestEndlessNight>0 || !!profile.lastEndlessBonusDay,
   };
 }
-async function openMap(initialPage = 'map', initialGroup = 'all') {
+async function openMap(initialPage = 'map', initialGroup = 'all', initialSupplyTab='') {
   await ready;
   if(table?.active || gameState==='playing' || panels.key === 'reward') return;
   gameState='map';
@@ -3017,7 +3001,7 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
   damageFlash=0;
   shakeIntensity=0;
   document.body.classList.add('view-map');
-  if (!table) table=createSandTable(renderer,OUTPOSTS,index=>panel.render(index),panels.mapActionAt);
+  if (!table) table=createSandTable(renderer,OUTPOSTS,(index,tier)=>{if(tier)profile.selectedChallengeTier=tier;panel.render(index);},panels.mapActionAt);
   panel.setDelayGuide(freshBeacon);
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars,{
     ...islandProgress(),
@@ -3025,7 +3009,7 @@ async function openMap(initialPage = 'map', initialGroup = 'all') {
     waiting:()=>!panel.onMap,
     done:()=>panel.setDelayGuide(false),
   });
-  panel.show(initialPage, initialGroup);
+  panel.show(initialPage, initialGroup, initialSupplyTab);
   submitMainlineStars();
   freshBeacon=false;
 }
@@ -3142,7 +3126,14 @@ if (globalThis.__EMBER_DEV__ !== false) {
     },
     onApplyPreset: (kind) => {
       if (!profile) return;
-      const next = makeDevPreset(kind);
+      const next = makeDevPreset('max');
+      if(kind.startsWith('tier')){
+        next.challengeClearedTier=Number(kind.slice(-1));
+        next.selectedChallengeTier=Math.min(3,next.challengeClearedTier+1);
+        next.bestEndlessNight=0;next.lastEndlessBonusDay='';
+      }
+      if(kind==='training'){next.magnetHintDone=false;next.tool='hook';next.guide='';}
+      if(kind==='wallet'){next.tickets=99;next.lastDraw=beijingDay();next.supplyOwned=[];next.guide='';}
       Object.assign(profile, next);
       nextFocus = Math.min(9, profile.cleared);
       if (table && table.active) {
@@ -3211,6 +3202,8 @@ if (globalThis.__EMBER_DEV__ !== false) {
     onUiPreview: (kind) => {
       resetDevScene();
       nextFocus=Math.min(OUTPOSTS.length-1,profile.cleared);
+      if(kind==='wallet'){openMap('supply','all','recruit');return;}
+      if(kind==='island'){nextFocus=OUTPOSTS.length;openMap('map');return;}
       if (['map','pack','supply'].includes(kind)) {
         openMap(kind);
         return;

@@ -193,10 +193,18 @@ export function setupDevTools({
         </div>
       </div>
       <div class="dev-sec">
-        <div class="dev-sec-title">1. 一键预设存档（自动备份原存档）</div>
+        <div class="dev-sec-title">1. 待验收存档 · 只影响 Dev 沙盒</div>
         <div class="dev-row">
-          <button class="dev-btn" type="button" data-preset="fresh">新号白板(0关)</button>
-          <button class="dev-btn primary" type="button" data-preset="max">全解锁顶配(9999金)</button>
+          <button class="dev-btn" data-check="tier0">01 星辉岛 · 初入</button>
+          <button class="dev-btn" data-check="tier1">02 星辉岛 · 一阶已亮</button>
+          <button class="dev-btn" data-check="tier2">03 星辉岛 · 二阶已亮</button>
+          <button class="dev-btn" data-check="tier3">04 星辉岛 · 全部点亮</button>
+          <button class="dev-btn" data-check="armor">05 第 7 据点 · 重弩解锁</button>
+          <button class="dev-btn" data-check="camp">06 营地 · 利息</button>
+          <button class="dev-btn" data-check="wallet">07 补给 · 金币框与招募券</button>
+          <button class="dev-btn" data-check="reward">08 结算 · 战报与奖励</button>
+          <button class="dev-btn" data-check="training">09 第 6 据点 · 升级引导</button>
+          <button class="dev-btn" data-check="torch">10 第 2 据点 · 火把首波</button>
         </div>
       </div>
       <div class="dev-sec">
@@ -279,6 +287,17 @@ export function setupDevTools({
     };
     card.querySelectorAll('[data-ui]').forEach(btn => {
       btn.onclick = () => { modal.classList.add('hidden'); onUiPreview(btn.dataset.ui); };
+    });
+    card.querySelectorAll('[data-check]').forEach(btn=>{
+      btn.onclick=()=>{
+        const id=btn.dataset.check;
+        onApplyPreset(id);modal.classList.add('hidden');
+        if(id.startsWith('tier'))onUiPreview('island');
+        else if(id==='armor')onJumpResult(6);
+        else if(id==='training')onJumpResult(5);
+        else if(id==='torch')onJumpStage({daily:false,postIndex:1,waveIdx:0});
+        else onUiPreview(id);
+      };
     });
     card.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.onclick = () => {

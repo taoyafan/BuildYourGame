@@ -126,6 +126,19 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     }
     return {sprite,paint,target,shard,flame,base};
   });
+  const beacons=Array.from({length:3},(_,n)=>{
+    const pos=island.clone().add(new THREE.Vector3(-1.82+n*1.75,0,1.54+(n===1?.34:0)));
+    const group=new THREE.Group(), tier=n+1;group.position.copy(pos);group.position.y=.54;
+    const deck=new THREE.Mesh(new THREE.CylinderGeometry(.47,.61,.29,6),baseMat);
+    const lens=new THREE.Mesh(shardShape,amethyst);lens.position.y=.43;lens.scale.setScalar(.56);
+    const glow=halo(violet);glow.position.y=.49;glow.scale.setScalar(.82);
+    const {sprite,paint}=stationMarker(n,false);sprite.position.y=1.22;sprite.scale.multiplyScalar(.62);
+    const target=new THREE.Mesh(targetShape,shardMat);target.visible=false;target.scale.setScalar(.50);target.position.y=.41;
+    for(const hit of [sprite,target]){hit.userData.index=challenge;hit.userData.tier=tier;}
+    group.add(deck,lens,glow,target,sprite);world.add(group);
+    return {group,glow,sprite,target,lens,paint,tier};
+  });
+  let challengeCleared=0;
   let current=0,focus=0,selected=0,active=false,press=null,zoom=1,departure=null;
   let completed=0,stars=[],challengeLit=false,challengeTried=false,time=0,sequence=null,pan=0;
   const last=()=>Math.min(completed,posts.length-1);
@@ -164,6 +177,13 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       targets.push(sprite,target);
       paint(lit,i===selected,stars[i]||0);
     });
+    for(const b of beacons){
+      b.group.visible=completed>=5;
+      const lit=b.tier<=challengeCleared, open=b.tier<=challengeCleared+1;
+      b.paint(lit,false,lit?1:0);b.lens.visible=open;b.glow.visible=open;
+      b.glow.material.opacity=lit?.80:.22;
+      if(b.group.visible&&open)targets.unshift(b.sprite,b.target);
+    }
     ring.position.copy(selected===challenge ? island : positions[selected]);
     ring.material.color.setHex(selected===challenge?0xdcb3ff:0xffdf84);
     if(selected===challenge) ring.position.y=.53;
@@ -179,12 +199,12 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     repaint();
     done?.();
   }
-  function pick(i) {
+  function pick(i,tier=0) {
     finishSequence();
     selected=i===challenge && completed>=5 ? i : THREE.MathUtils.clamp(i,0,last());
     center(selected);
     repaint();
-    onSelect(selected);
+    onSelect(selected,tier);
   }
   canvas.addEventListener('pointerdown',e=>{
     if(!active || departure || e.isPrimary===false || e.button!==0) return;
@@ -222,7 +242,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     const rect=canvas.getBoundingClientRect();
     ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera);
     const hit=ray.intersectObjects(targets,false)[0];
-    if(hit) pick(hit.object.userData.index);
+    if(hit) pick(hit.object.userData.index,hit.object.userData.tier);
   });
   function cancelPress(e) {
     if(press && (e.pointerId===undefined || press.id===e.pointerId)) {press=null;vx=vz=0;}
@@ -309,6 +329,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       finishSequence();
       active=true; completed=cleared; stars=ratings; challengeLit=Boolean(options.challengeLit);
       challengeTried=challengeLit || Boolean(options.challengeTried);
+      challengeCleared=options.challengeCleared||0;
       press=null; zoom=1; departure=null;
       wave.visible=spark.visible=false; ring.visible=true;
       const mainIgnition=options.ignite && from!==challenge;

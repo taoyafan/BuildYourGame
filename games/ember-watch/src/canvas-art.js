@@ -186,7 +186,7 @@ function facet(g,points,fill,edge) {
 }
 
 // Coins retain their round gold insignia on a neutral backing; tickets own the richer color.
-export const coinPaint={ink:'#c6d3d9',bright:'#e0eaed',edge:'#57696e',dark:'#273740',deep:'#1c2b33'};
+export const coinPaint={ink:'#c6d3d9',bright:'#e0eaed',edge:'#63849e',dark:'#283f50',deep:'#1d3040'};
 
 // The ticket stays recognizable beside small prices: clipped corners, perforation and a silver beacon.
 export const ticketPaint={ink:'#f0d9ff',bright:'#f6e4ff',edge:'#ae83df',dark:'#33284b',deep:'#241e36'};

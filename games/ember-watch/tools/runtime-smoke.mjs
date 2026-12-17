@@ -90,7 +90,7 @@ try{
  await wait('canvas');await wait('#dev-badge');
  await click('#dev-badge');await wait('#dev-modal input');
  await evaluate(`(()=>{document.querySelector('#dev-modal input').value=${JSON.stringify(process.env.EMBER_DEV_CODE||'ew')};document.querySelector('#dev-modal [data-ok]').click();})()`);
- await wait('#dev-modal [data-preset="max"]');await click('#dev-modal [data-preset="max"]');
+ await wait('#dev-modal [data-check="tier0"]');await click('#dev-modal [data-check="tier0"]');
  const open=async()=>{if(!await exists('#dev-modal:not(.hidden) [data-ui]'))await click('#dev-badge');await wait('#dev-modal:not(.hidden) [data-ui]');};
  const route=async(kind,settle)=>{
    stage=kind;await open();await click('#dev-modal [data-ui="'+kind+'"]');
@@ -99,6 +99,13 @@ try{
    await quiet(settle);
    console.log('✓ '+kind);
  };
+ for(const id of ['tier0','tier1','tier2','tier3','armor','camp','wallet','reward','training','torch']){
+   stage='验收存档 '+id;await open();await click('#dev-modal [data-check="'+id+'"]');
+   await wait('#dev-modal.hidden');
+   if(id.startsWith('tier')||id==='wallet')await wait('body.view-map');
+   if(id==='wallet')await wait('.gacha-pull-row');
+   await quiet(530);console.log('✓ '+stage);
+ }
  await route('map',850);await route('pack',700);await route('supply',700);
  await route('camp',950);
  await route('battle',600);

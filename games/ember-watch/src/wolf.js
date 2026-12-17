@@ -758,3 +758,26 @@ export function createProceduralWolf(options = {}) {
     getBodyChain,
   };
 }
+
+export function addArmorVisual(visual) {
+    // 披甲兽：保持原有的正面 3 块银色肩/前甲，侧腹与背部裸露以呼应“侧身打侧腹”机制
+    const flank=new THREE.Group();
+    const rune=new THREE.MeshBasicMaterial({color:0xffbf47,toneMapped:false});
+    for(const side of [-1,1]) for(let i=0;i<3;i++){
+      const mark=new THREE.Mesh(new THREE.OctahedronGeometry(.18),rune);
+      mark.position.set(.34*side,.01,-.24-.17*i);
+      mark.rotation.x=.4;
+      mark.scale.set(.41,i===1?1.52:1,.42);
+      flank.add(mark);
+    }
+    visual.attachNode.add(flank); flank.visible=false; visual.flank=flank;
+    const material = new THREE.MeshStandardMaterial({ color: 0x91a2a7, flatShading: true, roughness: 0.65 });
+    for (let i = 0; i < 3; i++) {
+      const plate = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), material);
+      const angle = (i * Math.PI * 2) / 3;
+      plate.position.set(Math.sin(angle) * 0.26, 0.15 + Math.cos(angle) * 0.18, 0.17);
+      plate.scale.set(1.25, 0.85, 0.75);
+      visual.attachNode.add(plate);
+    }
+  return visual;
+}

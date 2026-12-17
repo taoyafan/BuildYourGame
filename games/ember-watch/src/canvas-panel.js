@@ -217,8 +217,14 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     box(g,x+.5,y+.5,w-1,h-1,kind === 'tab' ? 5 : 7,paint,border);
     const arrow = kind === 'step';
     g.textAlign='center';
-    label(title,x+w/2,y+h/2+(arrow ? 7 : 5),pressed ? ink : color,
-      arrow ? 25 : kind === 'drawTen' || secondary ? 14 : primary || hot ? buttonSize+2 : kind === 'tab' ? buttonSize-1 : buttonSize,650,w-10);
+    const ticket=/^(单抽|10 连抽) \d+ 券$/.test(title);
+    if(ticket){
+      title=title.replace(/ 券$/,'');type(14,650);
+      const width=Math.min(w-33,g.measureText(title).width);
+      recruitTicketAt(g,x+w/2-width/2-7,y+h/2,16);
+    }
+    label(title,x+w/2+(ticket?8:0),y+h/2+(arrow ? 7 : 5),pressed ? ink : color,
+      arrow ? 25 : kind === 'drawTen' || secondary ? 14 : primary || hot ? buttonSize+2 : kind === 'tab' ? buttonSize-1 : buttonSize,650,w-(ticket?28:10));
     g.textAlign='left';
     if (row.dot) redDot(x+w-10,y+9);
     if (scrolls) register(row,x,y,w,h);
@@ -380,7 +386,13 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     g.restore();
     g.textAlign='center';
     box(g,left+.5,y+78,w-1,27,8,'rgba(10,24,32,.58)','rgba(211,177,108,.27)');
-    label(model.income || model.interestTip,mid,y+96,'#bfd1da',12,400,w-12);
+    label(model.income || model.interestTip,mid-(model.showInterest?12:0),y+96,'#bfd1da',12,400,w-(model.showInterest?37:12));
+    if(model.showInterest){
+      const q=left+w-14;
+      box(g,q-9,y+82,18,19,7,'#223647','#6a9bbc');
+      label('?',q,y+96,'#d9f1ff',12,780,18);
+      hits.push({x:q-17,y:y+77,right:q+15,bottom:y+106,run:model.showInterest});
+    }
     if (model.income && model.interestTip) label(model.interestTip,mid,y+124,'#abbdbc',12,400,w);
     const threats=model.threats||[];
     if(threats.length) {

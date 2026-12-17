@@ -1,5 +1,5 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
-import { createProceduralWolf } from './wolf.js';
+import { addArmorVisual, createProceduralWolf } from './wolf.js';
 import { createWatcher } from './watchers.js';
 import { createSpearMesh, igniteSpearMesh } from './spear.js';
 import {
@@ -221,13 +221,10 @@ export function createUnlockShowcase(id) {
     const count=kind==='field'||id==='frost_hunter'||id==='arbalest'?2:3;
     const armored=id==='lance'||id==='arbalest';
     for(let i=0;i<count;i++){
-      const visual=createProceduralWolf({variant:armored&&i===0?'elite':'normal',enableEyeLight:false});
+      const visual=createProceduralWolf({style:'shadow',variant:armored&&i===0?'elite':'normal',enableEyeLight:false});
       visual.root.rotation.y=-1.36;
       stage.add(visual.root);
-      if(armored&&i===0){
-        const shell=material(0x7c9bb7,{metalness:.33});
-        for(let j=0;j<3;j++) block(visual.attachNode,shell,0,.22,.12-j*.19,.68,.09,.146);
-      }
+      if(armored&&i===0)addArmorVisual(visual);
       wolves.push({visual,x:frostDemo?(i?1.13:1.55):.68+.67*i,z:frostDemo?(i?.98:-.88):i%2?.69:-.45-i*.18,dead:null});
     }
   }
