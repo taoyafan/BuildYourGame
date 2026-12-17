@@ -41,7 +41,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   let clipTop = 0, clipBottom = 0;
 
   function type(size, weight = 400) {
-    g.font = model?.challenge ? weight+' '+size+'px '+serif : style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
+    g.font = model?.dock ? weight+' '+size+'px '+serif : style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
   }
   function label(value, x, y, color, size, weight, maxWidth) {
     type(size, weight);

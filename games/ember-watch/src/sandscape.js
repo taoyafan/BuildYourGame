@@ -1,3 +1,4 @@
+import { challengePositions } from './challenge-islands.js';
 import { batch } from './facets.js';
 import { addTerritoryLight } from './sand-light.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
@@ -8,7 +9,7 @@ const timber=0x804130, beam=0x402837, gold=0xffb53c, windowLight=0xffdc76;
 const tau=2*Math.PI;
 const lanterns=new Map([[windowLight,3.2],[gold,3.2]]);
 
-export const island = new THREE.Vector3(-3.45,0,-20.1);
+export const island = new THREE.Vector3(challengePositions[0][0],0,challengePositions[0][1]);
 export function buildSandscape(world,positions) {
   world.background=new THREE.Color(0x060a13);
   world.fog=new THREE.Fog(0x466389,21,36);
@@ -28,7 +29,8 @@ export function buildSandscape(world,positions) {
   sun.shadow.needsUpdate=true;
   world.add(sun,sun.target);
   const material=new THREE.MeshLambertMaterial({vertexColors:true,toneMapped:false,side:THREE.DoubleSide});
-  const light=addTerritoryLight(material,positions);
+  const light=addTerritoryLight(material,positions,challengePositions);
+  const reserved=(x,z)=>x<-4.8&&challengePositions.some(([a,b])=>Math.hypot(x-a,(z-b)*.84)<3.14);
   let seed=387;
   function rand() {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
@@ -108,7 +110,7 @@ export function buildSandscape(world,positions) {
 
   // Carved snow shelves flank the river. The water sits below the bridge deck.
   const river=-17.4;
-  box(0x115070,2.0,-1.02,river,29.5,.1,13);
+  box(0x115070,0,-1.02,river,34,.1,13);
   for(let i=0;i<80;i++) {
     const x=rand()*22-11,z=river+rand()*9-4.5;
     round(i%7 ? 0x20698b : 0x73c1d2,x,-.92,z,.13+rand()*.88,.01,.024+rand()*.04,1,5);
@@ -160,13 +162,13 @@ export function buildSandscape(world,positions) {
       for(let j=0;j<14;j++) {
         const dx=3.8+rand()*4.6, dz=rand()*6-3;
         const px=x+s*dx,pz=z+dz;
-        if(Math.abs(pz-river)<5.65 || (pz < -19 && pz > -23 && px<0)) continue;
+        if(reserved(px,pz)||Math.abs(pz-river)<5.65 || (pz < -19 && pz > -23 && px<0)) continue;
         if(valley && j%3) crag(px,pz,1+rand()*1.24,1+(dx-3)*.64+rand(),1.44);
         else pine(px,pz,1.36+rand()*2.45);
       }
       for(let j=0;j<7;j++) {
         const px=x+s*(2.8+rand()*2.8), pz=z+rand()*5-2.5;
-        if(Math.abs(pz-river)>5.4) crag(px,pz,.15+rand()*.47,.12+rand()*.43,.44);
+        if(!reserved(px,pz)&&Math.abs(pz-river)>5.4) crag(px,pz,.15+rand()*.47,.12+rand()*.43,.44);
       }
     }
     finish();
@@ -219,28 +221,46 @@ export function buildSandscape(world,positions) {
     }
     landmarks[i]=finish();
   }
-  // The challenge beacon has its own silhouette and never counts as a main post.
-  ({box,round,face,loft,finish}=batch(world,material,lanterns));
-  const {x,z}=island;
-  round(shale,x,-1.03,z,1.5,1.05,1.4,.9,8);
-  round(snow,x,.02,z,1.36,.16,1.27,.94,8);
-  round(0x51426d,x,.18,z,.94,.26,.94,.86,8);
-  round(0xdca2ff,x,.44,z,.75,.08,.75,1,8);
-  for(const s of [-1,1]) round(0x9164d2,x+s*.59,.48,z,.27,1.03,.28,.01,5,.21*s);
-  round(0x8763db,x,.54,z,.03,.66,.03,16,6);
-  round(0xc9b1ff,x,1.2,z,.48,.87,.48,.018,6);
-  const challenge=finish();
-  // The island is independent of the main-route light, even in the same river.
-  challenge.material=material.clone();
+  function makeChallengeSite(group,index){
+    const timepiece=new THREE.MeshLambertMaterial({vertexColors:true,toneMapped:false,side:THREE.DoubleSide});
+    const cold=0x9be2fa, blue=0x8a73ca;
+    ({box,round,face,loft,finish}=batch(group,timepiece,new Map([[cold,2],[blue,1.34]])));
+    // Use the same main-map cabins, pines, angular rock and snow. The branch
+    // occupies reserved clearings in the continuous mainland ground mesh.
+    if(index===0){
+      cabin(-.58,-.75);pine(-1.57,.55,2.25);pine(1.23,-.41,2.40);
+      pine(-.65,-1.91,2.85);crag(1.19,.72,.68,1.04,.84);
+    }else if(index===1){
+      crag(-1.62,-.46,.65,1.83,1.22);crag(1.68,-.72,.55,2.02,1.22);
+      crag(-1.85,1.15,.47,.77,.73);pine(.88,-1.47,1.86);
+      for(const side of [-1,1]){
+        box(beam,side*.64,.02,-.72,.25,1.40,.26,0,.87);
+        box(cold,side*.65,.91,-.55,.13,.21,.07);
+      }
+      box(0x344670,0,1.33,-.72,1.74,.235,.31);
+      box(snow,0,1.56,-.72,1.75,.09,.35);
+    }else{
+      watchtower(-1.09,-.91,1.74);watchtower(1.33,-1.10,1.48);
+      crag(-1.63,.45,.49,1.09,.83);crag(1.63,.75,.56,.81,.78);
+      for(const side of [-1,1])round(blue,side*.85,.06,.44,.20,.81,.19,.1,5,.23*side);
+    }
+    // Regular faceted stone socket, not a floating token or circular island.
+    box(0x405478,.04,.01,1.00,1.14,.14,.83,0,.85);
+    box(snow,.04,.14,1.00,1.02,.07,.73,0,.9);
+    for(const side of [-1,1]){
+      box(beam,side*.77,.02,1.03,.13,.55,.14);
+      box(index===2?blue:cold,side*.77,.56,1.03,.24,.23,.21);
+    }
+    return finish();
+  }
   let previous=-1;
-  return (cleared,islandLight,spread=1,next=1)=>{
+  const show=(cleared,islandLight,spread=1,next=1)=>{
     light(cleared,spread,next);
-    challenge.material.color.setScalar(.23+.77*islandLight);
     if(previous===cleared) return;
     previous=cleared;
     landmarks.forEach((mesh,i)=>{ mesh.visible=i<=cleared; });
     bridge.visible=cleared>=2;
-    challenge.visible=cleared>=5;
     sun.shadow.needsUpdate=true;
   };
+  return {show, makeChallengeSite, showChallengeLight:light.setChallenge};
 }

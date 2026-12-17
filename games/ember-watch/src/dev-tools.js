@@ -196,6 +196,7 @@ export function setupDevTools({
         <div class="dev-sec-title">1. 待验收存档 · 只影响 Dev 沙盒</div>
         <div class="dev-row">
           <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
+          <button class="dev-btn" data-check="first-branch">星辉岛 · 第五据点首通</button>
           <button class="dev-btn" data-check="before-island">星辉岛 · 主线未解锁</button>
           <button class="dev-btn" data-check="reveal1">星辉岛 · 过一阶开雾</button>
           <button class="dev-btn" data-check="reveal2">星辉岛 · 过二阶开雾</button>
@@ -301,7 +302,8 @@ export function setupDevTools({
       btn.onclick=()=>{
         const id=btn.dataset.check;
         onApplyPreset(id);modal.classList.add('hidden');
-        if(id.startsWith('tier'))onUiPreview('island');
+        if(id==='first-branch')onJumpResult(4);
+        else if(id.startsWith('tier'))onUiPreview('island');
         else if(id==='armor')onJumpResult(6);
         else if(id==='training')onJumpResult(5);
         else if(id.startsWith('torch'))onJumpStage({daily:false,postIndex:id==='torch5'?4:id==='torch9'?8:1,waveIdx:id==='torch2'?1:0});

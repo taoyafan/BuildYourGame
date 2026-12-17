@@ -412,8 +412,9 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       const mod = getChallengeTier(curTier);
       const lit = (p.challengeClearedTier || 0) >= 1 || p.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
       const clearedThis = curTier <= (p.challengeClearedTier || 0);
-      heading(panel, `星辉岛挑战 · ${curTier}/${CHALLENGE_MAX_TIER} 阶 · 共 ${CHALLENGE_STAGE_COUNT} 关`, mod.name, false);
-      element(panel, 'p', mod.desc, 'post-intel');
+      const site=['雪林营地','岩峡关口','星辉双塔'][curTier-1];
+      heading(panel, `星辉岛挑战 · ${curTier}/${CHALLENGE_MAX_TIER} 阶 · 共 ${CHALLENGE_STAGE_COUNT} 关`, site, false);
+      element(panel, 'p', mod.name+' · '+mod.desc, 'post-intel');
       const bonus = p.lastEndlessBonusDay !== beijingDay() ? ' · 今日首战 +15 金币' : '';
       const tierReward = clearedThis
         ? `本阶已通关 · 历史最佳 ${formatChallengeRank(p.bestEndlessNight)}`

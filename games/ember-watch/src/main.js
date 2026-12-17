@@ -232,6 +232,11 @@ const scene = new THREE.Scene();
 const { updateEnvironment } = buildSnowOutpostScene(scene);
 
 const setBattleRoute=buildBattleRoute(scene);
+function openBattleTerrain(){
+  const src=daily?[2,6,9][Math.min(2,Math.max(0,(endlessMod?.tier||profile.selectedChallengeTier||1)-1))]:activePost.id;
+  setBattleRoute(src);
+  if(globalThis.__EMBER_DEV__===true&&window.__emberDevIslandTrace)window.__emberDevBattleTerrain=src;
+}
 let panel;
 let table;
 const camera = new THREE.PerspectiveCamera(getBaseFov(), window.innerWidth / window.innerHeight, 0.1, 130);
@@ -2847,7 +2852,7 @@ function resumeFromCheckpoint(cp) {
     WAVES = activePost.nights;
   }
   document.body.classList.remove('view-map');
-  setBattleRoute(activePost.id);
+  openBattleTerrain();
   clearEntities();
   piercingLesson = null;
   queuedCrystal = null;
@@ -2950,7 +2955,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
     }
     table.depart(()=>{
       document.body.classList.remove('view-map');
-      setBattleRoute(activePost.id);
+      openBattleTerrain();
       startRun();
     });
   }, sharing, launchBonusTenPull);
@@ -2961,7 +2966,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
       resumeFromCheckpoint(cp);
     } else {
       if (!profile.updated) saveExpedition(profile);
-      setBattleRoute(activePost.id);
+      openBattleTerrain();
       startRun();
     }
   } else if (cp) {
@@ -3013,12 +3018,13 @@ async function openMap(initialPage = 'map', initialGroup = 'all', initialSupplyT
   shakeIntensity=0;
   document.body.classList.add('view-map');
   if (!table) table=createSandTable(renderer,OUTPOSTS,(index,tier)=>{if(tier)profile.selectedChallengeTier=tier;panel.render(index);},panels.mapActionAt);
+  const firstBranchView=freshBeacon&&profile.cleared===5;
   panel.setDelayGuide(freshBeacon);
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars,{
     ...islandProgress(),
     ignite:freshBeacon, islandIgnition:freshIslandTier,
     waiting:()=>!panel.onMap,
-    done:()=>panel.setDelayGuide(false),
+    done:()=>{if(firstBranchView)setTimeout(()=>panel.setDelayGuide(false),1450);else panel.setDelayGuide(false);},
   });
   panel.show(initialPage, initialGroup, initialSupplyTab);
   submitMainlineStars();
@@ -3142,6 +3148,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
         next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;
       }
       if(kind==='before-island')next.cleared=4;
+      if(kind==='first-branch'){next.cleared=4;next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;}
       if(kind.startsWith('reveal')){
         next.challengeClearedTier=Number(kind.slice(-1))-1;next.selectedChallengeTier=next.challengeClearedTier+1;
         next.bestEndlessNight=0;next.lastEndlessBonusDay='';
@@ -3187,7 +3194,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
         endlessMod = null;
         WAVES = activePost.nights;
       }
-      setBattleRoute(activePost.id);
+      openBattleTerrain();
       startRun(waveIdx);
       if (extraEmbers > 0) {
         embers += extraEmbers;
@@ -3205,7 +3212,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       activePost = OUTPOSTS[idx];
       endlessMod = null;
       WAVES = activePost.nights;
-      setBattleRoute(activePost.id);
+      openBattleTerrain();
       document.body.classList.remove('view-map');
       profile.cleared = idx;
       if (idx === 6) profile.armory = [];
@@ -3228,7 +3235,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       if(kind==='finisher'||kind==='finisher-boss'){
         const boss=kind==='finisher-boss';
         profile.cleared=boss?9:0;profile.weapon='spear';profile.frontPlan='';profile.party=[];profile.itemTraining={};
-        activePost=OUTPOSTS[boss?9:0];WAVES=activePost.nights;setBattleRoute(activePost.id);startRun(WAVES.length-1);
+        activePost=OUTPOSTS[boss?9:0];WAVES=activePost.nights;openBattleTerrain();startRun(WAVES.length-1);
         // An actual live spear hit through the battle loop, not an animation replay.
         waveSpawnCursor=WAVES[waveIndex].spawns.length;
         const wolf=spawnWolf({type:boss?'boss':'straight',x:boss?.9:-.54,startZ:boss?-8.9:-7.6,speed:0,hp:1});
@@ -3239,13 +3246,13 @@ if (globalThis.__EMBER_DEV__ !== false) {
         spawnSingleSpear(launch,velocity,true,{hold:0,pushed:new Set()});
         return;
       }
-      if(kind==='fresh'){activePost=OUTPOSTS[0];WAVES=activePost.nights;setBattleRoute(activePost.id);startRun(0);return;}
+      if(kind==='fresh'){activePost=OUTPOSTS[0];WAVES=activePost.nights;openBattleTerrain();startRun(0);return;}
       if(kind==='before-island'){openMap('map');return;}
       if(kind.startsWith('reveal')){
         const tier=Number(kind.slice(-1));
         daily=true;activePost=OUTPOSTS[2];
         endlessMod=CHALLENGE_MODIFIERS.find(m=>m.tier===tier);
-        WAVES=createChallengeStages(endlessMod);setBattleRoute(activePost.id);startRun(WAVES.length-1);
+        WAVES=createChallengeStages(endlessMod);openBattleTerrain();startRun(WAVES.length-1);
         // Go through the real challenge settlement in the sandbox before returning to the map.
         endRun(true);return;
       }
@@ -3259,7 +3266,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       activePost = OUTPOSTS[kind === 'choice' ? 6 : 0];
       endlessMod = null;
       WAVES = activePost.nights;
-      setBattleRoute(activePost.id);
+      openBattleTerrain();
       document.body.classList.remove('view-map');
       if (kind === 'reward' || kind === 'choice') {
         profile.cleared = kind === 'choice' ? 6 : 0;
@@ -3406,7 +3413,7 @@ async function recoverFromFrame(returnToMap=false) {
       gameState='gameover';
       if(!returnToMap && !profile.cleared){
         daily=false;endlessMod=null;activePost=OUTPOSTS[0];WAVES=activePost.nights;
-        setBattleRoute(activePost.id);document.body.classList.remove('view-map');startRun(0);
+        openBattleTerrain();document.body.classList.remove('view-map');startRun(0);
       } else await openMap('map');
     }
     frameFaults=0;frameHalted=false;

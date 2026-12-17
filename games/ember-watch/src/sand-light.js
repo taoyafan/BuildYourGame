@@ -2,13 +2,15 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 // All scenery batches use world coordinates. Shade the land itself so cliffs,
 // trees and the river stay in their own region when the camera moves.
-export function addTerritoryLight(material, positions) {
+export function addTerritoryLight(material, positions, challengePositions) {
   const route=positions.map(p=>new THREE.Vector2(p.x,p.z));
-  const progress=new THREE.Vector3();
+  const progress=new THREE.Vector3(), branchProgress=new THREE.Vector3();
+  const branch=challengePositions.map(([x,z])=>new THREE.Vector2(x,z));
   const last=route.length-1;
   material.onBeforeCompile=shader=>{
     shader.uniforms.route={value:route};
     shader.uniforms.progress={value:progress};
+    shader.uniforms.trail={value:branch};shader.uniforms.branchProgress={value:branchProgress};
     shader.vertexShader='varying vec2 land;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nland = position.xz;');
     shader.fragmentShader=`
@@ -16,6 +18,7 @@ export function addTerritoryLight(material, positions) {
       uniform vec2 route[${route.length}];
       // Last cleared index, radius of the spreading light, next beacon intensity.
       uniform vec3 progress;
+      uniform vec2 trail[3]; uniform vec3 branchProgress;
       float ridge(float x) {
         return abs(fract(x)*2.0-1.0);
       }
@@ -50,10 +53,20 @@ export function addTerritoryLight(material, positions) {
         vec3 dark = vec3(.02,.036,.071)+vec3(.014,.023,.035)*(.65+bend+.32*ripple);
         vec3 moon = day*vec3(.37,.48,.66)+vec3(.018,.033,.062);
         vec3 color = mix(mix(dark,moon,dim),day,lit);
-        return color + vec3(.62,.32,.08)*crest;
+        float nightTrail=0.;
+        for(int j=0;j<3;j++){
+          vec2 d=(point-trail[j])/vec2(2.9,2.96);
+          float amount=float(j)<branchProgress.x ? .9 : float(j)==branchProgress.x ? .58*branchProgress.y : 0.;
+          nightTrail=max(nightTrail,amount*(1.-smoothstep(.57,1.13,length(d))));
+        }
+        vec3 cold=day*vec3(.62,.71,.94)+vec3(.018,.024,.077);
+        return mix(color,cold,nightTrail*branchProgress.z) + vec3(.62,.32,.08)*crest;
+
       }
     `+shader.fragmentShader.replace('#include <fog_fragment>',
       '#include <fog_fragment>\ngl_FragColor.rgb = illuminate(gl_FragColor.rgb);');
   };
-  return (cleared,spread=1,next=1)=>progress.set(cleared-1,spread,next);
+  const set=(cleared,spread=1,next=1)=>progress.set(cleared-1,spread,next);
+  set.setChallenge=(n,v,open)=>branchProgress.set(n,v,Number(open));
+  return set;
 }
