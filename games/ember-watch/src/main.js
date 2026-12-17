@@ -3149,6 +3149,22 @@ if (globalThis.__EMBER_DEV__ !== false) {
         next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;
       }
       if(kind==='before-island')next.cleared=4;
+      if(['beacon-first','equipment-guide','collector-return','interest-two','final-reward'].includes(kind)){
+        next.guide='';next.guideQueue=[];next.magnetHintDone=true;next.upgradeGuideDone=kind!=='equipment-guide';
+        if(kind==='beacon-first'){
+          Object.assign(next,makeDevPreset('fresh'));
+        }else if(kind==='equipment-guide'){
+          next.cleared=6;next.itemTraining={};next.supplyLessonDone=true;
+        }else if(kind==='interest-two'){
+          next.cleared=3;next.weapon='spear';next.tool='hook';next.party=[];next.frontPlan='';next.blueprints=[];
+        }else{
+          next.cleared=kind==='collector-return'?7:9;
+          next.finalBlueprintV1=false;next.supplyOwned=[];next.armory=['arbalest'];
+          next.party=kind==='collector-return'?['torch_thrower','frost_hunter','arbalest']:['torch_thrower','frost_hunter','arbalest','collector'];
+          next.frontPlan='knockback';next.blueprints=['spike_barricade',...(kind==='final-reward'?['frost_pool']:[])];
+          next.stars=next.stars.map((stars,i)=>i<next.cleared?stars:0);
+        }
+      }
       if(kind==='first-branch'){next.cleared=4;next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;}
       if(kind.startsWith('reveal')){
         next.challengeClearedTier=Number(kind.slice(-1))-1;next.selectedChallengeTier=next.challengeClearedTier+1;
@@ -3249,7 +3265,14 @@ if (globalThis.__EMBER_DEV__ !== false) {
         return;
       }
       if(kind==='fresh'){activePost=OUTPOSTS[0];WAVES=activePost.nights;openBattleTerrain();startRun(0);return;}
-      if(kind==='before-island'){openMap('map');return;}
+      if(kind==='before-island'||kind==='equipment-guide'){openMap('map');return;}
+      if(kind==='interest-two'){
+        daily=false;activePost=OUTPOSTS[3];endlessMod=null;WAVES=activePost.nights;
+        openBattleTerrain();startRun(0);
+        embers=10;embersEarned=10;nightInterestPrincipal=10;
+        loot.spawnCrystal(0,-3,12,{life:60,beam:true,scale:1.35});
+        updateHud();return;
+      }
       if(kind.startsWith('reveal')){
         const tier=Number(kind.slice(-1));
         daily=true;activePost=OUTPOSTS[2];

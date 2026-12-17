@@ -196,10 +196,13 @@ export function setupDevTools({
         <div class="dev-sec-title">1. 待验收存档 · 只影响 Dev 沙盒</div>
         <div class="dev-row">
           <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
-          <button class="dev-btn" data-check="first-branch">星辉复验 · 首开雪坪与脚印</button>
-          <button class="dev-btn" data-check="reveal1">星辉复验 · 一阶灯火与二阶开雾</button>
-          <button class="dev-btn" data-check="reveal2">星辉复验 · 二阶通关、三阶开雾</button>
-          <button class="dev-btn" data-check="tier3">星辉岛 · 全部点亮</button>
+          <button class="dev-btn" data-check="beacon-first">首据点首通 · 主线传火</button>
+          <button class="dev-btn" data-check="first-branch">第五据点首通 · 双路传火</button>
+          <button class="dev-btn" data-check="equipment-guide">装备引导 · 高亮详情与升级</button>
+          <button class="dev-btn" data-check="collector-return">第八据点首通 · 采集员推车演示</button>
+          <button class="dev-btn" data-check="reveal3">星辉三阶结算 · 终点牌和底栏</button>
+          <button class="dev-btn" data-check="interest-two">营地利息 · 连续两夜</button>
+          <button class="dev-btn" data-check="final-reward">第十据点首通 · 捕兽夹蓝图</button>
         </div>
       </div>
       <div class="dev-sec">
@@ -287,7 +290,10 @@ export function setupDevTools({
       btn.onclick=()=>{
         const id=btn.dataset.check;
         onApplyPreset(id);modal.classList.add('hidden');
-        if(id==='first-branch')onJumpResult(4);
+        if(id==='beacon-first')onJumpResult(0);
+        else if(id==='first-branch')onJumpResult(4);
+        else if(id==='collector-return')onJumpResult(7);
+        else if(id==='final-reward')onJumpResult(9);
         else if(id.startsWith('tier'))onUiPreview('island');
         else if(id==='armor')onJumpResult(6);
         else if(id==='training')onJumpResult(5);
