@@ -47,9 +47,8 @@ import {
   ENEMY_STATS,
   NIGHT_SALARY,
   campIncomeText, nextWaveThreats,
-  INTEREST_STEP,
-  INTEREST_PER_STEP,
-  INTEREST_MAX,
+  CAMP_INTEREST_RULE,
+  campInterestForBalance,
   HEADSHOT_BONUS,
   AIR_KILL_BONUS,
   BOSS_SUMMON_COUNT,
@@ -1544,7 +1543,7 @@ function openShop(checkpoint = null) {
   aimGuide.update(camera.position, tmpDir, false, 0, false);
   showInterestTip = false;
   if (!checkpoint) {
-    const interest = Math.min(INTEREST_MAX, Math.floor(embers / INTEREST_STEP) * INTEREST_PER_STEP);
+    const interest = campInterestForBalance(embers);
     const salary = NIGHT_SALARY;
     const vault = evolution('collector','vault') && ownedUpgrades.collector
       ? Math.min(BUILD.collector.interestCap,Math.floor(embers*BUILD.collector.interestRate)) : 0;
@@ -1754,7 +1753,7 @@ function renderShop(initialOffset) {
     showInterest:()=>{
       const offset=panels.scrollOffset;
       panels.show({key:'camp-interest',title:'营地利息',body:
-        '每存 '+INTEREST_STEP+' 晶石，过夜获得 '+INTEREST_PER_STEP+' 晶石（普通上限 '+INTEREST_MAX+'）。利息金库另加结余的 '+Math.round(BUILD.collector.interestRate*100)+'%（上限 '+BUILD.collector.interestCap+'）。',
+        CAMP_INTEREST_RULE,
         actions:[{title:'返回营地',primary:true,run:()=>renderShop(offset)}]});
     },
     rows, actions,
@@ -2233,12 +2232,13 @@ function clearUnlockPreview() {
 function presentUnlock(itemId,postId,onAccept) {
   clearUnlockPreview();
   if(!itemId) return onAccept();
-  try { unlockPreview=createUnlockShowcase(itemId); }
+  const campDelivery=itemId==='collector'?BUILD.collector.income:0;
+  try { if(!campDelivery) unlockPreview=createUnlockShowcase(itemId); }
   catch(err) { console.warn('军备演示暂不可用',err); }
   let accepted=false;
   const card={
     key:'unlock-showcase',title:'新军备解锁',
-    showcase:{name:ITEM_NAMES[itemId], detail:showcaseDetail(itemId), itemId, postId, live:Boolean(unlockPreview)},
+    showcase:{name:ITEM_NAMES[itemId], detail:showcaseDetail(itemId), itemId, postId, campDelivery, live:Boolean(unlockPreview)},
     actions:[{title:'收下',primary:true,retry:true,run:()=>{
       if(accepted) return;
       accepted=true;

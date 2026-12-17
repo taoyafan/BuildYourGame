@@ -1,6 +1,6 @@
 import { buildStripHeight, drawBuildStrip } from './battle-hud.js';
 import { drawRecruitReveal } from './recruit-effects.js';
-import { waveMarkers, box, iconAt, gradient, gem, coinAt, recruitTicketAt, coinPaint, ticketPaint, lockSealAt, wolfAt, serif, sans, supplyLandscape } from './canvas-art.js';
+import { waveMarkers, box, iconAt, gradient, gem, coinAt, recruitTicketAt, coinPaint, ticketPaint, lockSealAt, wolfAt, serif, sans, supplyLandscape, campBackdrop, campWagon } from './canvas-art.js';
 import { ITEM_RARITY } from './expedition.js';
 import { buildSketch } from './build-visuals.js';
 
@@ -43,7 +43,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   let panelFontFallback;
   function type(size, weight = 400) {
     g.font = model?.dock ? weight+' '+size+'px '+serif : style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
-    if(model?.page==='supply'||model?.page==='pack'||model?.key==='build-detail-modal'||model?.showcase){
+    if(model?.page==='supply'||model?.page==='pack'||model?.key==='build-detail-modal'||model?.key==='shop'||model?.key==='camp-interest'||model?.showcase){
       panelFontFallback ??= g.measureText('1抽').width===0;
       if(panelFontFallback) g.font=weight+' '+size+'px "Noto Sans CJK SC", '+serif;
     }
@@ -361,31 +361,9 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     const now=performance.now(), dt=Math.min(50,now-arrivalFrame);
     arrivalFrame=now;
     for(const arrival of arrivals.values()) arrival.elapsed+=dt;
-    g.save();
-    const ground=y+69;
-    box(g,left,y+10,w,65,10,gradient(g,y,70,'#101c34','#41698a'));
-    g.clip();
-    for(let j=0;j<26;j++){
-      g.fillStyle=j%4?'#9cbcd8':'#fff2d0';
-      g.fillRect(left+(j*43)%w,y+12+(j*13)%26,1.3,1.3);
-    }
-    for(let j=0;j<19;j++){
-      const x=left+w*j/18, h=14+(j*19)%27;
-      g.fillStyle=j%3?'#1a334b':'#274961';
-      g.beginPath();g.moveTo(x-15,ground);g.lineTo(x,ground-h);g.lineTo(x+15,ground);g.fill();
-    }
-    g.fillStyle='#7392ac';
-    g.beginPath();g.moveTo(left,ground-7);g.quadraticCurveTo(left+w*.46,ground+7,left+w,ground-10);
-    g.lineTo(left+w,ground+9);g.lineTo(left,ground+9);g.fill();
-    const fireX=left+w-77;
-    const lamp=g.createRadialGradient(fireX,ground-11,0,fireX,ground-11,42);
-    lamp.addColorStop(0,'#ffb544ce');lamp.addColorStop(1,'#ff962000');
-    g.fillStyle=lamp;g.fillRect(fireX-45,ground-54,90,64);
-    iconAt(g,'tent',left+w-39,ground-18,57);
-    iconAt(g,'torch_haste',fireX,ground-9,33);
+    const {ground}=campBackdrop(g,left,y+10,w);
     wagon={x:left+51,y:ground-22};
-    iconAt(g,'wagon',wagon.x,wagon.y,76);
-    g.restore();
+    campWagon(g,wagon.x,wagon.y,76);
     g.save();
     g.shadowColor='#0b1320';g.shadowBlur=6;
 
@@ -868,6 +846,40 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     return {row,titles,details,h:Math.max(row.icon ? 55 : 44,h)};
   }
 
+  let campDeliveryStart=null;
+  function paintCampDelivery(rect,income){
+    const t=((performance.now()-campDeliveryStart)/1000)%3.9;
+    const {x,y,w,h}=rect;
+    const {ground,fireX}=campBackdrop(g,x,y,w,h);
+    const carSize=Math.min(106,w*.30);
+    const ratio=Math.max(0,Math.min(1,(t-.34)/1.46));
+    const travel=ratio*ratio*(3-2*ratio);
+    const arrived=ratio===1;
+    const startX=x+carSize+3;
+    const carX=startX+(fireX-carSize*.49-startX)*travel;
+    const carY=ground-carSize*.31+(arrived?0:Math.sin(t*17)*1.2);
+    g.save();
+    box(g,x,y,w,h,10,null);g.clip();
+    const cx=carX-carSize*.67+Math.sin(t*17)*(arrived?0:1.8);
+    iconAt(g,'collector',cx,carY-8,Math.min(68,carSize*.72),'同伴');
+    campWagon(g,carX,carY,carSize);
+    for(const [dx,dy,size] of [[-.16,-.07,15],[.02,-.13,20],[.15,-.06,16]]) {
+      gem(g,carX+dx*carSize,carY+dy*carSize,size);
+    }
+    const balanceX=x+w*.62, balanceY=y+Math.max(44,h*.22);
+    const spring=arrived?Math.sin(Math.min(1,(t-1.8)*3)*Math.PI)*5:0;
+    box(g,balanceX-47,balanceY-16,94,32,8,'#142c3e','#86b9d1');
+    gem(g,balanceX-28,balanceY,19);
+    g.textAlign='center';
+    label(String(12+(arrived?income:0)),balanceX+9,balanceY+7-spring,'#ffe3ab',20,800,45);
+    if(arrived){
+      box(g,balanceX+51,balanceY-13-spring,51,26,7,'#15383f','#7bd4bc');
+      label('+'+income,balanceX+77,balanceY+5-spring,'#adf8df',15,800,45);
+    }
+    g.restore();
+    animation=requestAnimationFrame(paint);
+  }
+
   function paintShowcase() {
     const {width,height,top,bottom}=view;
     const data=model.showcase;
@@ -890,7 +902,10 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     g.textAlign='center';
     label(model.title,width/2,y+(narrow?28:32),'#ffe6a6',narrow?16:19,770,shellW-50);
     g.textAlign='left';
-    if(data.live && rect.h>2){
+    if(data.campDelivery && rect.h>2){
+      campDeliveryStart??=performance.now();
+      paintCampDelivery(rect,data.campDelivery);
+    }else if(data.live && rect.h>2){
       g.save();
       g.globalCompositeOperation='destination-out';
       box(g,rect.x,rect.y,rect.w,rect.h,10,'#fff');
@@ -1474,6 +1489,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     get scrollOffset() { return offset; },
     show(next) {
       scrollVelocity=0;
+      if(!next?.showcase?.campDelivery || !model?.showcase?.campDelivery) campDeliveryStart=null;
       syncArrivals(next);
       if(next?.page!=='pack') {loadAt=0;cargoStart=null;}
       if(next?.page!=='pack' && next?.page!=='supply') unlockAt=null;

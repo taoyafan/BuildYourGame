@@ -1,10 +1,9 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { addArmorVisual, createProceduralWolf } from './wolf.js';
 import { createWatcher } from './watchers.js';
-import { textureCanvas } from './viewport.js';
 import { createSpearMesh, igniteSpearMesh } from './spear.js';
 import {
-  BUILD, BARRICADE_CONFIG, createFrostSpearMesh, createTorchMesh, createFrostPoolVisual, createSpikeBarricadeVisual, createFlameShockwave,
+  BARRICADE_CONFIG, createFrostSpearMesh, createTorchMesh, createFrostPoolVisual, createSpikeBarricadeVisual, createFlameShockwave,
 } from './roguelike.js';
 
 const SPECS={
@@ -115,7 +114,7 @@ function sceneDressing(stage,accent){
 
 export function createUnlockShowcase(id) {
   const spec=SPECS[id];
-  if(!spec) return null;
+  if(!spec||id==='collector') return null;
   const [kind,accent]=spec, stage=new THREE.Scene();
   stage.background=new THREE.Color(0x122338);
   stage.fog=new THREE.FogExp2(0x172a40,.042);
@@ -129,7 +128,6 @@ export function createUnlockShowcase(id) {
   const sparkPaint=sceneDressing(stage,accent);
   const left=vec(-2.05,.34,.49), hitPoint=vec(1.43,.47,-.14);
   const baseRing=pedestal(stage,left.x,left.z,accent);
-  if(kind==='delivery') baseRing.visible=false;
   const frostDemo=id==='frost_hunter', frostHit=1.26, frostSprint=1.38, frostSlow=.17;
   const frostTrail=[];
   if(frostDemo){
@@ -155,7 +153,7 @@ export function createUnlockShowcase(id) {
 
   let actor, product, prop, barrier, field, age=0, cast=false, hits=0, effectTime=-4, disposed=false;
   const wolves=[],volley=[],gems=[],waves=[];
-  if(['torch_thrower','frost_hunter','arbalest','collector','drummer'].includes(id)){
+  if(['torch_thrower','frost_hunter','arbalest','drummer'].includes(id)){
     const equip=id==='torch_thrower'?stagedModel(createTorchMesh()):id==='frost_hunter'?stagedModel(createFrostSpearMesh()):
       id==='arbalest'?gearProp('arbalest'):null;
     actor=createWatcher(id,equip);
@@ -178,62 +176,6 @@ export function createUnlockShowcase(id) {
   if(id==='magnet'){
     prop=gearProp(id);prop.position.copy(left).add(vec(0,.78,0));prop.rotation.y=.33;
     prop.scale.setScalar(1.25);stage.add(prop);
-  }
-  let delivery;
-  if(kind==='delivery'){
-    const camp=new THREE.Group(),cart=new THREE.Group(),wood=material(0x8f5936),rail=material(0xb88c5f),iron=material(0x302b3a);
-    const tent=material(0x684454),canvas=material(0xb16242),coal=material(0x322b35);
-    const fire=material(0xffb459,{emissive:0xff6925,emissiveIntensity:1.0});
-    // Camp signpost, shelter and hearth: no battle drops or magnet effects.
-    block(camp,wood,-2.6,.79,-.92,.17,1.54,.18);
-    block(camp,wood,-1.47,.79,-.92,.17,1.54,.18);
-    block(camp,rail,-2.02,1.52,-.92,1.38,.20,.24);
-    for(const side of [-1,1]){
-      const flap=block(camp,canvas,1.58+side*.54,.93,-1.61,.09,1.63,1.66);
-      flap.rotation.z=side*.60;
-    }
-    block(camp,tent,1.58,.16,-1.63,1.33,.27,1.69);
-    for(let i=0;i<8;i++) mesh(camp,new THREE.DodecahedronGeometry(.16,0),coal,1.41+Math.cos(i*tau/8)*.41,.09,1.0+Math.sin(i*tau/8)*.33);
-    const flame=mesh(camp,new THREE.OctahedronGeometry(.26,0),fire,1.41,.35,1.0);
-    const warm=new THREE.PointLight(0xff6327,18,4.5);warm.position.set(1.39,.85,1.0);camp.add(warm);
-    const wheels=[];
-    block(cart,wood,0,.25,0,1.03,.19,.68);
-    for(const side of [-1,1]){
-      block(cart,rail,0,.40,side*.34,1.04,.31,.075);
-      block(cart,wood,side*.49,.37,0,.07,.28,.65);
-      for(const x of [-.34,.34]){
-        const wheel=mesh(cart,new THREE.CylinderGeometry(.20,.20,.095,8),iron,x,.21,side*.39);
-        wheel.rotation.x=Math.PI/2;wheels.push(wheel);
-      }
-    }
-    block(cart,wood,-.68,.40,-.19,.42,.045,.055);
-    block(cart,wood,-.68,.40,.19,.42,.045,.055);
-    const crystal=material(0xa0efff,{emissive:0x35bfed,emissiveIntensity:.65});
-    for(const [x,y,z,r] of [[-.29,.51,-.11,.21],[.05,.63,.06,.28],[.29,.49,-.10,.18],[-.18,.49,.15,.15],[.31,.54,.16,.16]]){
-      mesh(cart,new THREE.OctahedronGeometry(r,0),crystal,x,y,z).rotation.z=x*.94;
-    }
-    camp.add(cart);stage.add(camp);
-    const plate=textureCanvas();plate.width=256;plate.height=128;
-    const ink=plate.getContext('2d'), tex=new THREE.CanvasTexture(plate);tex.colorSpace=THREE.SRGBColorSpace;
-    const receipt=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false,toneMapped:false}));
-    receipt.scale.set(1.95,.975,1);receipt.position.set(1.43,1.72,.88);
-    receipt.renderOrder=3;camp.add(receipt);
-    const gain=BUILD.collector.income;
-    function credit(received){
-      ink.clearRect(0,0,256,128);
-      ink.fillStyle='#10263bf0';ink.strokeStyle='#cedaff';ink.lineWidth=3;
-      ink.beginPath();ink.moveTo(19,37);ink.lineTo(196,37);ink.lineTo(196,107);ink.lineTo(19,107);ink.closePath();ink.fill();ink.stroke();
-      ink.fillStyle='#92edff';ink.beginPath();ink.moveTo(58,49);ink.lineTo(78,69);ink.lineTo(58,94);ink.lineTo(38,69);ink.closePath();ink.fill();
-      ink.textAlign='center';ink.fillStyle='#fff0cb';ink.font='bold 48px "Noto Serif CJK SC", serif';
-      ink.fillText(String(12+(received?gain:0)),127,88);
-      if(received){
-        ink.fillStyle='#12313e';ink.fillRect(159,2,95,39);
-        ink.strokeStyle='#7ad8bf';ink.lineWidth=2;ink.strokeRect(160,3,93,37);
-        ink.fillStyle='#acffdc';ink.font='bold 35px "Noto Serif CJK SC", serif';ink.fillText('+'+gain,207,34);
-      }
-      tex.needsUpdate=true;
-    }
-    delivery={camp,cart,wheels,flame,warm,receipt,credit,received:null};
   }
   if(id==='drummer'){
     const drum=mesh(stage,new THREE.CylinderGeometry(.36,.36,.42,10),material(0x995951),-1.88,.82,.91);
@@ -265,7 +207,7 @@ export function createUnlockShowcase(id) {
       const gem=mesh(stage,new THREE.OctahedronGeometry(.21+i*.011,0),crystalPaint);
       gems.push({gem,p});
     }
-  } else if(kind!=='delivery') {
+  } else {
     const count=kind==='field'||id==='frost_hunter'||id==='arbalest'?2:3;
     const armored=id==='lance'||id==='arbalest';
     for(let i=0;i<count;i++){
@@ -286,7 +228,7 @@ export function createUnlockShowcase(id) {
     emitAt.copy(w.visual.root.position);emitAt.y=.85; effectTime=age;
     addWave(emitAt,.85+(id==='blast'?1.05:.38));
   }
-  const tour=kind==='delivery'?3.6:kind==='loot'?2.95:3.18;
+  const tour=kind==='loot'?2.95:3.18;
   function reset(){
     age=0; cast=false; hits=0; effectTime=-4;
     for(const {visual} of wolves){
@@ -316,7 +258,7 @@ export function createUnlockShowcase(id) {
     baseRing.material.opacity=.33+.13*Math.sin(age*4.6);
     actor?.update(dt,age);
     const force=kind==='signal'||kind==='field', contact=kind==='field'?1.02:1.26;
-    if(!delivery && !cast && age>=.53 && (actor || kind==='signal')){
+    if(!cast && age>=.53 && (actor || kind==='signal')){
       cast=true;actor?.triggerThrow();
       if(id==='drummer') addWave(actor.root.position,3.95,0xffd08a);
     }
@@ -388,21 +330,6 @@ export function createUnlockShowcase(id) {
       if(age>=swing && age-dt<swing) unit.triggerThrow();
       unit.update(dt,age);
       travel(shot,from,target,(age-swing)/.54,.35);
-    }
-    if(delivery){
-      const {camp,cart,wheels,flame,warm,receipt,credit}=delivery;
-      const enter=THREE.MathUtils.smoothstep(age,.44,1.70), arrived=age>=1.70;
-      camp.visible=age>.28;
-      actor.root.visible=camp.visible;
-      stage.background.setHex(camp.visible?0x263044:0x091626);
-      cart.position.set(-2.72+2.88*enter,.025,.94);
-      for(const wheel of wheels){wheel.rotation.set(Math.PI/2,0,0);wheel.rotateY(-enter*14.4);}
-      actor.root.position.set(cart.position.x-.96,.06,.98);
-      actor.root.rotation.y=Math.PI/2;
-      flame.scale.set(.82,1.11+.14*Math.sin(age*12),.84);
-      warm.intensity=16+(arrived?4:0)+2*Math.sin(age*8);
-      receipt.position.y=1.74+(arrived?.08*Math.sin(Math.min(1,(age-1.70)*3)*Math.PI):0);
-      if(delivery.received!==arrived){credit(arrived);delivery.received=arrived;}
     }
     if(kind==='loot'){
       if(age>.74 && hits===0 && age-dt<.74){cast=true;actor?.triggerThrow();addWave(arrive,2.38);}

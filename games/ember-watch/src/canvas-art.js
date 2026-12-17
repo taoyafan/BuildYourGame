@@ -39,6 +39,37 @@ export function iconAt(g, id, cx, cy, size, category) {
   g.restore();
 }
 
+// The camp and the collector unlock use the same painted location and wagon art.
+export function campWagon(g,x,y,size=76){ iconAt(g,'wagon',x,y,size); }
+
+export function campBackdrop(g,left,y,w,height=65){
+  const expanded=height>110;
+  const ground=y+(expanded?height*.77:height-6), tall=expanded?2.5:1;
+  g.save();
+  box(g,left,y,w,height,10,gradient(g,y-10,height+5,'#101c34','#41698a'));
+  g.clip();
+  for(let j=0;j<26;j++){
+    g.fillStyle=j%4?'#9cbcd8':'#fff2d0';
+    g.fillRect(left+(j*43)%w,y+2+(j*13)%26*tall,1.3,1.3);
+  }
+  for(let j=0;j<19;j++){
+    const x=left+w*j/18, h=(14+(j*19)%27)*tall;
+    g.fillStyle=j%3?'#1a334b':'#274961';
+    g.beginPath();g.moveTo(x-15*tall,ground);g.lineTo(x,ground-h);g.lineTo(x+15*tall,ground);g.fill();
+  }
+  g.fillStyle='#7392ac';
+  g.beginPath();g.moveTo(left,ground-7);g.quadraticCurveTo(left+w*.46,ground+7,left+w,ground-10);
+  g.lineTo(left+w,expanded?y+height:ground+9);g.lineTo(left,expanded?y+height:ground+9);g.fill();
+  const fireX=left+w-77;
+  const lamp=g.createRadialGradient(fireX,ground-11,0,fireX,ground-11,42);
+  lamp.addColorStop(0,'#ffb544ce');lamp.addColorStop(1,'#ff962000');
+  g.fillStyle=lamp;g.fillRect(fireX-45,ground-54,90,64);
+  iconAt(g,'tent',left+w-39,ground-18,57);
+  iconAt(g,'torch_haste',fireX,ground-9,33);
+  g.restore();
+  return {ground,fireX};
+}
+
 // In battle, current is the active night. In camp it is the upcoming one.
 export function waveMarkers(g, waves, current, left, cy, width, isolateGlow = false) {
   if (!waves.length) return;
