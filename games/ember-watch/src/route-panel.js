@@ -1,10 +1,10 @@
 import { itemKind } from './item-icons.js';
-import { OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, CHALLENGE_MAX_TIER, getChallengeTier, formatChallengeRank } from './campaign.js';
+import { OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_MAX_TIER, getChallengeTier, formatChallengeRank } from './campaign.js';
 import { hasFollowFeature } from './platform.js';
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openFollowGuide } from './share-follow.js';
-import { getBuildInfo, availableSynergies } from './roguelike.js';
+import { BUILD, getBuildInfo, availableSynergies } from './roguelike.js';
 import { branchCaption, buildCombos } from './build-visuals.js';
 import { TRAINING_GROUPS, TRAINING_PRICES, TRAINING_EFFECTS, TRAINING_MILESTONES, trainingLevel, trainingRegularSummary, trainingCostTo } from './item-training.js';
 import {
@@ -25,7 +25,7 @@ const kit = {
   torch_thrower: '向领头狼投火把，灼伤周围狼群。',
   frost_hunter: '自动投出霜晶，减速领头影狼。',
   arbalest: '自动发射重弩，优先射击披甲兽。',
-  collector: '部署后，每夜进营地额外获得 8 晶石。',
+  collector: `部署后，每夜进营地额外获得 ${BUILD.collector.income} 晶石。`,
   drummer: '周期擂鼓，短时加快同伴攻击。',
   crow_scout: '自动拾晶并独立啄击。每拾 3 颗晶石，强化下一次普通啄击。',
   spike_barricade: '阻住中路普通狼；啃障狼咬三口拆毁。',
@@ -56,7 +56,7 @@ const REWARD_INFO = [
   ['新武器 · 永久解锁', ['范围标枪'], '命中爆开火焰，灼伤周围狼群', '可在配队页切换首发'],
   ['新副具 · 永久解锁', ['磁吸器'], '轻点晶石，吸回周围 5 米内最多 4 颗', '可在配队页切换首发'],
   ['永久军备 · 二选一', ['贯甲矛 / 重弩手'], '选择一件立刻收入配队，另一件将上架军需', '直接点选领取'],
-  ['新同伴 · 永久解锁', ['晶石采集员'], '部署后每夜进营地额外带回 8 晶石', '可在配队页加入首发或后援'],
+  ['新同伴 · 永久解锁', ['晶石采集员'], `部署后每夜进营地额外带回 ${BUILD.collector.income} 晶石`, '可在配队页加入首发或后援'],
   ['新蓝图 · 永久解锁', ['霜池蓝图'], '经过池面的敌人持续减速', '可在配队页放入后援'],
   ['新同伴 · 永久解锁', ['战鼓手'], '周期擂鼓，短时加快同伴攻击', '可在配队页加入首发或后援'],
 ];
@@ -410,13 +410,22 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       armory: p.cleared >= 7 && p.armory.length === 1 && !p.armorySeen,
     };
   }
+  function mapSupply(tabs) {
+    const hints=supplyHints();
+    const sup=button(tabs,'补给',()=>{
+      supplyTab=(p.guide==='supply'||(!hints.daily&&hints.armory))?'armory':'recruit';
+      changePage('supply');
+    });
+    sup.dataset.guide='open-supply';
+    if(hints.daily) sup.dataset.dot='true';
+    if(p.guide==='supply') sup.classList.add('guide-glow');
+  }
   function mapPage(post) {
     if (selected === OUTPOSTS.length) {
       const unlockedTier = Math.min(CHALLENGE_MAX_TIER, (p.challengeClearedTier || 0) + 1);
       const curTier = Math.max(1, Math.min(unlockedTier, p.selectedChallengeTier || unlockedTier));
       p.selectedChallengeTier = curTier;
       const mod = getChallengeTier(curTier);
-      const lit = (p.challengeClearedTier || 0) >= 1 || p.bestEndlessNight >= CHALLENGE_BEACON_STAGE;
       const clearedThis = curTier <= (p.challengeClearedTier || 0);
       const site=['雪林营地','岩峡关口','星辉双塔'][curTier-1];
       heading(panel, `星辉岛挑战 · ${curTier}/${CHALLENGE_MAX_TIER} 阶 · 共 ${CHALLENGE_STAGE_COUNT} 关`, site, false);
@@ -427,10 +436,13 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         : `首通 · ${mod.firstGold}金币 · ${mod.firstTickets}招募券${curTier < CHALLENGE_MAX_TIER ? ` · 开${curTier + 1}阶` : ''}`;
       element(panel, 'p', tierReward + bonus, 'route-reward');
       const nav = element(panel, 'div', '', 'route-nav');
+      button(nav,'‹',()=>select(OUTPOSTS.length,curTier-1),'step',curTier===1).setAttribute('aria-label','上一挑战');
       button(nav, clearedThis ? '再次挑战' : `出征 ${curTier} 阶`, () => begin(true), 'march', p.cleared >= 7 && !p.armory.length);
+      button(nav,'›',()=>select(OUTPOSTS.length,curTier+1),'step',curTier===unlockedTier).setAttribute('aria-label','下一挑战');
       const tabs = element(panel, 'div', '', 'kit-tabs');
       const pack=button(tabs, '配队', () => changePage('pack'));
       pack.dataset.guide='open-pack';
+      mapSupply(tabs);
       button(tabs, '返回主线', () => select(Math.min(p.cleared,OUTPOSTS.length-1)));
       return;
     }
@@ -472,16 +484,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     pack.dataset.guide = 'open-pack';
     if (packGuide()) pack.classList.add('guide-glow');
 
-    if (p.cleared >= 4) {
-      const hints = supplyHints();
-      const sup = button(tabs, '补给', () => {
-        supplyTab = (p.guide === 'supply' || (!hints.daily && hints.armory)) ? 'armory' : 'recruit';
-        changePage('supply');
-      });
-      sup.dataset.guide = 'open-supply';
-      if (hints.daily) sup.dataset.dot = 'true';
-      if (p.guide === 'supply') sup.classList.add('guide-glow');
-    }
+    if(p.cleared>=4) mapSupply(tabs);
     if(p.cleared>=5) button(tabs,'挑战',()=>select(OUTPOSTS.length),'',p.cleared>=7 && !p.armory.length);
   }
   function packPage() {

@@ -250,10 +250,10 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   function pick(i,tier=0) {
     finishIslandReveal();finishSequence();
     selected=i===challenge && completed>=5 ? i : THREE.MathUtils.clamp(i,0,last());
-    if(selected===challenge&&tier)viewedTier=Math.min(challengeCleared+1,Math.max(1,tier));
+    if(selected===challenge&&tier)viewedTier=Math.min(3,challengeCleared+1,Math.max(1,tier));
     center(selected);
     repaint();
-    onSelect(selected,tier);
+    onSelect(selected,selected===challenge?viewedTier:0);
   }
   canvas.addEventListener('pointerdown',e=>{
     if(!active || departure || islandReveal || e.isPrimary===false || e.button!==0) return;

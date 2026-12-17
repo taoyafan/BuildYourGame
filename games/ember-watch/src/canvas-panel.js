@@ -43,7 +43,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   let panelFontFallback;
   function type(size, weight = 400) {
     g.font = model?.dock ? weight+' '+size+'px '+serif : style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
-    if(model?.page==='supply'||model?.page==='pack'||model?.key==='build-detail-modal'){
+    if(model?.page==='supply'||model?.page==='pack'||model?.key==='build-detail-modal'||model?.showcase){
       panelFontFallback ??= g.measureText('1抽').width===0;
       if(panelFontFallback) g.font=weight+' '+size+'px "Noto Sans CJK SC", '+serif;
     }

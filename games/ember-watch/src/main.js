@@ -2942,7 +2942,7 @@ const ready=Promise.all([loadExpedition(), historyReady]).then(([data])=>{
     }, ['all']);
   }
   submitMainlineStars();
-  panel=routePanel(profile,index=>table.select(index),(index,isDaily)=>{
+  panel=routePanel(profile,(index,tier)=>table.select(index,tier),(index,isDaily)=>{
     daily=isDaily;
     if (daily) {
       activePost = OUTPOSTS[2];
