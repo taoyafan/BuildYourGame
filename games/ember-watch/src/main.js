@@ -1942,8 +1942,8 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
       onWolfHurt(w);
     }
   }
-  if(globalThis.__EMBER_DEV__===true && fromTorch && activePost.id===2 && waveIndex===0 && isDevSandbox() && Array.isArray(window.__emberDevTorchProbe))
-    window.__emberDevTorchProbe.push({hits:hitList.length,kills:boomKills});
+  if(globalThis.__EMBER_DEV__===true && fromTorch && isDevSandbox() && Array.isArray(window.__emberDevTorchProbe))
+    window.__emberDevTorchProbe.push({post:activePost.id,night:waveIndex+1,hits:hitList.length,kills:boomKills});
   if (fromTorch && evolution('torch_thrower','tar')) {
     const field=buildWave.burnZones;
     if (field.length>=3) field.shift().visual?.dispose();
@@ -3141,8 +3141,8 @@ if (globalThis.__EMBER_DEV__ !== false) {
         next.selectedChallengeTier=Math.min(3,next.challengeClearedTier+1);
         next.bestEndlessNight=0;next.lastEndlessBonusDay='';
       }
-      if(kind==='torch'){
-        next.cleared=1;next.itemTraining={};next.armory=[];next.supplyOwned=[];
+      if(kind.startsWith('torch')){
+        next.cleared=kind==='torch5'?4:kind==='torch9'?8:1;next.itemTraining={};next.armory=[];next.supplyOwned=[];
         next.weapon='spear';next.tool='hook';next.party=['torch_thrower'];next.frontPlan='torch_thrower';next.blueprints=[];
       }
       if(kind==='training'){next.magnetHintDone=false;next.upgradeGuideDone=false;next.cleared=5;next.tool='hook';next.guide='';}
@@ -4159,7 +4159,7 @@ function animateFrame(now) {
       if (b.kind === 'torch' && b.age <= 3.5) {
         const level=training('torch_thrower');
         const blastEvo = evolution('torch_thrower', 'blast');
-        const torchRadius = 2.1 + BUILD.torch_thrower.rangePerLevel * level + (blastEvo ? BUILD.torch_thrower.blastRadius : 0);
+        const torchRadius = 2.60 + BUILD.torch_thrower.rangePerLevel * level + (blastEvo ? BUILD.torch_thrower.blastRadius : 0);
         const torchCap = 3 + Number(level === 2) + (blastEvo ? BUILD.torch_thrower.blastTargets : 0);
         triggerFlameExplosion(new THREE.Vector3(b.pos.x, .3, b.pos.z), torchRadius, 1, true, torchCap);
       }

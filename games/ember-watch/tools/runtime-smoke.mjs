@@ -114,8 +114,8 @@ try{
    await quiet(settle);
    console.log('✓ '+kind);
  };
- for(const id of ['fresh','tier0','tier1','tier2','tier3','armor','camp','wallet','reward','training','torch']){
-   stage='验收存档 '+id;await open();if(id==='torch')await evaluate('window.__emberDevTorchProbe=[]');await click('#dev-modal [data-check="'+id+'"]');
+ for(const id of ['fresh','tier0','tier1','tier2','tier3','armor','camp','wallet','reward','training','torch','torch2','torch5','torch9']){
+   stage='验收存档 '+id;await open();if(id.startsWith('torch'))await evaluate('window.__emberDevTorchProbe=[]');await click('#dev-modal [data-check="'+id+'"]');
    await wait('#dev-modal.hidden');
    if(id.startsWith('tier')||id==='wallet')await wait('body.view-map');
    if(id==='wallet')await wait('.gacha-pull-row');
@@ -128,11 +128,17 @@ try{
      await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
      await until(()=>evaluate("Boolean(window.__smokeMarks['营地利息'])"),'利息说明弹层');
    }
-   if(id==='torch'){
+   if(id.startsWith('torch')){
      await until(()=>evaluate("window.__emberDevTorchProbe.length>0"),'玩家不干预的火把首投');
      const first=await evaluate('window.__emberDevTorchProbe[0]');
      if(first.kills!==3)fail('火把首投未击杀三只：'+JSON.stringify(first));
-     console.log('首投命中 '+first.hits+'，击杀 '+first.kills);
+     console.log('第 '+first.post+' 据点第 '+first.night+' 夜首投：命中 '+first.hits+'，击杀 '+first.kills);
+     if(id==='torch2'||id==='torch9'){
+       await until(()=>evaluate("window.__emberDevTorchProbe.length>=2"),'第二组火把命中');
+       const second=await evaluate('window.__emberDevTorchProbe[1]');
+       if(second.kills!==3)fail('第二组三狼未清：'+JSON.stringify(second));
+       console.log('同夜第二投：命中 '+second.hits+'，击杀 '+second.kills);
+     }
    }
    if(id==='fresh' && await evaluate("localStorage.getItem('ember_watch_expedition_1')")!==stored)
      fail('白板试用写入了真实进度');

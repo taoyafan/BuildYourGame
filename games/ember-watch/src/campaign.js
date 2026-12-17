@@ -3,6 +3,8 @@ function wolf(delay, x, type = 'straight', speed = 6.6, extra = {}) {
   return { delay, x, type, speed, ...extra };
 }
 function pack(time, center, count, speed = 6.6) {
+  // A three-wolf pack is one readable threat; other pack sizes can stretch into a chain.
+  if(count===3)return [wolf(time,center,'straight',speed),wolf(time+.09,center-.66,'straight',speed),wolf(time+.09,center+.66,'straight',speed)];
   return Array.from({ length: count }, (_, i) => wolf(time + i * 0.24, center + (i - (count - 1) / 2) * 0.72, 'straight', speed));
 }
 function night(subtitle, spawns, kind = 'normal') {
@@ -36,7 +38,7 @@ export const OUTPOSTS = [
       wolf(0.54, 0.65, 'straight', 5.0, { startZ: -16.80 }),
       wolf(3.1, -3), wolf(5.7, 3),
     ]),
-    night('两拨狼群相继进入射程',[...pack(0.4,-1,3),...pack(3.8,1,3)]),
+    night('两拨狼群相继进入射程',[...pack(0.4,-1,3),...pack(3.1,1,3)]),
     night('留一矛给赤眸',[elite(0.5,-3),wolf(3,3),wolf(5,-2),elite(7,2)]),
     night('守住混合兽潮',[...pack(0.5,-1,3),elite(4),...strongPack(8)])]],
   ['石桥南端','霜晶猎手',[
