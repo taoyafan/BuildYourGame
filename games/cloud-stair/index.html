@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="./ui.css">
 <main id="game" aria-label="踏云天梯">
   <div id="scene" aria-hidden="true"></div>
+  <div id="veil" aria-hidden="true"></div>
   <div id="vignette" aria-hidden="true"></div>
   <div class="page">
     <header class="hud">
@@ -15,16 +16,16 @@
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h3l4-3v12l-4-3H3z"/><path class="speaker-wave" d="M14 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/><path class="speaker-muted" d="m14 10 5 5m0-5-5 5"/></svg>
       </button>
     </header>
-    <div id="score" class="score" hidden><b id="height">0</b><span> / <span id="total">24</span> 阶</span><small id="streak"></small></div>
+    <div id="score" class="score" hidden><b id="height">0</b><span> / <span id="total">40</span> 阶</span><small id="streak"></small></div>
     <div id="banner" class="banner" role="status" aria-live="polite"><small id="banner-overline"></small><span id="banner-title"></span></div>
     <footer id="controls" class="controls" hidden>
       <div class="meter" aria-hidden="true"><span id="meter-fill"></span></div>
       <span id="hint">按住蓄力 · 松开迈步</span>
     </footer>
     <div id="intro" class="intro">
-      <div class="chapter">第一卷 <span></span> 山门 · 赤霞</div>
+      <div class="chapter">五重天 <span></span> 自凡间起</div>
       <h1>踏云天梯</h1>
-      <p>一阶一息，踏云而上。</p>
+      <p>山应有路，云自为阶。</p>
       <button type="button" class="cta" id="start">踏上天梯 <span aria-hidden="true">↑</span></button>
       <small>按住屏幕蓄力 · 松开迈步</small>
     </div>

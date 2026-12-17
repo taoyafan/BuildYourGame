@@ -19,7 +19,7 @@ await build({
   format: 'iife',
   target: ['es2017'],
   minify: true,
-  legalComments: 'none',
+  legalComments: 'inline',
   define: {
     __CLOUD_STAIR_VERSION__: JSON.stringify(version),
   },
@@ -30,6 +30,10 @@ await Promise.all([
   copyFile(new URL('src/ui.css', root), new URL('ui.css', pkgDir)),
   copyFile(new URL('art/shanmen-kit.glb', root), new URL('shanmen-kit.glb', assetsDir)),
   copyFile(new URL('art/sea-of-clouds.jpg', root), new URL('sea-of-clouds.jpg', assetsDir)),
+  copyFile(new URL('art/dawn-clouds.jpg', root), new URL('dawn-clouds.jpg', assetsDir)),
+  copyFile(new URL('art/wanderer.glb', root), new URL('wanderer.glb', assetsDir)),
+  copyFile(new URL('art/cliff-albedo.jpg', root), new URL('cliff-albedo.jpg', assetsDir)),
+  copyFile(new URL('art/jade-albedo.jpg', root), new URL('jade-albedo.jpg', assetsDir)),
 ]);
 
 // Build standard forward-slash ZIP for Xiaohongshu minitool upload
@@ -113,11 +117,17 @@ const fileList = [
   'app.js',
   'assets/shanmen-kit.glb',
   'assets/sea-of-clouds.jpg',
+  'assets/dawn-clouds.jpg',
+  'assets/wanderer.glb',
+  'assets/cliff-albedo.jpg',
+  'assets/jade-albedo.jpg',
 ];
 const zipEntries = await Promise.all(
   fileList.map(async (name) => ({ name, data: await readFile(new URL(name, pkgDir)) }))
 );
 const zipBuf = makeZip(zipEntries);
+const limit=2*1024*1024;
+if(zipBuf.length>limit)throw new Error('Offline budget exceeded: '+zipBuf.length+' bytes > '+limit);
 const zipPath = new URL('dist/cloud-stair-xhs.zip', root);
 await writeFile(zipPath, zipBuf);
 
@@ -125,3 +135,16 @@ console.log(
   'Cloud Stair ' + version + ' · dist/pkg + dist/cloud-stair-xhs.zip (' +
   (zipBuf.length / 1024).toFixed(1) + ' KiB)'
 );
+
+// A separate, self-contained H5 preview for reviewers. The upload ZIP keeps separate assets.
+const standaloneData=Object.fromEntries(await Promise.all(
+  Object.entries({shanmen:'art/shanmen-kit.glb',wanderer:'art/wanderer.glb',
+    panorama:'art/sea-of-clouds.jpg',sunset:'art/dawn-clouds.jpg',terrain:'art/cliff-albedo.jpg',jade:'art/jade-albedo.jpg'}).map(async ([key,path])=>
+      [key,(await readFile(new URL(path,root))).toString('base64')])
+));
+const [doc,css,app]=await Promise.all([readText('index.html'),readText('src/ui.css'),readText('dist/pkg/app.js')]);
+const preview=doc
+  .replace('<link rel="stylesheet" href="./ui.css">',()=>'<style>'+css+'</style>')
+  .replace('<script src="./app.js" defer></script>',()=>'<script>globalThis.__CLOUD_STAIR_INLINE__='+JSON.stringify(standaloneData)+';\n'+app.replace(/<\/script/gi,'<\\/script')+'</script>');
+await writeFile(new URL('dist/cloud-stair-preview.html',root),preview);
+console.log('Standalone H5: '+Buffer.byteLength(preview)+' bytes');

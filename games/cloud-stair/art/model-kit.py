@@ -290,6 +290,26 @@ cliff("RidgeCleft",1.92,[(-1.4,.035),(-1.27,.163),(-1.11,.358),(-.97,.49),(-.77,
     (-.45,.61),(-.29,.714),(-.247,.783),(-.18,.81),(-.11,.823),(-.02,.771),(.056,.708),(.122,.616),
     (.174,.49),(.189,.497),(.285,.389),(.368,.279),(.459,.021)],1)
 
+# The tiny needle fans sit along the edges of soft, lobed pine crowns.
+# Irregular caps preserve the silhouette; they are not repeated pointed cones.
+def crownlet(x, y, z, rx, ry, rz, turn, m):
+    n=10
+    rings=[(-.55,.29),(-.38,.78),(-.08,1),(.27,.87),(.52,.21)]
+    v=[];f=[]
+    for j,(h,scale) in enumerate(rings):
+        for i in range(n):
+            t=2*pi*i/n
+            rough=1+.20*sin(t*3+turn)+.13*cos(t*7+j*.72)
+            a=cos(t)*rx*scale*rough
+            b=sin(t)*ry*scale*rough
+            v.append((x+a*cos(turn)-b*sin(turn),y+a*sin(turn)+b*cos(turn),z+rz*(h+.085*cos(3*t+turn))))
+            if j:
+                k=j*n+i
+                nxt=j*n+(i+1)%n
+                f.append((k-n,nxt-n,nxt,k))
+    f.extend([tuple(range(n-1,-1,-1)),tuple(range((len(rings)-1)*n,len(rings)*n))])
+    mesh("Crown clusters",v,f,m,True)
+
 # Pine trunk and asymmetric flattened branch sprays, not stacked cones.
 curve_pts("winding trunk",U,[(0,0,0,1.37),(.035,-.018,.39,1.04),(.137,-.036,.72,.86),(.234,-.061,1.01,.67),(.189,-.119,1.35,.38),(.295,-.12,1.6,.098)],.059)
 for i in range(7):
@@ -309,6 +329,9 @@ for i in range(7):
             r=length*(.25-j*.043)
             tip=(branch[0]+cos(az2)*r,branch[1]+sin(az2)*r,branch[2]+.052)
             curve_pts("secondary pine branch",T,[(*branch,.8),(*tip,.13)],.011)
+            if i<6 and j<2:
+                crownlet(tip[0]+cos(az2)*.046,tip[1]+sin(az2)*.045,tip[2]+.036,.118*(1-i*.065),.077,.073,az2,F)
+                crownlet(tip[0]+cos(az2)*.111,tip[1]+sin(az2)*.095,tip[2]+.049,.077*(1-i*.065),.061,.066,az2+.3,H if (j+i)%3==0 else F)
             for k in range(8):
                 # Pointed foliage blades in interlocking fans, concentrated at branch ends.
                 th=az2+(k-3.5)*.20

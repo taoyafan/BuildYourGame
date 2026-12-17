@@ -36,7 +36,7 @@ export function createStage(mount, steps, kit) {
   mount.append(renderer.domElement);
   const landscape=makeScenery(scene,steps,kit);
   const stairs=stairMeshes(scene,steps,kit),stones=stairs.marks;
-  const climber=makeClimber(scene);
+  const climber=makeClimber(scene,kit);
   climber.root.rotation.y=Math.PI;
   climber.root.traverse((o)=>{if(o.isMesh)o.castShadow=true;});
   const shadow=disc(.41,.43);
@@ -59,7 +59,8 @@ export function createStage(mount, steps, kit) {
   const dust=new T.Points(dustGeo,new T.PointsMaterial({color:0xffcd83,size:.079,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));
   dust.frustumCulled=false;scene.add(dust);
   const desired=new T.Vector3(),viewpoint=new T.Vector3(),nextView=new T.Vector3();
-  let low=false,poor=0,w=0,h=0,camS=0,camY=0,warm=0,gateTime=-1,gateSeconds=0;
+  let low=false,poor=0,w=0,h=0,camS=0,camY=0;
+  const veil=document.getElementById('veil');
   let lastLand=null,lastMark=-1,startCam=true,pausedGPU=false,lastShadow=-10;
   const ratio=()=>low?Math.min(.93,(window.devicePixelRatio||1)*.76):Math.min(window.devicePixelRatio||1,1.32);
   const resize=()=>{
@@ -82,7 +83,7 @@ export function createStage(mount, steps, kit) {
   });
   resize();
   const api={
-    reset() { camS=0;camY=0;warm=0;gateTime=-1;lastLand=null;startCam=true; },
+    reset() { camS=0;camY=0;lastLand=null;startCam=true; },
     land(now, step, x, s, perfect) {
       lastLand={now, s, x, step, perfect};
       for(let i=0;i<dustP.length;i+=3){
@@ -92,23 +93,20 @@ export function createStage(mount, steps, kit) {
         dustV[i+1]=.23+((n*7)%11)*.088;
         dustV[i+2]=Math.sin(theta)*strength;
       }
-      if(step.i===CLOUD_GATE)gateTime=now;
     },
-    draw({time, dt, point, tile, next, probable, charge, moving, phase, forward, tumble, miss, intro, end}) {
+    draw({time, dt, point, tile, next, probable, charge, launchCharge, moving, phase, forward, tumble, miss, intro, end}) {
       if(pausedGPU)return;
       const cameraDamp=1-Math.exp(-dt*(startCam?10000:6));
       const verticalDamp=1-Math.exp(-dt*(startCam?10000:4.8));
       camS=mix(camS,point.s,cameraDamp);
       camY=mix(camY,Math.max(point.y,tile.y-(reduced?0:.8)),verticalDamp);
-      gateSeconds=gateTime<0?0:Math.max(0,time-gateTime);
-      warm=gateTime>=0?ease(clamp(gateSeconds/3.3,0,1)):0;
 
       climber.root.position.set(point.x,point.y,-point.s);
       const heading=next ? (next.x-point.x)/Math.max(1.4,next.s-point.s) : 0;
       climber.root.rotation.y=Math.PI-clamp(heading,-.55,.55)*.56;
-      climber.root.rotation.z=tumble*(miss==='long' ? -.79 : .42);
-      climber.root.rotation.x=tumble*(miss==='long' ? -.77 : .56);
-      climber.pose({time,charge,phase,moving,forward,tumble,overshoot:miss==='long',idle:!moving&&charge<.01});
+      climber.root.rotation.z=tumble*(miss==='long' ? -1.17 : .25);
+      climber.root.rotation.x=tumble*(miss==='long' ? -.45 : 1.03);
+      climber.pose({time,charge,launchCharge,phase,moving,forward,tumble,overshoot:miss==='long',idle:!moving&&charge<.01});
 
       const on = next && Math.abs(point.s-next.s)<next.depth*.5 ? next : tile;
       shadow.position.set(point.x,on.y+.008,-point.s);
@@ -161,15 +159,17 @@ export function createStage(mount, steps, kit) {
       }
       const drop = reduced ? 0 : tumble;
       const portrait=camera.aspect<.85;
-      const side=intro ? 2.67 : 1.8;
-      const dolly=intro ? 7.72 : 6.19;
-      desired.set(point.x*.58+side+(portrait?.05:.38),camY+3.18-drop*.53,-camS+dolly+drop*.34);
-      nextView.set(point.x*.66-.32,camY+(intro?2.06:1.60)-drop*.92,-camS-(intro?5.5:3.46));
+      const onEarth=tile.i<CLOUD_GATE;
+      const side=intro ? 2.02 : onEarth ? 1.57 : 1.85;
+      const dolly=intro ? 6.43 : onEarth ? 6.01 : 6.25;
+      desired.set(point.x*.58+side+(portrait?.05:.38),camY+(intro?2.86:onEarth?3.11:3.21)-drop*.52,-camS+dolly+drop*.34);
+      nextView.set(point.x*.66-.32,camY+(intro?1.83:onEarth?1.73:1.58)-drop*.91,-camS-(intro?5.5:3.46));
       if(startCam){camera.position.copy(desired);viewpoint.copy(nextView);startCam=false;}
       else{camera.position.lerp(desired,cameraDamp);viewpoint.lerp(nextView,cameraDamp);}
       camera.lookAt(viewpoint);
       stairs.update(point.s,low);
-      landscape.update(time,warm,camera,low,point);
+      const fogVeil=landscape.update(time,camera,low,point);
+      if(veil)veil.style.opacity=fogVeil.toFixed(3);
       if(!low&&time-lastShadow>(moving?.105:.36)){
         renderer.shadowMap.needsUpdate=true;
         lastShadow=time;

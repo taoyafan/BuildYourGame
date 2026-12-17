@@ -54,13 +54,14 @@ const surfaces={
   PineTips:[.29,.86,.008,1.5,0],
 };
 
-function detailSurface(original, texture) {
+function detailSurface(original, texture, terrain, jade) {
   const spec=surfaces[original.name];
   if(!spec)return original;
   const bright=original.name==='PaleJade';
   const glazed=original.name==='RoofGlaze';
   const rock=original.name==='GreyStone';
   const foliage=original.name==='PineNeedle'||original.name==='PineTips';
+  const photo=bright?jade:rock?terrain:null;
   const mat=(bright||glazed)
     ? new T.MeshPhysicalMaterial({
         color:original.color.clone(),name:original.name,roughness:spec[3],metalness:original.metalness,
@@ -78,6 +79,7 @@ function detailSurface(original, texture) {
   mat.envMapIntensity=bright?.74:glazed?.88:.47;
   mat.onBeforeCompile=(shader)=>{
     shader.uniforms.artMinerals={value:texture};
+    if(photo)shader.uniforms.artAlbedo={value:photo};
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec3 vArtP; varying vec3 vArtN;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -91,6 +93,7 @@ vArtP=position;
         varying vec3 vArtP;
         varying vec3 vArtN;
         uniform sampler2D artMinerals;
+        ${photo?'uniform sampler2D artAlbedo;':''}
         vec2 cloudSurfaceUV() {
           vec3 n=abs(normalize(vArtN));
           vec2 uv=(n.y>=max(n.x,n.z)?vArtP.xz:(n.x>n.z?vArtP.zy:vArtP.xy));
@@ -109,6 +112,8 @@ vArtP=position;
         float artFine=texture2D(artMinerals,artUv*4.2+vec2(.28,.11)).r;
         float artMark=clamp((artVein-.68)*1.34 + (artFine-.65)*.37,-.46,.40);
         diffuseColor.rgb*=1.0+artMark*${spec[0].toFixed(3)};
+        ${photo?`vec3 stoneColor=texture2D(artAlbedo,cloudSurfaceUV()*${bright?'1.11':'.59'}+vec2(.32,.33)).rgb;
+          diffuseColor.rgb*=mix(vec3(1.0),clamp(stoneColor*${bright?'1.72':'2.5'}+vec3(.18),vec3(.47),vec3(1.39)),${bright?'.85':'.89'});`:''}
         ${bright?'diffuseColor.rgb*=mix(vec3(.88,.97,.96),vec3(1.05,1.0,.93),smoothstep(.45,.83,artVein));':''}`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         if (dot(vViewPosition,vViewPosition)<144.0) normal=jadeRelief(-vViewPosition,normal,(artVein*.69+artFine*.31)*${spec[2].toFixed(4)},faceDirection);`);
@@ -117,16 +122,32 @@ vArtP=position;
   return mat;
 }
 
+function readModel(loader,key,url){
+  const inline=globalThis.__CLOUD_STAIR_INLINE__;
+  if(!inline||!inline[key])return loader.loadAsync(url);
+  const str=atob(inline[key]),data=new Uint8Array(str.length);
+  for(let i=0;i<str.length;i++)data[i]=str.charCodeAt(i);
+  return loader.parseAsync(data.buffer,'');
+}
+
 export async function loadArtKit() {
-  const [gltf, panorama]=await Promise.all([
-    new GLTFLoader().loadAsync('./assets/shanmen-kit.glb'),
-    textureFromImage('./assets/sea-of-clouds.jpg'),
+  const inline=globalThis.__CLOUD_STAIR_INLINE__;
+  const [gltf, panorama, sunset, hero, terrain, jade]=await Promise.all([
+    readModel(new GLTFLoader(),'shanmen','./assets/shanmen-kit.glb'),
+    textureFromImage(inline && inline.panorama ? 'data:image/jpeg;base64,'+inline.panorama : './assets/sea-of-clouds.jpg'),
+    textureFromImage(inline && inline.sunset ? 'data:image/jpeg;base64,'+inline.sunset : './assets/dawn-clouds.jpg'),
+    readModel(new GLTFLoader(),'wanderer','./assets/wanderer.glb'),
+    textureFromImage(inline && inline.terrain ? 'data:image/jpeg;base64,'+inline.terrain : './assets/cliff-albedo.jpg'),
+    textureFromImage(inline && inline.jade ? 'data:image/jpeg;base64,'+inline.jade : './assets/jade-albedo.jpg'),
   ]);
+  for(const map of [terrain,jade]){
+    map.wrapS=T.RepeatWrapping;map.wrapT=T.RepeatWrapping;map.anisotropy=3;map.needsUpdate=true;
+  }
   const texture=mineralMap(), lookup=new Map(), models=new Map();
   gltf.scene.traverse((o)=>{
     if(!o.isMesh)return;
     const name=o.material.name;
-    if(!lookup.has(name))lookup.set(name,detailSurface(o.material,texture));
+    if(!lookup.has(name))lookup.set(name,detailSurface(o.material,texture,terrain,jade));
     o.material=lookup.get(name);
   });
   for(const name of ['JadeStair','MountainGate','RidgeRock','RidgeCleft','WindPine']){
@@ -134,7 +155,7 @@ export async function loadArtKit() {
     if(!model)throw Error('Missing authored mesh: '+name);
     models.set(name,model);
   }
-  return { get:(name)=>models.get(name), panorama };
+  return { get:(name)=>models.get(name), panorama, sunset, terrain, jade, avatar:hero.scene };
 }
 
 export function skyProbe() {

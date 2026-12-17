@@ -90,3 +90,8 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
   .result-card dl { margin: 9px 0; }
 }
 @media (prefers-reduced-motion: reduce) { .banner { transition: opacity .2s; } }
+
+#veil {
+  position:absolute; inset:0; pointer-events:none; opacity:0;
+  background:radial-gradient(ellipse 54% 69% at 52% 62%,#e0edeb00 53%,#d5e1e6 100%);
+}

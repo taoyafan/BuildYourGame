@@ -1,4 +1,4 @@
-import { makeCourse, predict, chargeFor, clamp, mix, ease, CLOUD_GATE, GUIDE_STEPS } from './course.js';
+import { makeCourse, predict, chargeFor, clamp, mix, ease, CLOUD_GATE, GUIDE_STEPS, realmAt } from './course.js';
 import { createStage } from './stage.js';
 import { createSound } from './audio.js';
 import { loadArtKit } from './art-kit.js';
@@ -80,7 +80,7 @@ async function play(stage){
 
   const tile=()=>steps[index];
   const next=()=>steps[index+1];
-  const realmName=()=>index<CLOUD_GATE?'青岚山门':'破云赤霞';
+  const realmName=()=>realmAt(index).name;
   const inFlight=()=>mode==='leap'||mode==='fall'||mode==='clear';
   const canRevive=()=>index>=1 && (!commentUsed || !noteUsed || !followUsed);
 
@@ -168,7 +168,7 @@ async function play(stage){
     html.resultMark.textContent=kind==='win'?'云上有光':'云间一跤';
     html.resultTitle.textContent=kind==='win'?'踏过云门':kind==='short'?'迈短了':'迈过头了';
     html.resultDetail.textContent=kind==='win'
-      ? '走完两重天。下一次试试多踩几步台心。'
+      ? '四十阶走过五重天。下一次试试多踩几步台心。'
       : kind==='short'
         ? '下次多按一小会儿，落脚点就能迈上台阶。'
         : '下次早点松手，别让脚尖越过台阶。';
@@ -218,7 +218,7 @@ async function play(stage){
       from:{...point}, to:estimate, at, q, finishY, gathered, duration,
       stay:!!estimate.stay,
       target:estimate.stay ? tile() : next(),
-      forward:(estimate.stay ? tile().i : next().i)%2===0?1:-1,
+      forward:next().i%2===0?1:-1,
     };
     input=null;
     mode='leap';
@@ -253,14 +253,15 @@ async function play(stage){
     remember();
     stage.land(time,target,point.x,point.s,perfect);
     sound.land(perfect);
-    if(index===CLOUD_GATE){
+    const realm=realmAt(index);
+    if(realm.start===index&&index>0){
       sound.vista();
-      announce('第二重天','破云赤霞',2.8);
+      announce(realm.chapter,realm.name,2.8);
     }else if(perfect && index<terminal && (chain===1 || chain % 3===0)){
       announce(chain>1?'连踏 '+chain:'落在台心','踏云步',.76);
     }
     if(index===terminal){
-      announce('越过云线','赤霞观',1.35);
+      announce('四十阶 · 登顶','凌霄之上',1.35);
       sound.vista();
       mode='clear';
       jump={...jump,clearedAt:time};
@@ -298,10 +299,11 @@ async function play(stage){
       phase=1;
       tumble=clamp((time-jump.dropAt)/.66,0,1);
       const p=jump.drop;
-      point.s=p.s+(miss==='long'?.49:-.31)*tumble;
-      point.x=p.x+(miss==='long'?.15:-.12)*tumble*tumble;
-      const bump=miss==='short'?Math.sin(Math.PI*tumble)*.09:0;
-      point.y=p.y+bump-.42*tumble-3.25*tumble*tumble;
+      const long=miss==='long';
+      point.s=p.s+(long ? 1.26 : -.38)*ease(tumble);
+      point.x=p.x+(long ? .48 : -.22)*tumble*tumble;
+      const bump=long ? .24*Math.sin(Math.PI*tumble) : .13*Math.sin(Math.PI*clamp(tumble/.55,0,1));
+      point.y=p.y+bump-(long ? .36*tumble+3.65*tumble*tumble : .24*tumble+2.8*tumble*tumble);
       if(tumble>=1){
         if(canRevive())openRevive(miss);
         else result(miss);
@@ -320,7 +322,7 @@ async function play(stage){
     stage.draw({
       time,dt,point,tile:tile(),next:next(),
       probable:mode==='charge'&&next()?predict(point,tile(),next(),charge):null,
-      charge,moving:inFlight()||tumble>0,phase,
+      charge,launchCharge:jump&&mode!=='clear'?jump.q:0,moving:mode==='leap'||mode==='fall'||tumble>0,phase,
       forward:(jump && jump.forward) || (next() && next().i%2===0 ? 1 : -1),
       tumble,miss,intro:mode==='intro',end:mode==='result'||mode==='revive',
     });

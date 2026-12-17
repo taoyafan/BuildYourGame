@@ -1,190 +1,172 @@
 import * as T from 'three';
-import { clamp, mix } from './course.js';
+import { clamp, ease } from './course.js';
 
-const V=(x,y,z)=>new T.Vector3(x,y,z);
-const up=V(0,1,0), direction=V(0,0,0);
-const sphere=new T.SphereGeometry(1,21,14);
-const limbGeo=new T.CylinderGeometry(.83,1,1,12);
-const mat=(color,roughness=.85,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
-const place=(g,geo,m,x,y,z,sx,sy=sx,sz=sx)=>{
-  const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);g.add(o);return o;
-};
-function poseBone(o,a,b,w,d=w){
-  direction.subVectors(a,b);
-  o.position.copy(a).add(b).multiplyScalar(.5);
-  o.scale.set(w,Math.max(.002,direction.length()),d);
-  o.quaternion.setFromUnitVectors(up,direction.normalize());
-}
-function ovalLoft(profile,phase,steps=28){
-  const p=[],uv=[],ix=[];
-  for(let j=0;j<profile.length;j++){
-    const [y,w,d,folds,sh=0]=profile[j];
-    for(let i=0;i<=steps;i++){
-      const u=i/steps,rad=u*2*Math.PI;
-      const crease=1+folds*(Math.sin(rad*5+j*.48+phase)*.52+Math.sin(rad*11+j*.79)*.35+Math.sin(rad*3-j*.83)*.13);
-      p.push(Math.sin(rad)*w*crease,y,Math.cos(rad)*d*crease+sh);
-      uv.push(u,j/(profile.length-1));
-      if(j&&i){const a=j*(steps+1)+i;ix.push(a,a-1,a-steps-2,a,a-steps-2,a-steps-1);}
-    }
-  }
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geo.setIndex(ix);geo.computeVertexNormals();
-  return geo;
-}
-function weave(){
-  const c=document.createElement('canvas');c.width=c.height=96;
-  const x=c.getContext('2d'),data=x.createImageData(96,96);
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const Q=()=>new T.Quaternion();
+const X=V(1,0,0), Y=V(0,1,0), Z=V(0,0,1), FRONT=V(0,0,1);
+const fade=(lo,hi,v)=>ease(clamp((v-lo)/(hi-lo),0,1));
+
+function linen() {
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
+  const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(96,96);
   for(let j=0;j<96;j++)for(let i=0;i<96;i++){
     const k=(j*96+i)*4;
-    const twill=Math.sin(i*Math.PI*.5+j*.35)*2.3+Math.sin(j*Math.PI*.5-i*.31)*2.9;
-    const fiber=Math.sin(i*19.661+j*15.55)*1.4;
-    const grain=Math.sin(i*.41+j*.39)*2.2+Math.sin(j*.2-i*.29)*1.78;
-    data.data[k]=data.data[k+1]=data.data[k+2]=Math.round(247+twill+fiber+grain);
-    data.data[k+3]=255;
+    const cord=Math.sin(i*Math.PI*.5+j*.3)*3.8+Math.sin(j*Math.PI*.5-i*.31)*4.7;
+    const fibre=Math.sin(i*19.66+j*15.55)*2 + Math.sin(i*.31+j*.41)*3.5;
+    pixels.data[k]=pixels.data[k+1]=pixels.data[k+2]=Math.round(241+cord+fibre);
+    pixels.data[k+3]=255;
   }
-  x.putImageData(data,0,0);
-  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
-  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(3.9,4.8);
-  return tex;
+  ctx.putImageData(pixels,0,0);
+  const t=new T.CanvasTexture(canvas);t.colorSpace=T.SRGBColorSpace;
+  t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(4.4,4.9);return t;
 }
-function clothPanel(parent,color,width,length,z,twist){
-  const slices=11;
-  const positions=new Float32Array((slices+1)*3*3),uv=[],idx=[];
-  for(let row=0;row<=slices;row++)for(let i=0;i<3;i++){
-    const k=row*3+i;
-    uv.push(i/2,row/slices);
-    if(row&&i)idx.push(k,k-1,k-4,k,k-4,k-3);
+
+function makeTail(parent, material, length, side, width) {
+  const rows=15, xyz=new Float32Array((rows+1)*3*3),uv=[],ix=[];
+  for(let j=0;j<=rows;j++)for(let k=0;k<3;k++){
+    const i=j*3+k;uv.push(k*.5,j/rows);
+    if(j&&k)ix.push(i,i-1,i-4,i,i-4,i-3);
   }
-  const g=new T.BufferGeometry(), attr=new T.BufferAttribute(positions,3);
-  g.setAttribute('position',attr);g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
-  const mesh=place(parent,g,color,0,0,0,1);
-  mesh.frustumCulled=false;mesh.castShadow=false;
-  return (time,lift,baseX,baseY,phase)=>{
-    for(let r=0;r<=slices;r++){
-      const t=r/slices;
-      const wave=Math.sin(time*3.9+t*5.3+phase)*t*t*.061;
-      const wind=t*t*(lift*.26-.035)+wave;
-      for(let j=0;j<3;j++){
-        const u=j/2*2-1;
-        attr.setXYZ(r*3+j,baseX+t*t*twist+u*width*(1-.27*t),
-          baseY-length*t+u*.016*t+.035*Math.sin(t*4.2)*lift,z-wind-.015*u*u-.025*t);
+  const geo=new T.BufferGeometry(),p=new T.BufferAttribute(xyz,3);
+  geo.setAttribute('position',p);
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(ix);
+  const mesh=new T.Mesh(geo,material);mesh.name='ExteriorSilk'+side;mesh.frustumCulled=false;mesh.castShadow=false;parent.add(mesh);
+  return (time,lift,bank)=>{
+    for(let j=0;j<=rows;j++){
+      const t=j/rows,wind=t*t*(.10+.38*lift),wave=Math.sin(time*4.9+t*7.6+side)*(.017+.030*lift)*t;
+      const x=side*(.041+t*.062+t*t*.070)+Math.sin(time*3.6+t*5.4+side*.32)*t*(.051+lift*.074)+bank*t*t*.065;
+      // The attachment is already outside the back. Every ribbon vertex travels backwards from it.
+      const z=-.012-.104*t-.086*t*t-wind+wave;
+      const y=-length*t+t*t*lift*.29+Math.sin(time*3.1+t*3.7)*.020*t;
+      for(let k=0;k<3;k++){
+        const u=k-1,thin=width*(1-.48*t);
+        p.setXYZ(j*3+k,x+u*thin,y+u*Math.sin(t*6+time*3.2)*thin*.42,z-.01*u*u-.011*Math.abs(u)*t+.006*u*Math.sin(t*7));
       }
     }
-    attr.needsUpdate=true;g.computeVertexNormals();
+    p.needsUpdate=true;mesh.geometry.computeVertexNormals();
   };
 }
-const rivet=new T.SphereGeometry(1,10,8);
-function cord(g,m,points,r=.011){
-  const curve=new T.CatmullRomCurve3(points.map((p)=>V(...p)));
-  return place(g,new T.TubeGeometry(curve,12,r,6,false),m,0,0,0,1);
-}
-export function makeClimber(scene){
-  const root=new T.Group(), torso=new T.Group(), head=new T.Group();scene.add(root);root.add(torso);torso.add(head);
-  const cloth=mat(0xc1c7ac,.82), darkCloth=mat(0x525c57,.91), lining=mat(0x525a49,.84);
-  cloth.map=weave();
-  darkCloth.map=cloth.map;
-  const skin=mat(0xd5aa84,.70), hair=mat(0x242628,.54);
-  const edge=mat(0x998161,.71), sash=mat(0x752c24,.79), ribbon=mat(0xa74432,.61);
-  const shoe=mat(0x242c30,.74), sole=mat(0x3d3830,.68), metal=mat(0x9b7850,.39,.38);
-  const silkTrim=mat(0x969870,.9);
-  ribbon.side=T.DoubleSide;lining.side=T.DoubleSide;sash.side=T.DoubleSide;
-  const tunic=ovalLoft([
-    [-.14,.168,.130,.19,-.006],[-.115,.162,.129,.18,0],[-.058,.145,.115,.14,0],
-    [.017,.135,.112,.14,0],[.087,.151,.123,.13,0],[.16,.171,.127,.13,-.003],
-    [.22,.194,.131,.10,-.011],[.27,.198,.126,.12,-.010],[.303,.164,.118,.084,-.006],
-    [.339,.096,.084,.083,.010],[.38,.081,.071,.065,.018],
-  ],.3);
-  place(torso,tunic,cloth,0,0,0,1);
-  place(torso,ovalLoft([[.006,.141,.116,.07],[.022,.142,.117,.08],[.052,.139,.115,.067]],2.2),lining,0,0,0,1);
-  place(torso,ovalLoft([[.022,.143,.117,.07],[.030,.146,.118,.09],[.039,.144,.119,.07]],-1.4),sash,0,0,0,1);
-  place(torso,ovalLoft([[.340,.096,.085,.13,.018],[.362,.098,.088,.12,.016],[.39,.084,.076,.10,.018]],-1),ribbon,0,0,0,1);
-  cord(torso,silkTrim,[[-.142,-.12,-.065],[-.158,-.096,-.095],[-.117,-.078,-.107],[-.022,-.069,-.12],[.11,-.105,-.101],[.142,-.127,-.078]],.008);
-  cord(torso,lining,[[-.10,.31,.122],[-.056,.25,.142],[.020,.175,.13],[.082,.105,.126],[.124,.046,.119]],.008);
-  cord(torso,edge,[[-.18,.253,-.059],[-.125,.222,-.117],[-.037,.195,-.134],[.062,.221,-.127],[.142,.255,-.083]],.009);
-  place(torso,rivet,metal,-.014,.031,-.126,.046,.029,.015);
-  place(torso,rivet,skin,0,.392,.018,.071,.078,.067);
-  head.position.set(0,.470,.035);
-  place(head,sphere,skin,0,.054,0,.132,.163,.129);
-  place(head,sphere,skin,0,.044,.115,.026,.040,.028);
-  place(head,sphere,skin,0,-.013,.052,.093,.074,.083);
-  const cap=new T.SphereGeometry(1,26,17,0,2*Math.PI,0,Math.PI*.64);
-  place(head,cap,hair,0,.087,-.019,.138,.146,.133);
-  place(head,sphere,hair,0,.212,-.066,.070,.078,.069);
-  place(head,sphere,sash,0,.180,-.075,.072,.019,.065);
-  for(const s of [-1,1]){
-    place(head,sphere,skin,s*.126,.035,-.006,.026,.040,.031);
-    place(head,sphere,hair,s*.108,.063,-.037,.032,.097,.061);
-    place(head,rivet,shoe,s*.049,.069,.115,.017,.012,.008);
-    cord(head,hair,[[s*.108,.146,-.04],[s*.129,.078,-.071],[s*.089,.030,-.101]],.019);
+
+export function makeClimber(scene, kit) {
+  const root=new T.Group(),art=kit.avatar;root.add(art);scene.add(root);
+  const fabric=linen();
+  const textile=new Set(['Hemp','InkLinen','BlueLining','CharcoalLinen','WineSilk']);
+  const recolor={InkLinen:0x314551,BlueLining:0x526870,Hemp:0xafa899,CharcoalLinen:0x485453,WineSilk:0x873530};
+  const materialSeen=new Set();
+  art.traverse((obj)=>{
+    if(!obj.isMesh)return;
+    obj.castShadow=true;obj.receiveShadow=false;
+    if(obj.isSkinnedMesh)obj.frustumCulled=false;
+    const material=obj.material;
+    if(materialSeen.has(material))return;
+    materialSeen.add(material);
+    if(textile.has(material.name)){material.map=fabric;material.needsUpdate=true;}
+    if(recolor[material.name])material.color.set(recolor[material.name]);
+    material.envMapIntensity=.50;
+    // An open coat shows its inner cloth at the lower flaps.
+    if(material.name==='InkLinen')material.side=T.DoubleSide;
+  });
+  const bones=new Map();
+  const rest=new Map();
+  root.updateMatrixWorld(true);
+  art.traverse((o)=>{
+    if(!o.isBone)return;
+    bones.set(o.name,o);
+    rest.set(o.name,{world:o.getWorldQuaternion(Q()),pos:o.getWorldPosition(V()),local:o.quaternion.clone()});
+  });
+  const get=(name)=>{
+    const o=bones.get(name);if(!o)throw Error('Missing wanderer bone '+name);return o;
+  };
+  const rigRot=Q(),parentRot=Q(),swing=Q(),world=Q(),spineTilt=Q(),spineLean=Q(),sway=Q();
+  const dir=V(),base=V(),knee=V(),pole=V(),target=V(),axis=V(),part=V(),origin=V(),originParent=V();
+  const temporary=V(),capePos=V(),capeRef=V(0,1.287,-.237).sub(rest.get('Chest').pos);
+  const cape=new T.Group();cape.name='BackSilkAnchor';root.add(cape);
+  const silkA=new T.MeshStandardMaterial({color:0x9d3834,roughness:.75,side:T.DoubleSide,map:fabric});
+  const silkB=new T.MeshStandardMaterial({color:0x602935,roughness:.78,side:T.DoubleSide,map:fabric});
+  const red=makeTail(cape,silkA,.57,-1,.033), wine=makeTail(cape,silkB,.47,1,.028);
+  const pelvis=get('Pelvis'),chest=get('Chest'),head=get('Head'),spine=get('Spine');
+  const pelvisLocal=pelvis.position.clone();
+  const descriptions=[];
+  for(const [side,s] of [['L',1],['R',-1]])for(const foot of [true,false]){
+    const names=foot?['Thigh','Shin','Foot']:['Arm','Forearm','Hand'];
+    const [a,b,c]=names.map((n)=>n+side);
+    const aDir=rest.get(b).pos.clone().sub(rest.get(a).pos),bDir=rest.get(c).pos.clone().sub(rest.get(b).pos);
+    const la=aDir.length(),lb=bDir.length();
+    descriptions.push({s,a,b,c,first:get(a),second:get(b),last:get(c),aDir:aDir.normalize(),bDir:bDir.normalize(),la,lb,foot});
   }
-  const tails=[
-    clothPanel(torso,ribbon,.046,.359,-.109,-.042),
-    clothPanel(torso,sash,.038,.267,-.123,.063),
-  ];
-  const skirt=[
-    clothPanel(torso,lining,.066,.231,.001,-.044),
-    clothPanel(torso,lining,.063,.210,-.031,.037),
-  ];
-  function leg(){
-    return {
-      thigh:place(root,limbGeo,darkCloth,0,0,0,1), shin:place(root,limbGeo,lining,0,0,0,1),
-      cuff:place(root,sphere,darkCloth,0,0,0,.061,.074,.067),
-      foot:place(root,sphere,shoe,0,0,0,.069,.058,.137),
-      sole:place(root,sphere,sole,0,0,0,.073,.027,.145),
-      hip:V(0,0,0),knee:V(0,0,0),ankle:V(0,0,0),
-    };
+  function placeRotation(bone,absolute) {
+    bone.parent.getWorldQuaternion(parentRot);
+    world.copy(rigRot).multiply(absolute);
+    bone.quaternion.copy(parentRot.invert().multiply(world));
+    bone.updateMatrix();
+    bone.updateWorldMatrix(false,true);
   }
-  function arm(){
-    return {
-      upper:place(root,limbGeo,cloth,0,0,0,1),lower:place(root,limbGeo,cloth,0,0,0,1),
-      cuff:place(root,sphere,lining,0,0,0,.049,.047,.049),
-      hand:place(root,sphere,skin,0,0,0,.042,.065,.045),
-      a:V(0,0,0),b:V(0,0,0),c:V(0,0,0),
-    };
+  function aimBone(bone,key,ref,where,from){
+    dir.copy(where).sub(from).normalize();
+    swing.setFromUnitVectors(ref,dir).multiply(rest.get(key).world);
+    placeRotation(bone,swing);
   }
-  const legs=[leg(),leg()],arms=[arm(),arm()];
+  function solve(desc,destination,hint){
+    desc.first.getWorldPosition(origin);
+    root.worldToLocal(origin);
+    axis.copy(destination).sub(origin);
+    const max=desc.la+desc.lb-.004;
+    const d=clamp(axis.length(),.15,max);
+    axis.normalize();
+    const x=(desc.la*desc.la-desc.lb*desc.lb+d*d)/(2*d);
+    const y=Math.sqrt(Math.max(0,desc.la*desc.la-x*x));
+    pole.copy(hint).addScaledVector(axis,-hint.dot(axis)).normalize();
+    knee.copy(origin).addScaledVector(axis,x).addScaledVector(pole,y);
+    target.copy(origin).addScaledVector(axis,d);
+    aimBone(desc.first,desc.a,desc.aDir,knee,origin);
+    aimBone(desc.second,desc.b,desc.bDir,target,knee);
+  }
   return {
     root,
-    pose({time,charge=0,phase=0,moving=false,forward=1,tumble=0,overshoot=false,idle=true}){
-      const p=clamp(phase,0,1),fall=Math.min(1,tumble);
-      const step=moving?Math.sin(Math.PI*p*.87)*.62:charge*.49;
-      const hip=.711-(moving?0:charge*.095)+(idle?Math.sin(time*2.5)*.007:0)-(overshoot?fall*.17:0);
-      torso.position.set(0,hip,-charge*.039);
-      torso.rotation.x=moving?mix(-.13,.29,p)+fall*(overshoot?-.63:.91):charge*.18;
-      torso.rotation.z=fall*(overshoot?-.89:.38)+step*.069*forward;
-      head.rotation.x=.052+charge*.105-(moving?Math.sin(p*Math.PI)*.14:0);
-      head.rotation.z=-torso.rotation.z*.26;
-      tails[0](time,step+fall,-.067,.347,.4);
-      tails[1](time,step+fall,-.034,.354,.63);
-      skirt[0](time,step,-.121,-.112,.38);
-      skirt[1](time,step,.123,-.111,.77);
-      for(let i=0;i<2;i++){
-        const side=i?1:-1,ahead=side===forward;
-        const L=legs[i],A=arms[i];
-        const z=ahead?.063+step+(overshoot?fall*.44:0):-.073-step*.58-(overshoot?fall*.54:0);
-        const lift=moving?(ahead?Math.sin(p*Math.PI)*.255:Math.sin(p*Math.PI)*.101):charge*(ahead?.113:.03);
-        L.hip.set(side*.100,hip-.036,0);
-        L.ankle.set(side*(.108+fall*.069),.070+lift+fall*.041,z);
-        L.knee.copy(L.hip).lerp(L.ankle,.51);
-        L.knee.z+=.039+(ahead?.096:.021)*Math.sin(p*Math.PI)+charge*.038;
-        poseBone(L.thigh,L.hip,L.knee,.075,.071);
-        poseBone(L.shin,L.knee,L.ankle,.055,.047);
-        L.cuff.position.copy(L.knee);
-        L.foot.position.copy(L.ankle);L.foot.position.z+=.056;
-        L.foot.rotation.x=(ahead?-.28:.23)*Math.sin(p*Math.PI)+fall*(ahead?-.28:.47);
-        L.sole.position.copy(L.foot.position);L.sole.position.y-=.037;
-        L.sole.rotation.copy(L.foot.rotation);
-        const swing=(ahead?-1:1)*step;
-        A.a.set(side*.184,hip+.243,-.003);
-        A.b.set(side*(.231+fall*.17),hip+.049+fall*.058,swing*.47+charge*.083);
-        A.c.set(side*(.227+fall*.33),hip-.107+fall*.25,swing*.78+.059+charge*.127);
-        poseBone(A.upper,A.a,A.b,.079,.069);
-        poseBone(A.lower,A.b,A.c,.060,.051);
-        A.hand.position.copy(A.c);
-        A.cuff.position.copy(A.c).lerp(A.b,.151);
+    pose({time,charge=0,launchCharge=0,phase=0,moving=false,forward=1,tumble=0,overshoot=false,idle=true}) {
+      const p=clamp(phase,0,1),fall=ease(clamp(tumble,0,1));
+      const load=moving?launchCharge*(1-fade(0,.24,p)):charge;
+      const sail=moving?Math.sin(Math.PI*p):0;
+      const extend=sail*(.38+.26*launchCharge);
+      const settle=(idle&&!moving)?Math.sin(time*2.1)*.006:0;
+      const spread=fall*(overshoot?.54:.13);
+      // Release at p=0 inherits exactly the crouch, limbs, torso and ribbon lift of this charge.
+      pelvis.position.copy(pelvisLocal).add(temporary.set(0,-.107*load-.016*sail+(overshoot?-.07:-.10)*fall+settle,-.043*load));
+      spine.quaternion.copy(rest.get('Spine').local).multiply(spineTilt.setFromAxisAngle(X,.21*load+.23*sail+(overshoot?-.59:.60)*fall));
+      chest.quaternion.copy(rest.get('Chest').local).multiply(spineLean.setFromAxisAngle(Z,forward*(.03*load+.09*sail)+(overshoot?.36:-.16)*fall));
+      head.quaternion.copy(rest.get('Head').local).multiply(spineTilt.setFromAxisAngle(X,-.09*load-.05*sail+(overshoot?.08:-.16)*fall));
+      root.updateMatrixWorld(true);root.getWorldQuaternion(rigRot);
+      for(const desc of descriptions){
+        const ahead=desc.s===forward;
+        if(desc.foot){
+          const fx=desc.s*(.112+.023*sail+fall*(overshoot?.091:.053));
+          const lift=.107+(ahead?.093*load:.007*load)+sail*(ahead?.282:.139)+fall*(overshoot?.035:.274);
+          const z=(ahead?.083:-.067)+(ahead?.162*load:-.039*load)+(ahead?extend:-.73*extend)+(ahead?spread:-spread);
+          base.set(fx,lift,z);
+          solve(desc,base,FRONT);
+          sway.setFromAxisAngle(X,(ahead?-.23:.25)*sail + fall*(ahead?-.35:.38))
+            .multiply(rest.get(desc.c).world);
+        }else{
+          const handZ=.006+(ahead?-.095:.119)*load+(ahead?-.42:.42)*extend+(ahead?-fall*.21:fall*.27);
+          const handX=desc.s*(.292+.075*load+.14*sail+fall*(overshoot?.28:.19));
+          base.set(handX,.868+.06*load+.21*sail+.30*fall,handZ);
+          part.set(desc.s*.16,0,.98).normalize();
+          solve(desc,base,part);
+          sway.setFromAxisAngle(Y,desc.s*(-.13*load-.40*sail)-fall*.43*desc.s)
+            .multiply(rest.get(desc.c).world);
+        }
+        placeRotation(desc.last,sway);
       }
+      chest.getWorldPosition(originParent);
+      root.worldToLocal(originParent);
+      chest.getWorldQuaternion(parentRot);swing.copy(rigRot).invert().multiply(parentRot).multiply(world.copy(rest.get('Chest').world).invert());
+      cape.quaternion.copy(swing);
+      capePos.copy(capeRef).applyQuaternion(swing).add(originParent);
+      cape.position.copy(capePos);
+      const streaming=clamp(.26*load+.84*sail+.90*fall,0,1);
+      red(time,streaming,forward*sail+fall);
+      wine(time,.85*streaming,forward*sail+fall);
     },
   };
 }
