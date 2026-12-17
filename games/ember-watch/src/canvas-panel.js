@@ -1377,11 +1377,20 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           if (longStatus) label(row.status,tx,baseline,gold,12,600,inner-70);
           glint(row,left,cursor,inner,h);
           if (row.info) {
-            const infX=right-46;
-            box(g,infX+2,cursor+5,39,25,7,row.info.highlight?'#493b21':'#193a42',row.info.highlight?'#e5ba6a':'#50948f');
-            label(row.info.title,infX+8,cursor+22,row.info.highlight?'#ffe6a6':'#c7e9df',12,650,30);
-            if(model.guide&&row.info.focus) focusArea(infX,cursor,46,39);
-            register(row.info,infX,cursor,46,39);
+            const bx=right-44, by=cursor+5, bw=39, bh=25;
+            const cx=bx+bw/2, my=by+bh/2;
+            box(g,bx,by,bw,bh,7,row.info.highlight?'#493b21':'#193a42',row.info.highlight?'#e5ba6a':'#50948f');
+            type(12,650);
+            g.textAlign='center';
+            const m=g.measureText(row.info.title);
+            const dx=((m.actualBoundingBoxLeft||0)-(m.actualBoundingBoxRight||0))/2;
+            const dy=m.actualBoundingBoxAscent>0?(m.actualBoundingBoxAscent-(m.actualBoundingBoxDescent||0))/2:4;
+            g.fillStyle=row.info.highlight?'#ffe6a6':'#c7e9df';
+            g.fillText(row.info.title,cx+dx,my+dy,bw-8);
+            g.textAlign='left';
+            const hx=cx-23, hy=my-19.5;
+            if(model.guide&&row.info.focus) focusArea(hx,hy,46,39);
+            register(row.info,hx,hy,46,39);
           }
           register(row,left,cursor,inner,h);
         } else {
