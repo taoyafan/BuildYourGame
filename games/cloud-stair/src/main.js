@@ -1,6 +1,7 @@
 import { makeCourse, predict, chargeFor, clamp, mix, ease, CLOUD_GATE } from './course.js';
 import { createStage } from './stage.js';
 import { createSound } from './audio.js';
+import { loadArtKit } from './art-kit.js';
 
 const steps=makeCourse();
 const terminal=steps.length-1;
@@ -24,19 +25,30 @@ html.sound.addEventListener('click',()=>{
   html.sound.title=sound.muted?'开启声音':'静音';
 });
 
-let drawStage;
-try {
-  drawStage=createStage(html.scene,steps);
-} catch(error){
-  console.warn('Cloud Stair could not initialize WebGL',error);
+async function boot(){
   html.start.disabled=true;
-  html.start.textContent='此环境无法启动 3D';
-  html.intro.querySelector('small').textContent='可以用支持 WebGL 2 的浏览器打开试玩文件。';
+  html.start.textContent='云海正在展开…';
+  try {
+    const kit=await loadArtKit();
+    const drawStage=createStage(html.scene,steps,kit);
+    play(drawStage);
+    html.start.innerHTML='踏上天梯 <span aria-hidden="true">↑</span>';
+    html.start.disabled=false;
+  } catch(error){
+    console.warn('Cloud Stair could not initialize WebGL',error);
+    html.start.textContent='此环境无法启动 3D';
+    html.intro.querySelector('small').textContent='可以用支持 WebGL 2 的浏览器重新打开试玩文件。';
+  }
 }
-if(drawStage)play(drawStage);
+boot();
 
 function play(stage){
   const now=()=>performance.now()/1000;
+  const inputTime=(event)=>{
+    // Measure the actual pointer interval, even if a busy frame delayed delivery.
+    const t=event.timeStamp/1000, current=now();
+    return Number.isFinite(t)&&t>=0&&Math.abs(t-current)<12?Math.min(t,current):current;
+  };
   const storeKey='cloud-stair.demo.best.v1';
   const point={x:0,y:0,s:0};
   let best=0;
@@ -98,19 +110,19 @@ function play(stage){
     html.start.blur();
     sound.activate();
   }
-  function begin(id){
+  function begin(id,stamp=now()){
     if(mode!=='ready'||input!==null||!next())return false;
     input=id;
-    started=now();
+    started=stamp;
     mode='charge';
     clearBanner();
     sound.activate();
     return true;
   }
-  function release(id){
+  function release(id,stamp=now()){
     if(mode!=='charge'||input!==id||!next())return;
     const at=now();
-    const q=chargeFor((at-started)*1000);
+    const q=chargeFor((stamp-started)*1000);
     const estimate=predict(point,next(),q);
     const distance=Math.abs(estimate.s-point.s);
     const duration=.35+.047*distance;
@@ -218,12 +230,12 @@ function play(stage){
   html.retry.addEventListener('click',restart);
   html.game.addEventListener('pointerdown',(event)=>{
     if(event.target.closest('button')||!event.isPrimary||event.button!==0)return;
-    if(begin(event.pointerId)){
+    if(begin(event.pointerId,inputTime(event))){
       event.preventDefault();
       try{html.game.setPointerCapture(event.pointerId);}catch{}
     }
   });
-  html.game.addEventListener('pointerup',(event)=>release(event.pointerId));
+  html.game.addEventListener('pointerup',(event)=>release(event.pointerId,inputTime(event)));
   html.game.addEventListener('pointercancel',(event)=>{if(input===event.pointerId)cancel();});
   html.game.addEventListener('lostpointercapture',(event)=>{if(input===event.pointerId)cancel();});
   html.game.addEventListener('contextmenu',(event)=>event.preventDefault());
@@ -236,13 +248,13 @@ function play(stage){
       restart();
     }else if(event.code==='Space'&&(!event.target.closest?.('button')||event.target===html.retry)){
       if(mode==='intro'||mode==='result'){event.preventDefault();restart();}
-      else if(begin('space'))event.preventDefault();
+      else if(begin('space',inputTime(event)))event.preventDefault();
     }
   });
   document.addEventListener('keyup',(event)=>{
     if(event.code!=='Space'||input!=='space')return;
     event.preventDefault();
-    release('space');
+    release('space',inputTime(event));
   });
   requestAnimationFrame(frame);
 }

@@ -21,7 +21,7 @@ function disc(radius, opacity) {
   return obj;
 }
 
-export function createStage(mount, steps) {
+export function createStage(mount, steps, kit) {
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(42,1,.075,330);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -29,12 +29,16 @@ export function createStage(mount, steps) {
   const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.11;
+  renderer.toneMappingExposure=1.06;
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate=false;
   mount.append(renderer.domElement);
-  const landscape=makeScenery(scene,steps);
-  const stones=stairMeshes(scene,steps);
+  const landscape=makeScenery(scene,steps,kit);
+  const stairs=stairMeshes(scene,steps,kit),stones=stairs.marks;
   const climber=makeClimber(scene);
   climber.root.rotation.y=Math.PI;
+  climber.root.traverse((o)=>{if(o.isMesh)o.castShadow=true;});
   const shadow=disc(.41,.43);
   scene.add(shadow);
   const aim=ring(.17,.026,0xffedb4,.81);
@@ -56,11 +60,12 @@ export function createStage(mount, steps) {
   dust.frustumCulled=false;scene.add(dust);
   const desired=new T.Vector3(),viewpoint=new T.Vector3(),nextView=new T.Vector3();
   let low=false,poor=0,w=0,h=0,camS=0,camY=0,warm=0,gateTime=-1,gateSeconds=0;
-  let lastLand=null,lastMark=-1,startCam=true,pausedGPU=false;
-  const ratio=()=>Math.min(window.devicePixelRatio||1,low?1:1.45);
+  let lastLand=null,lastMark=-1,startCam=true,pausedGPU=false,lastShadow=-10;
+  const ratio=()=>low?Math.min(.93,(window.devicePixelRatio||1)*.76):Math.min(window.devicePixelRatio||1,1.32);
   const resize=()=>{
     w=mount.clientWidth; h=mount.clientHeight;
     renderer.setPixelRatio(ratio());
+    renderer.shadowMap.needsUpdate=true;
     renderer.setSize(w,h,false);
     camera.aspect=w/Math.max(1,h);
     camera.fov=camera.aspect<.8?54:42;
@@ -154,17 +159,22 @@ export function createStage(mount, steps) {
       }
       const drop = reduced ? 0 : tumble;
       const portrait=camera.aspect<.85;
-      const side=intro ? 2.85 : 2.47;
-      const dolly=intro ? 7.15 : 5.78;
+      const side=intro ? 2.67 : 1.8;
+      const dolly=intro ? 7.72 : 6.19;
       desired.set(point.x*.58+side+(portrait?.05:.38),camY+3.18-drop*.53,-camS+dolly+drop*.34);
-      nextView.set(point.x*.65-.56,camY+(intro?2.00:1.46)-drop*.92,-camS-(intro?5.5:3.46));
+      nextView.set(point.x*.66-.32,camY+(intro?2.06:1.60)-drop*.92,-camS-(intro?5.5:3.46));
       if(startCam){camera.position.copy(desired);viewpoint.copy(nextView);startCam=false;}
       else{camera.position.lerp(desired,cameraDamp);viewpoint.lerp(nextView,cameraDamp);}
       camera.lookAt(viewpoint);
-      landscape.update(time,warm,camera,low);
+      stairs.update(point.s,low);
+      landscape.update(time,warm,camera,low,point);
+      if(!low&&time-lastShadow>(moving?.105:.36)){
+        renderer.shadowMap.needsUpdate=true;
+        lastShadow=time;
+      }
       renderer.render(scene,camera);
-      if(!low&&time>4&&dt>.038 && dt<.17)poor+=dt;else poor=Math.max(0,poor-dt*.38);
-      if(!low&&poor>2.4){low=true;resize();}
+      if(!low&&time>2&&dt>.037&&dt<.17)poor+=Math.min(.1,dt);else poor=Math.max(0,poor-dt*.5);
+      if(!low&&poor>1.05){low=true;renderer.shadowMap.enabled=false;scene.environment=null;resize();}
     },
   };
   return api;

@@ -5,6 +5,10 @@ import { build } from 'esbuild';
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const version = (await read('VERSION')).trim();
+const [model,panorama]=await Promise.all([
+  readFile(new URL('art/shanmen-kit.glb',root)),
+  readFile(new URL('art/sea-of-clouds.jpg',root)),
+]);
 const { outputFiles: [js] } = await build({
   absWorkingDir: fileURLToPath(root),
   entryPoints: ['src/main.js'],
@@ -14,7 +18,11 @@ const { outputFiles: [js] } = await build({
   minify: true,
   legalComments: 'inline',
   write: false,
-  define: { __CLOUD_STAIR_VERSION__: JSON.stringify(version) },
+  define: {
+    __CLOUD_STAIR_VERSION__: JSON.stringify(version),
+    __SHANMEN_KIT__: JSON.stringify(model.toString('base64')),
+    __JADE_PANORAMA__: JSON.stringify(panorama.toString('base64')),
+  },
 });
 const css = await read('src/ui.css');
 const html = (await read('index.html'))
