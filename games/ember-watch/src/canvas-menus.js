@@ -30,6 +30,10 @@ function buildPage(el, fallback, symbols) {
   }
   if (el.id === 'build-detail-modal' && el.buildDiagram) {
     const data=el.buildDiagram;
+    if(data.trainingGuide) field.guide={
+      text:'在这里用金币永久升级。现在不用花金币，点「知道了」继续。',
+      action:{title:'知道了',run:data.trainingGuide.done},
+    };
     if (data.training) field.balance = data.training.gold + ' 金币';
     if(data.training) {
       const tr=data.training;
@@ -41,7 +45,7 @@ function buildPage(el, fallback, symbols) {
         }
       }
       rows.splice(1,0,{trainingActions:true,buttons:[
-        {title:tr.price?'升级（'+tr.price+' 金币）':'已满级',primary:true,disabled:tr.disabled,run:tr.run},
+        {title:tr.price?'升级（'+tr.price+' 金币）':'已满级',primary:true,focus:Boolean(data.trainingGuide),disabled:tr.disabled,run:tr.run},
         ...(tr.reset?[{title:'重置（+'+tr.refundAmount+' 金）',run:tr.reset}]:[])
       ]});
     }
@@ -173,7 +177,7 @@ function buildPage(el, fallback, symbols) {
         }
         row.tag = text(n.querySelector('.gear-sigil small'));
         row.values = text(n.querySelector('.gear-values'));
-        if (typeof n.openBuildDetail==='function') row.info={title:n.dataset.milestoneReady==='true'?'升级':'详情',highlight:n.dataset.milestoneReady==='true',run:n.openBuildDetail};
+        if (typeof n.openBuildDetail==='function') row.info={title:n.dataset.milestoneReady==='true'?'升级':'详情',highlight:n.dataset.milestoneReady==='true',focus:n.dataset.focusDetail==='true',run:n.openBuildDetail};
       }
       if (symbol === 'lock') row.category = '锁';
       if (n.classList.contains('return-map') || n.matches('.close-btn,.follow-close-btn,#bonus-ten-ok') || map && n.closest('.route-nav')) {

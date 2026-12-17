@@ -40,12 +40,12 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   let model = null, offset = 0, limit = 0, gesture = null, hits = [];
   let clipTop = 0, clipBottom = 0;
 
-  let supplyFontFallback;
+  let panelFontFallback;
   function type(size, weight = 400) {
     g.font = model?.dock ? weight+' '+size+'px '+serif : style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
-    if(model?.page==='supply'){
-      supplyFontFallback ??= g.measureText('1抽').width===0;
-      if(supplyFontFallback) g.font=weight+' '+size+'px "Noto Sans CJK SC", '+serif;
+    if(model?.page==='supply'||model?.page==='pack'||model?.key==='build-detail-modal'){
+      panelFontFallback ??= g.measureText('1抽').width===0;
+      if(panelFontFallback) g.font=weight+' '+size+'px "Noto Sans CJK SC", '+serif;
     }
   }
   function label(value, x, y, color, size, weight, maxWidth) {
@@ -1085,7 +1085,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     rows.forEach(({row,titles,details,values,lines,longStatus,h})=>{
       const cy=cursor+h/2;
       if (cursor+h>=clipTop && cursor<clipBottom) {
-        if (model.guide && row.focus && !row.cells && !supply) focusArea(left,cursor,inner,h);
+        if (model.guide && row.focus && !row.info?.focus && !row.cells && !supply) focusArea(left,cursor,inner,h);
         if (row.slots) {
           slotRow(row,left,cursor,inner,h,true);
         } else if (row.cells) {
@@ -1182,7 +1182,11 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           });
         } else if(row.trainingActions){
           const a=row.buttons, w=(inner-(a.length-1)*8)/a.length;
-          a.forEach((action,i)=>button(action,left+i*(w+8),cursor+1,w,39,action.primary?'primary':'normal',action.title,true));
+          a.forEach((action,i)=>{
+            const bx=left+i*(w+8);
+            if(model.guide&&action.focus) focusArea(bx,cursor+1,w,39);
+            button(action,bx,cursor+1,w,39,action.primary?'primary':'normal',action.title,true);
+          });
         } else if (row.buildTraining) {
           const pressed=gesture?.target===row.run && !gesture.drag;
           box(g,left+.5,cursor+1,inner-1,h-2,10,gradient(g,cursor,h,'#263447','#172434'),row.flash?'#f1c76e':'#59758d');
@@ -1376,6 +1380,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
             const infX=right-46;
             box(g,infX+2,cursor+5,39,25,7,row.info.highlight?'#493b21':'#193a42',row.info.highlight?'#e5ba6a':'#50948f');
             label(row.info.title,infX+8,cursor+22,row.info.highlight?'#ffe6a6':'#c7e9df',12,650,30);
+            if(model.guide&&row.info.focus) focusArea(infX,cursor,46,39);
             register(row.info,infX,cursor,46,39);
           }
           register(row,left,cursor,inner,h);

@@ -3016,13 +3016,12 @@ async function openMap(initialPage = 'map', initialGroup = 'all', initialSupplyT
   shakeIntensity=0;
   document.body.classList.add('view-map');
   if (!table) table=createSandTable(renderer,OUTPOSTS,(index,tier)=>{if(tier)profile.selectedChallengeTier=tier;panel.render(index);},panels.mapActionAt);
-  const firstBranchView=freshBeacon&&profile.cleared===5;
   panel.setDelayGuide(freshBeacon);
   table.show(nextFocus,profile.cleared,freshBeacon?returnFrom:nextFocus,profile.stars,{
     ...islandProgress(),
     ignite:freshBeacon, islandIgnition:freshIslandTier,
     waiting:()=>!panel.onMap,
-    done:()=>{if(firstBranchView)setTimeout(()=>panel.setDelayGuide(false),1450);else panel.setDelayGuide(false);},
+    done:()=>panel.setDelayGuide(false),
   });
   panel.show(initialPage, initialGroup, initialSupplyTab);
   submitMainlineStars();
@@ -3479,7 +3478,7 @@ function animateFrame(now) {
   }
   if (gameState==='reading') return;
   updateEnemyIntel();
-  if(table?.active) { table.render(rawDt); return; }
+  if(table?.active) { table.render(rawDt,now); return; }
   if (gameState==='victory' || gameState==='gameover') {
     const viewport=panels.showcaseRect;
     if(unlockPreview && viewport){

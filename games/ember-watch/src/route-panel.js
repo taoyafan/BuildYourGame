@@ -108,7 +108,10 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     if (guideFrame) cancelAnimationFrame(guideFrame);
     guideFrame = 0;
     for (const n of guideNodes) n.remove();
-    for (const node of panel.querySelectorAll('[data-focus-guide]')) node.removeAttribute('data-focus-guide');
+    for (const node of panel.querySelectorAll('[data-focus-guide]')) {
+      node.removeAttribute('data-focus-guide');
+      node.removeAttribute('data-focus-detail');
+    }
     guideNodes = [];
   }
   function finishCurrentGuide() {
@@ -151,24 +154,19 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       if (!p.guide) {
         if (p.cleared >= 6 && !p.upgradeGuideDone) {
           if (page === 'map') {
-            showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '装备永久升级已开放！点「配队」可用金币强化武器、同伴与防线。', {
-              label: '去看看',
-              onClick: () => { changePage('pack'); },
-            });
+            showSpotlight(panel.querySelector('[data-guide="open-pack"]'), '装备永久升级已开放。点「配队」查看。');
             return;
           }
           if (page === 'pack') {
-            if (group !== 'all' && group !== 'weapons' && group !== 'allies') {
+            if (group !== 'all' && group !== 'weapons') {
               group = 'weapons';
               render();
               return;
             }
-            const targetCard = panel.querySelector('[data-item="' + (p.weapon || 'spear') + '"]') || panel.querySelector('.gear-card');
-            if (targetCard) {
-              showSpotlight(targetCard, '点武器、同伴或防线右侧的「详情」，即可用金币永久升级并支持全额重置。', {
-                label: '知道了',
-                onClick: () => { p.upgradeGuideDone = true; saveExpedition(p); clearSpotlight(); },
-              });
+            const targetCard = panel.querySelector('[data-item="' + (p.weapon || 'spear') + '"]');
+            if (targetCard?.openBuildDetail) {
+              showSpotlight(targetCard, '点高亮的「详情」，看看如何永久升级。');
+              targetCard.dataset.focusDetail='true';
             }
           }
         }
@@ -333,6 +331,14 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       basics:info.basic.length?info.basic.map(card=>card.icon):[id],
       upgrades:info.basic.map(card=>({title:card.name,detail:card.desc(0),icon:card.icon})),
       training:upgrade,
+      trainingGuide:upgrade && !p.guide && !p.upgradeGuideDone ? {
+        done:()=>{
+          p.upgradeGuideDone=true;
+          saveExpedition(p);
+          render();
+          openBuildDetails(id,true);
+        },
+      } : null,
       choices:info.evolution.choices.map(branch=>({
         ...branch,caption:branchCaption(unit,branch.id),
       })),

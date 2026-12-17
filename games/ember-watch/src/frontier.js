@@ -208,7 +208,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     if(selected===challenge){ring.position.add(beacons[viewedTier-1].base.position);ring.position.y=.26;}
   }
   function refreshIslands(){
-    const visible=completed>=5&&(!sequence?.fork||sequence.age>1.36);
+    const visible=completed>=5&&(!sequence?.fork||sequence.progress>.82);
     const age=islandReveal?.age;
     const settled=islandReveal&&age<.64?islandReveal.tier-1:challengeCleared;
     const reach=Math.min(3,settled+1);
@@ -220,7 +220,8 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       const fraction=next?THREE.MathUtils.smoothstep(age,.64,1.28):1;
       b.group.visible=visible;
       setTerrainVisible(b.terrain,open&&fraction>0);
-      b.sprite.visible=b.base.visible=b.shard.visible=b.flame.visible=open&&fraction>.55;
+      b.sprite.visible=b.base.visible=open&&fraction>.55;
+      b.shard.visible=b.flame.visible=b.sprite.visible&&(!sequence?.fork||sequence.progress===1);
       b.lit=lit;
       b.road.visible=open&&fraction>.7;
       if(open&&!islandReveal&&!targets.includes(b.sprite))targets.unshift(b.sprite,b.target);
@@ -305,7 +306,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     focus=-bound(targetX,-focus*5.8-Math.sign(e.deltaY)*3.45,false)[1]/5.8;
   });
 
-  function animateLight(dt) {
+  function animateLight(now) {
     const pulse=.5+.5*Math.sin(time*3);
     ring.material.opacity=.74+.26*pulse;
     stations.forEach(({shard,flame},i)=>{
@@ -320,10 +321,13 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       return;
     }
     const {from,fork}=sequence;
-    sequence.age+=dt;
-    const t=sequence.age;
+    sequence.startedAt??=now;
+    const t=Math.max(0,(now-sequence.startedAt)/1000);
+    const p=Math.min(1,t/(fork?1.20:1.05));
+    // Start moving immediately. Ease lightly without coming almost to a stop short of the goal.
+    const travel=p*(1+.28*(1-p));
+    sequence.progress=travel;
     const start=stations[from],end=stations[selected];
-    const travel=THREE.MathUtils.smoothstep(t,.48,fork?1.83:1.54);
     const size=THREE.MathUtils.smoothstep(t,0,.34);
     const spread=THREE.MathUtils.smoothstep(t,0,.93);
     revealLandscape(completed,spread,THREE.MathUtils.smoothstep(travel,.25,.98));
@@ -338,17 +342,17 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       current=THREE.MathUtils.lerp(from,focus,travel);
       pan=THREE.MathUtils.lerp(positions[from].x,targetX,travel);
       end.sprite.visible=end.base.visible=travel>.72;
-      end.flame.visible=end.shard.visible=travel>.82;
+      end.flame.visible=end.shard.visible=p===1;
       dots[selected].count=THREE.MathUtils.clamp(Math.floor(travel*10)-1,0,7);
       streak(0,start.shard.position,end.shard.position,travel);
       if(fork){
-        const reveal=beacons[0].pos;
+        const reveal=beacons[0].shard.getWorldPosition(new THREE.Vector3());
         streak(1,start.shard.position,reveal,travel);
         refreshIslands();
       }
     }
     ring.visible=travel>.8;
-    if(t>=(fork?2.45:1.65)) finishSequence();
+    if(p===1) finishSequence();
   }
   return {
     get active(){return active;},
@@ -377,7 +381,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
           targetX=(beacons[0].pos.x+positions[selected].x)/2-.07;
           focus=(focusOf(challenge)+selected)/2-.07;
         }
-        sequence={from,fork,age:0,waiting:options.waiting||(()=>false),done:options.done};
+        sequence={from,fork,progress:0,waiting:options.waiting||(()=>false),done:options.done};
         ring.visible=false;
         if(from!==selected) {
           const next=stations[selected];
@@ -389,7 +393,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     hide(){finishIslandReveal();finishSequence(); active=false; press=null; departure=null;},
     select:pick,
     depart(callback){if(!departure){finishSequence(); press=null; center(selected); departure=callback;}},
-    render(dt) {
+    render(dt,now) {
       time+=dt;
       if(islandReveal){
         const cue=islandReveal;
@@ -417,7 +421,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
         current=THREE.MathUtils.lerp(current,focus,k);
         pan=THREE.MathUtils.lerp(pan,targetX,k);
       }
-      animateLight(dt);
+      animateLight(now);
       const aspect=window.innerWidth/Math.max(1,window.innerHeight);
       if(departure) zoom+=dt*1.4;
       const branchFraming=completed===5&&selected===5&&!departure;
