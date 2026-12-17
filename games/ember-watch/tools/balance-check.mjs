@@ -7,7 +7,7 @@ import {
   ENEMY_STATS,
   CHALLENGE_MODIFIERS,
   createChallengeStages,
-  NIGHT_SALARY, INTEREST_STEP, INTEREST_MAX, INTEREST_PER_STEP, SHOP_REFRESH_BASE,
+  NIGHT_SALARY, campInterestForBalance, SHOP_REFRESH_BASE,
 } from '../src/campaign.js';
 import {BUILD,CAMP_CARDS,campCandidates,rollCampCards} from '../src/roguelike.js';
 import {TRAINING_PRICES, trainingPower, trainingCostTo} from '../src/item-training.js';
@@ -426,8 +426,9 @@ function playShops(waves,strategy,seed) {
   const owned={[party[0]]:1,[plans[0]]:1}, choices={};
   let balance=0,total=0,buys=0,refreshes=0,ascendedAt=0,links=0;
   for (const [index,wave] of waves.entries()) {
+    const nightInterest=campInterestForBalance(balance);
     balance+=Math.round(expectedGround(wave)*.85);
-    const salary=NIGHT_SALARY+Math.min(INTEREST_MAX,Math.floor(balance/INTEREST_STEP)*INTEREST_PER_STEP)
+    const salary=NIGHT_SALARY+nightInterest
       +(owned.collector?BUILD.collector.income+BUILD.collector.perLevel*(owned.collector_training||0):0);
     total+=salary+Math.round(expectedGround(wave)*.85);
     balance+=salary;

@@ -259,14 +259,15 @@ export const NIGHT_SALARY = 10;
 export const INTEREST_STEP = 10;
 export const INTEREST_PER_STEP = 2;
 export const INTEREST_MAX = 10;
-export const CAMP_INTEREST_RULE = `每留 ${INTEREST_STEP} 晶石，过夜多得 ${INTEREST_PER_STEP} 晶石，最多多得 ${INTEREST_MAX}。`;
+export const CAMP_INTEREST_SUMMARY = `开战时每有 ${INTEREST_STEP} 晶石，过夜多得 ${INTEREST_PER_STEP}，最多 ${INTEREST_MAX}。`;
+export const CAMP_INTEREST_RULE = CAMP_INTEREST_SUMMARY + ' 当晚拾取不计，留到下一夜才算。';
 export function campInterestForBalance(balance) {
   return Math.min(INTEREST_MAX, Math.floor(balance / INTEREST_STEP) * INTEREST_PER_STEP);
 }
 
 // Use the settlement snapshot, since the current balance changes after each purchase.
 export function campIncomeText(record, firstInterest = false) {
-  const rule=CAMP_INTEREST_RULE;
+  const rule=CAMP_INTEREST_SUMMARY;
   if (!Number.isFinite(record?.salary)) {
     return { income: '', interestTip: '每夜固定 +' + NIGHT_SALARY + ' · ' + rule };
   }

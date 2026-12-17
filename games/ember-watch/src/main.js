@@ -178,7 +178,7 @@ let drumBuff=0;
 let bowTime=0;
 let crowTime=0, peckTime=0, feathers=0, magnetPrompt=0;
 let runBattleSec=0;
-let nightPickedCrystals=0;
+let nightPickedCrystals=0, nightInterestPrincipal=0;
 let healBuys=0;
 let lastCampBreakdown=null;
 let showInterestTip=false;
@@ -1418,6 +1418,7 @@ function advanceToNextWave() {
   waveClearDelay = 0;
   lootSettledDelay = 0;
   nightPickedCrystals = 0;
+  nightInterestPrincipal = embers;
   autoCollectTriggered = false;
   tutorialStage = 0;
   tutorialKillPos = null;
@@ -1543,7 +1544,7 @@ function openShop(checkpoint = null) {
   aimGuide.update(camera.position, tmpDir, false, 0, false);
   showInterestTip = false;
   if (!checkpoint) {
-    const interest = campInterestForBalance(embers);
+    const interest = campInterestForBalance(nightInterestPrincipal);
     const salary = NIGHT_SALARY;
     const vault = evolution('collector','vault') && ownedUpgrades.collector
       ? Math.min(BUILD.collector.interestCap,Math.floor(embers*BUILD.collector.interestRate)) : 0;
@@ -2371,6 +2372,7 @@ function startRun(startWaveIdx = 0) {
   crowTime = 1.8;
   runBattleSec = 0;
   nightPickedCrystals = 0;
+  nightInterestPrincipal = 0;
   healBuys = 0;
   lastCampBreakdown = null;
   showInterestTip = false;
@@ -2879,6 +2881,7 @@ function resumeFromCheckpoint(cp) {
   embersEarned = Math.max(embers, Math.floor(Number(cp.embersEarned) || embers));
   healBuys = Math.max(0, Math.floor(Number(cp.healBuys) || 0));
   nightPickedCrystals = 0;
+  nightInterestPrincipal = 0;
   lastCampBreakdown = cp.lastCampBreakdown && typeof cp.lastCampBreakdown === 'object' ? cp.lastCampBreakdown : null;
   kills = Math.max(0, Math.floor(Number(cp.kills) || 0));
   headshots = Math.max(0, Math.floor(Number(cp.headshots) || 0));
@@ -3196,6 +3199,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
       if (extraEmbers > 0) {
         embers += extraEmbers;
         embersEarned += extraEmbers;
+        nightInterestPrincipal = embers;
       }
       if (Array.isArray(preBuy)) {
         for (const cardId of preBuy) applyUpgradeCard(cardId, true);
@@ -3274,8 +3278,9 @@ if (globalThis.__EMBER_DEV__ !== false) {
       } else {
         startRun(0);
         if (kind === 'camp') {
-          embers = 22;
+          nightInterestPrincipal = 10;
           nightPickedCrystals = 12;
+          embers = nightInterestPrincipal + nightPickedCrystals;
           openShop();
         }
       }
