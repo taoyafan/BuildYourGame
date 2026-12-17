@@ -5,7 +5,8 @@ import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel, trainingCos
 const KEY = 'ember_watch_expedition_1';
 const RUN_CHECKPOINT_KEY = 'ember_watch_run_checkpoint_1';
 export const ARMORY_PRICE = 5;
-export const SUPPLY_PRICES = {snare_traps:5,flame_gate:7,drummer:5};
+export const SUPPLY_PRICES = {drummer:5,flame_gate:7};
+const LEGACY_SNARE_GOLD_PRICE = 5;
 export const RECRUIT_POOL = ['crow_scout', 'triple_volley'];
 export const RECRUIT_PITY = 20;
 export const RECRUIT_BASE_RATE = .06;
@@ -100,7 +101,7 @@ export function availableItems(p) {
 export function slotCount(p) { return p.cleared >= 3 || availableItems(p).allies.length >= 2 ? 4 : 1; }
 
 export function blueprintCapacity(p) {
-  return p.cleared >= 2 || p.supplyOwned?.some(id=>id!=='crow_scout') ? 3 : 0;
+  return p.cleared >= 2 || p.supplyOwned?.some(id=>['snare_traps','flame_gate','triple_volley'].includes(id)) ? 3 : 0;
 }
 export function knownBlueprints(p) {
   const supply = Array.isArray(p.supplyOwned) ? p.supplyOwned : [];
@@ -224,7 +225,7 @@ export function saveExpedition(p) {
 function grantFinalBlueprint(p) {
   if(p.cleared<10 || p.finalBlueprintV1) return false;
   p.finalBlueprintV1=true;
-  if(p.supplyOwned.includes('snare_traps')) p.gold+=SUPPLY_PRICES.snare_traps;
+  if(p.supplyOwned.includes('snare_traps')) p.gold+=LEGACY_SNARE_GOLD_PRICE;
   else {
     p.supplyOwned.push('snare_traps');
     markNewGear(p,'snare_traps');
@@ -261,7 +262,7 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,chal
     return { income, tickets, first:false, firstTierClear, tierFirstGold, endlessBonus:bonus, earnedStars:0, firstPerfect:false, perfectBonus:0 };
   }
   const first=won && post===p.cleared+1;
-  const finalBlueprintRefund=first && post===10 && !p.finalBlueprintV1 && p.supplyOwned.includes('snare_traps') ? SUPPLY_PRICES.snare_traps : 0;
+  const finalBlueprintRefund=first && post===10 && !p.finalBlueprintV1 && p.supplyOwned.includes('snare_traps') ? LEGACY_SNARE_GOLD_PRICE : 0;
   const earnedStars = won ? Math.max(1, Math.min(3, Math.floor(Number(heartsLeft) || 1))) : 0;
   const prevStars = (Array.isArray(p.stars) && p.stars[post - 1]) || 0;
   const firstPerfect = won && earnedStars === 3 && prevStars < 3;
@@ -329,12 +330,11 @@ export function claimArmory(p,id,price) {
 
 export function buySupplyItem(p, id) {
   const price = SUPPLY_PRICES[id];
-  if (!price || (id==='drummer' && p.cleared<10) || p.supplyOwned.includes(id) || (id==='drummer' ? p.tickets : p.gold) < price) return false;
-  if(id==='drummer') p.tickets-=price;
-  else p.gold-=price;
+  if (!price || p.supplyOwned.includes(id) || p.tickets < price) return false;
+  p.tickets -= price;
   p.supplyOwned.push(id);
   markNewGear(p,id);
-  if ((id === 'snare_traps' || id === 'flame_gate' || id === 'triple_volley') && p.blueprints.length < blueprintCapacity(p)) {
+  if (id === 'flame_gate' && p.blueprints.length < blueprintCapacity(p)) {
     p.blueprints.push(id);
   }
   saveExpedition(p);

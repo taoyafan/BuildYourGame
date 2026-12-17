@@ -3149,7 +3149,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
         next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;
       }
       if(kind==='before-island')next.cleared=4;
-      if(['beacon-first','equipment-guide','collector-return','interest-two','final-reward'].includes(kind)){
+      if(['beacon-first','equipment-guide','collector-return','interest-two','final-reward','armory-audit'].includes(kind)){
         next.guide='';next.guideQueue=[];next.magnetHintDone=true;next.upgradeGuideDone=kind!=='equipment-guide';
         if(kind==='beacon-first'){
           Object.assign(next,makeDevPreset('fresh'));
@@ -3161,8 +3161,9 @@ if (globalThis.__EMBER_DEV__ !== false) {
           next.cleared=kind==='collector-return'?7:9;
           next.finalBlueprintV1=false;next.supplyOwned=[];next.armory=['arbalest'];
           next.party=kind==='collector-return'?['torch_thrower','frost_hunter','arbalest']:['torch_thrower','frost_hunter','arbalest','collector'];
-          next.frontPlan='knockback';next.blueprints=['spike_barricade',...(kind==='final-reward'?['frost_pool']:[])];
+          next.frontPlan='knockback';next.blueprints=['spike_barricade',...(kind!=='collector-return'?['frost_pool']:[])];
           next.stars=next.stars.map((stars,i)=>i<next.cleared?stars:0);
+          if(kind==='armory-audit'){next.gold=40;next.tickets=15;next.supplyLessonDone=true;}
         }
       }
       if(kind==='first-branch'){next.cleared=4;next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;}
@@ -3281,6 +3282,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
         // Go through the real challenge settlement in the sandbox before returning to the map.
         endRun(true);return;
       }
+      if(kind==='armory-audit'){openMap('supply','all','armory');return;}
       if(kind==='wallet'){openMap('supply','all','recruit');return;}
       if(kind==='island'){nextFocus=OUTPOSTS.length;openMap('map');return;}
       if (['map','pack','supply'].includes(kind)) {

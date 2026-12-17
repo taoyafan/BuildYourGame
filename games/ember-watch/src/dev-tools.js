@@ -195,14 +195,7 @@ export function setupDevTools({
       <div class="dev-sec">
         <div class="dev-sec-title">1. 待验收存档 · 只影响 Dev 沙盒</div>
         <div class="dev-row">
-          <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
-          <button class="dev-btn" data-check="beacon-first">首据点首通 · 主线传火</button>
-          <button class="dev-btn" data-check="first-branch">第五据点首通 · 双路传火</button>
-          <button class="dev-btn" data-check="equipment-guide">装备引导 · 高亮详情与升级</button>
-          <button class="dev-btn" data-check="collector-return">第八据点首通 · 采集员推车演示</button>
-          <button class="dev-btn" data-check="reveal3">星辉三阶结算 · 终点牌和底栏</button>
-          <button class="dev-btn" data-check="interest-two">营地利息 · 连续两夜</button>
-          <button class="dev-btn" data-check="final-reward">第十据点首通 · 捕兽夹蓝图</button>
+          <button class="dev-btn" data-check="armory-audit">军需与第十据点奖励</button>
         </div>
       </div>
       <div class="dev-sec">

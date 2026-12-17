@@ -897,7 +897,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     } else {
       const listBox = element(wrap, 'div', '', 'supply-box');
       listBox.dataset.guide = 'supply-list';
-      element(listBox, 'p', '金币兑换防线，招募券兑换军备或去「补给」定向抽传说。');
+      element(listBox, 'p', '在军需用招募券兑换装备和同伴，或去「补给」定向抽传说。');
       if (missingArmory) {
         const card = itemCard(listBox, missingArmory, ARMORY_PRICE + ' 招募券', () => {
           if (claimArmory(p, missingArmory, ARMORY_PRICE)) {
@@ -910,21 +910,18 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         if(hints.armory){ featuredArmory=missingArmory; p.armorySeen=true; saveExpedition(p); }
         if (featuredArmory===missingArmory) { card.dataset.unlocked='true'; card.dataset.newArmory='true'; }
       }
-      for (const id of ['snare_traps', 'flame_gate', ...(p.cleared>=10?['drummer']:[])]) {
+      for (const id of ['drummer', 'flame_gate']) {
         const owned = p.supplyOwned.includes(id);
         const price = SUPPLY_PRICES[id];
-        const currency = id==='drummer' ? 'ticket' : 'gold';
-        const funds = currency==='ticket' ? p.tickets : p.gold;
-        const costLabel = currency==='ticket' ? ' 招募券' : ' 金币';
-        const card = itemCard(listBox, id, owned ? '已拥有' : price + costLabel + (funds < price ? ' · 尚缺 ' + (price - funds) : ''), () => {
-          if (owned || funds < price) return;
+        const card = itemCard(listBox, id, owned ? '已拥有' : price + ' 招募券' + (p.tickets < price ? ' · 尚缺 ' + (price - p.tickets) : ''), () => {
+          if (owned || p.tickets < price) return;
           if (buySupplyItem(p, id)) {
             message = '已兑换 · ' + ITEM_NAMES[id];
             render();
           }
-        }, owned || funds < price);
+        }, owned || p.tickets < price);
         card.dataset.price = price;
-        card.dataset.currency = currency;
+        card.dataset.currency = 'ticket';
         card.dataset.owned = String(owned);
       }
     }
