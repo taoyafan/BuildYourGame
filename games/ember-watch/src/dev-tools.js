@@ -196,25 +196,10 @@ export function setupDevTools({
         <div class="dev-sec-title">1. 待验收存档 · 只影响 Dev 沙盒</div>
         <div class="dev-row">
           <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
-          <button class="dev-btn" data-check="first-branch">星辉岛 · 第五据点首通</button>
-          <button class="dev-btn" data-check="before-island">星辉岛 · 主线未解锁</button>
-          <button class="dev-btn" data-check="reveal1">星辉岛 · 过一阶开雾</button>
-          <button class="dev-btn" data-check="reveal2">星辉岛 · 过二阶开雾</button>
-          <button class="dev-btn" data-check="tier0">01 星辉岛 · 初入</button>
-          <button class="dev-btn" data-check="tier1">02 星辉岛 · 一阶已亮</button>
-          <button class="dev-btn" data-check="tier2">03 星辉岛 · 二阶已亮</button>
-          <button class="dev-btn" data-check="tier3">04 星辉岛 · 全部点亮</button>
-          <button class="dev-btn" data-check="armor">05 第 7 据点 · 重弩解锁</button>
-          <button class="dev-btn" data-check="camp">06 营地 · 利息</button>
-          <button class="dev-btn" data-check="wallet">07 补给 · 金币框与招募券</button>
-          <button class="dev-btn" data-check="reward">08 结算 · 战报与奖励</button>
-          <button class="dev-btn" data-check="training">09 第 6 据点 · 升级引导</button>
-          <button class="dev-btn" data-check="finisher">末击构图 · 首关</button>
-          <button class="dev-btn" data-check="finisher-boss">末击构图 · 狼王</button>
-          <button class="dev-btn" data-check="torch">10 第 2 据点 1 夜 · 火把</button>
-          <button class="dev-btn" data-check="torch2">11 第 2 据点 2 夜 · 火把</button>
-          <button class="dev-btn" data-check="torch5">12 第 5 据点 1 夜 · 火把</button>
-          <button class="dev-btn" data-check="torch9">13 第 9 据点 1 夜 · 火把</button>
+          <button class="dev-btn" data-check="first-branch">星辉复验 · 首开雪坪与脚印</button>
+          <button class="dev-btn" data-check="reveal1">星辉复验 · 一阶灯火与二阶开雾</button>
+          <button class="dev-btn" data-check="reveal2">星辉复验 · 二阶通关、三阶开雾</button>
+          <button class="dev-btn" data-check="tier3">星辉岛 · 全部点亮</button>
         </div>
       </div>
       <div class="dev-sec">
