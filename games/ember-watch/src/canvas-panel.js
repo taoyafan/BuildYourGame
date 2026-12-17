@@ -40,8 +40,13 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   let model = null, offset = 0, limit = 0, gesture = null, hits = [];
   let clipTop = 0, clipBottom = 0;
 
+  let supplyFontFallback;
   function type(size, weight = 400) {
     g.font = model?.dock ? weight+' '+size+'px '+serif : style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
+    if(model?.page==='supply'){
+      supplyFontFallback ??= g.measureText('1抽').width===0;
+      if(supplyFontFallback) g.font=weight+' '+size+'px "Noto Sans CJK SC", '+serif;
+    }
   }
   function label(value, x, y, color, size, weight, maxWidth) {
     type(size, weight);
@@ -218,12 +223,17 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     box(g,x+.5,y+.5,w-1,h-1,kind === 'tab' ? 5 : 7,paint,border);
     const arrow = kind === 'step';
     g.textAlign='center';
-    const ticket=/^(\d+) 券 (1抽|10连抽)$/.exec(title);
-    if(ticket){
-      const middle=x+w/2;
-      recruitTicketAt(g,middle-34,y+h/2,16);
-      label(ticket[1]+' 券',middle-12,y+h/2+5,color,13,750,28);
-      label(ticket[2],middle+23,y+h/2+5,color,13,760,48);
+    if(row.recruitCost){
+      const baseline=y+h/2+5, iconSize=16, costGap=3, actionGap=10;
+      type(13,700);
+      const costWidth=g.measureText(row.recruitCost).width;
+      type(14,780);
+      const actionWidth=g.measureText(title).width;
+      const costX=x+(w-costWidth-costGap-iconSize-actionGap-actionWidth)/2;
+      g.textAlign='left';
+      label(row.recruitCost,costX,baseline,color,13,700,costWidth+1);
+      recruitTicketAt(g,costX+costWidth+costGap+iconSize/2,y+h/2,iconSize);
+      label(title,costX+costWidth+costGap+iconSize+actionGap,baseline,color,14,780,actionWidth+1);
     }else
     label(title,x+w/2,y+h/2+(arrow ? 7 : 5),pressed ? ink : color,
       arrow ? 25 : kind === 'drawTen' || secondary ? 14 : primary || hot ? buttonSize+2 : kind === 'tab' ? buttonSize-1 : buttonSize,650,w-10);

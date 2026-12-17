@@ -1,4 +1,5 @@
-import { challengePositions } from './challenge-islands.js';
+// Challenge clearings share the mainland terrain and frontier light.
+export const challengePositions=[[-6.4,-24.15],[-8.5,-29.05],[-8.1,-34.2]];
 import { batch } from './facets.js';
 import { addTerritoryLight } from './sand-light.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
@@ -9,7 +10,6 @@ const timber=0x804130, beam=0x402837, gold=0xffb53c, windowLight=0xffdc76;
 const tau=2*Math.PI;
 const lanterns=new Map([[windowLight,3.2],[gold,3.2]]);
 
-export const island = new THREE.Vector3(challengePositions[0][0],0,challengePositions[0][1]);
 export function buildSandscape(world,positions) {
   world.background=new THREE.Color(0x060a13);
   world.fog=new THREE.Fog(0x466389,21,36);
@@ -233,9 +233,8 @@ export function buildSandscape(world,positions) {
     landmarks[i]=finish();
   }
   function makeChallengeSite(group,index){
-    const timepiece=new THREE.MeshLambertMaterial({vertexColors:true,toneMapped:false,side:THREE.DoubleSide});
     const cold=0x9be2fa, blue=0x8a73ca;
-    ({box,round,face,loft,finish}=batch(group,timepiece,new Map([[cold,2],[blue,1.34]])));
+    ({box,round,face,loft,finish}=batch(group,material,new Map([[cold,2],[blue,1.34]])));
     // Use the same main-map cabins, pines, angular rock and snow. The branch
     // occupies reserved clearings in the continuous mainland ground mesh.
     if(index===0){
@@ -258,13 +257,17 @@ export function buildSandscape(world,positions) {
     return finish();
   }
   let previous=-1;
-  const show=(cleared,islandLight,spread=1,next=1)=>{
+  const setTerrainVisible=(mesh,visible)=>{
+    if(mesh.visible===visible) return;
+    mesh.visible=visible;
+    sun.shadow.needsUpdate=true;
+  };
+  const show=(cleared,spread=1,next=1)=>{
     light(cleared,spread,next);
     if(previous===cleared) return;
     previous=cleared;
-    landmarks.forEach((mesh,i)=>{ mesh.visible=i<=cleared; });
-    bridge.visible=cleared>=2;
-    sun.shadow.needsUpdate=true;
+    landmarks.forEach((mesh,i)=>setTerrainVisible(mesh,i<=cleared));
+    setTerrainVisible(bridge,cleared>=2);
   };
-  return {show, makeChallengeSite, showChallengeLight:light.setChallenge};
+  return {show, makeChallengeSite, setTerrainVisible, showChallengeLight:light.setChallenge};
 }

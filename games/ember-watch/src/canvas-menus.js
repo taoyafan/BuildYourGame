@@ -140,6 +140,7 @@ function buildPage(el, fallback, symbols) {
         status:text(n.querySelector('.gear-state,.pool-owned')), selected:n.matches('.chosen,.active,.guide-glow,.main-ten'),
         focus:!!n.closest('[data-focus-guide]'), dot:n.dataset.dot==='true',
         disabled:Boolean(n.disabled), run:button || n.onclick ? () => n.click() : null };
+      if(n.dataset.recruitCost){row.recruitCost=n.dataset.recruitCost;row.title=text(n);}
       if(n.matches('.share-act')) row.channel=n.id.slice('share-act-'.length);
       if (row.channel === 'reward') row.icon = 'gift';
       if(n.dataset.unlocked==='true') row.unlocked=true;

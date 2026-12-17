@@ -42,7 +42,7 @@ import {
   createFlameShockwave,
 } from './roguelike.js';
 import {
-  OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_BEACON_STAGE, CHALLENGE_MAX_TIER, CHALLENGE_MAX_SCORE, CHALLENGE_MODIFIERS,
+  OUTPOSTS, CHALLENGE_STAGE_COUNT, CHALLENGE_MAX_TIER, CHALLENGE_MAX_SCORE, CHALLENGE_MODIFIERS,
   createChallengeStages, getDailyChallengeMod, getChallengeTier, challengeRankScore, formatChallengeRank,
   ENEMY_STATS,
   NIGHT_SALARY,
@@ -3004,8 +3004,6 @@ function islandProgress(){
   return {
     challengeCleared:profile.challengeClearedTier||0,
     challengeTier:profile.selectedChallengeTier||1,
-    challengeLit:profile.bestEndlessNight>=CHALLENGE_BEACON_STAGE,
-    challengeTried:profile.bestEndlessNight>0 || !!profile.lastEndlessBonusDay,
   };
 }
 async function openMap(initialPage = 'map', initialGroup = 'all', initialSupplyTab='') {

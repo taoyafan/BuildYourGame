@@ -842,25 +842,21 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       // 首抽免费；招募券可单抽或九券十连。
       const pullRow = element(recBox, 'div', '', 'gacha-pull-row');
       pullRow.dataset.guide = 'recruit-pulls';
+      const paidPull=(count,cost,action,cls)=>{
+        const btn=button(pullRow,poolStatus.allOwned?'已集齐':count,()=>runRecruit(action),cls,
+          poolStatus.allOwned||p.tickets<cost);
+        if(!poolStatus.allOwned){
+          btn.dataset.recruitCost=String(cost);
+          btn.setAttribute('aria-label',`消耗 ${cost} 张招募券，${count}`);
+        }
+      };
       if (!drawn) {
         const free = button(pullRow, '今日免费 1 抽', () => runRecruit('daily'), 'gacha-pull-btn free');
         free.dataset.dot = 'true';
       } else {
-        button(
-          pullRow,
-          poolStatus.allOwned ? '已集齐' : `${RECRUIT_SINGLE_COST} 券 1抽`,
-          () => runRecruit('ticket1'),
-          'gacha-pull-btn',
-          poolStatus.allOwned || p.tickets < RECRUIT_SINGLE_COST
-        );
+        paidPull('1抽',RECRUIT_SINGLE_COST,'ticket1','gacha-pull-btn');
       }
-      button(
-        pullRow,
-        poolStatus.allOwned ? '已集齐' : `${RECRUIT_TEN_COST} 券 10连抽`,
-        () => runRecruit('ticket10'),
-        'gacha-pull-btn main-ten',
-        poolStatus.allOwned || p.tickets < RECRUIT_TEN_COST
-      );
+      paidPull('10连抽',RECRUIT_TEN_COST,'ticket10','gacha-pull-btn main-ten');
 
       // 福利 10 连抽大号入口（关注粉丝礼 / 每日首帖）
       const bonusRow = element(recBox, 'div', '', 'gacha-bonus-row');

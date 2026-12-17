@@ -1,5 +1,4 @@
-import { challengePositions, makeChallengeLandscape } from './challenge-islands.js';
-import { buildSandscape, island } from './sandscape.js';
+import { buildSandscape, challengePositions } from './sandscape.js';
 import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
@@ -53,7 +52,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   const world=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-7,7,10,-10,.1,120);
   const positions=posts.map((_,i)=>new THREE.Vector3(i>=2 && i<=4 ? 0 : Math.sin(i*1.1)*2.4,.26,-i*5.8));
-  const {show:revealLandscape,makeChallengeSite,showChallengeLight}=buildSandscape(world,positions);
+  const {show:revealLandscape,makeChallengeSite,setTerrainVisible,showChallengeLight}=buildSandscape(world,positions);
   const canvas=renderer.domElement, ray=new THREE.Raycaster();
   const glow=glowTexture(), violet=glowTexture(true);
   function halo(map=glow) {
@@ -69,7 +68,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     world.add(r);
     return r;
   }
-  const ring=ringAt(1.17), wave=ringAt(1), spark=halo(violet);
+  const ring=ringAt(1.17), wave=ringAt(1);
   // Each light leaves a soft taper behind it. Only the gold path becomes a road.
   const trails=[glow,violet].map(map=>Array.from({length:10},()=>{
     const light=halo(map);
@@ -95,15 +94,19 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   const baseShape=new THREE.CylinderGeometry(.41,.53,.2,8);
   const baseMat=new THREE.MeshLambertMaterial({color:0x424362,toneMapped:false});
   function beacon(parent,pos,baseHeight,cool=false){
-    const base=baseHeight===null?null:new THREE.Mesh(baseShape,baseMat);
-    if(base){base.position.copy(pos);base.position.y=baseHeight;parent.add(base);}
+    const base=new THREE.Mesh(baseShape,baseMat);
+    base.position.copy(pos);base.position.y=baseHeight;parent.add(base);
     const shard=new THREE.Mesh(shardShape,cool?amethyst:shardMat);
-    shard.position.copy(pos); shard.position.y=(baseHeight??1.67)+.59;
+    shard.position.copy(pos); shard.position.y=baseHeight+.59;
     shard.scale.y=1.68;
     const flame=halo(cool?violet:glow);
     flame.position.copy(shard.position);
     parent.add(shard,flame);
     return {base,shard,flame};
+  }
+  function anchorMarker(sprite,{shard}){
+    sprite.position.copy(shard.position);
+    sprite.position.y+=2.35;
   }
   function pulseBeacon({shard,flame},next,pulse){
     if(!flame.visible) return;
@@ -114,17 +117,16 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   }
   const dots=[],targets=[];
   const challenge=posts.length;
-  const stations=[...positions,island].map((pos,i)=>{
-    const special=i===challenge;
+  const stations=positions.map((pos,i)=>{
     const {sprite,paint}=stationMarker(i);
-    sprite.position.copy(pos); sprite.position.y=special ? 4.27 : 3.03;
     const target=new THREE.Mesh(targetShape,shardMat);
     target.position.copy(pos); target.position.y=.8;
     target.visible=false; target.userData.index=i;
-    const light=beacon(world,pos,special?null:i>=2&&i<=4?.255:.09,special);
-    if(!special){light.shard.position.y=.68;light.flame.position.y=.68;}
+    const light=beacon(world,pos,i>=2&&i<=4?.255:.09);
+    light.shard.position.y=.68;light.flame.position.y=.68;
+    anchorMarker(sprite,light);
     world.add(target,sprite);
-    if(i>0 && !special) {
+    if(i>0) {
       const trail=new THREE.InstancedMesh(dotShape,shardMat,7);
       const matrix=new THREE.Matrix4(), point=new THREE.Vector3();
       for(let j=2;j<=8;j++) {
@@ -139,12 +141,11 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   const beacons=challengePositions.map(([x,z],n)=>{
     const pos=new THREE.Vector3(x,0,z), tier=n+1, group=new THREE.Group();
     group.position.copy(pos);
-    const terrain=makeChallengeLandscape(group,n,makeChallengeSite);
+    const terrain=makeChallengeSite(group,n);
     const beaconZ=tier===2?.16:1;
-    const light=beacon(group,new THREE.Vector3(0,0,beaconZ),.09,true);
+    const light=beacon(group,new THREE.Vector3(tier===3?.12:0,0,beaconZ),.09,true);
     const {sprite,paint}=stationMarker(n,true);
-    if(tier===3) sprite.position.set(.72,3.15,.65);
-    else sprite.position.set(0,4.65,.18);
+    anchorMarker(sprite,light);
     const target=new THREE.Mesh(targetShape,shardMat);target.visible=false;target.scale.setScalar(.50);target.position.set(0,.60,1.0);
     for(const hit of [sprite,target]){hit.userData.index=challenge;hit.userData.tier=tier;}
     group.add(target,sprite);world.add(group);
@@ -163,7 +164,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   });
   let challengeCleared=0, viewedTier=1, islandReveal=null;
   let current=0,focus=0,selected=0,active=false,press=null,zoom=1,departure=null;
-  let completed=0,stars=[],challengeLit=false,challengeTried=false,time=0,sequence=null,pan=0;
+  let completed=0,stars=[],time=0,sequence=null,pan=0;
   const last=()=>Math.min(completed,posts.length-1);
   const challengePos=()=>beacons[viewedTier-1].pos;
   const focusOf=i=>i===challenge ? -challengePos().z/5.8 : i;
@@ -188,10 +189,8 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   function repaint() {
     targets.length=0;
     stations.forEach(({sprite,paint,target,shard,flame,base},i)=>{
-      const special=i===challenge;
-      if(special){sprite.visible=shard.visible=flame.visible=false;return;}
-      const open=special ? completed>=5 : i<=completed;
-      const lit=special ? challengeLit : i<completed;
+      const open=i<=completed;
+      const lit=i<completed;
       sprite.visible=open;
       if(base) base.visible=open;
       if(dots[i]) {
@@ -206,23 +205,25 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     refreshIslands();
     ring.position.copy(selected===challenge ? challengePos() : positions[selected]);
     ring.material.color.setHex(selected===challenge?0xdcb3ff:0xffdf84);
-    if(selected===challenge){ring.position.z+=beacons[viewedTier-1].base.position.z;ring.position.y=.26;}
+    if(selected===challenge){ring.position.add(beacons[viewedTier-1].base.position);ring.position.y=.26;}
   }
   function refreshIslands(){
-    const settled=islandReveal&&islandReveal.age<.64?islandReveal.tier-1:challengeCleared;
+    const visible=completed>=5&&(!sequence?.fork||sequence.age>1.36);
+    const age=islandReveal?.age;
+    const settled=islandReveal&&age<.64?islandReveal.tier-1:challengeCleared;
     const reach=Math.min(3,settled+1);
-    const branchFade=islandReveal?THREE.MathUtils.smoothstep(islandReveal.age,.64,1.28):1;
-    showChallengeLight(settled,branchFade,completed>=5&&(!sequence?.fork||sequence.age>1.36));
+    const spread=islandReveal&&age>=.64?THREE.MathUtils.smoothstep(age,.64,1.28):1;
+    showChallengeLight(settled,spread,spread,visible);
     for(const b of beacons){
-      const lit=b.tier<=settled,open=b.tier<=reach&&(!sequence?.fork||sequence.age>1.36);
-      const unlocking=islandReveal&&b.tier===islandReveal.tier+1;
-      const fraction=unlocking?THREE.MathUtils.smoothstep(islandReveal.age,.64,1.28):1;
-      b.group.visible=completed>=5;
+      const lit=b.tier<=settled,open=visible&&b.tier<=reach;
+      const next=islandReveal&&b.tier===islandReveal.tier+1;
+      const fraction=next?THREE.MathUtils.smoothstep(age,.64,1.28):1;
+      b.group.visible=visible;
+      setTerrainVisible(b.terrain,open&&fraction>0);
       b.sprite.visible=b.base.visible=b.shard.visible=b.flame.visible=open&&fraction>.55;
       b.lit=lit;
-      b.road.visible=b.group.visible&&open&&fraction>.7;
-      b.terrain.update(open,lit,fraction);
-      if(b.group.visible&&open&&!islandReveal&&!targets.includes(b.sprite))targets.unshift(b.sprite,b.target);
+      b.road.visible=open&&fraction>.7;
+      if(open&&!islandReveal&&!targets.includes(b.sprite))targets.unshift(b.sprite,b.target);
       const key=Number(lit)+':'+(selected===challenge&&b.tier===viewedTier);
       if(b.key!==key){b.paint(lit,selected===challenge&&b.tier===viewedTier,lit?1:0);b.key=key;}
     }
@@ -230,7 +231,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
   function finishIslandReveal(){
     if(!islandReveal)return;
     islandReveal=null;
-    wave.visible=spark.visible=false;
+    wave.visible=false;
     for(const v of trails[1])v.visible=false;
     repaint();
   }
@@ -238,8 +239,8 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     if(!sequence) return;
     const done=sequence.done;
     sequence=null;
-    revealLandscape(completed,Number(challengeLit));
-    wave.visible=spark.visible=false;
+    revealLandscape(completed);
+    wave.visible=false;
     for(const lights of trails) for(const light of lights) light.visible=false;
     ring.visible=true;
     repaint();
@@ -309,15 +310,7 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     ring.material.opacity=.74+.26*pulse;
     stations.forEach(({shard,flame},i)=>{
       if(!flame.visible) return;
-      if(i===challenge && challengeTried){
-        shard.rotation.y=.4;
-        shard.scale.setScalar(challengeLit?1:.57);
-        shard.scale.y=challengeLit?1.68:1;
-        flame.scale.setScalar(challengeLit?2:1.18);
-        flame.material.opacity=challengeLit ? .78 : .28;
-        return;
-      }
-      pulseBeacon({shard,flame},i===challenge || i===completed,pulse);
+      pulseBeacon({shard,flame},i===completed,pulse);
     });
     for(const b of beacons) if(b.group.visible) pulseBeacon(b,!b.lit,pulse);
     if(!sequence) return;
@@ -333,13 +326,12 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     const travel=THREE.MathUtils.smoothstep(t,.48,fork?1.83:1.54);
     const size=THREE.MathUtils.smoothstep(t,0,.34);
     const spread=THREE.MathUtils.smoothstep(t,0,.93);
-    if(from===challenge) revealLandscape(completed,spread);
-    else revealLandscape(completed,Number(challengeLit),spread,THREE.MathUtils.smoothstep(travel,.25,.98));
+    revealLandscape(completed,spread,THREE.MathUtils.smoothstep(travel,.25,.98));
     start.flame.scale.setScalar(size*(2.4+3.4*Math.sin(Math.min(1,t)*Math.PI)));
     start.shard.scale.multiplyScalar(size);
     wave.visible=t<.95;
-    wave.position.copy(start.shard.position); wave.position.y=from===challenge?.54:.31;
-    wave.material.color.setHex(from===challenge?0xe2baff:0xffdf84);
+    wave.position.copy(start.shard.position); wave.position.y=.31;
+    wave.material.color.setHex(0xffdf84);
     wave.scale.setScalar(.18+2.22*Math.min(1,t/.95));
     wave.material.opacity=Math.max(0,1-t/.95);
     if(from!==selected) {
@@ -354,12 +346,6 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
         streak(1,start.shard.position,reveal,travel);
         refreshIslands();
       }
-    } else if(from===challenge){
-      spark.visible=t<1.38;
-      spark.position.copy(start.shard.position);
-      spark.position.y+=1.6*spread;
-      spark.scale.set(.64,4.8*spread,1);
-      spark.material.opacity=1-THREE.MathUtils.smoothstep(t,.78,1.38);
     }
     ring.visible=travel>.8;
     if(t>=(fork?2.45:1.65)) finishSequence();
@@ -368,17 +354,15 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
     get active(){return active;},
     show(index,cleared,from=index,ratings=[],options={}) {
       finishIslandReveal();finishSequence();
-      active=true; completed=cleared; stars=ratings; challengeLit=Boolean(options.challengeLit);
-      challengeTried=challengeLit || Boolean(options.challengeTried);
+      active=true; completed=cleared; stars=ratings;
       challengeCleared=options.challengeCleared||0;
       viewedTier=Math.min(3,challengeCleared+1,Math.max(1,options.challengeTier||1));
       press=null; zoom=1; departure=null;
-      wave.visible=spark.visible=false; ring.visible=true;
+      wave.visible=false; ring.visible=true;
       const mainIgnition=options.ignite && from!==challenge;
-      revealLandscape(completed,Number(challengeLit && !(options.ignite && from===challenge)),
-        mainIgnition ? 0 : 1,mainIgnition ? 0 : 1);
+      revealLandscape(completed,mainIgnition ? 0 : 1,mainIgnition ? 0 : 1);
       current=from===challenge && completed>=5 ? focusOf(from) : THREE.MathUtils.clamp(from,0,last());
-      pan=from===challenge && completed>=5 ? island.x : positions[current].x;
+      pan=from===challenge && completed>=5 ? challengePos().x : positions[current].x;
       pick(index);
       if(options.islandIgnition && index===challenge){
         islandReveal={tier:options.islandIgnition,age:0,waiting:options.waiting};
@@ -389,10 +373,8 @@ export function createSandTable(renderer,posts,onSelect,mapActionAt) {
       }else if(options.ignite) {
         const fork=from===4 && selected===5 && completed===5;
         if(fork){
-          const branch=stations[challenge];
-          branch.sprite.visible=branch.flame.visible=branch.shard.visible=false;
           // Keep both destinations in view above the bottom panel, with the main post selected.
-          targetX=(island.x+positions[selected].x)/2-.07;
+          targetX=(beacons[0].pos.x+positions[selected].x)/2-.07;
           focus=(focusOf(challenge)+selected)/2-.07;
         }
         sequence={from,fork,age:0,waiting:options.waiting||(()=>false),done:options.done};
