@@ -47,21 +47,18 @@ const ART = {
     volatile:['blast','被夹期间持续易伤','snare_traps','shade'],
   },
 };
-const COMBOS={
-  icefire:{title:'冰火骤裂', a:['frost_hunter','frost_pool'],b:['torch_thrower','flame_gate'],effect:'冰火合计 ≥3 件（各≥1）→ 冰火爆发'},
-  spear_assist:{title:'标枪协击', a:['spear'],b:['torch_thrower','frost_hunter','arbalest','crow_scout'],effect:'震退 + 三连 + ≥2 攻击同伴 → 双同伴齐射'},
-  defense_resonance:{title:'防线共鸣', a:['spike_barricade','frost_pool','flame_gate','snare_traps'],b:['spike_barricade','frost_pool','flame_gate','snare_traps'],effect:'任意 3 种防线 → 受控狼 +65% 易伤'},
-  crystal_war:{title:'以富养战', a:['collector','crow_scout','drummer'],b:['crystal'],effect:'采集员 + 拾晶鸦 + 战鼓手 → 留晶增伤'},
+const COMBO_ITEMS={
+  icefire:['frost_hunter','frost_pool','torch_thrower','flame_gate'],
+  spear_assist:['spear','torch_thrower','frost_hunter','arbalest','crow_scout'],
+  defense_resonance:['spike_barricade','frost_pool','flame_gate','snare_traps'],
+  crystal_war:['collector','crow_scout','drummer'],
 };
-export function buildCombos(unit,active,deployed,weaponId='spear') {
-  return Object.entries(COMBOS).flatMap(([id,c])=>{
-    const first=c.a.includes(unit), second=c.b.includes(unit);
-    if(!first&&!second) return [];
-    const candidates=(first?c.b:c.a).filter(x=>x!==unit);
-    const other=candidates.find(x=>x==='crystal'||x==='spear'||deployed.has(x)) || candidates[0];
-    const display=x=>x==='spear'?weaponId:x;
-    return other?[{left:display(unit),right:display(other),title:c.title,effect:c.effect,possible:active.includes(id)}]:[];
-  });
+export function buildCombos(unit,synergies,deployed,weaponId='spear') {
+  return synergies.flatMap(rule=>COMBO_ITEMS[rule.id]?.includes(unit)?[{
+    icon:rule.unit==='spear'?weaponId:rule.unit,
+    title:rule.name, condition:rule.condition, effect:rule.desc,
+    possible:rule.ready(id=>deployed.has(id)),
+  }]:[]);
 }
 export function branchCaption(unit,branch) { return ART[unit]?.[branch]?.[1] || ''; }
 

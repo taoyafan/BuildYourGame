@@ -4,7 +4,7 @@ import { hasFollowFeature } from './platform.js';
 import { startRecruitReveal } from './recruit-effects.js';
 import { unlockAchievement } from './achievements.js';
 import { openFollowGuide } from './share-follow.js';
-import { BUILD, getBuildInfo, availableSynergies } from './roguelike.js';
+import { BUILD, getBuildInfo, availableSynergies, SYNERGIES } from './roguelike.js';
 import { branchCaption, buildCombos } from './build-visuals.js';
 import { TRAINING_GROUPS, TRAINING_PRICES, TRAINING_EFFECTS, TRAINING_MILESTONES, trainingLevel, trainingRegularSummary, trainingCostTo } from './item-training.js';
 import {
@@ -265,15 +265,15 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     drummer:'同伴支援', collector:'晶石运营', crow_scout:'拾晶 · 补刀',
     spike_barricade:'拦截 · 聚怪', frost_pool:'区域减速', flame_gate:'附魔 · 范围火力', snare_traps:'单点拦截',
   };
-  let trainingShowAll = false, trainingFlash = '';
+  let trainingShowAll = false, trainingFlash = '', detailTab = 'training';
   function openBuildDetails(id, keepFlash = false) {
-    if (!keepFlash) { trainingShowAll = false; trainingFlash = ''; }
+    if (!keepFlash) { trainingShowAll = false; trainingFlash = ''; detailTab='training'; }
     const info=getBuildInfo(id);
     if (!info) return;
     const unit=info.evolution.unit;
     const weaponId=unit==='spear'?id:(p.weapon||'spear');
     const deployed=new Set([...p.party,p.frontPlan,...p.blueprints]);
-    const combos=p.cleared>=7 ? buildCombos(unit,availableSynergies(deployed).map(row=>row.id),deployed,weaponId) : [];
+    const combos=p.cleared>=7 ? buildCombos(unit,SYNERGIES,deployed,weaponId) : [];
     let modal=document.getElementById('build-detail-modal');
     if (!modal) {
       modal=element(document.body,'div','','social-modal hidden');
@@ -282,7 +282,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     modal.textContent='';
     const heading=element(modal,'div','','social-head');
     const level=trainingLevel(p,id);
-    element(heading,'strong',ITEM_NAMES[id]+(level?' · Lv.'+level:''));
+    element(heading,'strong',ITEM_NAMES[id]);
     const close=()=>{ trainingFlash=''; modal.classList.add('hidden'); };
     button(heading,'关闭',close,'close-btn');
     const canTrain=p.cleared>=6 && TRAINING_EFFECTS[id];
@@ -298,7 +298,8 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       showAll:trainingShowAll,
       flash:trainingFlash,
       toggleAll:()=>{ trainingShowAll=!trainingShowAll; openBuildDetails(id,true); },
-      nextLabel:trainingRegularSummary(id, level) + '\n' + (next ? `下一里程碑 Lv.${next} · ${next===5?effects[0]+'：'+effects[1]:next===10?effects[2]:effects[3]}` : '已满级 · 全部永久特性已激活'),
+      current:level ? trainingRegularSummary(id,level).replace(/^当前常规加成：/,'') : '',
+      nextMilestone:next ? {lv:next,detail:next===5?effects[1]:next===10?effects[2]:effects[3]} : null,
       milestones:[
         { lv:5, active:level>=5, title:'Lv.5 · '+effects[0], detail:effects[1] },
         { lv:10, active:level>=10, title:'Lv.10 · 机制强化', detail:effects[2] },
@@ -328,9 +329,10 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     modal.buildDiagram={
       unit, icon:id, role:roleLabels[id],
       condition:unit==='spear'?'营地累计买 2 次标枪基础强化解锁进阶':info.basic.length?'营地专属强化升至 2 级解锁进阶':'营地部署后即可刷出进阶',
-      basics:info.basic.length?info.basic.map(card=>card.icon):[id],
       upgrades:info.basic.map(card=>({title:card.name,detail:card.desc(0),icon:card.icon})),
       training:upgrade,
+      detailTab:upgrade?detailTab:'camp',
+      switchTab:(tab)=>{detailTab=tab;openBuildDetails(id,true);},
       trainingGuide:upgrade && !p.guide && !p.upgradeGuideDone ? {
         done:()=>{
           p.upgradeGuideDone=true;

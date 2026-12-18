@@ -99,7 +99,7 @@ export const SYNERGIES = [
     condition:'震退 + 三连齐射 + 场上至少 2 名攻击同伴', desc:'满蓄矛命中后，至多 2 名攻击同伴立即齐射追击。',
     ready:has=>has('knockback') && has('triple_volley') && ['torch_thrower','frost_hunter','arbalest','crow_scout'].filter(has).length>=2 },
   { id:'defense_resonance', unit:'spike_barricade', name:'防线共鸣', cost:30,
-    condition:'场上部署至少 3 种防线', desc:'被防线控制或烈焰门灼伤的敌人额外承受 '+pct(BUILD.defense_resonance.damage)+' 伤害。',
+    condition:'场上部署至少 3 种防线', desc:'控制或灼伤期间，敌人承伤 +'+pct(BUILD.defense_resonance.damage)+'。',
     ready:has=>DEFENSE_IDS.filter(has).length>=3 },
   { id:'crystal_war', unit:'collector', name:'以富养战', cost:30,
     condition:'晶石采集员 + 拾晶鸦 + 战鼓手齐聚', desc:'每留 '+BUILD.crystal_war.step+' 晶石提高全队 '+pct(BUILD.crystal_war.bonus)+' 伤害，上限 '+pct(BUILD.crystal_war.cap)+'。',

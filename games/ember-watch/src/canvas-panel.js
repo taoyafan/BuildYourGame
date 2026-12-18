@@ -43,7 +43,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   let panelFontFallback;
   function type(size, weight = 400) {
     g.font = model?.dock ? weight+' '+size+'px '+serif : style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
-    if(model?.page==='supply'||model?.page==='pack'||model?.key==='build-detail-modal'||model?.key==='shop'||model?.key==='camp-interest'||model?.showcase){
+    if(model?.page==='supply'||model?.page==='pack'||model?.key?.startsWith('build-detail-modal')||model?.key==='shop'||model?.key==='camp-interest'||model?.showcase){
       panelFontFallback ??= g.measureText('1抽').width===0;
       if(panelFontFallback) g.font=weight+' '+size+'px "Noto Sans CJK SC", '+serif;
     }
@@ -794,12 +794,22 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     if (row.caption) return {row,h:row.link ? 32 : 23};
     if (row.damage) return {row,h:43};
     if(row.buildGuide) return {row,h:65};
-    if(row.trainingActions)return {row,h:47};
-    if(row.buildTraining){type(12);const lines=wrap(g,row.nextLabel,inner-56,offerTokens);return {row,lines,h:60+16*lines.length+(row.flash?18:0)};}
+    if(row.trainingActions)return {row,h:48};
+    if(row.buildTraining){
+      type(12);
+      const lines=row.current?wrap(g,row.current,inner-28,offerTokens):[];
+      const next=row.nextMilestone?wrap(g,row.nextMilestone.detail,inner-104,offerTokens):[];
+      return {row,lines,trainingNext:next,h:98+16*lines.length+(lines.length?5:0)+16*Math.max(0,next.length-1)+(row.flash?20:0)};
+    }
     if(row.buildChoices) return {row,h:139};
     if(row.buildBasic){type(12);const lines=wrap(g,row.detail,inner-64,offerTokens);return {row,lines,h:35+16*lines.length};}
     if(row.campLinks) return {row,h:row.lineupLinks?37:43};
-    if(row.buildLink) return {row,h:49};
+    if(row.buildLink){
+      type(12);
+      const details=wrap(g,row.condition,inner-62,offerTokens);
+      const values=wrap(g,row.effect,inner-62,offerTokens);
+      return {row,details,values,h:34+16*(details.length+values.length)};
+    }
     if (row.cells) {
       if (row.channels) return {row,h:64};
       if (row.choices) return {row,h:165};
@@ -1108,7 +1118,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     g.textAlign='left';
     if (intro.length) cursor += 9;
 
-    rows.forEach(({row,titles,details,values,lines,longStatus,h})=>{
+    rows.forEach(({row,titles,details,values,lines,trainingNext,longStatus,h})=>{
       const cy=cursor+h/2;
       if (cursor+h>=clipTop && cursor<clipBottom) {
         if (model.guide && row.focus && !row.info?.focus && !row.cells && !supply) focusArea(left,cursor,inner,h);
@@ -1199,49 +1209,60 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
         } else if (row.buildGuide) {
           box(g,left+.5,cursor+1,inner-1,h-2,10,gradient(g,cursor,h,'#203d47','#152b3a'),'#536e76');
           iconAt(g,row.icon,left+31,cy,47);
-          label(row.role,left+61,cursor+27,'#eaf6ee',15,750,inner-129);
-          label(row.condition,left+61,cursor+47,'#b8d1d7',12,550,inner-129);
-          row.basics.forEach((id,i)=>{
-            const x=right-17-(row.basics.length-i-1)*25;
-            box(g,x-12,cy-13,24,26,5,'#101f2b','#637c84');
-            iconAt(g,id,x,cy,23);
-          });
+          label(row.role,left+61,cursor+27,'#eaf6ee',15,750,inner-73);
+          label(row.condition,left+61,cursor+47,'#b8d1d7',12,550,inner-73);
         } else if(row.trainingActions){
-          const a=row.buttons, w=(inner-(a.length-1)*8)/a.length;
-          a.forEach((action,i)=>{
-            const bx=left+i*(w+8);
-            if(model.guide&&action.focus) focusArea(bx,cursor+1,w,39);
-            button(action,bx,cursor+1,w,39,action.primary?'primary':'normal',action.title,true);
-          });
-        } else if (row.buildTraining) {
-          const pressed=gesture?.target===row.run && !gesture.drag;
-          box(g,left+.5,cursor+1,inner-1,h-2,10,gradient(g,cursor,h,'#263447','#172434'),row.flash?'#f1c76e':'#59758d');
-          label(`永久升级 · Lv.${row.level}/${row.max}`,left+12,cursor+19,'#ffe3a8',13,760,inner-62);
-          const qx=right-34, qy=cursor+9;
-          box(g,qx,qy,24,24,12,pressed?'#4d5c78':row.showAll?'#4e4532':'#213548',row.showAll?'#e8c274':'#7ea2bd');
+          const [primary,reset]=row.buttons;
+          const primaryW=reset?Math.round((inner-8)*.63):inner, bh=42;
+          if(model.guide&&primary.focus) focusArea(left,cursor+1,primaryW,bh);
+          button(primary,left,cursor+1,primaryW,bh,primary.disabled?'normal':'primary',' ',true);
           g.textAlign='center';
-          label('?',qx+12,qy+16,row.showAll?'#ffe4a8':'#d2e8f7',13,780,14);
-          g.textAlign='left';
-          register(row,qx-4,qy-4,32,32);
-          const barX=left+12, barY=cursor+33, barW=inner-24, barH=8;
-          box(g,barX,barY,barW,barH,4,'#0f1c2a','#41586e');
-          const fillW=Math.max(0,Math.min(barW,barW*(row.level/row.max)));
-          if(fillW>2) box(g,barX,barY,fillW,barH,4,gradient(g,barY,barH,'#ffe29e','#d79b42'));
-          for (const lv of [5,10,20]) {
-            const mx=barX+barW*(lv/row.max), reached=row.level>=lv;
-            g.beginPath(); g.arc(mx,barY+barH/2,5,0,Math.PI*2);
-            g.fillStyle=reached?'#ffdf8e':'#1a2b3d'; g.fill();
-            g.strokeStyle=reached?'#fff2c6':'#6d88a2'; g.lineWidth=1.4; g.stroke();
+          if(primary.price){
+            const cx=left+primaryW/2;
+            label(primary.title,cx-28,cursor+27,primary.disabled?'#aab6bd':'#3d260f',15,800,50);
+            coinAt(g,cx+4,cursor+22,14);
+            g.textAlign='left';
+            label(String(primary.price),cx+14,cursor+27,primary.disabled?'#aab6bd':'#3d260f',13,750,primaryW/2-22);
+          }else label(primary.title,left+primaryW/2,cursor+27,'#c7d4d9',14,700,primaryW-12);
+          if(reset){
+            const x=left+primaryW+8, rw=inner-primaryW-8;
+            button(reset,x,cursor+1,rw,bh,'normal',' ',true);
             g.textAlign='center';
-            label(String(lv),mx,barY+barH+11,reached?'#ffe29e':'#9db4c8',9,700,18);
+            label('重置',x+rw*.32,cursor+27,'#d1dce3',12,650,rw*.48);
+            label('+'+reset.refund,x+rw*.75,cursor+27,'#c6b692',11,650,rw*.43);
           }
           g.textAlign='left';
-          let ty=barY+barH+26;
-          if(row.flash) {
-            label(row.flash,left+12,ty,'#ffe69e',12,750,inner-24);
-            ty+=18;
+        } else if (row.buildTraining) {
+          const pressed=gesture?.target===row.run&&!gesture.drag;
+          box(g,left+.5,cursor+1,inner-1,h-2,12,gradient(g,cursor,h,'#25394a','#182734'),row.flash?'#f1c76e':'#526879');
+          label('当前等级',left+13,cursor+22,'#d7e3eb',13,680,75);
+          label('Lv.'+row.level,left+83,cursor+24,'#ffdfa0',19,820,62);
+          const qx=right-83,qy=cursor+8;
+          box(g,qx,qy,70,29,8,pressed?'#41536a':row.showAll?'#454333':'#1b2e3e',row.showAll?'#dbc38b':'#647f91');
+          g.textAlign='center';
+          label(row.showAll?'收起里程碑':'里程碑',qx+35,qy+19,'#deebf0',11,700,68);
+          g.textAlign='left';
+          register(row,qx-4,qy-4,78,37);
+          const barX=left+17, barY=cursor+42, barW=inner-34, barH=6;
+          box(g,barX,barY,barW,barH,3,'#101c28','#4a5f6c');
+          const fillW=barW*Math.min(1,Math.max(0,row.level/row.max));
+          if(fillW>2)box(g,barX,barY,fillW,barH,3,gradient(g,barY,barH,'#ffe1a0','#bc8844'));
+          for(const lv of [5,10,20]){
+            const mx=barX+barW*lv/row.max,reached=row.level>=lv;
+            g.beginPath();g.arc(mx,barY+barH/2,4,0,Math.PI*2);
+            g.fillStyle=reached?'#ffdf8e':'#213444';g.fill();
+            g.strokeStyle=reached?'#ffedb3':'#7892a2';g.lineWidth=1.35;g.stroke();
+            g.textAlign='center';label(String(lv),mx,barY+barH+13,reached?'#ffe29e':'#aec0cb',10,700,23);
           }
-          lines.forEach((line,i)=>label(line,left+12,ty+i*16,'#d2e5ed',12,500,inner-24));
+          g.textAlign='left';
+          let ty=cursor+80;
+          if(row.flash){label(row.flash,left+13,ty,'#ffe69e',12,750,inner-26);ty+=20;}
+          lines.forEach((line,i)=>label(line,left+13,ty+i*16,'#d6e4eb',12,530,inner-26));
+          if(lines.length)ty+=16*lines.length+5;
+          if(row.nextMilestone){
+            label('下个 Lv.'+row.nextMilestone.lv,left+13,ty,'#f1cb84',11,740,74);
+            (trainingNext||[]).forEach((line,i)=>label(line,left+88,ty+i*16,'#d1dfe8',12,520,inner-101));
+          }else label('全部里程碑已激活',left+13,ty,'#d9c28b',12,680,inner-26);
         } else if (row.buildBasic) {
           box(g,left+.5,cursor+1,inner-1,h-2,8,row.done?'#203d34':'#1b3440',row.done?'#68ad88':'#4c6873');
           iconAt(g,row.icon,left+22,cy,30);
@@ -1262,16 +1283,14 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           });
           g.textAlign='left';
         } else if (row.buildLink) {
-          box(g,left+.5,cursor+1,inner-1,h-2,9,'#282e45','#6c648e');
-          iconAt(g,row.left,left+20,cy,26);
-          label('+',left+35,cy+4,'#b8b1e5',12,700,13);
-          if(row.right==='crystal') gem(g,left+57,cy,18);
-          else iconAt(g,row.right,left+58,cy,26);
-          label(row.title,left+83,cursor+18,'#e2d4ff',12,750,inner-152);
+          box(g,left+.5,cursor+1,inner-1,h-2,9,'#282e45',row.possible?'#9881b7':'#635d81');
+          iconAt(g,row.icon,left+24,cursor+26,30);
+          label(row.title,left+48,cursor+20,'#eee0ff',13,760,inner-136);
           g.textAlign='right';
-          label(row.possible?'当前可搭':'需要搭配',right-8,cursor+18,row.possible?'#b5f3d9':'#b4afc2',10,700,53);
+          label(row.possible?'阵容可凑齐':'需调整搭配',right-10,cursor+20,row.possible?'#b5f3d9':'#c1b9cc',11,650,82);
           g.textAlign='left';
-          label(row.effect,left+83,cursor+37,'#cbdde4',12,550,inner-95);
+          details.forEach((line,i)=>label(line,left+48,cursor+38+i*16,'#e3d6f2',12,680,inner-60));
+          values.forEach((line,i)=>label(line,left+48,cursor+38+(details.length+i)*16,'#b9cbd9',12,500,inner-60));
         } else if (row.damage) {
           const labelColor=row.mvp?'#ffe4a5':'#d0e6e7', barW=inner-55;
           if(row.icon) iconAt(g,row.icon,left+13,cursor+19,22);

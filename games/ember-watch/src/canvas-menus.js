@@ -34,25 +34,34 @@ function buildPage(el, fallback, symbols) {
       text:'在这里用金币永久升级。现在不用花金币，点「知道了」继续。',
       action:{title:'知道了',run:data.trainingGuide.done},
     };
-    if (data.training) field.balance = data.training.gold + ' 金币';
-    if(data.training) {
-      const tr=data.training;
-      rows.push({buildTraining:true,level:tr.level,max:tr.max,nextLabel:tr.nextLabel,flash:tr.flash,showAll:tr.showAll,run:tr.toggleAll});
-      if(tr.showAll) {
-        field.revealBottom=false;
-        for (const m of tr.milestones) {
-          rows.push({buildBasic:true,icon:data.icon,title:m.title+(m.active?' · 已激活':''),detail:m.detail,done:m.active});
-        }
-      }
-      rows.splice(1,0,{trainingActions:true,buttons:[
-        {title:tr.price?'升级（'+tr.price+' 金币）':'已满级',primary:true,focus:Boolean(data.trainingGuide),disabled:tr.disabled,run:tr.run},
-        ...(tr.reset?[{title:'重置（+'+tr.refundAmount+' 金）',run:tr.reset}]:[])
+    if(data.training){
+      field.key+='/'+data.detailTab;
+      if(data.detailTab==='training')field.balance=data.training.gold+' 金币';
+      rows.push({cells:[
+        {title:'永久升级',selected:data.detailTab==='training',run:()=>data.switchTab('training')},
+        {title:'营地强化',selected:data.detailTab==='camp',disabled:Boolean(data.trainingGuide),run:()=>data.switchTab('camp')},
       ]});
     }
-    rows.push({buildGuide:true,icon:data.icon,role:data.role,condition:data.condition,basics:data.basics});
-    if(data.upgrades.length) rows.push({section:true,title:'营地基础强化'},...data.upgrades.map(row=>({buildBasic:true,...row})));
-    rows.push({buildChoices:true,unit:data.unit,icon:data.icon,choices:data.choices});
-    if(data.combos.length) rows.push({section:true,title:'可刷出的联动 · 需在营地买下'},...data.combos.map(row=>({buildLink:true,...row})));
+    if(data.training && data.detailTab==='training') {
+      const tr=data.training;
+      rows.push(
+        {buildTraining:true,level:tr.level,max:tr.max,current:tr.current,nextMilestone:tr.nextMilestone,flash:tr.flash,showAll:tr.showAll,run:tr.toggleAll},
+        {trainingActions:true,buttons:[
+          {title:tr.price?'升级':'已满级',price:tr.price,primary:true,focus:Boolean(data.trainingGuide),disabled:tr.disabled,run:tr.run},
+          ...(tr.reset?[{title:'重置',refund:tr.refundAmount,run:tr.reset}]:[])
+        ]}
+      );
+      if(tr.showAll) {
+        field.revealBottom=false;
+        for (const m of tr.milestones) rows.push({buildBasic:true,icon:data.icon,title:m.title+(m.active?' · 已激活':''),detail:m.detail,done:m.active});
+      }
+    }
+    if(data.detailTab==='camp'){
+      rows.push({buildGuide:true,icon:data.icon,role:data.role,condition:data.condition});
+      if(data.upgrades.length) rows.push({section:true,title:'营地基础强化'},...data.upgrades.map(row=>({buildBasic:true,...row})));
+      rows.push({buildChoices:true,unit:data.unit,icon:data.icon,choices:data.choices});
+      if(data.combos.length) rows.push({section:true,title:'营地联动 · 买下后生效'},...data.combos.map(row=>({buildLink:true,...row})));
+    }
     const close=el.querySelector('.close-btn');
     actions.push({title:'关闭',run:()=>close.click()});
     return field;
