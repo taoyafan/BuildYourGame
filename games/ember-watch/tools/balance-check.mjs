@@ -643,15 +643,19 @@ for (const [name,waves] of [['山口双塔',skirmish],['星辉岛·铁甲',chall
       '主线质变 '+pct('ascendedAt'),'至少一张联动 '+pct('links')].join(' | '));
   }
 }
-console.log('\n=== 表 5：星辉岛 3 阶逐关单调性硬检查 + C-10 挂机体检 ===');
+console.log('\n=== 表 5：星辉岛 3 阶双向单调性硬检查（横向 1<2<3 + 纵向逐夜严格递增）+ C-10 挂机体检 ===');
 const tierStages = CHALLENGE_MODIFIERS.map((m) => createChallengeStages(m));
 const waveHp = (spawns) => spawns.reduce((s, w) => s + (w.hp || (ENEMY_STATS[w.type]?.hp ?? 1)), 0);
-console.log('关数 | 1阶(怪/HP) | 2阶(怪/HP) | 3阶(怪/HP) | 单调性');
+console.log('关数 | 1阶(怪/HP) | 2阶(怪/HP) | 3阶(怪/HP) | 横向(1<2<3) | 纵向(较上夜)');
+let prevHp = [0, 0, 0];
 for (let i = 0; i < 10; i++) {
   const a = tierStages[0][i].spawns, b = tierStages[1][i].spawns, c = tierStages[2][i].spawns;
   const ha = waveHp(a), hb = waveHp(b), hc = waveHp(c);
-  const ok = ha < hb && hb < hc;
-  console.log(`C-${String(i + 1).padEnd(2)} | ${(a.length + '/' + ha).padEnd(10)} | ${(b.length + '/' + hb).padEnd(10)} | ${(c.length + '/' + hc).padEnd(10)} | ${ok ? '🟢严格递增' : '🔴倒挂!'}`);
+  const rowOk = ha < hb && hb < hc;
+  const colOk = ha > prevHp[0] && hb > prevHp[1] && hc > prevHp[2];
+  const deltas = i === 0 ? '起手夜' : `+${ha - prevHp[0]}/+${hb - prevHp[1]}/+${hc - prevHp[2]}`;
+  prevHp = [ha, hb, hc];
+  console.log(`C-${String(i + 1).padEnd(2)} | ${(a.length + '/' + ha).padEnd(10)} | ${(b.length + '/' + hb).padEnd(10)} | ${(c.length + '/' + hc).padEnd(10)} | ${(rowOk ? '🟢递增' : '🔴倒挂!').padEnd(9)} | ${colOk ? '🟢' : '🔴'}${deltas}`);
 }
 console.log('\n--- C-10 真实战斗挂机 & 质变体检（Lv.0 白板 · 0 手操 hitRate=0）---');
 console.log('说明：不靠静态拍脑袋公式，直接用 simulateWave(hitRate=0, itemLevel=0) 检测白板能否挂机躺平及火把伤害占比。');
