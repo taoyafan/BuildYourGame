@@ -1953,9 +1953,9 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     window.__emberDevTorchProbe.push({post:activePost.id,night:waveIndex+1,hits:hitList.length,kills:boomKills});
   if (fromTorch && evolution('torch_thrower','tar')) {
     const field=buildWave.burnZones;
-    if (field.length>=3) field.shift().visual?.dispose();
+    if (field.length>=(BUILD.torch_thrower.burnZonesMax||2)) field.shift().visual?.dispose();
     const at=centerPos.clone(), burnRadius=radius*.82;
-    field.push({at,life:BUILD.torch_thrower.burnTime,tick:0,hitsLeft:BUILD.torch_thrower.burnTotalCap,radius:burnRadius,
+    field.push({at,life:BUILD.torch_thrower.burnTime,tick:BUILD.torch_thrower.burnFirstTick??0.35,hitsLeft:BUILD.torch_thrower.burnTotalCap,radius:burnRadius,
       visual:createEmberPatch(scene,at,burnRadius)});
   }
   if (icefireAt) {

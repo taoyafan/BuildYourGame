@@ -5,7 +5,7 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 // This is the single source of truth for in-run prices, effects and player-facing copy.
 export const BUILD = {
   spear: { pierceStep:1.0, pierceMax:3.0, pierceExtra:2, forkArea:1.55, instantWindow:5, instantCooldown:2.4 },
-  torch_thrower:{ rangePerLevel:.20, tempoPerLevel:.28, burnDmg:.65, burnTick:.45, burnTime:3.6, burnTickCap:5, burnTotalCap:10, blastPush:2.6, blastRadius:.75, blastTargets:2 },
+  torch_thrower:{ rangePerLevel:.20, tempoPerLevel:.28, burnDmg:.38, burnTick:.65, burnFirstTick:.35, burnTime:2.2, burnZonesMax:2, burnTickCap:3, burnTotalCap:5, blastPush:2.6, blastRadius:.75, blastTargets:2 },
   frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:1.4, freezeCooldown:3.2, brittle:.45 },
   arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:4, shatterDamage:2.2, shatterRadius:3.3 },
   drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.40, rallyDuration:3.4, rallyInterval:5 },
@@ -54,7 +54,7 @@ const VARIANTS = {
     ['pierce','穿星递增','满蓄贯穿数 +'+BUILD.spear.pierceExtra+'，每多命中一只伤害额外 +'+BUILD.spear.pierceStep+'；范围标枪也能贯穿。'],
     ['snipe','狙击瞬蓄','爆头击杀后，'+BUILD.spear.instantWindow+' 秒内下一支矛无需蓄力。']],
   torch_thrower:[
-    ['tar','焦油火海','落点留下 '+BUILD.torch_thrower.burnTime+' 秒熊熊火海，踏入的普通狼迅速烧死。'],
+    ['tar','焦油火海','落点留下 '+BUILD.torch_thrower.burnTime+' 秒燃烧火海，持续灼烧踏入的影狼。'],
     ['blast','震爆火把','大幅扩大爆炸范围并强力震退狼群，可打断嚎叫与啃咬。']],
   frost_hunter:[
     ['freeze','极寒冻结','每隔数秒，下一枚冰矛短暂冻结命中点附近的狼。'],
@@ -169,13 +169,13 @@ export function rollCampCards(cards, {count=3, firstVisits=false, previous=[], p
   const starter=card=>ALLY_IDS.includes(card.id)||DEFENSE_IDS.includes(card.id);
   const spearInvested=spearPurchases(owned);
   const weight = card => {
-    if(card.kind==='evolution') return DEFENSE_IDS.includes(card.unit)?1.8:13;
-    if(card.kind==='synergy') return 0.9;
+    if(card.kind==='evolution') return DEFENSE_IDS.includes(card.unit)?1.6:2.6;
+    if(card.kind==='synergy') return 1.0;
     if(card.kind==='basic'){
-      if(card.unit==='spear') return spearInvested===1?7.2:3.6;
-      return owned[card.id]?8.8:6.2;
+      if(card.unit==='spear') return spearInvested===1?7.5:6.5;
+      return owned[card.id]?7.8:6.5;
     }
-    return card.kind==='fallback'?.55:starter(card)&&firstVisits?4.3:2.4;
+    return card.kind==='fallback'?.55:starter(card)&&firstVisits?4.6:3.6;
   };
   const take = group => {
     if(!group.length) return false;

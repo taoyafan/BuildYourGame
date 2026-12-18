@@ -114,7 +114,7 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
   let t = 0;
   let leaked = 0;
   let activeTime = 0;
-  const dmgBy = { torch: 0, frost: 0, arbalest: 0, defense: 0, player: 0 };
+  const dmgBy = { torch: 0, frost: 0, arbalest: 0, defense: 0, synergy: 0, player: 0 };
   const totalHp = list.reduce((s, w) => s + w.maxHp, 0);
 
   const rallyMul = 1 + 0.1 * (loadout.warRally || 0);
@@ -197,18 +197,18 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
       }
     }
     if (torchTar) {
-      if (burnZones.length >= 3) burnZones.shift();
+      if (burnZones.length >= (BUILD.torch_thrower.burnZonesMax || 2)) burnZones.shift();
       burnZones.push({
         x: cx, z: cz,
         radius: torchRadius * 0.82,
         life: BUILD.torch_thrower.burnTime,
-        tick: 0,
+        tick: BUILD.torch_thrower.burnFirstTick ?? 0.35,
         hitsLeft: BUILD.torch_thrower.burnTotalCap,
       });
     }
     if (icefireAt) {
       const targets = living().filter((w) => Math.hypot(w.x - icefireAt.x, w.z - icefireAt.z) <= BUILD.icefire.radius).sort((a, b) => b.z - a.z).slice(0, 6);
-      for (const w of targets) deal(w, w.type === 'armor' && !w.crossTimer ? BUILD.icefire.damage * 0.5 : BUILD.icefire.damage, 'torch', { noCascade: true });
+      for (const w of targets) deal(w, w.type === 'armor' && !w.crossTimer ? BUILD.icefire.damage * 0.5 : BUILD.icefire.damage, 'synergy', { noCascade: true });
     }
   };
 

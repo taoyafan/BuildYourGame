@@ -143,18 +143,25 @@ function createChallengeStage(nightNum, mod) {
   if (isBoss) {
     if (rank >= 3) {
       spawns.push({ ...wolf(0.5, -1.6, 'boss', 3.4), hp: 26 });
-      spawns.push({ ...wolf(4.2, 1.6, 'boss', 3.4), hp: 26 });
+      spawns.push({ ...wolf(3.2, 1.6, 'boss', 3.4), hp: 26 });
     } else {
       spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: 26 });
     }
-    spawns.push(...runners(3.5), breaker(5.4), elite(7.0, -2.2), elite(8.2, 2.2));
-    spawns.push(armor(9.8, { crosses: 1 }), howl(11.4), ...pack(12.6, 0, 3), ...runners(14.5));
-    spawns.push(breaker(16.2), armor(17.8, { crosses: 0 }), elite(19.4, -2.2), elite(20.6, 2.2));
+    spawns.push(...runners(3.0), breaker(4.8), elite(6.4, -2.2), elite(7.6, 2.2));
+    spawns.push(armor(9.0, { crosses: 1 }), howl(10.5), ...pack(11.8, 0, 3), ...runners(13.5));
+    spawns.push(breaker(15.0), armor(16.5, { crosses: 0 }), elite(18.0, -2.2), elite(19.2, 2.2));
     if (rank >= 2) {
-      spawns.push(armor(6.4, { crosses: 1 }), ...runners(8.8), armor(15.2, { crosses: 0 }), ...runners(17.0));
+      spawns.push(
+        ...runners(5.8), armor(6.2, { crosses: 1 }), ...runners(9.4),
+        armor(13.0, { crosses: 0 }), ...runners(15.8), armor(17.5, { crosses: 0 }), ...runners(19.8)
+      );
     }
     if (rank >= 3) {
-      spawns.push(howl(6.4), breaker(12.0), elite(13.8, -2.2), elite(15.0, 2.2), howl(18.5), armor(21.5, { crosses: 0 }));
+      spawns.push(
+        howl(3.5), ...runners(5.0), breaker(7.2), armor(8.4, { crosses: 0 }), howl(10.8),
+        breaker(12.2), elite(13.4, -2.2), elite(14.4, 2.2), howl(16.8),
+        armor(18.8, { crosses: 0 }), ...runners(19.5), ...runners(21.2)
+      );
     }
   } else {
     const groups = Math.min(5, 2 + Math.floor(nightNum / 2));
