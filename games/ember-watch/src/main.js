@@ -3904,6 +3904,13 @@ function animateFrame(now) {
       updatePiercingLesson(dt);
     } else if (curWave) {
       waveTimer += dt;
+      // 非教学夜清场后自动提前推进时间轴（最多留 0.6s 喘息），避免干等空雪地
+      if (waveSpawnCursor < curWave.spawns.length && activeWolves.length === 0 && !tutorialStage) {
+        const next = curWave.spawns[waveSpawnCursor];
+        if (typeof next.needKills !== 'number' && !next.needHook && !next.needClear && next.delay - waveTimer > 0.6) {
+          waveTimer = next.delay - 0.6;
+        }
+      }
       while (waveSpawnCursor < curWave.spawns.length && waveTimer >= curWave.spawns[waveSpawnCursor].delay) {
         const next = curWave.spawns[waveSpawnCursor];
         // 教学关串行：按累计击杀数放行，且一次只放一只
