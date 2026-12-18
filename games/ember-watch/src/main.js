@@ -47,7 +47,7 @@ import {
   ENEMY_STATS,
   NIGHT_SALARY,
   campIncomeText, nextWaveThreats,
-  CAMP_INTEREST_RULE,
+  campInterestRule,
   campInterestForBalance,
   HEADSHOT_BONUS,
   AIR_KILL_BONUS,
@@ -850,9 +850,8 @@ function subtractWolfHp(w, raw, source) {
   }
   if (!(piercingLesson && piercingLesson.targets.includes(w))) {
     damageBySource[source]=(damageBySource[source]||0)+base;
-    if (trap>0) damageBySource.snare_traps=(damageBySource.snare_traps||0)+trap;
   }
-  return base+trap;
+  return base;
 }
 
 function pushWolf(w, force, duration) {
@@ -1579,6 +1578,7 @@ function openShop(checkpoint = null) {
       salary,
       interest,
       collector: collectorBonus,
+      collectorInterestBonus: extraInterestCap,
     };
   }
   const saved = Array.isArray(checkpoint?.shopOffers) && checkpoint.shopOffers.length
@@ -1767,8 +1767,9 @@ function renderShop(initialOffset) {
     ...campIncomeText(lastCampBreakdown, showInterestTip),
     showInterest:()=>{
       const offset=panels.scrollOffset;
+      const extra = lastCampBreakdown?.collectorInterestBonus || 0;
       panels.show({key:'camp-interest',title:'营地利息',body:
-        CAMP_INTEREST_RULE,
+        campInterestRule(extra),
         actions:[{title:'返回营地',primary:true,run:()=>renderShop(offset)}]});
     },
     rows, actions,
@@ -1934,6 +1935,7 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     if (res.usedHeadshot) {
       sound.playHit(true,w.hp<=0,1,true);
       showPopup(new THREE.Vector3(w.x, 1.35, w.z), '爆头直击!', 'headshot');
+      if (!fromTorch && shot) grantSniper(w, shot);
     }
     const terminalPush=firstFlame && !w.isElite && w.type!=='boss';
     if ((fromTorch && evolution('torch_thrower','blast')) || terminalPush)
@@ -1955,10 +1957,10 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
       registerKillCombo(fromTorch);
       const precise=w===meta.direct && meta.head && !res.hitArmorFront;
       rewardKill(w,precise);
+      if (!fromTorch && shot) grantSniper(w, shot);
       if (precise && shot) {
         headshots++;
         if (headshots>=5) unlockAchievement('headshot_5');
-        grantSniper(w,shot);
       }
       if (meta.gate && shot && !shot.gateChain && evolution('flame_gate','chain')) {
         shot.gateChain=true;
@@ -4217,6 +4219,7 @@ function animateFrame(now) {
         hitBolt = true;
         if (b.kind === 'torch') break;
         b.hitWolves.add(w);
+        const splashBosses = [];
         if (b.kind === 'frost') {
           const level=training('frost_hunter'), radius=1.6+level*BUILD.frost_hunter.rangePerLevel;
           const lv20Freeze = terminal('frost_hunter') && (++buildWave.frostShots % 3 === 0);
@@ -4236,7 +4239,8 @@ function animateFrame(now) {
               }
               if (near.type === 'boss') {
                 near.frozen = Math.max(near.frozen || 0, BUILD.frost_hunter.bossStun);
-                subtractWolfHp(near, BUILD.frost_hunter.shatterBonus, 'frost_hunter');
+                if (near === w) subtractWolfHp(near, BUILD.frost_hunter.shatterBonus, 'frost_hunter');
+                else splashBosses.push(near);
               } else {
                 near.frozen = Math.max(near.frozen || 0, BUILD.frost_hunter.freezeTime);
               }
@@ -4279,6 +4283,13 @@ function animateFrame(now) {
               ? (w.type === 'armor' ? '重弩破甲' : '重弩命中')
               : (res.hitWeakFlank ? '弱点命中!' : '冰冻减速');
           showPopup(tmpBody, popText, res.hitArmorFront ? 'clang' : (res.hitWeakFlank ? 'weakspot' : 'normal'));
+        }
+        if (splashBosses.length) {
+          for (const near of splashBosses) {
+            if (activeWolves.includes(near)) secondaryHit(near, BUILD.frost_hunter.shatterBonus, 'frost_hunter', { color: 0x8beaef });
+          }
+          hitBolt = --b.pierceLeft <= 0;
+          break;
         }
         hitBolt=--b.pierceLeft<=0;
         if (hitBolt) break;

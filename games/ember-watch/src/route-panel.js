@@ -622,7 +622,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     if(p.cleared>=7){
       const links=availableSynergies(new Set([...p.party,p.frontPlan,...p.blueprints]));
       if(links.length){
-        const hint=button(fixed,'阵容联动 '+links.length+' 项',()=>lineupLinkDetails(links),'lineup-links');
+        const hint=button(fixed,'局内可触发联动 '+links.length+' 项',()=>lineupLinkDetails(links),'lineup-links');
         hint.dataset.detail=links.map(row=>row.name).join(' · ');
       }
     }
