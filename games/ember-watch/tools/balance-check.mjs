@@ -5,12 +5,13 @@
 import {
   OUTPOSTS,
   ENEMY_STATS,
+  BOSS_SUMMON_COUNT,
   CHALLENGE_MODIFIERS,
   createChallengeStages,
   NIGHT_SALARY, campInterestForBalance, SHOP_REFRESH_BASE,
 } from '../src/campaign.js';
 import {BUILD,CAMP_CARDS,campCandidates,rollCampCards} from '../src/roguelike.js';
-import {TRAINING_PRICES, trainingPower, trainingCostTo} from '../src/item-training.js';
+import {TRAINING_PRICES, trainingDamageMul, trainingTempoMul, trainingCostTo} from '../src/item-training.js';
 
 const SPAWN_Z = -32;
 // 真实起跳扑脸线为 -4.6（而非最终扣心点 -0.8），更能反映真机压迫感
@@ -54,66 +55,200 @@ const CARD_AUDIT = [
 ].map(([id,kind,effDps,note])=>({...CAMP_CARDS.get(id),kind,effDps,note}));
 
 // ==========================================
-// 二、0.1s 离散时间步波次仿真器（按真实武器与有效命中频率 R = 每秒命中几矛）
+// 二、0.1s 离散时间步真实战斗仿真器（含质变、联动、焦油火海、嚎叫/狼王召援与永久等级）
 // ==========================================
 function simulateWave(spawns, loadout, hitRate, opts = {}) {
-  const { aoeCap = Infinity, weapon = 'spear' } = opts;
+  const { aoeCap = Infinity, weapon = 'spear', itemLevel = 0 } = opts;
+  const lv = Math.max(0, Math.floor(Number(itemLevel) || 0));
+  const dmgLvMul = trainingDamageMul(lv);
+  const tempoLvMul = trainingTempoMul(lv) + (lv >= 10 ? 0.08 : 0);
+  const masteryBonus = lv >= 5 ? 0.08 : 0;
+
+  let nextId = 0;
+  const makeWolf = (s) => {
+    const st = ENEMY_STATS[s.type] || ENEMY_STATS.straight;
+    const baseHp = s.hp || st.hp;
+    return {
+      id: nextId++,
+      delay: s.delay || 0,
+      x: s.x || 0,
+      z: typeof s.startZ === 'number' ? s.startZ : SPAWN_Z,
+      type: s.type || 'straight',
+      speed: s.speed || 6.6,
+      hp: baseHp,
+      maxHp: baseHp,
+      alive: false,
+      dead: false,
+      passedBarricade: false,
+      blockTimer: 0,
+      slowTimer: 0,
+      frozen: 0,
+      burnDelay: 0,
+      poisonTick: 0,
+      howled: false,
+      howlTimer: 0,
+      summoned: false,
+      recoverTimer: 0,
+      crossPlan: s.type === 'armor' ? (s.crosses === 0 ? [] : s.crosses >= 2 ? [-21, -11] : [-15]) : [],
+      crossTimer: 0, crossFrom: 0, crossTo: 0,
+    };
+  };
   const list = spawns
     .filter((s) => !s.needHook && !s.needClear && (s.speed === undefined || s.speed > 0))
-    .map((s, idx) => {
-      const st = ENEMY_STATS[s.type] || ENEMY_STATS.straight;
-      const baseHp = s.hp || st.hp;
-      return {
-        id: idx,
-        delay: s.delay || 0,
-        x: s.x || 0,
-        z: typeof s.startZ === 'number' ? s.startZ : SPAWN_Z,
-        type: s.type || 'straight',
-        speed: s.speed || 6.6,
-        hp: baseHp,
-        maxHp: baseHp,
-        alive: false,
-        dead: false,
-        passedBarricade: false,
-        blockTimer: 0,
-        slowTimer: 0,
-        crossPlan:s.type==='armor'?(s.crosses===0?[]:s.crosses>=2?[-21,-11]:[-15]):[],
-        crossTimer:0, crossFrom:0, crossTo:0,
-      };
-    });
+    .map(makeWolf);
 
   let barricadeHp = loadout.barricade ? 3 : 0;
-  let torchCd = loadout.torch ? 1.2 : Infinity;
-  let frostCd = loadout.frost ? 1.0 : Infinity;
+  let torchCd = loadout.torch ? (lv >= 10 ? 0.65 : 1.2) : Infinity;
+  let frostCd = loadout.frost ? (lv >= 10 ? 0.55 : 1.0) : Infinity;
   let bowCd = loadout.arbalest ? 1.1 : Infinity;
   let drumCd = loadout.drummer ? 2.0 : Infinity;
   let drumBuff = 0;
+  let freezeCd = 0;
+  let icefireCd = 0;
   let playerCd = hitRate > 0 ? 0.4 : Infinity;
-  // 模拟真实箭袋（基础 3 支，每 1.35s 回 1 支），防止脚本靠无限瞬发掩盖瞬间冲脸
   const quiverMax = 3 + (loadout.pouch || 0);
   let quiver = quiverMax;
   let quiverRegen = 0;
+  const burnZones = [];
 
   let t = 0;
   let leaked = 0;
   let activeTime = 0;
-  let aoeDamage = 0;
-  let singleDamage = 0;
-  let playerDamage = 0;
+  const dmgBy = { torch: 0, frost: 0, arbalest: 0, defense: 0, player: 0 };
   const totalHp = list.reduce((s, w) => s + w.maxHp, 0);
 
   const rallyMul = 1 + 0.1 * (loadout.warRally || 0);
-  const torchRadius = 2.1 + BUILD.torch_thrower.rangePerLevel * (loadout.torchLevel || 0);
-  const torchCap = (Number.isFinite(aoeCap) ? aoeCap : 3) + Number(loadout.torchLevel===2);
+  const torchBlast = loadout.torchEvo === 'blast';
+  const torchTar = loadout.torchEvo === 'tar';
+  const frostBrittle = loadout.frostEvo === 'brittle';
+  const frostFreeze = loadout.frostEvo === 'freeze';
+  const arbLine = loadout.arbalestEvo === 'line';
+  const arbShatter = loadout.arbalestEvo === 'shatter';
+  const drumFury = loadout.drummerEvo === 'fury';
+  const drumVolley = loadout.drummerEvo === 'volley';
+  const barThorns = loadout.barricadeEvo === 'thorns';
+  const poolPoison = loadout.frostPoolEvo === 'poison';
+  const hasIcefire = Boolean(loadout.icefire && (loadout.frost || loadout.frostPool) && loadout.torch);
+  const hasDefRes = Boolean(loadout.defenseResonance && [loadout.barricade, loadout.frostPool].filter(Boolean).length >= 2);
+  const wealthBonus = loadout.crystalWar ? Math.min(BUILD.crystal_war.cap, Math.floor((loadout.embersHeld || 30) / BUILD.crystal_war.step) * BUILD.crystal_war.bonus) : 0;
+
+  const torchRadius = 2.60 + BUILD.torch_thrower.rangePerLevel * (loadout.torchLevel || 0) + (torchBlast ? BUILD.torch_thrower.blastRadius : 0);
+  const torchCap = (Number.isFinite(aoeCap) ? aoeCap : 3) + Number((loadout.torchLevel || 0) === 2) + (torchBlast ? BUILD.torch_thrower.blastTargets : 0);
   const blastCap = 4;
   const arbalestBaseDmg = 1.0;
-  const arbalestArmorDmg = 2.0;
+  const arbalestArmorDmg = 2.0 + BUILD.arbalest.armorPerLevel * (loadout.arbalestLevel || 0) + (lv >= 10 ? 0.28 : 0);
 
-  while (t < 120) {
+  const isSlowed = (w) => w.slowTimer > 0 || w.frozen > 0 || (loadout.frostPool && w.z >= FROST_POOL_MIN_Z && w.z <= FROST_POOL_MAX_Z);
+  const isControlled = (w) => w.blockTimer > 0 || (loadout.frostPool && w.z >= FROST_POOL_MIN_Z && w.z <= FROST_POOL_MAX_Z);
+
+  const living = () => list.filter((w) => w.alive && !w.dead);
+  const deal = (w, rawDmg, bucket, optsDmg = {}) => {
+    if (w.dead || rawDmg <= 0) return false;
+    const rally = drumBuff > 0 && drumFury ? BUILD.drummer.damage : 0;
+    const brittle = frostBrittle && isSlowed(w) ? BUILD.frost_hunter.brittle : 0;
+    const defRes = hasDefRes && isControlled(w) ? BUILD.defense_resonance.damage : 0;
+    const spec = ['torch', 'frost', 'arbalest'].includes(bucket) ? masteryBonus : 0;
+    const scaled = rawDmg * (dmgLvMul + spec) * (1 + rally + wealthBonus) * (1 + brittle + defRes);
+    const actual = Math.min(w.hp, scaled);
+    w.hp -= scaled;
+    dmgBy[bucket] = (dmgBy[bucket] || 0) + actual;
+    if (w.type === 'boss' && !w.summoned && w.hp > 0 && w.hp <= w.maxHp * 0.5) {
+      w.summoned = true;
+      for (let k = 0; k < BOSS_SUMMON_COUNT; k++) {
+        const rw = makeWolf({ delay: t, x: k % 2 === 0 ? -3.0 + k * 0.4 : 3.0 - k * 0.4, type: 'straight', speed: 8.6 + k * 0.3 });
+        rw.alive = true;
+        list.push(rw);
+      }
+    }
+    if (w.hp <= 0) {
+      w.dead = true;
+      w.alive = false;
+      if (bucket === 'arbalest' && w.type === 'armor' && arbShatter && !optsDmg.noCascade) {
+        const near = living().filter((o) => Math.hypot(o.x - w.x, o.z - w.z) <= BUILD.arbalest.shatterRadius).sort((a, b) => b.z - a.z).slice(0, 6);
+        for (const o of near) deal(o, BUILD.arbalest.shatterDamage, 'arbalest', { noCascade: true });
+      }
+      return true;
+    }
+    return false;
+  };
+
+  const fireTorchOnce = () => {
+    const cur = living();
+    if (!cur.length) return;
+    const lead = cur.reduce((a, b) => (a.z > b.z ? a : b));
+    const cx = lead.x, cz = lead.z;
+    const inRange = cur
+      .filter((w) => {
+        const effR = w.speed >= 8.0 && !isSlowed(w) ? torchRadius * 0.72 : torchRadius;
+        return Math.hypot(w.x - cx, w.z - cz) <= effR;
+      })
+      .sort((a, b) => b.z - a.z)
+      .slice(0, torchCap);
+    let icefireAt = null;
+    for (const w of inRange) {
+      if (hasIcefire && !icefireAt && icefireCd <= 0 && isSlowed(w)) {
+        icefireAt = { x: w.x, z: w.z };
+        icefireCd = BUILD.icefire.cooldown;
+      }
+      deal(w, w.type === 'armor' && !w.crossTimer ? 0.5 : 1, 'torch');
+      if (torchBlast && !w.dead && w.type !== 'boss') {
+        w.z = Math.max(SPAWN_Z, w.z - BUILD.torch_thrower.blastPush * 0.55);
+        if (w.howlTimer > 0) w.howlTimer = 0;
+      }
+    }
+    if (torchTar) {
+      if (burnZones.length >= 3) burnZones.shift();
+      burnZones.push({
+        x: cx, z: cz,
+        radius: torchRadius * 0.82,
+        life: BUILD.torch_thrower.burnTime,
+        tick: 0,
+        hitsLeft: BUILD.torch_thrower.burnTotalCap,
+      });
+    }
+    if (icefireAt) {
+      const targets = living().filter((w) => Math.hypot(w.x - icefireAt.x, w.z - icefireAt.z) <= BUILD.icefire.radius).sort((a, b) => b.z - a.z).slice(0, 6);
+      for (const w of targets) deal(w, w.type === 'armor' && !w.crossTimer ? BUILD.icefire.damage * 0.5 : BUILD.icefire.damage, 'torch', { noCascade: true });
+    }
+  };
+
+  const fireFrostOnce = () => {
+    const cur = living();
+    if (!cur.length) return;
+    const unslowed = cur.filter((w) => w.slowTimer <= 0.15);
+    const lead = (unslowed.length ? unslowed : cur).reduce((a, b) => (a.z > b.z ? a : b));
+    const fRadius = 1.6 + BUILD.frost_hunter.rangePerLevel * (loadout.frostLevel || 0);
+    const fSlow = 3.6 + BUILD.frost_hunter.slowPerLevel * (loadout.frostLevel || 0);
+    const doFreeze = frostFreeze && freezeCd <= 0;
+    if (doFreeze) freezeCd = BUILD.frost_hunter.freezeCooldown;
+    lead.slowTimer = Math.max(lead.slowTimer, fSlow);
+    if (doFreeze && lead.type !== 'boss') lead.frozen = Math.max(lead.frozen, BUILD.frost_hunter.freezeTime);
+    let splashed = 0;
+    for (const near of cur) {
+      if (near === lead || splashed >= 2 + Number((loadout.frostLevel || 0) === 2)) continue;
+      if (Math.hypot(near.x - lead.x, near.z - lead.z) <= fRadius) {
+        near.slowTimer = Math.max(near.slowTimer, fSlow - 0.6);
+        if (doFreeze && near.type !== 'boss') near.frozen = Math.max(near.frozen, BUILD.frost_hunter.freezeTime);
+        splashed++;
+      }
+    }
+    deal(lead, lead.type === 'armor' ? (lead.crossTimer > 0 ? 1.5 : 0.5) : 1, 'frost');
+  };
+
+  const fireArbalestOnce = () => {
+    const cur = living();
+    if (!cur.length) return;
+    const target = cur.find((w) => w.type === 'armor') || cur.reduce((a, b) => (a.z > b.z ? a : b));
+    const hits = arbLine ? BUILD.arbalest.pierceHits : 1;
+    const lined = [target, ...cur.filter((o) => o !== target && Math.abs(o.x - target.x) <= 1.2 && o.z <= target.z).sort((a, b) => b.z - a.z)].slice(0, hits);
+    for (const w of lined) deal(w, w.type === 'armor' ? arbalestArmorDmg : arbalestBaseDmg, 'arbalest');
+  };
+
+  while (t < 150) {
     for (const w of list) {
       if (!w.alive && !w.dead && t >= w.delay) w.alive = true;
     }
-    const active = list.filter((w) => w.alive && !w.dead);
+    const active = living();
     if (!active.length) {
       if (list.every((w) => w.dead)) break;
       t += DT;
@@ -121,144 +256,179 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
     }
 
     activeTime += DT;
+    if (freezeCd > 0) freezeCd = Math.max(0, freezeCd - DT);
+    if (icefireCd > 0) icefireCd = Math.max(0, icefireCd - DT);
 
     if (loadout.drummer) {
       drumBuff = Math.max(0, drumBuff - DT);
       drumCd -= DT;
       if (drumCd <= 0) {
-        drumBuff = 2.8;
-        drumCd = 5.0;
+        drumBuff = BUILD.drummer.rallyDuration + lv * 0.05 + (lv >= 5 ? 0.45 : 0) + (lv >= 10 ? 0.35 : 0);
+        drumCd = BUILD.drummer.rallyInterval / (1 + BUILD.drummer.tempoPerLevel * (loadout.drummerLevel || 0));
+        if (drumVolley) {
+          if (loadout.torch) fireTorchOnce();
+          if (loadout.frost) fireFrostOnce();
+          if (loadout.arbalest) fireArbalestOnce();
+        }
       }
     }
 
-    for (const w of active) {
+    // 焦油火海真实跳伤（立即首跳，每 burnTick 最多烫 burnTickCap 只，累计 burnTotalCap 人次熄灭）
+    for (let i = burnZones.length - 1; i >= 0; i--) {
+      const zone = burnZones[i];
+      zone.life -= DT;
+      zone.tick -= DT;
+      if (zone.tick <= 0) {
+        zone.tick += BUILD.torch_thrower.burnTick;
+        const budget = Math.min(BUILD.torch_thrower.burnTickCap, zone.hitsLeft);
+        const hits = living()
+          .filter((w) => Math.hypot(w.x - zone.x, w.z - zone.z) <= zone.radius && w.burnDelay <= 0)
+          .sort((a, b) => b.z - a.z)
+          .slice(0, Math.max(0, budget));
+        for (const w of hits) {
+          w.burnDelay = BUILD.torch_thrower.burnTick * 0.85;
+          deal(w, w.type === 'armor' && !w.crossTimer ? BUILD.torch_thrower.burnDmg * 0.5 : BUILD.torch_thrower.burnDmg, 'torch', { noCascade: true });
+        }
+        zone.hitsLeft -= hits.length;
+      }
+      if (zone.life <= 0 || zone.hitsLeft <= 0) burnZones.splice(i, 1);
+    }
+
+    for (const w of living()) {
       if (w.slowTimer > 0) w.slowTimer = Math.max(0, w.slowTimer - DT);
+      if (w.frozen > 0) w.frozen = Math.max(0, w.frozen - DT);
+      if (w.burnDelay > 0) w.burnDelay = Math.max(0, w.burnDelay - DT);
+
+      if (w.recoverTimer > 0) {
+        w.recoverTimer = Math.max(0, w.recoverTimer - DT);
+        continue;
+      }
+      if (w.howlTimer > 0) {
+        w.howlTimer -= DT;
+        if (w.howlTimer <= 0) {
+          for (const sx of [-2.8, 2.8]) {
+            const rw = makeWolf({ delay: t, x: sx, type: 'straight', speed: 7.0 });
+            rw.alive = true;
+            list.push(rw);
+          }
+        }
+        continue;
+      }
+      if (w.frozen > 0) continue;
+
+      const inPool = loadout.frostPool && w.z >= FROST_POOL_MIN_Z && w.z <= FROST_POOL_MAX_Z;
+      if (inPool && poolPoison) {
+        w.poisonTick -= DT;
+        if (w.poisonTick <= 0) {
+          w.poisonTick = BUILD.frost_pool.poisonInterval;
+          if (deal(w, w.type === 'armor' && !w.crossTimer ? BUILD.frost_pool.poison * 0.5 : BUILD.frost_pool.poison, 'defense', { noCascade: true })) continue;
+        }
+      }
+
       if (w.blockTimer > 0) {
         w.blockTimer -= DT;
         if (w.blockTimer <= 0) {
           if (w.type === 'breaker' && barricadeHp > 0) {
+            if (barThorns) deal(w, BUILD.spike_barricade.biteThorn, 'defense', { noCascade: true });
             barricadeHp--;
-            if (barricadeHp > 0) w.blockTimer = 1.55;
-            else {
-              for (const o of active) {
+            if (!w.dead && barricadeHp > 0) w.blockTimer = 1.55;
+            else if (barricadeHp <= 0) {
+              for (const o of living()) {
                 if (o.blockTimer > 0) { o.blockTimer = 0; o.passedBarricade = true; }
               }
             }
           } else {
+            if (barThorns) deal(w, BUILD.spike_barricade.thorn, 'defense', { noCascade: true });
             w.passedBarricade = true;
           }
         }
         continue;
       }
 
-      const inPool = loadout.frostPool && w.z >= FROST_POOL_MIN_Z && w.z <= FROST_POOL_MAX_Z;
-      const slowMul = (w.slowTimer > 0 || inPool) ? 0.48 : 1;
-      if (w.crossTimer>0) {
-        w.crossTimer=Math.max(0,w.crossTimer-DT*slowMul);
-        w.x=w.crossTo+(w.crossFrom-w.crossTo)*w.crossTimer/2.1;
-        w.z+=w.speed*slowMul*DT*.24;
+      const slowMul = (w.slowTimer > 0 || inPool) ? Math.max(0.26, 0.48 - 0.006 * lv) : 1;
+      if (w.crossTimer > 0) {
+        w.crossTimer = Math.max(0, w.crossTimer - DT * slowMul);
+        w.x = w.crossTo + (w.crossFrom - w.crossTo) * w.crossTimer / 2.1;
+        w.z += w.speed * slowMul * DT * 0.24;
       } else {
-        w.z+=w.speed*slowMul*DT;
-        if (w.crossPlan.length && w.z>=w.crossPlan[0]) {
-          w.crossPlan.shift(); w.crossTimer=2.1; w.crossFrom=w.x; w.crossTo=w.x<=0?2.2:-2.2;
+        w.z += w.speed * slowMul * DT;
+        if (w.type === 'howler' && !w.howled && w.z >= -18.5) {
+          w.howled = true;
+          w.howlTimer = 3.5;
+          continue;
+        }
+        if (w.crossPlan.length && w.z >= w.crossPlan[0]) {
+          w.crossPlan.shift(); w.crossTimer = 2.1; w.crossFrom = w.x; w.crossTo = w.x <= 0 ? 2.2 : -2.2;
         }
       }
 
       if (barricadeHp > 0 && !w.passedBarricade && Math.abs(w.x) < 1.95 && w.z >= BARRICADE_Z - 0.85 && w.z < BARRICADE_Z + 0.5) {
         w.z = BARRICADE_Z - 0.85;
-        w.blockTimer = w.type === 'breaker' ? 1.55 : 3.1;
+        w.blockTimer = w.type === 'breaker' ? 1.55 : 3.1 + lv * 0.06;
       }
       if (w.z >= FENCE_Z) {
-        w.dead = true;
-        w.alive = false;
         leaked++;
+        if (w.type === 'boss') {
+          w.z = -10.5;
+          w.recoverTimer = 3.0;
+          if (leaked >= 3) break;
+        } else {
+          w.dead = true;
+          w.alive = false;
+        }
       }
     }
 
-    const living = () => list.filter((w) => w.alive && !w.dead);
-    const deal = (w, dmg, bucket) => {
-      const actual = Math.min(w.hp, dmg);
-      w.hp -= dmg;
-      if (bucket === 'aoe') aoeDamage += actual;
-      else if (bucket === 'single') singleDamage += actual;
-      else playerDamage += actual;
-      if (w.hp <= 0) { w.dead = true; w.alive = false; }
-    };
+    const drumMul = drumBuff > 0 ? 1.48 + (loadout.drummerLevel || 0) * BUILD.drummer.auraPerLevel + lv * 0.008 : 1;
 
     if (loadout.torch) {
       torchCd -= DT;
-      const cur = living();
-      if (torchCd <= 0 && cur.length) {
-        const lead = cur.reduce((a, b) => (a.z > b.z ? a : b));
-        const inRange = cur
-          .filter((w) => {
-            // 高速快狼在火把飞行途中常跑出爆炸边缘，有效命中半径按 0.72 折算
-            const effR = w.speed >= 8.0 && w.slowTimer <= 0 ? torchRadius * 0.72 : torchRadius;
-            return Math.hypot(w.x - lead.x, w.z - lead.z) <= effR;
-          })
-          .sort((a, b) => b.z - a.z)
-          .slice(0, torchCap);
-        for (const w of inRange) {
-          deal(w,w.type==='armor' && !w.crossTimer?0.5:1,'aoe');
-        }
-        torchCd = 3 / ((1 + BUILD.torch_thrower.tempoPerLevel * (loadout.torchLevel || 0)) * rallyMul * (drumBuff>0?1.48:1));
+      if (torchCd <= 0 && living().length) {
+        fireTorchOnce();
+        torchCd = 3 / ((1 + BUILD.torch_thrower.tempoPerLevel * (loadout.torchLevel || 0)) * rallyMul * tempoLvMul * drumMul);
       }
     }
 
     if (loadout.frost) {
       frostCd -= DT;
-      const cur = living();
-      if (frostCd <= 0 && cur.length) {
-        const unslowed = cur.filter((w) => w.slowTimer <= 0.15);
-        const lead = (unslowed.length ? unslowed : cur).reduce((a, b) => (a.z > b.z ? a : b));
-        lead.slowTimer = Math.max(lead.slowTimer, 3.6);
-        let splashed = 0;
-        for (const near of cur) {
-          if (near === lead || splashed >= 2) continue;
-          if (Math.hypot(near.x - lead.x, near.z - lead.z) <= 1.6) {
-            near.slowTimer = Math.max(near.slowTimer, 3.0);
-            splashed++;
-          }
-        }
-        deal(lead,lead.type==='armor'?(lead.crossTimer>0?1.5:.5):1,'single');
-        frostCd = (drumBuff > 0 ? 1.25 : 2.0) / rallyMul;
+      if (frostCd <= 0 && living().length) {
+        fireFrostOnce();
+        frostCd = 2.0 / (rallyMul * tempoLvMul * drumMul);
       }
     }
 
     if (loadout.arbalest) {
       bowCd -= DT;
-      const cur = living();
-      if (bowCd <= 0 && cur.length) {
-        const target = cur.find((w) => w.type === 'armor') || cur.reduce((a, b) => (a.z > b.z ? a : b));
-        deal(target, target.type === 'armor' ? arbalestArmorDmg : arbalestBaseDmg, 'single');
-        bowCd = (drumBuff > 0 ? 1.3 : 2.0) / rallyMul;
+      if (bowCd <= 0 && living().length) {
+        fireArbalestOnce();
+        bowCd = 2.0 / ((1 + BUILD.arbalest.tempoPerLevel * (loadout.arbalestLevel || 0)) * rallyMul * tempoLvMul * drumMul);
       }
     }
 
-    // 玩家按真实武器机制离散命中（hitRate = 每秒有效命中几矛，受箭袋与回矛约束）
     if (hitRate > 0) {
       if (quiver < quiverMax) {
         quiverRegen += DT;
-        if (quiverRegen >= 1.25) { quiver++; quiverRegen -= 1.25; }
+        const regen = 1.2 / (trainingTempoMul(lv) + 0.15 * (loadout.pouch || 0) + (lv >= 10 ? 0.1 : 0));
+        if (quiverRegen >= regen) { quiver++; quiverRegen -= regen; }
       }
       playerCd -= DT;
       while (playerCd <= 0 && quiver > 0) {
         const cur = living();
         if (!cur.length) break;
-        const target = cur.reduce((a, b) => (a.z > b.z ? a : b));
+        const target = cur.find((w) => w.howlTimer > 0) || cur.reduce((a, b) => (a.z > b.z ? a : b));
+        if (target.howlTimer > 0) target.howlTimer = 0;
         if (weapon === 'blast') {
-          // 范围标枪：平投半径 2.4m，最多 4 只活怪各受 1 伤（披甲正面 0.5）
           const inRange = cur
             .filter((w) => Math.hypot(w.x - target.x, w.z - target.z) <= 2.4)
             .sort((a, b) => b.z - a.z)
             .slice(0, blastCap);
           for (const w of inRange) {
-            deal(w,w.type==='armor' && !w.crossTimer?0.5:1,'player');
+            const direct = w === target;
+            deal(w, (direct ? 1.5 : 1.0) * (w.type === 'armor' && !w.crossTimer ? 0.5 : 1), 'player');
           }
         } else {
-          // 普通标枪 / 贯甲矛：按统一公式估算（均伤约 1.6，打披甲正面普通 0.75、贯甲 1.5）
           const rawDmg = target.type === 'boss' ? 2.4 : 1.6;
-          const armorMul=target.type==='armor'?(target.crossTimer>0?1.5:weapon==='lance'?1:.5):1;
+          const armorMul = target.type === 'armor' ? (target.crossTimer > 0 ? 1.5 : weapon === 'lance' ? 1 : 0.5) : 1;
           deal(target, rawDmg * armorMul, 'player');
         }
         quiver--;
@@ -269,7 +439,12 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
     t += DT;
   }
 
-  return { leaked, totalHp, activeTime, aoeDamage, singleDamage, playerDamage };
+  const totalDealt = Object.values(dmgBy).reduce((a, b) => a + b, 0) || 1;
+  return {
+    leaked, totalHp, activeTime,
+    dmgBy,
+    torchShare: dmgBy.torch / totalDealt,
+  };
 }
 
 function findMinHitRate(spawns, loadout, opts = {}) {
@@ -467,37 +642,40 @@ for (const [name,waves] of [['山口双塔',skirmish],['星辉岛·铁甲',chall
       '主线质变 '+pct('ascendedAt'),'至少一张联动 '+pct('links')].join(' | '));
   }
 }
-console.log('\n=== 表 5：纵向闭环校验（局外金币 → 4件主力平均等级 → 供给战力 P_supply vs 阶数需求 P_req）===');
-let mainlineGold = 0;
-for (const op of OUTPOSTS) {
-  const k = op.nights.reduce((s, n) => s + n.spawns.length, 0);
-  const n = op.nights.length;
-  mainlineGold += k + 2 * n + 5 + (op.id - 1) * 3 + (5 + (op.id - 1) * 2) + 15;
-}
-function avgLevelForGold(gold, slots = 4) {
-  let lv = 0;
-  while (lv < TRAINING_PRICES.length && trainingCostTo(lv + 1) * slots <= gold) lv++;
-  return lv;
-}
-console.log(`主线 1~10 首通+满星总金币: ${mainlineGold}（4件主力平均可达 Lv.${avgLevelForGold(mainlineGold)}）`);
-console.log('挑战阶              | 关底狼王 | C-10总HP | 首通金币 | 重复金币 | 累计金币(首通+1刷) | 4主力Lv | 供给战力 | 阶数需求 | 比值  | 结论');
-console.log('--------------------|----------|----------|----------|----------|--------------------|---------|----------|----------|-------|------');
-let cumGold = mainlineGold;
-const baseC10Hp = createChallengeStages(CHALLENGE_MODIFIERS[0])[9].spawns.reduce((s, w) => s + (w.hp || (ENEMY_STATS[w.type]?.hp ?? 1)), 0);
+console.log('\n=== 表 5：星辉岛 3 阶真实战斗挂机 & 质变体检（Lv.0 白板 · 0 手操 hitRate=0，直接跑真实战斗仿真）===');
+console.log('说明：不靠静态拍脑袋公式，直接用 simulateWave(hitRate=0, itemLevel=0) 检测白板能否挂机躺平及火把伤害占比。');
+console.log('挑战阶 C-10         | 无质变漏怪 | 仅焦油火海漏怪 | 火海+常规同伴漏怪 | 火海+完整联动漏怪 | 火把伤占比 | 真实诊断');
+console.log('--------------------|------------|----------------|-------------------|-------------------|------------|----------');
 for (const mod of CHALLENGE_MODIFIERS) {
-  const stages = createChallengeStages(mod);
-  const totalKills = stages.reduce((s, n) => s + n.spawns.length, 0);
-  const c10Hp = stages[9].spawns.reduce((s, w) => s + (w.hp || (ENEMY_STATS[w.type]?.hp ?? 1)), 0);
-  const repeatGold = totalKills + mod.goldPerNight * 10;
-  const firstGold = repeatGold + mod.firstGold;
-  const avgLv = avgLevelForGold(cumGold, 4);
-  const pSupply = trainingPower(avgLv);
-  const pReq = (c10Hp / baseC10Hp) * (mod.speedMul || 1) * 0.68;
-  const ratio = pSupply / pReq;
-  const verdict = ratio < 0.78 ? '🔴偏难' : ratio > 1.28 ? '🔵偏松' : '🟢阶梯合理';
+  const c10 = createChallengeStages(mod)[9].spawns;
+  const noEvo = { torch: true, torchLevel: 2, frost: true, arbalest: true, barricade: true, frostPool: true };
+  const tarOnly = { ...noEvo, torchEvo: 'tar' };
+  const tarMid = { ...tarOnly, frostLevel: 2, frostEvo: 'brittle', arbalestLevel: 1, drummer: true, drummerEvo: 'fury' };
+  const tarFull = { ...tarMid, arbalestEvo: 'shatter', icefire: true, defenseResonance: true, crystalWar: true, embersHeld: 30 };
+  const r0 = simulateWave(c10, noEvo, 0, { itemLevel: 0 });
+  const r1 = simulateWave(c10, tarOnly, 0, { itemLevel: 0 });
+  const r2 = simulateWave(c10, tarMid, 0, { itemLevel: 0 });
+  const r3 = simulateWave(c10, tarFull, 0, { itemLevel: 0 });
+  const verdict = r1.leaked < 3 ? `🔴焦油火海单核挂机通关(剩${3-r1.leaked}心)`
+    : r2.leaked < 3 ? `🔴Lv.0常规质变挂机通关(剩${3-r2.leaked}心)`
+    : r3.leaked < 3 ? `🔴满联动Lv.0挂机通关(剩${3-r3.leaked}心)`
+    : '🟢必须手操或升级';
   console.log(
-    `${mod.name.padEnd(11, '　')} | ${String(mod.bossCount || 1).padStart(6)}只 | ${c10Hp.toFixed(0).padStart(8)} | ${String(firstGold).padStart(8)} | ${String(repeatGold).padStart(8)} | ${String(cumGold).padStart(18)} | Lv.${String(avgLv).padStart(2)}  | ${pSupply.toFixed(2).padStart(8)} | ${pReq.toFixed(2).padStart(8)} | ${ratio.toFixed(2).padStart(5)} | ${verdict}`
+    `${mod.name.padEnd(11, '　')} | ${String(r0.leaked).padStart(8)}只 | ${String(r1.leaked).padStart(12)}只 | ${String(r2.leaked).padStart(15)}只 | ${String(r3.leaked).padStart(15)}只 | ${(r2.torchShare * 100).toFixed(0).padStart(9)}% | ${verdict}`
   );
-  cumGold += firstGold + repeatGold;
 }
-console.log('注：波次表为无操作误差的近似压强，不包含所有质变连锁；表 5 衡量「上一阶首通+1次复刷」的金币能否平滑支撑进入下一阶。');
+
+console.log('\n=== 表 6：真实仿真反推「正常手操（0.5矛/秒）」下各阶所需永久等级（无静态拍脑袋公式）===');
+for (const mod of CHALLENGE_MODIFIERS) {
+  const c10 = createChallengeStages(mod)[9].spawns;
+  const tarMid = { torch: true, torchLevel: 2, torchEvo: 'tar', frost: true, frostLevel: 2, frostEvo: 'brittle', arbalest: true, arbalestLevel: 1, barricade: true, frostPool: true, drummer: true, drummerEvo: 'fury' };
+  const noTar = { ...tarMid, torchEvo: '' };
+  let needLvNoTar = '20+';
+  let needLvTar = '20+';
+  for (let lv = 0; lv <= 20; lv++) {
+    if (needLvNoTar === '20+' && simulateWave(c10, noTar, 0.5, { weapon: 'blast', itemLevel: lv }).leaked === 0) needLvNoTar = `Lv.${lv}`;
+    if (needLvTar === '20+' && simulateWave(c10, tarMid, 0.5, { weapon: 'blast', itemLevel: lv }).leaked === 0) needLvTar = `Lv.${lv}`;
+  }
+  console.log(`${mod.name.padEnd(11, '　')} | 无火海+0.5矛/s 需 ${needLvNoTar.padEnd(5)} | 有焦油火海+0.5矛/s 需 ${needLvTar.padEnd(5)}`);
+}
+console.log('注：所有结论均由 0.1s 真实战斗仿真产出，直接暴露挂机躺平与单卡占比失衡。');
