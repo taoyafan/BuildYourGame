@@ -186,7 +186,7 @@ function buildPage(el, fallback, symbols) {
         }
         row.tag = text(n.querySelector('.gear-sigil small'));
         row.values = text(n.querySelector('.gear-values'));
-        if (typeof n.openBuildDetail==='function') row.info={title:n.dataset.milestoneReady==='true'?'升级':'详情',highlight:n.dataset.milestoneReady==='true',focus:n.dataset.focusDetail==='true',run:n.openBuildDetail};
+        if (typeof n.openBuildDetail==='function') row.info={title:'详情',highlight:n.dataset.milestoneReady==='true',focus:n.dataset.focusDetail==='true',run:n.openBuildDetail};
       }
       if (symbol === 'lock') row.category = '锁';
       if (n.classList.contains('return-map') || n.matches('.close-btn,.follow-close-btn,#bonus-ten-ok') || map && n.closest('.route-nav')) {
