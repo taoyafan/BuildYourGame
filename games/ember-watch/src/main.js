@@ -593,12 +593,8 @@ const training = unit => ownedUpgrades[unit+'_training'] || 0;
 const permanentLevel=unit=>trainingLevel(profile,unit==='spear'?profile?.weapon:unit);
 const mastery=unit=>permanentLevel(unit)>=5;
 const terminal=unit=>permanentLevel(unit)>=20;
-function useTerminal(unit) {
-  if (!terminal(unit) || buildWave.terminals.has(unit)) return false;
-  buildWave.terminals.add(unit); return true;
-}
 const freshBuildWave = () => ({sniper:0,sniperLock:0,icefire:0,assist:0,assistIndex:0,
-  freeze:0,ravenBuff:0,ravenPickups:0,mineDrops:0,mineKills:0,burnZones:[],openingThrow:true,terminals:new Set(),
+  freeze:0,ravenBuff:0,ravenPickups:0,mineDrops:0,mineKills:0,burnZones:[],
   spearShots:0,torchShots:0,frostShots:0,arbShots:0,barPushCd:0,iceSlipCd:0});
 let buildWave=freshBuildWave(), damageBySource={};
 let frostMistFx=null;
@@ -1305,10 +1301,9 @@ function throwSpear() {
   if (gameState !== 'playing' || reloadTimer > 0 || quiver <= 0) return;
 
   const instant=buildWave.sniper>0;
-  const isCharged = chargeReady || instant || (buildWave.openingThrow && terminal('spear'));
+  const isCharged = chargeReady || instant || (terminal('spear') && buildWave.spearShots > 0 && buildWave.spearShots % 3 === 0);
   const { origin, velocity } = computeLaunch(true, isCharged ? 1 : chargeVal, isCharged);
   buildWave.sniper=0;
-  buildWave.openingThrow=false;
   buildWave.spearShots=(buildWave.spearShots||0)+1;
 
   const shot={hold:0,pushed:new Set()};
@@ -1430,6 +1425,16 @@ function advanceToNextWave() {
   clearRoundEvolutionVfx();
   waveIndex++;
   buildWave=freshBuildWave();
+  if (ownedUpgrades.spike_barricade) {
+    runMods.hasBarricade = true;
+    rubbleTime = 0;
+    if (spikeBarricade) {
+      removeAndDispose(spikeBarricade.root);
+      spikeBarricade = null;
+    }
+    spikeBarricade = createSpikeBarricadeVisual();
+    scene.add(spikeBarricade.root);
+  }
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
