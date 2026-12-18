@@ -238,10 +238,10 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
   const fireArbalestOnce = () => {
     const cur = living();
     if (!cur.length) return;
-    const target = cur.find((w) => w.type === 'armor') || cur.reduce((a, b) => (a.z > b.z ? a : b));
+    const target = cur.find((w) => w.type === 'armor' || w.type === 'boss') || cur.reduce((a, b) => (a.z > b.z ? a : b));
     const hits = arbLine ? BUILD.arbalest.pierceHits : 1;
     const lined = [target, ...cur.filter((o) => o !== target && Math.abs(o.x - target.x) <= 1.2 && o.z <= target.z).sort((a, b) => b.z - a.z)].slice(0, hits);
-    for (const w of lined) deal(w, w.type === 'armor' ? arbalestArmorDmg : arbalestBaseDmg, 'arbalest');
+    for (const w of lined) deal(w, (w.type === 'armor' || w.type === 'boss') ? arbalestArmorDmg : arbalestBaseDmg, 'arbalest');
   };
 
   while (t < 150) {
@@ -427,7 +427,8 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
             deal(w, (direct ? 1.5 : 1.0) * (w.type === 'armor' && !w.crossTimer ? 0.5 : 1), 'player');
           }
         } else {
-          const rawDmg = target.type === 'boss' ? 2.4 : 1.6;
+          const heavyBonus = weapon === 'lance' && (target.type === 'armor' || target.type === 'boss') ? 1 : 0;
+          const rawDmg = (target.type === 'boss' ? 2.4 : 1.6) + heavyBonus;
           const armorMul = target.type === 'armor' ? (target.crossTimer > 0 ? 1.5 : weapon === 'lance' ? 1 : 0.5) : 1;
           deal(target, rawDmg * armorMul, 'player');
         }
@@ -711,8 +712,8 @@ function simulateFullChallengeRun(stages, { itemLevel = 0, hitRate = 0.5, preset
   const rng = seedRandom(seed);
   const weapon = preset === 'single' ? 'lance' : 'blast';
   const party = preset === 'single'
-    ? ['arbalest', 'frost_hunter', 'drummer', 'torch_thrower']
-    : ['torch_thrower', 'frost_hunter', 'drummer', 'arbalest'];
+    ? ['arbalest', 'frost_hunter', 'drummer', 'collector']
+    : ['torch_thrower', 'frost_hunter', 'drummer', 'collector'];
   const plans = preset === 'single'
     ? ['spike_barricade', 'frost_pool', 'snare_traps']
     : ['spike_barricade', 'frost_pool', 'flame_gate'];

@@ -32,7 +32,7 @@ const UNIT_BASES = {
   spear: '主武器沿用当前标枪；在营地累计购入两次标枪基础强化（同一张升两级也算），即可随机刷出本局质变。',
   torch_thrower: '瞄准靠前敌人，投火把炸伤附近影狼。',
   frost_hunter: '优先攻击尚未减速的敌人，让附近影狼放慢。',
-  arbalest: '优先攻击披甲兽，破甲并造成 2 伤。',
+  arbalest: '优先狙击披甲兽与狼王，破甲并造成重伤。',
   drummer: '周期性擂鼓，提高场上同伴的攻击频率。',
   collector: '守完一夜额外带回 '+BUILD.collector.income+' 晶石。',
   crow_scout: '自动高速拾晶并额外 +'+BUILD.crow_scout.bonusCrystal+' 晶石；独立啄击，每拾 3 颗强化下一击。',

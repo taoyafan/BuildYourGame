@@ -789,16 +789,22 @@ function enemyBars() {
 function computeDamage(w, { rawDmg, isAoe = false, pierceArmor = false, isHeadshot = false, isArbalest = false }) {
   if (w.type === 'armor') {
     if (isArbalest) return { dmg: 2 + BUILD.arbalest.armorPerLevel * training('arbalest') + (permanentLevel('arbalest')>=10?.28:0), hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
-    if (w.armorCracked>0) return { dmg:rawDmg,hitArmorFront:false,hitWeakFlank:false,usedHeadshot:false };
+    if (w.armorCracked>0) return { dmg:rawDmg + (pierceArmor && !isAoe ? 1 : 0),hitArmorFront:false,hitWeakFlank:false,usedHeadshot:false };
     if (w.state !== 'exposed') {
-      if (pierceArmor) return { dmg: rawDmg, hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
+      if (pierceArmor) return { dmg: rawDmg + (isAoe ? 0 : 1), hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
       return { dmg: rawDmg * 0.5, hitArmorFront: true, hitWeakFlank: false, usedHeadshot: false };
     }
     if (isAoe) return { dmg: rawDmg, hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
-    return { dmg: rawDmg * 1.5, hitArmorFront: false, hitWeakFlank: true, usedHeadshot: false };
+    return { dmg: (rawDmg + (pierceArmor ? 1 : 0)) * 1.5, hitArmorFront: false, hitWeakFlank: true, usedHeadshot: false };
+  }
+  if (w.type === 'boss') {
+    if (isArbalest) return { dmg: 2 + BUILD.arbalest.armorPerLevel * training('arbalest') + (permanentLevel('arbalest')>=10?.28:0), hitArmorFront: false, hitWeakFlank: false, usedHeadshot: false };
+    const usedHeadshot = !isAoe && Boolean(isHeadshot);
+    const heavyBonus = pierceArmor && !isAoe ? 1 : 0;
+    return { dmg: rawDmg + heavyBonus + (usedHeadshot ? 2 : 0), hitArmorFront: false, hitWeakFlank: false, usedHeadshot };
   }
   const usedHeadshot = !isAoe && Boolean(isHeadshot);
-  const headBonus = usedHeadshot ? (w.type === 'boss' ? 2 : 1) : 0;
+  const headBonus = usedHeadshot ? 1 : 0;
   return { dmg: rawDmg + headBonus, hitArmorFront: false, hitWeakFlank: false, usedHeadshot };
 }
 
@@ -982,7 +988,7 @@ function supportingVolley(all, preferred) {
   const roles=[];
   if (torchThrower) roles.push(()=>fireTorch(target));
   if (frostHunter) roles.push(()=>fireFrostBolt(frostTarget(target)||target));
-  if (supports.has('arbalest')) roles.push(()=>fireFrostBolt(activeWolves.find(w=>w.type==='armor')||target,supports.get('arbalest'),'arbalest'));
+  if (supports.has('arbalest')) roles.push(()=>fireFrostBolt(activeWolves.find(w=>w.type==='armor'||w.type==='boss')||target,supports.get('arbalest'),'arbalest'));
   if (supports.has('crow_scout')) roles.push(()=>crowAttack(volleyTarget(),true));
   if (!roles.length) return false;
   if (all) roles.forEach(f=>f());
@@ -3757,7 +3763,7 @@ function animateFrame(now) {
     }
     const rallyMul = allyTempo('crow_scout');
     if(supports.has('arbalest') && activeWolves.length && (bowTime-=dt)<=0) {
-      const target=activeWolves.find(w=>w.type==='armor') || activeWolves.reduce((a,b)=>a.z>b.z?a:b);
+      const target=activeWolves.find(w=>w.type==='armor'||w.type==='boss') || activeWolves.reduce((a,b)=>a.z>b.z?a:b);
       fireFrostBolt(target,supports.get('arbalest'),'arbalest'); bowTime=2/(allyTempo('arbalest')*(1+training('arbalest')*BUILD.arbalest.tempoPerLevel));
     }
     const crow=supports.get('crow_scout');
