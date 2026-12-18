@@ -93,9 +93,9 @@ export const CHALLENGE_STAGE_COUNT = 10;
 // Keep a permanent beacon even if more challenge stages are added later.
 export const CHALLENGE_BEACON_STAGE = 10;
 export const CHALLENGE_MODIFIERS = [
-  { id: 'tier1', tier: 1, name: '1阶 · 初探兽潮', desc: '均衡兽潮与单狼王考验，通关解锁 2 阶', speedMul: 1.0, bossCount: 1, goldPerNight: 6, firstGold: 120, firstTickets: 2 },
-  { id: 'iron_swift', tier: 2, name: '2阶 · 疾风铁甲', desc: '淘汰灰狼、高频双翼快狼与披甲兽齐冲，考验控场与破甲配队', speedMul: 1.08, bossCount: 1, goldPerNight: 24, firstGold: 420, firstTickets: 3 },
-  { id: 'abyss', tier: 3, name: '3阶 · 永夜炼狱', desc: '全员赤眸起步、双嚎叫与重甲压境，关底双暗影狼王同屏终局试炼', speedMul: 1.12, bossCount: 2, goldPerNight: 55, firstGold: 1000, firstTickets: 4 },
+  { id: 'tier1', tier: 1, name: '1阶 · 疾风兽潮', desc: '高频快狼与密集群潮齐涌，C-5起狼王压阵，考验群攻清杂与冰霜控场', speedMul: 1.06, bossCount: 1, goldPerNight: 8, firstGold: 150, firstTickets: 2 },
+  { id: 'iron_swift', tier: 2, name: '2阶 · 铁甲壁垒', desc: '重甲披甲兽与远排嚎叫狼高频推进，火海刮痧，考验贯甲/重弩破甲与精准打断', speedMul: 1.05, bossCount: 2, goldPerNight: 26, firstGold: 450, firstTickets: 3 },
+  { id: 'abyss', tier: 3, name: '3阶 · 狼王狂潮', desc: '中后期成群暗影狼王同屏压境（关底三狼王），考验极限单体爆发、高练度与天胡构筑', speedMul: 1.09, bossCount: 3, goldPerNight: 60, firstGold: 1000, firstTickets: 4 },
 ];
 export const CHALLENGE_MAX_TIER = CHALLENGE_MODIFIERS.length;
 export const CHALLENGE_MAX_SCORE = CHALLENGE_MAX_TIER * CHALLENGE_STAGE_COUNT;
@@ -141,81 +141,80 @@ function createChallengeStage(nightNum, mod) {
   });
 
   if (isBoss) {
-    if (rank >= 3) {
-      spawns.push({ ...wolf(0.5, -1.6, 'boss', 3.4), hp: 26 });
-      spawns.push({ ...wolf(3.2, 1.6, 'boss', 3.4), hp: 26 });
-    } else {
+    if (rank === 1) {
+      // 1 阶关底：单狼王 + 高频快狼群潮
       spawns.push({ ...wolf(0.5, 0, 'boss', 3.4), hp: 26 });
-    }
-    spawns.push(...runners(3.0), breaker(4.8), elite(6.4, -2.2), elite(7.6, 2.2));
-    spawns.push(armor(9.0, { crosses: 1 }), howl(10.5), ...pack(11.8, 0, 3), ...runners(13.5));
-    spawns.push(breaker(15.0), armor(16.5, { crosses: 0 }), elite(18.0, -2.2), elite(19.2, 2.2));
-    if (rank >= 2) {
-      spawns.push(
-        ...runners(5.8), armor(6.2, { crosses: 1 }), ...runners(9.4),
-        armor(13.0, { crosses: 0 }), ...runners(15.8), armor(17.5, { crosses: 0 }), ...runners(19.8)
-      );
-    }
-    if (rank >= 3) {
-      spawns.push(
-        howl(3.5), ...runners(5.0), breaker(7.2), armor(8.4, { crosses: 0 }), howl(10.8),
-        breaker(12.2), elite(13.4, -2.2), elite(14.4, 2.2), howl(16.8),
-        armor(18.8, { crosses: 0 }), ...runners(19.5), ...runners(21.2)
-      );
+      spawns.push(...runners(2.4), ...pack(3.6, -1.5, 3, 7.2), breaker(4.8), ...runners(6.4));
+      spawns.push(elite(7.6, -2.2), elite(8.4, 2.2), ...pack(9.6, 1.4, 4, 7.2), howl(10.8));
+      spawns.push(...runners(12.2), armor(13.2, { crosses: 1 }), ...pack(14.6, 0, 4, 7.4), breaker(16.0));
+      spawns.push(...runners(17.4), elite(18.6, -2.0), elite(19.4, 2.0), ...runners(20.6));
+    } else if (rank === 2) {
+      // 2 阶关底：双狼王 + 重甲披甲阵列 + 双嚎叫
+      spawns.push({ ...wolf(0.5, -1.8, 'boss', 3.4), hp: 26 });
+      spawns.push({ ...wolf(4.2, 1.8, 'boss', 3.4), hp: 26 });
+      spawns.push(armor(2.2, { crosses: 1 }), howl(3.4), breaker(5.2), armor(6.6, { crosses: 0 }));
+      spawns.push(...runners(8.0), armor(9.2, { crosses: 1 }), elite(10.4, -2.2), howl(11.4));
+      spawns.push(armor(12.8, { crosses: 0 }), breaker(14.0), armor(15.4, { crosses: 0 }), ...runners(16.8));
+      spawns.push(armor(18.0, { crosses: 0 }), elite(19.2, 2.2), howl(20.0));
+    } else {
+      // 3 阶关底：三暗影狼王成群压境 + 重甲与双嚎叫（极限单体爆发试炼）
+      spawns.push({ ...wolf(0.5, -2.2, 'boss', 3.4), hp: 26 });
+      spawns.push({ ...wolf(2.8, 0, 'boss', 3.4), hp: 26 });
+      spawns.push({ ...wolf(5.2, 2.2, 'boss', 3.4), hp: 26 });
+      spawns.push(howl(2.0), breaker(4.2), armor(6.4, { crosses: 0 }), ...runners(7.8));
+      spawns.push(howl(9.2), armor(10.8, { crosses: 0 }), breaker(12.2), elite(13.6, -2.2), elite(14.4, 2.2));
+      spawns.push(howl(15.8), armor(17.2, { crosses: 0 }), ...runners(18.6), armor(20.0, { crosses: 0 }));
     }
   } else {
-    const groups = Math.min(5, 2 + Math.floor(nightNum / 2));
+    const groups = Math.min(5, 3 + Math.floor(nightNum / 3));
     let t = 0.5;
+    // 1 阶 C-5 提前见 1 只狼王；3 阶 C-5/6 见 1 只狼王，C-7/8/9 见 2 只狼王（成群狼王压迫）
+    if (rank === 1 && nightNum === 5) {
+      spawns.push({ ...wolf(1.2, 0, 'boss', 3.4), hp: 22 });
+    } else if (rank === 2 && nightNum === 5) {
+      spawns.push({ ...wolf(1.0, 0, 'boss', 3.4), hp: 24 });
+    } else if (rank === 3) {
+      if (nightNum === 5 || nightNum === 6) {
+        spawns.push({ ...wolf(1.0, 0, 'boss', 3.4), hp: 26 });
+      } else if (nightNum >= 7) {
+        spawns.push({ ...wolf(0.8, -1.8, 'boss', 3.4), hp: 26 });
+        spawns.push({ ...wolf(4.5, 1.8, 'boss', 3.4), hp: 26 });
+      }
+    }
+
     for (let g = 0; g < groups; g++) {
-      const side = g % 2 === 0 ? -1.8 : 1.8;
-      const count = nightNum >= 8 ? (g % 2 === 0 ? 4 : 3) : nightNum >= 5 ? 3 : (g % 2 === 0 && nightNum >= 4 ? 3 : 2);
-      // 1 阶普通灰狼为主；2 阶半数替换为赤眸；3 阶全员赤眸起步
+      const side = g % 2 === 0 ? -1.9 : 1.9;
       if (rank === 1) {
-        spawns.push(...pack(t, side * 0.6, count, 6.4));
+        // 1 阶：疾风兽潮（高密度快狼 + 抱团灰狼/赤眸 + 啃障，难度从 C-1 起明显高于主线 10）
+        const count = nightNum >= 7 ? 4 : 3;
+        spawns.push(...pack(t, side * 0.55, count, 6.8));
+        if (g % 2 === 0 || nightNum >= 4) spawns.push(...runners(t + 1.1));
+        if (nightNum >= 3 && (g === 0 || (nightNum >= 6 && g === groups - 1))) spawns.push(breaker(t + 0.7));
+        if (nightNum >= 2 && (g % 2 === 1 || nightNum >= 6)) spawns.push(elite(t + 0.9, -side));
+        if (nightNum >= 5 && g === groups - 1) spawns.push(howl(t + 1.4));
+        if (nightNum >= 7 && g === Math.floor(groups / 2)) spawns.push(armor(t + 0.8, { crosses: 1 }));
       } else if (rank === 2) {
-        const eliteCount = Math.ceil(count / 2);
-        for (let k = 0; k < count; k++) {
-          const x = side * 0.6 + (k - (count - 1) / 2) * 0.78;
-          spawns.push(k < eliteCount ? elite(t + k * 0.28, x) : wolf(t + k * 0.24, x, 'strafe', 8.0));
-        }
+        // 2 阶：铁甲壁垒（少杂兵、全线重甲披甲兽+嚎叫狼压阵，火把正面刮痧，贯甲矛+重弩绝对优势）
+        if (g === 0) spawns.push(armor(t + 0.4, { crosses: nightNum >= 5 ? 0 : 1 }));
+        if (g === 1) spawns.push(armor(t + 0.8, { crosses: nightNum >= 4 ? 0 : 1 }));
+        if (g >= 2) spawns.push(armor(t + 0.6, { crosses: 0 }));
+        if (nightNum >= 3 && g % 2 === 0) spawns.push(elite(t + 1.2, side));
+        if (nightNum >= 2 && (g === groups - 1 || (nightNum >= 6 && g === 1))) spawns.push(howl(t + 1.5));
+        if (nightNum >= 5 && g === 0) spawns.push(breaker(t + 1.0));
       } else {
+        // 3 阶：狼王狂潮（C-1~2 留出发育窗口，C-3 起高密精英/披甲/嚎叫 + C-5~10 成群狼王极限单体试炼）
+        const count = nightNum >= 6 ? 3 : nightNum >= 3 ? 2 : 1;
         for (let k = 0; k < count; k++) {
-          const x = side * 0.6 + (k - (count - 1) / 2) * 0.82;
+          const x = side * 0.65 + (k - (count - 1) / 2) * 0.85;
           spawns.push(elite(t + k * 0.28, x));
         }
+        if (nightNum >= 3 && (g === 0 || (nightNum >= 6 && g === groups - 1))) spawns.push(breaker(t + 0.8));
+        if (nightNum >= 2 && (g === 1 || (nightNum >= 5 && g === Math.floor(groups / 2)))) spawns.push(armor(t + 0.9, { crosses: nightNum >= 4 ? 0 : 1 }));
+        if (nightNum >= 3 && (g === groups - 1 || (nightNum >= 6 && g === 0))) spawns.push(howl(t + 1.3));
+        if (nightNum >= 4 && g % 2 === 1) spawns.push(...runners(t + 1.5));
       }
 
-      if (nightNum >= 4 && (g === 1 || (nightNum >= 7 && g === groups - 1) || (nightNum >= 9 && g === 0))) {
-        spawns.push(...runners(t + 1.5));
-      }
-      if (nightNum >= 3 && (g === 0 || (nightNum >= 7 && g === groups - 1))) {
-        spawns.push(breaker(t + 0.6));
-      }
-      if (nightNum >= 2 && (g % 2 === 1 || (nightNum >= 5 && g === 0) || nightNum >= 7)) {
-        spawns.push(elite(t + 1.0, -side));
-      }
-      if (nightNum >= 4 && (g === groups - 1 || (nightNum >= 7 && g === 1))) {
-        spawns.push(howl(t + 1.6));
-      }
-      if (nightNum >= 6 && (g === Math.floor(groups / 2) || (nightNum >= 8 && g === groups - 1))) {
-        spawns.push(armor(t + 0.8, { crosses: nightNum >= 9 && g === groups - 1 ? 0 : 1 }));
-      }
-
-      // 2 阶：疾风快狼 + 披甲兽提前高压
-      if (rank >= 2) {
-        if (g % 2 === 0) spawns.push(wolf(t + 1.3, side, 'strafe', 8.3));
-        if (nightNum >= 2 && g === 1) spawns.push(armor(t + 1.0, { crosses: nightNum >= 6 ? 1 : 2 }));
-        if (nightNum >= 5 && g === 0) spawns.push(armor(t + 0.8, { crosses: nightNum >= 8 ? 0 : 1 }));
-        if (nightNum >= 6 && g === 2) spawns.push(...runners(t + 1.7));
-      }
-      // 3 阶：双嚎叫 + 啃障/重甲交错终局
-      if (rank >= 3) {
-        if (g === 0 && nightNum >= 2) spawns.push(howl(t + 1.4));
-        if (g === groups - 1 && nightNum >= 4) spawns.push(breaker(t + 0.9));
-        if (g === 2 && nightNum >= 5) spawns.push(armor(t + 1.1, { crosses: 0 }));
-      }
-
-      t += Math.max(2.7, 4.1 - tier * 0.1 - (rank - 1) * 0.14);
+      t += Math.max(2.5, 3.8 - tier * 0.09 - (rank - 1) * 0.12);
     }
   }
   if (nightNum>=7) {

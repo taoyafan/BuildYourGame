@@ -1858,7 +1858,10 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
   if (w.type === 'boss') {
     if(activeWolves.length===1 && waveSpawnCursor>=WAVES[waveIndex].spawns.length) hitstopTimer=.2;
     unlockAchievement('boss_kill');
-    bossHealth = null;
+    const remainingBosses = activeWolves.filter((o) => o !== w && o.type === 'boss' && o.hp > 0);
+    bossHealth = remainingBosses.length
+      ? remainingBosses.reduce((s, o) => s + o.hp, 0) / remainingBosses.reduce((s, o) => s + o.maxHp, 0)
+      : null;
     updateHud();
   }
 }
@@ -1988,9 +1991,16 @@ function explodeSpear(s, point, direct = null, head = false) {
   return Boolean(through && --s.pierceLeft>0);
 }
 
+function syncBossHealth() {
+  const bosses = activeWolves.filter((w) => w.type === 'boss' && w.hp > 0);
+  if (!bosses.length) { bossHealth = null; return; }
+  const cur = bosses.reduce((s, w) => s + w.hp, 0);
+  const max = bosses.reduce((s, w) => s + w.maxHp, 0);
+  bossHealth = max > 0 ? Math.max(0, cur / max) : null;
+}
 function onWolfHurt(w) {
   if (w.type !== 'boss') return;
-  bossHealth = Math.max(0, w.hp / w.maxHp);
+  syncBossHealth();
   updateHud();
   if (!w.summoned && w.hp <= w.maxHp / 2) {
     w.summoned = true;
@@ -2110,7 +2120,7 @@ function spawnWolf(cfg) {
   }
   scene.add(visual.root);
 
-  const laneX = cfg.fixedX ?? (cfg.type === 'boss' ? 0 : Math.max(-2.4, Math.min(2.4, cfg.x * 0.7)));
+  const laneX = cfg.fixedX ?? Math.max(-2.4, Math.min(2.4, (cfg.x || 0) * 0.7));
   const health = cfg.type === 'boss' ? (cfg.hp ?? stats.hp) : stats.hp;
   const armorCrosses = cfg.type === 'armor'
     ? (typeof cfg.crosses === 'number' ? cfg.crosses : 1)
@@ -2156,7 +2166,7 @@ function spawnWolf(cfg) {
   };
   activeWolves.push(wolf);
   if (cfg.type === 'boss') {
-    bossHealth = 1;
+    syncBossHealth();
     updateHud();
   }
   return wolf;

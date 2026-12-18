@@ -707,10 +707,15 @@ function ownedToLoadout(owned, choices, embers) {
     embersHeld: embers,
   };
 }
-function simulateFullChallengeRun(stages, { itemLevel = 0, hitRate = 0.5, weapon = 'blast', seed = 1 }) {
+function simulateFullChallengeRun(stages, { itemLevel = 0, hitRate = 0.5, preset = 'aoe', seed = 1 }) {
   const rng = seedRandom(seed);
-  const party = ['torch_thrower', 'frost_hunter', 'arbalest', 'drummer'];
-  const plans = ['spike_barricade', 'frost_pool', 'flame_gate'];
+  const weapon = preset === 'single' ? 'lance' : 'blast';
+  const party = preset === 'single'
+    ? ['arbalest', 'frost_hunter', 'drummer', 'torch_thrower']
+    : ['torch_thrower', 'frost_hunter', 'drummer', 'arbalest'];
+  const plans = preset === 'single'
+    ? ['spike_barricade', 'frost_pool', 'snare_traps']
+    : ['spike_barricade', 'frost_pool', 'flame_gate'];
   const owned = { [party[0]]: 1, [plans[0]]: 1 };
   const choices = {};
   let hp = 3, embers = 0, healBuys = 0, cleared = 0;
@@ -727,10 +732,9 @@ function simulateFullChallengeRun(stages, { itemLevel = 0, hitRate = 0.5, weapon
     const interest = campInterestForBalance(startEmbers);
     embers += ground + NIGHT_SALARY + interest;
 
-    // 血量危险时优先在营地买疗伤（与真实玩家一致）
     while (hp < 3) {
       const healCost = 10 + healBuys * 5;
-      if (embers >= healCost && (hp === 1 || (hp === 2 && i >= 6))) {
+      if (embers >= healCost && (hp === 1 || (hp === 2 && i >= 5))) {
         embers -= healCost;
         healBuys++;
         hp++;
@@ -752,8 +756,8 @@ function simulateFullChallengeRun(stages, { itemLevel = 0, hitRate = 0.5, weapon
         if (card.kind === 'evolution') {
           const pref = card.unit === 'torch_thrower' ? 'tar'
             : card.unit === 'frost_hunter' ? 'brittle'
-            : card.unit === 'drummer' ? 'fury'
-            : card.unit === 'arbalest' ? 'shatter'
+            : card.unit === 'drummer' ? (preset === 'single' ? 'volley' : 'fury')
+            : card.unit === 'arbalest' ? (preset === 'single' ? 'line' : 'shatter')
             : card.choices[0].id;
           choices[card.unit] = card.choices.some((x) => x.id === pref) ? pref : card.choices[0].id;
         }
@@ -766,24 +770,26 @@ function simulateFullChallengeRun(stages, { itemLevel = 0, hitRate = 0.5, weapon
   }
   return { won: true, cleared, evoCount: Object.keys(choices).length };
 }
-console.log('关卡 / 挑战阶       | Lv.0 0手操 | Lv.0 正常手操 | Lv.10 正常手操 | Lv.20 正常手操 | 平均到达关(Lv.0/Lv.20)');
-console.log('--------------------|------------|---------------|----------------|----------------|-----------------------');
+console.log('关卡 / 挑战阶       | 阵容     | Lv.0 0手操 | Lv.0 正常手操 | Lv.10 正常手操 | Lv.20 正常手操 | 均关(Lv.0/20)');
+console.log('--------------------|----------|------------|---------------|----------------|----------------|--------------');
 for (const [label, stages] of [['主线10 · 狼王巢口', OUTPOSTS[9].nights], ...CHALLENGE_MODIFIERS.map((m) => [m.name, createChallengeStages(m)])]) {
-  const runBatch = (itemLevel, hitRate) => {
-    const N = 120;
-    let wins = 0, sumClear = 0;
-    for (let k = 0; k < N; k++) {
-      const r = simulateFullChallengeRun(stages, { itemLevel, hitRate, seed: (k + 17) * 2654435761 });
-      if (r.won) wins++;
-      sumClear += r.cleared;
-    }
-    return { rate: Math.round((wins / N) * 100) + '%', avg: (sumClear / N).toFixed(1) };
-  };
-  const a = runBatch(0, 0);
-  const b = runBatch(0, 0.5);
-  const c = runBatch(10, 0.5);
-  const d = runBatch(20, 0.5);
-  console.log(
-    `${label.padEnd(11, '　')} | ${a.rate.padStart(10)} | ${b.rate.padStart(13)} | ${c.rate.padStart(14)} | ${d.rate.padStart(14)} | ${b.avg}关 / ${d.avg}关`
-  );
+  for (const [pName, preset] of [['火海群攻', 'aoe'], ['破甲单体', 'single']]) {
+    const runBatch = (itemLevel, hitRate) => {
+      const N = 100;
+      let wins = 0, sumClear = 0;
+      for (let k = 0; k < N; k++) {
+        const r = simulateFullChallengeRun(stages, { itemLevel, hitRate, preset, seed: (k + 17) * 2654435761 });
+        if (r.won) wins++;
+        sumClear += r.cleared;
+      }
+      return { rate: Math.round((wins / N) * 100) + '%', avg: (sumClear / N).toFixed(1) };
+    };
+    const a = runBatch(0, 0);
+    const b = runBatch(0, 0.5);
+    const c = runBatch(10, 0.5);
+    const d = runBatch(20, 0.5);
+    console.log(
+      `${label.padEnd(11, '　')} | ${pName} | ${a.rate.padStart(10)} | ${b.rate.padStart(13)} | ${c.rate.padStart(14)} | ${d.rate.padStart(14)} | ${b.avg} / ${d.avg}`
+    );
+  }
 }
