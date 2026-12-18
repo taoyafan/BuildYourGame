@@ -185,6 +185,11 @@ export function setupDevTools({
         <div class="dev-row">
           <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
           <button class="dev-btn" data-check="max">全解锁 · 完整配队与地图</button>
+          <button class="dev-btn" data-check="audit-hit">审查 · 实战命中与捕兽夹</button>
+          <button class="dev-btn" data-check="audit-frost">审查 · 双狼王与霜晶破冰</button>
+          <button class="dev-btn" data-check="audit-sniper">审查 · 范围标枪瞬蓄</button>
+          <button class="dev-btn" data-check="audit-interest">审查 · 采集员利息上限</button>
+          <button class="dev-btn" data-check="audit-links">审查 · 配队联动</button>
           <button class="dev-btn" data-check="lance-demo">贯甲矛 · 正面破甲</button>
           <button class="dev-btn" data-check="collector-return">晶石采集员 · 小车归营</button>
         </div>

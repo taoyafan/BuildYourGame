@@ -3220,6 +3220,14 @@ if (globalThis.__EMBER_DEV__ !== false) {
       }
       if(kind==='training'){next.magnetHintDone=false;next.upgradeGuideDone=false;next.cleared=5;next.tool='hook';next.guide='';}
       if(kind==='wallet'){next.tickets=99;next.lastDraw=beijingDay();next.supplyOwned=[];next.guide='';}
+      if(kind.startsWith('audit-')){
+        next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;next.supplyLessonDone=true;
+        if(kind==='audit-hit'){next.weapon='spear';next.party=[];next.frontPlan='';next.blueprints=['snare_traps'];next.itemTraining={};}
+        if(kind==='audit-frost'){next.weapon='spear';next.party=['frost_hunter'];next.frontPlan='';next.blueprints=[];next.itemTraining={};}
+        if(kind==='audit-sniper'){next.weapon='blast';next.party=[];next.frontPlan='';next.blueprints=[];next.itemTraining={};}
+        if(kind==='audit-interest'){next.weapon='spear';next.party=['collector'];next.frontPlan='';next.blueprints=[];next.itemTraining={collector:20};}
+        if(kind==='audit-links'){next.party=['torch_thrower','frost_hunter','arbalest','collector'];next.frontPlan='knockback';next.blueprints=['spike_barricade','frost_pool','flame_gate','triple_volley'];}
+      }
       Object.assign(profile, next);
       nextFocus = Math.min(9, profile.cleared);
       if (table && table.active) {
@@ -3289,6 +3297,30 @@ if (globalThis.__EMBER_DEV__ !== false) {
     onUiPreview: (kind) => {
       resetDevScene();
       nextFocus=Math.min(OUTPOSTS.length-1,profile.cleared);
+      if(kind==='audit-links'){openMap('pack');return;}
+      if(kind.startsWith('audit-')){
+        activePost=OUTPOSTS[8];WAVES=activePost.nights;
+        openBattleTerrain();startRun(0);
+        if(kind==='audit-hit'){applyUpgradeCard('snare_traps',true);updateHud();return;}
+        waveSpawnCursor=WAVES[waveIndex].spawns.length;
+        if(kind==='audit-sniper'){
+          runEvolutions.spear='snipe';
+          spawnWolf({type:'straight',x:0,startZ:-11,speed:0});
+          spawnWolf({type:'straight',x:2.8,startZ:-16,speed:0});
+        }else if(kind==='audit-frost'){
+          applyUpgradeCard('frost_hunter',true);runEvolutions.frost_hunter='freeze';
+          // The closer boss attracts the live ice bolt; the 1 HP boss is only a splash target.
+          spawnWolf({type:'boss',x:0,startZ:-17,speed:0,hp:26});
+          const neighbor=spawnWolf({type:'boss',x:1.1,startZ:-17.6,speed:0,hp:26});
+          neighbor.hp=1;
+          syncBossHealth();
+        }else if(kind==='audit-interest'){
+          applyUpgradeCard('collector',true);
+          embers=120;embersEarned=120;nightInterestPrincipal=120;
+          // Empty the test night; the normal camp entry computes and displays interest.
+        }
+        updateHud();return;
+      }
       if(kind==='finisher'||kind==='finisher-boss'){
         const boss=kind==='finisher-boss';
         profile.cleared=boss?9:0;profile.weapon='spear';profile.frontPlan='';profile.party=[];profile.itemTraining={};
