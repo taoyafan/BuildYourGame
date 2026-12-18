@@ -185,7 +185,7 @@ function createChallengeStage(nightNum, mod) {
     for (let g = 0; g < groups; g++) {
       const side = g % 2 === 0 ? -1.9 : 1.9;
       if (rank === 1) {
-        // 1 阶：疾风兽潮（高密度快狼 + 抱团灰狼/赤眸 + 啃障，难度从 C-1 起明显高于主线 10）
+        // 1 阶：疾风兽潮（高密度快狼 + 抱团灰狼/赤眸 + 啃障，群攻清杂占优）
         const count = nightNum >= 7 ? 4 : 3;
         spawns.push(...pack(t, side * 0.55, count, 6.8));
         if (g % 2 === 0 || nightNum >= 4) spawns.push(...runners(t + 1.1));
@@ -194,24 +194,26 @@ function createChallengeStage(nightNum, mod) {
         if (nightNum >= 5 && g === groups - 1) spawns.push(howl(t + 1.4));
         if (nightNum >= 7 && g === Math.floor(groups / 2)) spawns.push(armor(t + 0.8, { crosses: 1 }));
       } else if (rank === 2) {
-        // 2 阶：铁甲壁垒（少杂兵、全线重甲披甲兽+嚎叫狼压阵，火把正面刮痧，贯甲矛+重弩绝对优势）
-        if (g === 0) spawns.push(armor(t + 0.4, { crosses: nightNum >= 5 ? 0 : 1 }));
-        if (g === 1) spawns.push(armor(t + 0.8, { crosses: nightNum >= 4 ? 0 : 1 }));
-        if (g >= 2) spawns.push(armor(t + 0.6, { crosses: 0 }));
-        if (nightNum >= 3 && g % 2 === 0) spawns.push(elite(t + 1.2, side));
-        if (nightNum >= 2 && (g === groups - 1 || (nightNum >= 6 && g === 1))) spawns.push(howl(t + 1.5));
-        if (nightNum >= 5 && g === 0) spawns.push(breaker(t + 1.0));
+        // 2 阶：铁甲壁垒（全线披甲兽 + 嚎叫 + 啃障，每关总 HP 严格高于 1 阶，破甲单体占优）
+        spawns.push(armor(t + 0.5, { crosses: nightNum >= 5 && g > 0 ? 0 : 1 }));
+        if (nightNum >= 6 && g % 2 === 0) spawns.push(armor(t + 1.1, { crosses: 0 }));
+        if (nightNum >= 2 && (g === groups - 1 || (nightNum >= 5 && g === 1))) spawns.push(howl(t + 1.4));
+        if (g % 2 === 1 || nightNum >= 4) spawns.push(elite(t + 0.9, side));
+        if (nightNum >= 4 && (g === 0 || (nightNum >= 7 && g === groups - 1))) spawns.push(breaker(t + 0.8));
+        if (nightNum >= 7 && g === 1) spawns.push(...runners(t + 1.6));
       } else {
-        // 3 阶：狼王狂潮（C-1~2 留出发育窗口，C-3 起高密精英/披甲/嚎叫 + C-5~10 成群狼王极限单体试炼）
-        const count = nightNum >= 6 ? 3 : nightNum >= 3 ? 2 : 1;
+        // 3 阶：狼王狂潮（每关总 HP 严格高于 2 阶，C-1 起重甲+赤眸+嚎叫压迫，C-5~9 成群狼王，C-10 三狼王）
+        const count = nightNum >= 6 ? 3 : 2;
         for (let k = 0; k < count; k++) {
           const x = side * 0.65 + (k - (count - 1) / 2) * 0.85;
           spawns.push(elite(t + k * 0.28, x));
         }
-        if (nightNum >= 3 && (g === 0 || (nightNum >= 6 && g === groups - 1))) spawns.push(breaker(t + 0.8));
-        if (nightNum >= 2 && (g === 1 || (nightNum >= 5 && g === Math.floor(groups / 2)))) spawns.push(armor(t + 0.9, { crosses: nightNum >= 4 ? 0 : 1 }));
-        if (nightNum >= 3 && (g === groups - 1 || (nightNum >= 6 && g === 0))) spawns.push(howl(t + 1.3));
-        if (nightNum >= 4 && g % 2 === 1) spawns.push(...runners(t + 1.5));
+        if (g === 0 || (nightNum >= 2 && g === Math.floor(groups / 2)) || (nightNum >= 6 && g === groups - 1)) {
+          spawns.push(armor(t + 0.7, { crosses: nightNum >= 4 ? 0 : 1 }));
+        }
+        if (g === groups - 1 || (nightNum >= 3 && g === 0)) spawns.push(howl(t + 1.2));
+        if (nightNum >= 2 && (g === 0 || (nightNum >= 5 && g === groups - 1))) spawns.push(breaker(t + 0.9));
+        if (nightNum >= 3 && g % 2 === 1) spawns.push(...runners(t + 1.4));
       }
 
       t += Math.max(2.5, 3.8 - tier * 0.09 - (rank - 1) * 0.12);
