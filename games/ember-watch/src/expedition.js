@@ -280,12 +280,14 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,chal
     else markNewGear(p,rewardIcon(post));
     p.party=normalize(p).party;
     // First barricade goes in by hand. Later unlocks fill a free wagon space.
-    const newlyUnlocked = {9:'frost_pool'}[post];
+    const newlyUnlocked = {9:'frost_pool',10:'snare_traps'}[post];
     if(post===4 && !p.frontPlan) {
       p.frontPlan='knockback';
       p.blueprints=p.blueprints.filter(id=>id!==p.frontPlan);
     }
-    if (newlyUnlocked && p.blueprints.length < blueprintCapacity(p)) p.blueprints.push(newlyUnlocked);
+    if (newlyUnlocked && p.frontPlan !== newlyUnlocked && !p.blueprints.includes(newlyUnlocked) && p.blueprints.length < blueprintCapacity(p)) {
+      p.blueprints.push(newlyUnlocked);
+    }
     const guidesByPost = {
       1: ['leader'],
       2: ['blueprints'],
