@@ -1425,16 +1425,6 @@ function advanceToNextWave() {
   clearRoundEvolutionVfx();
   waveIndex++;
   buildWave=freshBuildWave();
-  if (ownedUpgrades.spike_barricade) {
-    runMods.hasBarricade = true;
-    rubbleTime = 0;
-    if (spikeBarricade) {
-      removeAndDispose(spikeBarricade.root);
-      spikeBarricade = null;
-    }
-    spikeBarricade = createSpikeBarricadeVisual();
-    scene.add(spikeBarricade.root);
-  }
   waveTimer = 0;
   waveSpawnCursor = 0;
   waveClearDelay = 0;
@@ -4151,8 +4141,9 @@ function animateFrame(now) {
             pushWolf(w,BUILD.spike_barricade.bitePush,BUILD.spike_barricade.biteStun);
           }
           if(bites===3) {
-            // 仅当夜失效（不清空已购拒马蓝图），下一夜自动修好归位
+            // 折断后需在营地重买（已选质变 runEvolutions.spike_barricade 永久保留，重买后自动生效）
             runMods.hasBarricade=false;
+            ownedUpgrades.spike_barricade=0;
             rubbleTime=1;
             if (evolution('spike_barricade','fracture')) {
               for (const wolf of activeWolves) pushWolf(wolf,BUILD.spike_barricade.fracturePush,BUILD.spike_barricade.fractureStun);
