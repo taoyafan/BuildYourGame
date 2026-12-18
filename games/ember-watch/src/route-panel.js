@@ -664,31 +664,53 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
             }
           } else if(front) p.frontPlan='';
           else if(at>=0) p.blueprints.splice(at,1);
+          else if(p.cleared>=4 && !p.frontPlan) p.frontPlan=id;
           else if(p.blueprints.length<bpCap) p.blueprints.push(id);
           else {slotPopup={text:'先点上方首发或后援蓝图格，再选替换项'};render();return;}
           armedSlot=null; locatedItem=''; slotPopup=null; saveExpedition(p); render();
         });
       } else if (kind === 'allies') {
-        const at = p.party.indexOf(id);
-        itemCard(scroll, id, at === 0 ? '首发' : at > 0 ? '后援' : '', () => {
+        const frontId = p.party[0] || '';
+        const reserves = p.party.slice(1).filter(Boolean);
+        const isFront = frontId === id, at = reserves.indexOf(id);
+        const writeParty = (nextFront, nextReserves) => {
+          p.party = nextFront || nextReserves.length ? [nextFront, ...nextReserves] : [];
+        };
+        itemCard(scroll, id, isFront ? '首发' : at >= 0 ? '后援' : '', () => {
           if (armedSlot && armedSlot.kind === 'ally') {
-            const idx = armedSlot.index;
-            if (p.party[idx] === id) {
-              p.party.splice(idx, 1);
+            if (armedSlot.index === 0) {
+              if (at >= 0) reserves.splice(at, 1, ...(frontId ? [frontId] : []));
+              writeParty(isFront ? '' : id, reserves);
             } else {
-              assignAlly(id, idx);
+              const to = Math.min(armedSlot.index - 1, reserves.length);
+              const old = reserves[to];
+              if (old === id) {
+                reserves.splice(to, 1);
+                writeParty(frontId, reserves);
+              } else {
+                const nextFront = isFront ? (old || '') : frontId;
+                if (at >= 0 && old) reserves[at] = old;
+                if (at < 0 || old) reserves[to] = id;
+                writeParty(nextFront, reserves);
+              }
             }
-            armedSlot = null; locatedItem=''; slotPopup = null; saveExpedition(p);
+          } else if (isFront) {
+            writeParty('', reserves);
           } else if (at >= 0) {
-            p.party.splice(at, 1);
-            slotPopup = null; saveExpedition(p);
-          } else if (p.party.length < allyCap) {
-            p.party.push(id);
-            slotPopup = null; saveExpedition(p);
+            reserves.splice(at, 1);
+            writeParty(frontId, reserves);
+          } else if (!frontId) {
+            writeParty(id, reserves);
+          } else if (reserves.length < Math.max(0, allyCap - 1)) {
+            reserves.push(id);
+            writeParty(frontId, reserves);
           } else {
             slotPopup = { text: '先点上方首发或后援同伴格，再选替换项' };
+            render();
+            return;
           }
-          pickedAlly = '';
+          armedSlot = null; locatedItem = ''; slotPopup = null; pickedAlly = '';
+          saveExpedition(p);
           render();
         });
       } else {

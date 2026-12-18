@@ -179,14 +179,25 @@ function normalize(data = {}) {
   if(Array.isArray(data.newGear)) p.newGear=[...new Set(data.newGear)].filter(id=>owned.has(id));
   if (!items.weapons.includes(p.weapon)) p.weapon='spear';
   if (!items.tools.includes(p.tool)) p.tool='hook';
-  p.party = Array.isArray(data.party)
-    ? [...new Set(data.party)].filter(id => items.allies.includes(id)).slice(0, slotCount(p))
-    : items.allies.slice(0, slotCount(p));
+  if (Array.isArray(data.party)) {
+    const front = data.party[0] && items.allies.includes(data.party[0]) ? data.party[0] : '';
+    const reserves = [...new Set(data.party.slice(1))]
+      .filter(id => id && id !== front && items.allies.includes(id))
+      .slice(0, Math.max(0, slotCount(p) - 1));
+    p.party = front || reserves.length ? [front, ...reserves] : [];
+  } else {
+    p.party = items.allies.slice(0, slotCount(p));
+  }
   return p;
 }
 function appendAlly(p, id) {
   if (!id || !availableItems(p).allies.includes(id) || p.party.includes(id)) return;
-  if (p.party.length < slotCount(p)) p.party.push(id);
+  const cap = slotCount(p);
+  if (!p.party[0]) {
+    p.party = [id, ...p.party.slice(1)].slice(0, cap);
+  } else if (p.party.length < cap) {
+    p.party.push(id);
+  }
 }
 export async function loadExpedition() {
   let local;
