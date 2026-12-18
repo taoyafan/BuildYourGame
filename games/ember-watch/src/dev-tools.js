@@ -185,7 +185,7 @@ export function setupDevTools({
         <div class="dev-row">
           <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
           <button class="dev-btn" data-check="max">全解锁 · 完整配队与地图</button>
-          <button class="dev-btn" data-check="upgrade-ui">升级界面 · 初始／临界／满级</button>
+          <button class="dev-btn" data-check="slot-layout">配队槽位 · 同伴与蓝图</button>
         </div>
       </div>
       <div class="dev-sec">

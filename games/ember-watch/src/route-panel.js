@@ -12,7 +12,7 @@ import {
   ARMORY_PRICE,
   SUPPLY_PRICES, RECRUIT_POOL, RECRUIT_PITY, RECRUIT_SINGLE_COST, RECRUIT_TEN_COST,
   getRecruitPoolStatus, canClaimFollowGift, beijingDay, setRecruitFocus, recruitFocusInfo,
-  buyTraining, resetTraining,
+  buyTraining, resetTraining, editLoadoutSlots,
   saveExpedition, advanceGuide, claimArmory, buySupplyItem, doRecruit,
 } from './expedition.js';
 
@@ -102,7 +102,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
   let recruitResult = null;
   let recruitment = null;
   // armedSlot: { kind: 'weapon'|'tool'|'ally'|'blueprint', index: number } | null
-  let armedSlot = null, pickedAlly = '', guideNodes = [];
+  let armedSlot = null, guideNodes = [];
 
   function clearSpotlight() {
     if (guideFrame) cancelAnimationFrame(guideFrame);
@@ -125,7 +125,6 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       highlighted=[];
       page = 'map';
       armedSlot = null;
-      pickedAlly = '';
       slotPopup = null;
     }
     render();
@@ -234,7 +233,6 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     slotPopup = null;
     recruitResult = null;
     armedSlot = null;
-    pickedAlly = '';
     if(next==='supply' && !p.supplyLessonDone && !p.guide) p.guide='supply';
     if (next === 'supply' && p.guide === 'supply') {
       supplyStep = 0;
@@ -504,17 +502,9 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
     const allyCap = slotCount(p);
     const bpCap = blueprintCapacity(p);
 
-    function assignAlly(id, slot) {
-      const at = p.party.indexOf(id);
-      if (slot >= p.party.length && at >= 0) { slotPopup = { text: '该同伴已在阵中，请选其他同伴' }; return; }
-      if (at >= 0) p.party[at] = p.party[slot];
-      p.party[Math.min(slot, p.party.length)] = id;
-      slotPopup = null; saveExpedition(p);
-    }
     function armSlot(kind, index, targetGroup, itemId='') {
       const same = armedSlot && armedSlot.kind === kind && armedSlot.index === index;
       armedSlot = same ? null : { kind, index };
-      pickedAlly = '';
       if (armedSlot) group = targetGroup;
       locatedItem=armedSlot?itemId||'':'';
       slotPopup = null;
@@ -559,10 +549,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         starter: true, itemId: p.party[0], emptyKind: 'allies',
         aria: '首发同伴：' + (ITEM_NAMES[p.party[0]] || '空'),
         chosen: armedSlot && armedSlot.kind === 'ally' && armedSlot.index === 0,
-        onClick: () => {
-          if (pickedAlly) { assignAlly(pickedAlly, 0); pickedAlly = ''; armedSlot = null; render(); }
-          else armSlot('ally', 0, 'allies',p.party[0]);
-        },
+        onClick: () => armSlot('ally',0,'allies',p.party[0]),
       });
     }
 
@@ -589,10 +576,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
             itemId: p.party[i], emptyKind: 'allies',
             aria: '后援同伴 ' + i,
             chosen: armedSlot && armedSlot.kind === 'ally' && armedSlot.index === i,
-            onClick: () => {
-              if (pickedAlly) { assignAlly(pickedAlly, i); pickedAlly = ''; armedSlot = null; render(); }
-              else armSlot('ally', i, 'allies',p.party[i]);
-            },
+            onClick: () => armSlot('ally',i,'allies',p.party[i]),
           });
         }
       }
@@ -649,69 +633,23 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       if (kind === 'blueprints') {
         const front=p.frontPlan===id, at=p.blueprints.indexOf(id);
         itemCard(scroll,id,front?'首发':at>=0?'后援':p.guide==='blueprints'?'装入后援':'',()=>{
-          const slot=armedSlot?.kind;
-          if(slot==='frontPlan'){
-            if(at>=0) p.blueprints.splice(at,1,...(p.frontPlan?[p.frontPlan]:[]));
-            p.frontPlan=front?'':id;
-          } else if(slot==='blueprint'){
-            const to=Math.min(armedSlot.index,p.blueprints.length);
-            const old=p.blueprints[to];
-            if(old===id) p.blueprints.splice(to,1);
-            else {
-              if(front) p.frontPlan=old||'';
-              if(at>=0 && old) p.blueprints[at]=old;
-              if(at<0 || old) p.blueprints[to]=id;
-            }
-          } else if(front) p.frontPlan='';
-          else if(at>=0) p.blueprints.splice(at,1);
-          else if(p.cleared>=4 && !p.frontPlan) p.frontPlan=id;
-          else if(p.blueprints.length<bpCap) p.blueprints.push(id);
-          else {slotPopup={text:'先点上方首发或后援蓝图格，再选替换项'};render();return;}
-          armedSlot=null; locatedItem=''; slotPopup=null; saveExpedition(p); render();
+          const frontUnlocked=p.cleared>=4?1:0;
+          const slots=frontUnlocked?[p.frontPlan,...p.blueprints]:p.blueprints;
+          const target=armedSlot?.kind==='frontPlan'?0:armedSlot?.kind==='blueprint'?armedSlot.index+frontUnlocked:null;
+          const next=editLoadoutSlots(slots,id,bpCap+frontUnlocked,target);
+          if(!next){slotPopup={text:'先点上方首发或后援蓝图格，再选替换项'};render();return;}
+          if(frontUnlocked){p.frontPlan=next[0]||'';p.blueprints=next.slice(1);}
+          else p.blueprints=next;
+          armedSlot=null;locatedItem='';slotPopup=null;saveExpedition(p);render();
         });
       } else if (kind === 'allies') {
-        const frontId = p.party[0] || '';
-        const reserves = p.party.slice(1).filter(Boolean);
-        const isFront = frontId === id, at = reserves.indexOf(id);
-        const writeParty = (nextFront, nextReserves) => {
-          p.party = nextFront || nextReserves.length ? [nextFront, ...nextReserves] : [];
-        };
-        itemCard(scroll, id, isFront ? '首发' : at >= 0 ? '后援' : '', () => {
-          if (armedSlot && armedSlot.kind === 'ally') {
-            if (armedSlot.index === 0) {
-              if (at >= 0) reserves.splice(at, 1, ...(frontId ? [frontId] : []));
-              writeParty(isFront ? '' : id, reserves);
-            } else {
-              const to = Math.min(armedSlot.index - 1, reserves.length);
-              const old = reserves[to];
-              if (old === id) {
-                reserves.splice(to, 1);
-                writeParty(frontId, reserves);
-              } else {
-                const nextFront = isFront ? (old || '') : frontId;
-                if (at >= 0 && old) reserves[at] = old;
-                if (at < 0 || old) reserves[to] = id;
-                writeParty(nextFront, reserves);
-              }
-            }
-          } else if (isFront) {
-            writeParty('', reserves);
-          } else if (at >= 0) {
-            reserves.splice(at, 1);
-            writeParty(frontId, reserves);
-          } else if (!frontId) {
-            writeParty(id, reserves);
-          } else if (reserves.length < Math.max(0, allyCap - 1)) {
-            reserves.push(id);
-            writeParty(frontId, reserves);
-          } else {
-            slotPopup = { text: '先点上方首发或后援同伴格，再选替换项' };
-            render();
-            return;
-          }
-          armedSlot = null; locatedItem = ''; slotPopup = null; pickedAlly = '';
-          saveExpedition(p);
-          render();
+        const at=p.party.indexOf(id);
+        itemCard(scroll,id,at===0?'首发':at>0?'后援':'',()=>{
+          const target=armedSlot?.kind==='ally'?armedSlot.index:null;
+          const next=editLoadoutSlots(p.party,id,allyCap,target);
+          if(!next){slotPopup={text:'先点上方首发或后援同伴格，再选替换项'};render();return;}
+          p.party=next;
+          armedSlot=null;locatedItem='';slotPopup=null;saveExpedition(p);render();
         });
       } else {
         const field = kind === 'weapons' ? 'weapon' : 'tool';
@@ -1006,7 +944,6 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       slotPopup = null;
       recruitResult = null;
       armedSlot = null;
-      pickedAlly = '';
       panel.hidden = false;
       render(selected);
     },

@@ -3220,9 +3220,10 @@ if (globalThis.__EMBER_DEV__ !== false) {
       }
       if(kind==='training'){next.magnetHintDone=false;next.upgradeGuideDone=false;next.cleared=5;next.tool='hook';next.guide='';}
       if(kind==='wallet'){next.tickets=99;next.lastDraw=beijingDay();next.supplyOwned=[];next.guide='';}
-      if(kind==='upgrade-ui'){
+      if(kind==='slot-layout'){
         next.gold=9999;next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;next.supplyLessonDone=true;
-        next.itemTraining={spear:0,blast:4,lance:20,torch_thrower:19};next.weapon='spear';
+        next.party=['torch_thrower','frost_hunter','arbalest'];
+        next.frontPlan='knockback';next.blueprints=['spike_barricade','frost_pool'];
       }
       Object.assign(profile, next);
       nextFocus = Math.min(9, profile.cleared);
@@ -3293,7 +3294,7 @@ if (globalThis.__EMBER_DEV__ !== false) {
     onUiPreview: (kind) => {
       resetDevScene();
       nextFocus=Math.min(OUTPOSTS.length-1,profile.cleared);
-      if(kind==='upgrade-ui'){openMap('pack');return;}
+      if(kind==='slot-layout'){openMap('pack');return;}
       if(kind==='finisher'||kind==='finisher-boss'){
         const boss=kind==='finisher-boss';
         profile.cleared=boss?9:0;profile.weapon='spear';profile.frontPlan='';profile.party=[];profile.itemTraining={};

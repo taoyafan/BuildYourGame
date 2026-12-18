@@ -114,6 +114,42 @@ export function knownBlueprints(p) {
   ];
 }
 
+// Keep holes before occupied slots so moving or removing one item never shifts the others.
+function trimSlots(slots) {
+  while(slots.length && !slots.at(-1)) slots.pop();
+  return slots;
+}
+function normalizeSlots(raw, allowed, capacity, exclude='') {
+  const seen=new Set(exclude?[exclude]:[]);
+  return trimSlots(Array.from({length:Math.min(raw.length,capacity)},(_,index)=>{
+    const id=raw[index];
+    if(!allowed.includes(id)||seen.has(id))return '';
+    seen.add(id);
+    return id;
+  }));
+}
+function firstFreeSlot(slots, capacity) {
+  for(let i=0;i<capacity;i++) if(!slots[i])return i;
+  return -1;
+}
+function putInFreeSlot(slots,id,capacity) {
+  if(slots.includes(id))return;
+  const index=firstFreeSlot(slots,capacity);
+  if(index>=0)slots[index]=id;
+}
+export function editLoadoutSlots(slots, id, capacity, target=null) {
+  const from=slots.indexOf(id);
+  const to=target ?? (from>=0?from:firstFreeSlot(slots,capacity));
+  if(to<0||to>=capacity)return null;
+  const next=Array.from({length:Math.max(slots.length,to+1)},(_,i)=>slots[i]||'');
+  if(from===to)next[to]='';
+  else{
+    if(from>=0)next[from]=next[to];
+    next[to]=id;
+  }
+  return trimSlots(next);
+}
+
 function normalize(data = {}) {
   // Retired slot walkthroughs must not swallow the next supply or weapon lesson.
   const guides=[data.guide,...(Array.isArray(data.guideQueue) ? data.guideQueue : [])]
@@ -172,32 +208,20 @@ function normalize(data = {}) {
     .map(id=>[id,trainingLevel(data,id)]));
   const known = knownBlueprints(p);
   if(p.cleared>=4 && known.includes(data.frontPlan)) p.frontPlan=data.frontPlan;
-  p.blueprints = [...new Set(Array.isArray(data.blueprints) ? data.blueprints : known)]
-    .filter(id => id!==p.frontPlan && known.includes(id)).slice(0,blueprintCapacity(p));
+  p.blueprints=normalizeSlots(Array.isArray(data.blueprints)?data.blueprints:known,known,blueprintCapacity(p),p.frontPlan);
   const items = availableItems(p);
   const owned=new Set([...items.weapons,...items.tools,...items.allies,...known]);
   if(Array.isArray(data.newGear)) p.newGear=[...new Set(data.newGear)].filter(id=>owned.has(id));
   if (!items.weapons.includes(p.weapon)) p.weapon='spear';
   if (!items.tools.includes(p.tool)) p.tool='hook';
-  if (Array.isArray(data.party)) {
-    const front = data.party[0] && items.allies.includes(data.party[0]) ? data.party[0] : '';
-    const reserves = [...new Set(data.party.slice(1))]
-      .filter(id => id && id !== front && items.allies.includes(id))
-      .slice(0, Math.max(0, slotCount(p) - 1));
-    p.party = front || reserves.length ? [front, ...reserves] : [];
-  } else {
-    p.party = items.allies.slice(0, slotCount(p));
-  }
+  p.party=Array.isArray(data.party)
+    ? normalizeSlots(data.party,items.allies,slotCount(p))
+    : items.allies.slice(0,slotCount(p));
   return p;
 }
 function appendAlly(p, id) {
   if (!id || !availableItems(p).allies.includes(id) || p.party.includes(id)) return;
-  const cap = slotCount(p);
-  if (!p.party[0]) {
-    p.party = [id, ...p.party.slice(1)].slice(0, cap);
-  } else if (p.party.length < cap) {
-    p.party.push(id);
-  }
+  putInFreeSlot(p.party,id,slotCount(p));
 }
 export async function loadExpedition() {
   let local;
@@ -300,11 +324,9 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,chal
     const newlyUnlocked = {9:'frost_pool',10:'snare_traps'}[post];
     if(post===4 && !p.frontPlan) {
       p.frontPlan='knockback';
-      p.blueprints=p.blueprints.filter(id=>id!==p.frontPlan);
+      p.blueprints=trimSlots(p.blueprints.map(id=>id===p.frontPlan?'':id));
     }
-    if (newlyUnlocked && p.frontPlan !== newlyUnlocked && !p.blueprints.includes(newlyUnlocked) && p.blueprints.length < blueprintCapacity(p)) {
-      p.blueprints.push(newlyUnlocked);
-    }
+    if (newlyUnlocked && p.frontPlan!==newlyUnlocked) putInFreeSlot(p.blueprints,newlyUnlocked,blueprintCapacity(p));
     const guidesByPost = {
       1: ['leader'],
       2: ['blueprints'],
@@ -354,9 +376,7 @@ export function buySupplyItem(p, id) {
   p.supplyOwned.push(id);
   markNewGear(p,id);
   if (id === 'drummer') appendAlly(p, 'drummer');
-  else if (id === 'flame_gate' && p.blueprints.length < blueprintCapacity(p)) {
-    p.blueprints.push(id);
-  }
+  else if (id==='flame_gate' && p.frontPlan!==id) putInFreeSlot(p.blueprints,id,blueprintCapacity(p));
   saveExpedition(p);
   return true;
 }
@@ -424,8 +444,8 @@ export function doRecruit(p, mode = 'daily') {
       p.supplyOwned.push(picked);
       if (picked === 'crow_scout') {
         appendAlly(p, 'crow_scout');
-      } else if (picked === 'triple_volley' && p.blueprints.length < blueprintCapacity(p)) {
-        p.blueprints.push(picked);
+      } else if (picked==='triple_volley' && p.frontPlan!==picked) {
+        putInFreeSlot(p.blueprints,picked,blueprintCapacity(p));
       }
       markNewGear(p,picked);
       newItems.push(picked);
