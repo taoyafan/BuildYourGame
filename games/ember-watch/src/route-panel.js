@@ -660,9 +660,12 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
           } else if(slot==='blueprint'){
             const to=Math.min(armedSlot.index,p.blueprints.length);
             const old=p.blueprints[to];
-            if(front) p.frontPlan=old||'';
-            if(at>=0 && old) p.blueprints[at]=old;
-            if(at<0 || old) p.blueprints[to]=id;
+            if(old===id) p.blueprints.splice(to,1);
+            else {
+              if(front) p.frontPlan=old||'';
+              if(at>=0 && old) p.blueprints[at]=old;
+              if(at<0 || old) p.blueprints[to]=id;
+            }
           } else if(front) p.frontPlan='';
           else if(at>=0) p.blueprints.splice(at,1);
           else if(p.blueprints.length<bpCap) p.blueprints.push(id);
@@ -671,17 +674,27 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         });
       } else if (kind === 'allies') {
         const at = p.party.indexOf(id);
-        const card = itemCard(scroll, id, at === 0 ? '首发' : at > 0 ? '后援' : '', () => {
+        itemCard(scroll, id, at === 0 ? '首发' : at > 0 ? '后援' : '', () => {
           if (armedSlot && armedSlot.kind === 'ally') {
-            assignAlly(id, armedSlot.index);
-            armedSlot = null; locatedItem='';
+            const idx = armedSlot.index;
+            if (p.party[idx] === id) {
+              if (p.party.length > 1) p.party.splice(idx, 1);
+            } else {
+              assignAlly(id, idx);
+            }
+            armedSlot = null; locatedItem=''; slotPopup = null; saveExpedition(p);
+          } else if (at >= 0) {
+            if (p.party.length > 1) { p.party.splice(at, 1); saveExpedition(p); }
+            slotPopup = null;
+          } else if (p.party.length < allyCap) {
+            p.party.push(id);
+            slotPopup = null; saveExpedition(p);
           } else {
-            pickedAlly = pickedAlly === id ? '' : id;
-            slotPopup = pickedAlly ? { text: '已选中 ' + ITEM_NAMES[id] + '，点上方首发或后援格放入' } : null;
+            slotPopup = { text: '先点上方首发或后援同伴格，再选替换项' };
           }
+          pickedAlly = '';
           render();
         });
-        if (pickedAlly === id) card.classList.add('chosen');
       } else {
         const field = kind === 'weapons' ? 'weapon' : 'tool';
         itemCard(scroll, id, p[field] === id ? '首发' : '', () => {

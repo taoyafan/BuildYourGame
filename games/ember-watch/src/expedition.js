@@ -179,9 +179,15 @@ function normalize(data = {}) {
   if(Array.isArray(data.newGear)) p.newGear=[...new Set(data.newGear)].filter(id=>owned.has(id));
   if (!items.weapons.includes(p.weapon)) p.weapon='spear';
   if (!items.tools.includes(p.tool)) p.tool='hook';
-  const previous=Array.isArray(data.party)?data.party:[];
-  p.party=[...new Set([...previous,...items.allies])].filter(id=>items.allies.includes(id)).slice(0,slotCount(p));
+  const validParty = Array.isArray(data.party)
+    ? [...new Set(data.party)].filter(id => items.allies.includes(id)).slice(0, slotCount(p))
+    : items.allies.slice(0, slotCount(p));
+  p.party = validParty.length || !items.allies.length ? validParty : [items.allies[0]];
   return p;
+}
+function appendAlly(p, id) {
+  if (!id || !availableItems(p).allies.includes(id) || p.party.includes(id)) return;
+  if (p.party.length < slotCount(p)) p.party.push(id);
 }
 export async function loadExpedition() {
   let local;
@@ -278,7 +284,8 @@ export function settleExpedition(p,post,won,kills,nights,daily,heartsLeft=0,chal
     p.cleared=post;
     if(post===10) grantFinalBlueprint(p);
     else markNewGear(p,rewardIcon(post));
-    p.party=normalize(p).party;
+    const newlyUnlockedAlly = { 1: 'torch_thrower', 3: 'frost_hunter', 8: 'collector' }[post];
+    if (newlyUnlockedAlly) appendAlly(p, newlyUnlockedAlly);
     // First barricade goes in by hand. Later unlocks fill a free wagon space.
     const newlyUnlocked = {9:'frost_pool',10:'snare_traps'}[post];
     if(post===4 && !p.frontPlan) {
@@ -325,7 +332,7 @@ export function claimArmory(p,id,price) {
   markNewGear(p,id);
   p.tickets-=price;
   if (p.armory.length === 1) p.armorySeen = false;
-  p.party=normalize(p).party;
+  if (id === 'arbalest') appendAlly(p, 'arbalest');
   saveExpedition(p);
   return true;
 }
@@ -336,7 +343,8 @@ export function buySupplyItem(p, id) {
   p.tickets -= price;
   p.supplyOwned.push(id);
   markNewGear(p,id);
-  if (id === 'flame_gate' && p.blueprints.length < blueprintCapacity(p)) {
+  if (id === 'drummer') appendAlly(p, 'drummer');
+  else if (id === 'flame_gate' && p.blueprints.length < blueprintCapacity(p)) {
     p.blueprints.push(id);
   }
   saveExpedition(p);
@@ -405,7 +413,7 @@ export function doRecruit(p, mode = 'daily') {
       if (picked===focus) p.recruitFocus='';
       p.supplyOwned.push(picked);
       if (picked === 'crow_scout') {
-        p.party = normalize(p).party;
+        appendAlly(p, 'crow_scout');
       } else if (picked === 'triple_volley' && p.blueprints.length < blueprintCapacity(p)) {
         p.blueprints.push(picked);
       }
