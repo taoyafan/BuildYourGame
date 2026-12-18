@@ -179,10 +179,9 @@ function normalize(data = {}) {
   if(Array.isArray(data.newGear)) p.newGear=[...new Set(data.newGear)].filter(id=>owned.has(id));
   if (!items.weapons.includes(p.weapon)) p.weapon='spear';
   if (!items.tools.includes(p.tool)) p.tool='hook';
-  const validParty = Array.isArray(data.party)
+  p.party = Array.isArray(data.party)
     ? [...new Set(data.party)].filter(id => items.allies.includes(id)).slice(0, slotCount(p))
     : items.allies.slice(0, slotCount(p));
-  p.party = validParty.length || !items.allies.length ? validParty : [items.allies[0]];
   return p;
 }
 function appendAlly(p, id) {

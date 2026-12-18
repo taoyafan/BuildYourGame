@@ -678,14 +678,14 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
           if (armedSlot && armedSlot.kind === 'ally') {
             const idx = armedSlot.index;
             if (p.party[idx] === id) {
-              if (p.party.length > 1) p.party.splice(idx, 1);
+              p.party.splice(idx, 1);
             } else {
               assignAlly(id, idx);
             }
             armedSlot = null; locatedItem=''; slotPopup = null; saveExpedition(p);
           } else if (at >= 0) {
-            if (p.party.length > 1) { p.party.splice(at, 1); saveExpedition(p); }
-            slotPopup = null;
+            p.party.splice(at, 1);
+            slotPopup = null; saveExpedition(p);
           } else if (p.party.length < allyCap) {
             p.party.push(id);
             slotPopup = null; saveExpedition(p);
