@@ -4105,8 +4105,8 @@ function animateFrame(now) {
         w.snarePrimed=evolution('snare_traps','volatile');
         const breakArmor=evolution('snare_traps','break');
         if (breakArmor || (w.type==='armor' && snareLv >= 20)) w.armorCracked=BUILD.snare_traps.armorRelease * lv20Mul;
-        const trapDamage=(breakArmor?BUILD.snare_traps.breakDamage:0)+(mastery('snare_traps')?.45:0);
-        if (trapDamage && secondaryHit(w,trapDamage,'snare_traps',{armorPierce:true,color:0xe3c3a0})) continue;
+        const trapDamage = (SNARE_CONFIG.baseDamage || 0) + (breakArmor ? BUILD.snare_traps.breakDamage : 0) + (mastery('snare_traps') ? .45 : 0);
+        if (trapDamage && secondaryHit(w, trapDamage, 'snare_traps', { armorPierce: breakArmor, color: 0xe3c3a0 })) continue;
         showPopup(new THREE.Vector3(w.x, 1.2, w.z), '被夹住!', 'normal');
       } else if (w.z >= w.pounceZ && w.feintsLeft > 0) {
         // 头狼佯扑：伏低蓄势后跳回远处

@@ -472,10 +472,11 @@ export function createSpikeBarricadeVisual() {
  */
 export const SNARE_CONFIG = {
   z: -11.5,
-  xs: [-1.8, 0, 1.8],
-  radius: 0.8,
-  holdDuration: 2.1,
-  rearm: 5.0,
+  xs: [-3.2, -1.6, 0, 1.6, 3.2],
+  radius: 0.85,
+  holdDuration: 2.5,
+  rearm: 3.5,
+  baseDamage: 1.0,
 };
 
 export function createSnareTrapsVisual() {
