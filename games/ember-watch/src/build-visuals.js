@@ -4,19 +4,19 @@ import { box, gradient, iconAt, wolfAt, gem } from './canvas-art.js';
 const ART = {
   spear:{
     pierce:['chain','越穿越重','spear','shade'],
-    snipe:['aim','爆头 · 下一矛瞬蓄','spear','elite'],
+    snipe:['aim','爆头或击杀 · 瞬蓄','spear','elite'],
   },
   torch_thrower:{
     tar:['fire','落点持续燃烧','torch_thrower','shade'],
     blast:['push','炸退 · 打断','torch_thrower','howler'],
   },
   frost_hunter:{
-    freeze:['frost','范围冻结','frost_hunter','shade'],
+    freeze:['frost','冻结打断 · 狼王破冰','frost_hunter','shade'],
     brittle:['crack','减速时多受伤','frost_hunter','shade'],
   },
   arbalest:{
-    line:['chain','一箭贯穿多只','arbalest','armor'],
-    shatter:['blast','破甲击杀 · 炸裂','arbalest','armor'],
+    line:['chain','低位平射 · 贯穿多只','arbalest','armor'],
+    shatter:['blast','击杀重甲/精英/狼王 · 炸裂','arbalest','armor'],
   },
   drummer:{
     fury:['pulse','鼓声增伤','drummer','shade'],
@@ -32,7 +32,7 @@ const ART = {
   },
   spike_barricade:{
     thorns:['crack','咬木桩会反伤','spike_barricade','breaker'],
-    fracture:['push','折断 · 全场震退','spike_barricade','shade'],
+    fracture:['push','啃咬震退 · 折断全场震退','spike_barricade','shade'],
   },
   frost_pool:{
     slip:['slip','踩冰停步','frost_pool','swift'],
@@ -44,14 +44,14 @@ const ART = {
   },
   snare_traps:{
     break:['crack','夹住即破甲','snare_traps','armor'],
-    volatile:['blast','被夹首次受击更重','snare_traps','shade'],
+    volatile:['blast','被夹期间持续易伤','snare_traps','shade'],
   },
 };
 const COMBOS={
-  icefire:{title:'冰火骤裂', a:['frost_hunter','frost_pool'],b:['torch_thrower','flame_gate'],effect:'减速 + 火焰 → 范围爆发'},
-  spear_assist:{title:'标枪协击', a:['spear'],b:['torch_thrower','frost_hunter','arbalest','crow_scout','drummer','collector'],effect:'至少 2 名同伴，且有 1 名会攻击'},
-  defense_resonance:{title:'防线共鸣', a:['spike_barricade','frost_pool','flame_gate','snare_traps'],b:['spike_barricade','frost_pool','flame_gate','snare_traps'],effect:'任意 2 种防线 → 受控狼多受伤'},
-  crystal_war:{title:'以富养战', a:['collector','crow_scout'],b:['crystal'],effect:'采集员或拾晶鸦 + 留晶石'},
+  icefire:{title:'冰火骤裂', a:['frost_hunter','frost_pool'],b:['torch_thrower','flame_gate'],effect:'冰火合计 ≥3 件（各≥1）→ 冰火爆发'},
+  spear_assist:{title:'标枪协击', a:['spear'],b:['torch_thrower','frost_hunter','arbalest','crow_scout'],effect:'震退 + 三连 + ≥2 攻击同伴 → 双同伴齐射'},
+  defense_resonance:{title:'防线共鸣', a:['spike_barricade','frost_pool','flame_gate','snare_traps'],b:['spike_barricade','frost_pool','flame_gate','snare_traps'],effect:'任意 3 种防线 → 受控狼 +65% 易伤'},
+  crystal_war:{title:'以富养战', a:['collector','crow_scout','drummer'],b:['crystal'],effect:'采集员 + 拾晶鸦 + 战鼓手 → 留晶增伤'},
 };
 export function buildCombos(unit,active,deployed,weaponId='spear') {
   return Object.entries(COMBOS).flatMap(([id,c])=>{
