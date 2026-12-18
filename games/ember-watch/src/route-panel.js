@@ -388,10 +388,6 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       const info=getBuildInfo(id);
       if (info) {
         card.openBuildDetail=()=>openBuildDetails(id);
-        if (p.cleared>=6 && TRAINING_EFFECTS[id] && (note==='首发' || note==='后援')) {
-          const lv=trainingLevel(p,id), next=TRAINING_MILESTONES.find(m=>m>lv), price=TRAINING_PRICES[lv];
-          if (next && lv+1===next && price && p.gold>=price) card.dataset.milestoneReady='true';
-        }
       }
     }
     if (note) element(card, 'b', note, 'gear-state');
