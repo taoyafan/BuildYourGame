@@ -592,13 +592,14 @@ const evolution = (unit, branch) => runEvolutions[unit] === branch;
 const training = unit => ownedUpgrades[unit+'_training'] || 0;
 const permanentLevel=unit=>trainingLevel(profile,unit==='spear'?profile?.weapon:unit);
 const mastery=unit=>permanentLevel(unit)>=5;
-const terminal=unit=>permanentLevel(unit)>=20 && Boolean(runEvolutions[unit]);
+const terminal=unit=>permanentLevel(unit)>=20;
 function useTerminal(unit) {
   if (!terminal(unit) || buildWave.terminals.has(unit)) return false;
   buildWave.terminals.add(unit); return true;
 }
 const freshBuildWave = () => ({sniper:0,sniperLock:0,icefire:0,assist:0,assistIndex:0,
-  freeze:0,ravenBuff:0,ravenPickups:0,mineDrops:0,mineKills:0,burnZones:[],openingThrow:true,terminals:new Set()});
+  freeze:0,ravenBuff:0,ravenPickups:0,mineDrops:0,mineKills:0,burnZones:[],openingThrow:true,terminals:new Set(),
+  spearShots:0,torchShots:0,frostShots:0,arbShots:0,barPushCd:0,iceSlipCd:0});
 let buildWave=freshBuildWave(), damageBySource={};
 let frostMistFx=null;
 const allyAuraFx=new WeakMap();
@@ -814,7 +815,7 @@ function iceContains(x,z) {
 function standingInIce(w) { return iceContains(w.x,w.z); }
 function iceMoveMultiplier() {
   const lv=permanentLevel('frost_pool');
-  return Math.max(.26,.48-.006*lv-(lv>=5?.04:0)-(lv>=10?.035:0));
+  return Math.max(.22,.48-.008*lv-(lv>=5?.04:0)-(lv>=10?.035:0));
 }
 function isSlowed(w) { return w.slowTimer>0 || w.frozen>0 || standingInIce(w); }
 function formationHas(cardId) { return ownedUpgrades[cardId]>0; }
@@ -825,22 +826,26 @@ function subtractWolfHp(w, raw, source) {
   const level=permanentLevel(source);
   const specialization=mastery(source) && ['torch_thrower','frost_hunter','arbalest','flame_gate'].includes(source) ? .08 : 0;
   const gateTempo=source==='flame_gate' && level>=10 ? .08 : 0;
+  const extraRegular = (['flame_gate','spike_barricade','frost_pool'].includes(source) ? 0.01 : source==='crow_scout' ? 0.005 : 0) * level;
+  const lv20Dmg = level>=20 ? (
+    source==='torch_thrower' || source==='flame_gate' ? .15
+    : (source==='arbalest' && (w.type==='armor' || w.type==='boss')) ? .20
+    : (source==='spike_barricade' || source==='frost_pool') ? .25
+    : 0
+  ) : 0;
   const warmth=buildWave.ravenBuff>0?BUILD.crow_scout.resonance:0;
-  const rally=drumBuff>0 && evolution('drummer','fury')?BUILD.drummer.damage:0;
-  const wealth=formationHas('crystal_war') && (formationHas('collector') || formationHas('crow_scout'))?
+  const drumLv=permanentLevel('drummer');
+  const rally=drumBuff>0 ? (evolution('drummer','fury')?BUILD.drummer.damage:0) + drumLv*0.006 : 0;
+  const wealth=formationHas('crystal_war') && formationHas('collector') && formationHas('crow_scout') && formationHas('drummer') ?
     Math.min(BUILD.crystal_war.cap,Math.floor(embers/BUILD.crystal_war.step)*BUILD.crystal_war.bonus):0;
   const brittle=evolution('frost_hunter','brittle') && isSlowed(w)?BUILD.frost_hunter.brittle:0;
-  const formation=formationHas('defense_resonance') && DEFENSE_IDS.filter(formationHas).length>=2 && defenseControls(w)?
+  const formation=formationHas('defense_resonance') && DEFENSE_IDS.filter(formationHas).length>=3 && defenseControls(w)?
     BUILD.defense_resonance.damage:0;
+  const snareVuln=(source!=='snare_traps' && w.snarePrimed && w.state==='blocked' && w.blockSource==='snare') ? BUILD.snare_traps.firstHitBonus : 0;
   const cap=1+warmth+rally+wealth;
-  const vulnerable=1+brittle+formation;
-  const base=Math.min(w.hp,raw*(trainingDamageMul(level)+specialization+gateTempo)*cap*vulnerable);
-  let trap=0;
-  if (source!=='snare_traps' && w.snarePrimed && w.state==='blocked' && w.blockSource==='snare') {
-    trap=Math.min(w.hp-base,base*BUILD.snare_traps.firstHitBonus);
-    w.snarePrimed=false;
-  }
-  w.hp=Math.max(0,w.hp-base-trap);
+  const vulnerable=1+brittle+formation+snareVuln;
+  const base=Math.min(w.hp,raw*(trainingDamageMul(level)+extraRegular+specialization+gateTempo+lv20Dmg)*cap*vulnerable);
+  w.hp=Math.max(0,w.hp-base);
   if(brittle||formation||wealth){
     const hitAt=new THREE.Vector3(w.x,.68,w.z);
     if(brittle)evolutionImpact(hitAt,'brittle',.87);
@@ -979,10 +984,11 @@ function allyTempo(unit) {
   const lv = unit ? permanentLevel(unit) : 0;
   const trainingSpeed = (trainingTempoMul(lv) - 1) + (lv >= 10 ? 0.08 : 0);
   const drumLv = permanentLevel('drummer');
+  const drumLv20 = drumLv >= 20 ? 0.12 : 0;
   return (1+(ownedUpgrades.war_rally||0)*.1+trainingSpeed)*
-    (drumBuff>0?1.48+training('drummer')*BUILD.drummer.auraPerLevel+drumLv*0.008:1);
+    (drumBuff>0?1.48+training('drummer')*BUILD.drummer.auraPerLevel+drumLv*0.012+drumLv20:1);
 }
-function supportingVolley(all, preferred) {
+function supportingVolley(all, preferred, maxCount = 1) {
   const target=preferred && activeWolves.includes(preferred)?preferred:volleyTarget();
   if (!target) return false;
   const roles=[];
@@ -992,12 +998,16 @@ function supportingVolley(all, preferred) {
   if (supports.has('crow_scout')) roles.push(()=>crowAttack(volleyTarget(),true));
   if (!roles.length) return false;
   if (all) roles.forEach(f=>f());
-  else roles[(buildWave.assistIndex++)%roles.length]();
+  else {
+    const n = Math.min(roles.length, Math.max(1, maxCount));
+    for (let k = 0; k < n; k++) roles[(buildWave.assistIndex++)%roles.length]();
+  }
   return true;
 }
 function assistShot(s,w) {
-  if (s.isCharged && !s.shot.assisted && formationHas('spear_assist') && ALLY_IDS.filter(formationHas).length>=2 &&
-      buildWave.assist<=0 && supportingVolley(false,w)) {
+  const atkAllies = ['torch_thrower','frost_hunter','arbalest','crow_scout'].filter(formationHas).length;
+  if (s.isCharged && !s.shot.assisted && formationHas('spear_assist') && formationHas('knockback') && formationHas('triple_volley') &&
+      atkAllies >= 2 && buildWave.assist<=0 && supportingVolley(false,w,BUILD.spear_assist.allies||2)) {
     s.shot.assisted=true; buildWave.assist=BUILD.spear_assist.cooldown;
     evolutionImpact(new THREE.Vector3(w.x,.74,w.z),'assist',1.65);
   }
@@ -1299,6 +1309,7 @@ function throwSpear() {
   const { origin, velocity } = computeLaunch(true, isCharged ? 1 : chargeVal, isCharged);
   buildWave.sniper=0;
   buildWave.openingThrow=false;
+  buildWave.spearShots=(buildWave.spearShots||0)+1;
 
   const shot={hold:0,pushed:new Set()};
   if (isCharged && runMods.tripleVolley) {
@@ -1550,14 +1561,16 @@ function openShop(checkpoint = null) {
   aimGuide.update(camera.position, tmpDir, false, 0, false);
   showInterestTip = false;
   if (!checkpoint) {
-    const interest = campInterestForBalance(nightInterestPrincipal);
+    const colLv = permanentLevel('collector');
+    const extraInterestCap = ownedUpgrades.collector ? Math.ceil(colLv / 2) + (colLv >= 20 ? 4 : 0) : 0;
+    const interest = campInterestForBalance(nightInterestPrincipal, extraInterestCap);
     const salary = NIGHT_SALARY;
     const vault = evolution('collector','vault') && ownedUpgrades.collector
       ? Math.min(BUILD.collector.interestCap,Math.floor(embers*BUILD.collector.interestRate)) : 0;
     const collectorBonus = ownedUpgrades.collector ? BUILD.collector.income + BUILD.collector.perLevel*training('collector') + vault
-      + Math.floor(permanentLevel('collector') / 2)
-      + (mastery('collector')?2:0) + (permanentLevel('collector')>=10?1:0)
-      + (terminal('collector')&&embers<=8?3:0) : 0;
+      + Math.floor(colLv / 2)
+      + (mastery('collector')?2:0) + (colLv>=10?1:0)
+      + (colLv>=20?3:0) : 0;
     const bonusTotal = salary + interest + collectorBonus;
     embers += bonusTotal;
     embersEarned += bonusTotal;
@@ -1779,12 +1792,12 @@ function frostTarget(preferred=null) {
   }
   return best;
 }
-function alliedVelocity(w,origin,speed,lob=false) {
+function alliedVelocity(w,origin,speed,lob=false,gravity=SPEAR_GRAVITY) {
   const shot=interceptAllyShot(w,origin,motionClock,speed,iceMoveMultiplier(),iceContains,lob);
   const t=shot.duration;
   return new THREE.Vector3(
     (shot.x-origin.x)/t,
-    (shot.y-origin.y-.5*SPEAR_GRAVITY*t*t)/t,
+    (shot.y-origin.y-.5*gravity*t*t)/t,
     (shot.z-origin.z)/t,
   );
 }
@@ -1792,24 +1805,28 @@ function fireFrostBolt(targetWolf, shooter=frostHunter, kind='frost') {
   if (!shooter || !targetWolf || targetWolf.hp<=0) return;
   shooter.triggerThrow();
 
+  const isArb = kind === 'arbalest';
   const origin = shooter.root.position.clone().add(new THREE.Vector3(.26,.96,-.27));
-  const vel=alliedVelocity(targetWolf,origin,kind==='arbalest'?25:22);
+  const gravity = isArb ? SPEAR_GRAVITY * 0.18 : SPEAR_GRAVITY;
+  const vel=alliedVelocity(targetWolf,origin,isArb?42:22,false,gravity);
 
   const mesh = createFrostSpearMesh();
-  if(kind==='arbalest') mesh.scale.set(1.4,1.4,1.6);
+  if(isArb) mesh.scale.set(1.4,1.4,1.6);
   mesh.position.copy(origin);
   mesh.lookAt(origin.clone().add(vel));
   scene.add(mesh);
 
+  const arbLv20Pierce = isArb && terminal('arbalest') && (++buildWave.arbShots % 2 === 0);
   allyBolts.push({
     kind,
     mesh,
     pos: origin.clone(),
     prevPos: origin.clone(),
     vel,
+    gravity,
     age: 0,
     hitWolves:new Set(),
-    pierceLeft:kind==='arbalest' ? useTerminal('arbalest')?4:evolution('arbalest','line')?BUILD.arbalest.pierceHits:1 : 1,
+    pierceLeft:isArb ? (arbLv20Pierce || evolution('arbalest','line') ? BUILD.arbalest.pierceHits : 1) : 1,
   });
 }
 
@@ -1875,8 +1892,12 @@ function rewardKill(w, isHeadshot = false, isAir = false) {
 function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = false, maxTargets = Infinity, shot = null, charged = false, meta={}) {
   const source=fromTorch?'torch_thrower':meta.gate?'flame_gate':'spear';
   if (source==='spear' && charged && mastery('spear')) dmg+=.35;
-  const firstFlame=(fromTorch || (meta.gate && charged)) && useTerminal(source);
-  if(firstFlame && meta.gate) radius+=.5;
+  if (meta.gate) {
+    const gateLv = permanentLevel('flame_gate');
+    radius += gateLv * 0.04;
+    if (gateLv >= 20) radius *= 1.25;
+  }
+  const firstFlame = fromTorch && terminal('torch_thrower') && (++buildWave.torchShots % 3 === 0);
   shockwaves.push(createFlameShockwave(scene, centerPos, radius));
   spawnBurst(centerPos, 0xff7724, fromTorch ? 20 : 34);
   if(fromTorch && evolution('torch_thrower','blast'))evolutionImpact(centerPos,'blast',radius);
@@ -3618,8 +3639,10 @@ function animateFrame(now) {
 
   const activeAiming = gameState === 'playing' && isCharging && reloadTimer <= 0 && quiver > 0;
   if (activeAiming) {
-    const opening=buildWave.openingThrow && terminal('spear') ? 1 : 0;
-    chargeVal = buildWave.sniper>0 ? 1 : Math.min(1,Math.max(opening,chargeVal)+rawDt/runMods.chargeDuration);
+    const spearLv = permanentLevel('spear');
+    const chargeSpeed = trainingTempoMul(spearLv) + (spearLv >= 10 ? 0.10 : 0);
+    const autoFull = terminal('spear') && buildWave.spearShots > 0 && buildWave.spearShots % 3 === 0 ? 1 : 0;
+    chargeVal = buildWave.sniper>0 ? 1 : Math.min(1,Math.max(autoFull,chargeVal)+rawDt*chargeSpeed/runMods.chargeDuration);
     if (!chargeReady && chargeVal >= 1) {
       chargeReady = true;
       chargeFx.triggerReadyBurst();
@@ -3742,18 +3765,23 @@ function animateFrame(now) {
       }
     }
   }
-  if (snareTraps) snareTraps.update(dt);
+  if (snareTraps) {
+    const snareLv = permanentLevel('snare_traps');
+    snareTraps.update(dt, 1 + snareLv * 0.02 + (snareLv >= 20 ? 0.25 : 0));
+  }
   if(gameState==='playing') {
     runBattleSec += dt;
     drumBuff=Math.max(0,drumBuff-dt);
+    buildWave.barPushCd = Math.max(0, (buildWave.barPushCd || 0) - dt);
+    buildWave.iceSlipCd = Math.max(0, (buildWave.iceSlipCd || 0) - dt);
     for(const ally of supports.values()) ally.update(dt,elapsed);
     if(supports.has('drummer') && activeWolves.length && (drumTime-=dt)<=0) {
       const drummer=supports.get('drummer'); drummer.triggerThrow();
       spawnBurst(drummer.root.position,0xf8b85a,14);
       const drumLv = permanentLevel('drummer');
-      drumBuff=BUILD.drummer.rallyDuration + drumLv * 0.05 + (mastery('drummer')?.45:0) + (drumLv>=10?.35:0);
-      if(useTerminal('drummer')) {
-        for(const wolf of activeWolves) if(!wolf.isElite && wolf.z>-23) pushWolf(wolf,1.05,.31);
+      drumBuff=BUILD.drummer.rallyDuration + drumLv * 0.06 + (mastery('drummer')?.45:0) + (drumLv>=10?.35:0);
+      if(terminal('drummer')) {
+        for(const wolf of activeWolves) if(!wolf.isElite && wolf.z>-23) pushWolf(wolf,1.15,.36);
       }
       drumTime=BUILD.drummer.rallyInterval-training('drummer')*BUILD.drummer.tempoPerLevel;
       if (evolution('drummer','volley')) {
@@ -3771,15 +3799,21 @@ function animateFrame(now) {
       crowTime-=dt;
       peckTime-=dt;
       if(!crow.flying && crowTime<=0 && !magnetLesson){
-        const limit=3+training('crow_scout')+Number(mastery('crow_scout'))+Number(permanentLevel('crow_scout')>=10);
+        const crowLv = permanentLevel('crow_scout');
+        const limit=3+training('crow_scout')+Number(mastery('crow_scout'))+Number(crowLv>=10);
         const gems=loot.gatherForCrow(queuedCrystal||pressedCrystal,limit);
         if(gems.length){
           crow.fly(gems.map(item=>item.pos),index=>{
             const {pos,value}=gems[index];
             if(!loot.collectForCrow(gems[index])) return;
-            const gained = value + BUILD.crow_scout.bonusCrystal;
+            const gained = value + BUILD.crow_scout.bonusCrystal + (crowLv >= 20 ? 1 : 0);
             embers+=gained; embersEarned+=gained; nightPickedCrystals+=gained;
-            feathers+=1+Number(terminal('crow_scout')&&index===gems.length-1&&gems.length===limit);
+            feathers+=1;
+            if (crowLv >= 20 && feathers >= 3) {
+              feathers -= 3;
+              const target = volleyTarget();
+              if (target) burstBuildDamage(target.visual.root.position.clone(), 2.6, 2.2, 'crow_scout', 0xffdf79, false);
+            }
             if(evolution('crow_scout','chorus') && ++buildWave.ravenPickups>=BUILD.crow_scout.cadence) {
               buildWave.ravenPickups=0;
               buildWave.ravenBuff=BUILD.crow_scout.resonanceTime;
@@ -3790,7 +3824,8 @@ function animateFrame(now) {
             sound.playUpgradePick();
             updateHud();
           });
-          crowTime=permanentLevel('crow_scout')>=10?0.6:0.85;
+          const crowSpeedMul = 1 + crowLv * 0.022;
+          crowTime=(crowLv>=10?0.6:0.85)/crowSpeedMul;
         } else crowTime=.12;
       }
       if(peckTime<=0 && activeWolves.length && crowAttack(volleyTarget())) peckTime=2.1/rallyMul;
@@ -3952,8 +3987,9 @@ function animateFrame(now) {
       w.iceSlipped=true; w.frozen=Math.max(w.frozen||0,BUILD.frost_pool.slipTime);
       spawnBurst(root.position,0x9ceeff,9);
     }
-    if (onIce && !w.isElite && useTerminal('frost_pool')) {
-      w.frozen=Math.max(w.frozen||0,.75);
+    if (onIce && !w.isElite && terminal('frost_pool') && buildWave.iceSlipCd <= 0) {
+      buildWave.iceSlipCd = 6;
+      w.frozen=Math.max(w.frozen||0,.85);
       showPopup(w.visual.root.position,'冻住','weakspot');
     }
     if (onIce && evolution('frost_pool','poison')) {
@@ -4055,23 +4091,25 @@ function animateFrame(now) {
         w.state = 'blocked';
         w.blockSource = 'barricade';
         const barLv = permanentLevel('spike_barricade');
-        w.blockTimer = w.type==='breaker'?1.55:BARRICADE_CONFIG.holdDuration + barLv * 0.06 + (mastery('spike_barricade')?.35:0) + (barLv>=10?.18:0);
+        w.blockTimer = w.type==='breaker'?0.95:BARRICADE_CONFIG.holdDuration + barLv * 0.08 + (mastery('spike_barricade')?.35:0) + (barLv>=10?.18:0);
         w.z = BARRICADE_CONFIG.z - 0.85;
         if (spikeBarricade) spikeBarricade.triggerRattle();
-        if (!w.isElite && w.type!=='breaker' && useTerminal('spike_barricade')) {
+        if (!w.isElite && w.type!=='breaker' && terminal('spike_barricade') && buildWave.barPushCd <= 0) {
+          buildWave.barPushCd = 6;
           w.state='run'; w.blockSource=null; w.blockTimer=0;
           w.z-=.12;
           pushWolf(w,1.65,.42);
         }
       } else if (snareTraps && !w.snared && Math.abs(w.z - SNARE_CONFIG.z) < 0.6 && snareTraps.tryTrigger(w.x)) {
+        const snareLv = permanentLevel('snare_traps');
+        const lv20Mul = snareLv >= 20 ? 2 : 1;
         w.snared = true;
         w.state = 'blocked';
         w.blockSource = 'snare';
-        w.blockTimer = SNARE_CONFIG.holdDuration + (permanentLevel('snare_traps')>=10?.42:0);
+        w.blockTimer = (SNARE_CONFIG.holdDuration + snareLv * 0.08 + (snareLv>=10?.42:0)) * lv20Mul;
         w.snarePrimed=evolution('snare_traps','volatile');
         const breakArmor=evolution('snare_traps','break');
-        const terminalBreak=w.type==='armor' && useTerminal('snare_traps');
-        if (breakArmor || terminalBreak) w.armorCracked=BUILD.snare_traps.armorRelease+(terminalBreak?1.6:0);
+        if (breakArmor || (w.type==='armor' && snareLv >= 20)) w.armorCracked=BUILD.snare_traps.armorRelease * lv20Mul;
         const trapDamage=(breakArmor?BUILD.snare_traps.breakDamage:0)+(mastery('snare_traps')?.45:0);
         if (trapDamage && secondaryHit(w,trapDamage,'snare_traps',{armorPierce:true,color:0xe3c3a0})) continue;
         showPopup(new THREE.Vector3(w.x, 1.2, w.z), '被夹住!', 'normal');
@@ -4096,16 +4134,20 @@ function animateFrame(now) {
       w.visual.root.position.set(w.x + Math.sin(elapsed * 18 + i) * 0.05, 0, w.z);
       w.visual.update(dt, 'idle');
       if(w.blockSource==='barricade' && w.type==='breaker') {
-        w.visual.root.rotation.x=0.3*(1-Math.max(0,w.blockTimer)/1.55);
+        w.visual.root.rotation.x=0.3*(1-Math.max(0,w.blockTimer)/0.95);
         if(w.blockTimer<=0 && spikeBarricade && runMods.hasBarricade) {
           const bites=spikeBarricade.bite();
           spawnBurst(w.visual.root.position,0xb08c59,12);
           showPopup(w.visual.root.position,['木桩开裂','拒马倾斜','拒马断裂'][bites-1],'elite');
-          w.blockTimer=1.55;
+          w.blockTimer=0.95;
           if (evolution('spike_barricade','thorns')) secondaryHit(w,BUILD.spike_barricade.biteThorn,'spike_barricade',{color:0xffab69});
+          if (bites < 3 && evolution('spike_barricade','fracture')) {
+            w.state='run'; w.blockSource=null; w.blockTimer=0; w.visual.root.rotation.x=0;
+            pushWolf(w,BUILD.spike_barricade.bitePush,BUILD.spike_barricade.biteStun);
+          }
           if(bites===3) {
+            // 仅当夜失效（不清空已购拒马蓝图），下一夜自动修好归位
             runMods.hasBarricade=false;
-            ownedUpgrades.spike_barricade = 0;
             rubbleTime=1;
             if (evolution('spike_barricade','fracture')) {
               for (const wolf of activeWolves) pushWolf(wolf,BUILD.spike_barricade.fracturePush,BUILD.spike_barricade.fractureStun);
@@ -4163,7 +4205,7 @@ function animateFrame(now) {
   for (let i = allyBolts.length - 1; i >= 0; i--) {
     const b = allyBolts[i];
     b.prevPos.copy(b.pos);
-    b.vel.y += SPEAR_GRAVITY * dt;
+    b.vel.y += (b.gravity ?? SPEAR_GRAVITY) * dt;
     b.pos.addScaledVector(b.vel, dt);
     b.age += dt;
     b.mesh.position.copy(b.pos);
@@ -4181,10 +4223,10 @@ function animateFrame(now) {
         b.hitWolves.add(w);
         if (b.kind === 'frost') {
           const level=training('frost_hunter'), radius=1.6+level*BUILD.frost_hunter.rangePerLevel;
-          const freeze=evolution('frost_hunter','freeze') && buildWave.freeze<=0;
-          if (w.type!=='boss' && useTerminal('frost_hunter')) w.frozen=Math.max(w.frozen||0,BUILD.frost_hunter.freezeTime+.65);
+          const lv20Freeze = terminal('frost_hunter') && (++buildWave.frostShots % 3 === 0);
+          const freeze = lv20Freeze || (evolution('frost_hunter','freeze') && buildWave.freeze<=0);
           if (freeze) {
-            buildWave.freeze=BUILD.frost_hunter.freezeCooldown;
+            if (!lv20Freeze) buildWave.freeze=BUILD.frost_hunter.freezeCooldown;
             shockwaves.push(createFlameShockwave(scene,new THREE.Vector3(w.x,.22,w.z),radius,0x8beaef));
             evolutionImpact(new THREE.Vector3(w.x,.20,w.z),'freeze',radius);
             showPopup(tmpBody,'极寒冻结','weakspot');
@@ -4192,7 +4234,17 @@ function animateFrame(now) {
           const group=[w,...activeWolves.filter(near=>near!==w && Math.hypot(near.x-w.x,near.z-w.z)<=radius).slice(0,2+Number(level===2))];
           for (const near of group) {
             near.slowTimer=Math.max(near.slowTimer,(near===w?3.6:3)+level*BUILD.frost_hunter.slowPerLevel);
-            if (freeze && near.type!=='boss') near.frozen=Math.max(near.frozen||0,BUILD.frost_hunter.freezeTime);
+            if (freeze) {
+              if (near.state === 'howl' || (near.type === 'breaker' && near.state === 'blocked')) {
+                near.state = 'run'; near.blockSource = null; near.blockTimer = 0; near.actionTime = 0;
+              }
+              if (near.type === 'boss') {
+                near.frozen = Math.max(near.frozen || 0, BUILD.frost_hunter.bossStun);
+                subtractWolfHp(near, BUILD.frost_hunter.shatterBonus, 'frost_hunter');
+              } else {
+                near.frozen = Math.max(near.frozen || 0, BUILD.frost_hunter.freezeTime);
+              }
+            }
           }
         }
         w.flashTimer = 0.85;
@@ -4215,7 +4267,7 @@ function animateFrame(now) {
           startWolfDeath(w, b.vel, false);
           activeWolves.splice(j, 1);
           showPopup(tmpBody, isArb ? '重弩击杀' : '冰霜击碎', 'normal');
-          if (isArb && w.type==='armor' && evolution('arbalest','shatter')) {
+          if (isArb && (w.type==='armor' || w.type==='elite' || w.type==='boss') && evolution('arbalest','shatter')) {
             evolutionImpact(tmpBody,'armor',BUILD.arbalest.shatterRadius);
             burstBuildDamage(tmpBody.clone(),BUILD.arbalest.shatterRadius,BUILD.arbalest.shatterDamage,'arbalest',0xe3cead,true);
             updateHud();
@@ -4345,6 +4397,8 @@ function animateFrame(now) {
         });
         const isHeadshot = dmgRes.usedHeadshot;
         subtractWolfHp(w,dmgRes.dmg,'spear');
+        // 狙击瞬蓄：爆头命中（不必击杀）即触发下一矛免蓄
+        if (isHeadshot && !(piercingLesson && piercingLesson.targets.includes(w))) grantSniper(w, s.shot);
 
         if (w.hp <= 0) {
           const practice = piercingLesson && piercingLesson.targets.includes(w);
@@ -4353,11 +4407,11 @@ function animateFrame(now) {
           } else {
             kills++;
             rewardKill(w, isHeadshot, isAir);
+            grantSniper(w, s.shot);
           }
           if (isHeadshot && !practice) {
             headshots++;
             if (headshots >= 5) unlockAchievement('headshot_5');
-            grantSniper(w,s.shot);
           }
           if (isAir) {
             airKills++;

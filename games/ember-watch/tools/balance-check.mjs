@@ -144,11 +144,17 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
   const living = () => list.filter((w) => w.alive && !w.dead);
   const deal = (w, rawDmg, bucket, optsDmg = {}) => {
     if (w.dead || rawDmg <= 0) return false;
-    const rally = drumBuff > 0 && drumFury ? BUILD.drummer.damage : 0;
+    const rally = drumBuff > 0 ? (drumFury ? BUILD.drummer.damage : 0) + lv * 0.006 : 0;
     const brittle = frostBrittle && isSlowed(w) ? BUILD.frost_hunter.brittle : 0;
     const defRes = hasDefRes && isControlled(w) ? BUILD.defense_resonance.damage : 0;
     const spec = ['torch', 'frost', 'arbalest'].includes(bucket) ? masteryBonus : 0;
-    const scaled = rawDmg * (dmgLvMul + spec) * (1 + rally + wealthBonus) * (1 + brittle + defRes);
+    const lv20Dmg = lv >= 20 ? (
+      bucket === 'torch' ? 0.15
+      : (bucket === 'arbalest' && (w.type === 'armor' || w.type === 'boss')) ? 0.20
+      : bucket === 'defense' ? 0.25
+      : 0
+    ) : 0;
+    const scaled = rawDmg * (dmgLvMul + spec + lv20Dmg) * (1 + rally + wealthBonus) * (1 + brittle + defRes);
     const actual = Math.min(w.hp, scaled);
     w.hp -= scaled;
     dmgBy[bucket] = (dmgBy[bucket] || 0) + actual;
@@ -163,7 +169,7 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
     if (w.hp <= 0) {
       w.dead = true;
       w.alive = false;
-      if (bucket === 'arbalest' && w.type === 'armor' && arbShatter && !optsDmg.noCascade) {
+      if (bucket === 'arbalest' && (w.type === 'armor' || w.type === 'elite' || w.type === 'boss') && arbShatter && !optsDmg.noCascade) {
         const near = living().filter((o) => Math.hypot(o.x - w.x, o.z - w.z) <= BUILD.arbalest.shatterRadius).sort((a, b) => b.z - a.z).slice(0, 6);
         for (const o of near) deal(o, BUILD.arbalest.shatterDamage, 'arbalest', { noCascade: true });
       }
@@ -331,7 +337,7 @@ function simulateWave(spawns, loadout, hitRate, opts = {}) {
           if (w.type === 'breaker' && barricadeHp > 0) {
             if (barThorns) deal(w, BUILD.spike_barricade.biteThorn, 'defense', { noCascade: true });
             barricadeHp--;
-            if (!w.dead && barricadeHp > 0) w.blockTimer = 1.55;
+            if (!w.dead && barricadeHp > 0) w.blockTimer = 0.95;
             else if (barricadeHp <= 0) {
               for (const o of living()) {
                 if (o.blockTimer > 0) { o.blockTimer = 0; o.passedBarricade = true; }
@@ -670,7 +676,7 @@ for (const mod of CHALLENGE_MODIFIERS) {
   const noEvo = { torch: true, torchLevel: 2, frost: true, arbalest: true, barricade: true, frostPool: true };
   const tarOnly = { ...noEvo, torchEvo: 'tar' };
   const tarMid = { ...tarOnly, frostLevel: 2, frostEvo: 'brittle', arbalestLevel: 1, drummer: true, drummerEvo: 'fury' };
-  const tarFull = { ...tarMid, arbalestEvo: 'shatter', icefire: true, defenseResonance: true, crystalWar: true, embersHeld: 30 };
+  const tarFull = { ...tarMid, arbalestEvo: 'shatter', icefire: true };
   const r0 = simulateWave(c10, noEvo, 0, { itemLevel: 0 });
   const r1 = simulateWave(c10, tarOnly, 0, { itemLevel: 0 });
   const r2 = simulateWave(c10, tarMid, 0, { itemLevel: 0 });

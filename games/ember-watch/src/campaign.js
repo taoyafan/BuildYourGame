@@ -18,12 +18,15 @@ const tutorial = [
       { delay: 0.0, x: 2.8, type: 'straight', speed: 6.4, needClear: true },
     ];
 
-const runners = t => [wolf(t,-3,'strafe',8.5), wolf(t+1,3,'straight',8.3)];
-const breaker = t => wolf(t,0,'breaker',4.8);
-const armor = (t, extra = {}) => wolf(t, 0, 'armor', 4.5, extra);
-const howl = t => wolf(t,2.4,'howler',4.4);
-const elite = (t,x=0) => wolf(t,x,'elite',5.6);
-const strongPack = t => [...pack(t,0,3), elite(t+1)];
+// 5 列通道：外侧两列（±3.2）绕过拒马，中间三列（-1.6 / 0 / +1.6）归属拒马拦截区
+export const BATTLE_LANES = [-3.2, -1.6, 0, 1.6, 3.2];
+const CENTER_LANES = [-1.6, 0, 1.6];
+const runners = t => [wolf(t, -3.2, 'strafe', 8.5), wolf(t + 1, 3.2, 'straight', 8.3)];
+const breaker = (t, x = 0) => wolf(t, x, 'breaker', 5.6);
+const armor = (t, extra = {}) => wolf(t, extra.x ?? 0, 'armor', 4.5, extra);
+const howl = (t, x = 3.2) => wolf(t, x, 'howler', 4.4);
+const elite = (t, x = 0) => wolf(t, x, 'elite', 5.6);
+const strongPack = t => [...pack(t, 0, 3), elite(t + 1, -1.6)];
 
 export const OUTPOSTS = [
   ['雪原哨站','火把掷手',[
@@ -192,37 +195,37 @@ function createChallengeStage(nightNum, mod) {
   };
 
   // 狼王分路错开入场（1 只居中，2 只左右，3 只左中右）
-  const bossLanes = bossCount === 1 ? [0] : bossCount === 2 ? [-1.8, 1.8] : [-2.2, 0, 2.2];
+  const bossLanes = bossCount === 1 ? [0] : bossCount === 2 ? [-1.6, 1.6] : [-3.2, 0, 3.2];
   for (let i = 0; i < bossCount; i++) {
     spawns.push({ ...wolf(0.5 + i * 2.4, bossLanes[i] || 0, 'boss', 3.4), hp: 26 });
   }
 
-  // 灰狼按 3~4 只小群分批压上，凸显 1 阶群攻清杂节奏
+  // 灰狼按 3~4 只小群分批压上中间 3 列，凸显 1 阶群攻清杂节奏且避免单线遮挡
   if (packCount > 0) {
     const groups = Math.max(3, Math.ceil(packCount / 4));
     let rem = packCount;
     spread(groups, 0.5, duration - 1.2, (t, i) => {
       const n = Math.ceil(rem / (groups - i));
       rem -= n;
-      const side = i % 2 === 0 ? -1.4 : 1.4;
-      spawns.push(...pack(t, side, n, 6.8 + (nightNum >= 6 ? 0.4 : 0)));
+      const lane = CENTER_LANES[i % CENTER_LANES.length];
+      spawns.push(...pack(t, lane, n, 6.8 + (nightNum >= 6 ? 0.4 : 0)));
     });
   }
 
-  // 快狼成对侧翼切入
+  // 快狼成对外侧通道（±3.2）绕过拒马切入
   spread(runPairs, 1.4, duration - 0.6, (t) => spawns.push(...runners(t)));
 
-  // 赤眸狼交错施压
-  spread(eliteCount, 1.0, duration - 0.8, (t, i) => spawns.push(elite(t, i % 2 === 0 ? -1.9 : 1.9)));
+  // 赤眸狼在 5 列间交错施压
+  spread(eliteCount, 1.0, duration - 0.8, (t, i) => spawns.push(elite(t, BATTLE_LANES[(i * 2) % BATTLE_LANES.length])));
 
-  // 披甲兽稳步前压（中后期直行盾阵）
-  spread(armorCount, 1.2, duration - 0.5, (t, i) => spawns.push(armor(t, { crosses: nightNum >= 5 && i > 0 ? 0 : 1 })));
+  // 披甲兽沿中间 3 列错开前压，避免前后死叠遮挡
+  spread(armorCount, 1.2, duration - 0.5, (t, i) => spawns.push(armor(t, { x: CENTER_LANES[i % CENTER_LANES.length], crosses: nightNum >= 5 && i > 0 ? 0 : 1 })));
 
-  // 嚎叫狼伴随中后段狼群
-  spread(howlCount, 2.4, duration - 0.4, (t) => spawns.push(howl(t)));
+  // 嚎叫狼在外侧两列（±3.2）左右轮换呼援
+  spread(howlCount, 2.4, duration - 0.4, (t, i) => spawns.push(howl(t, i % 2 === 0 ? 3.2 : -3.2)));
 
-  // 啃障狼错峰冲击防线
-  spread(breakerCount, 2.8, duration - 1.0, (t) => spawns.push(breaker(t)));
+  // 啃障狼沿中间 3 列冲击拒马（2 只及以上时错开列位、节奏紧凑形成拆障威胁）
+  spread(breakerCount, 2.2, Math.max(4.6, duration - 2.4), (t, i) => spawns.push(breaker(t, CENTER_LANES[(i + 1) % CENTER_LANES.length])));
 
   spawns.sort((a, b) => a.delay - b.delay);
   const crystalBudget = Math.min(26, 15 + nightNum + (rank - 1) * 2);
@@ -270,8 +273,8 @@ export const INTEREST_PER_STEP = 2;
 export const INTEREST_MAX = 10;
 export const CAMP_INTEREST_SUMMARY = `开战时每有 ${INTEREST_STEP} 晶石，过夜多得 ${INTEREST_PER_STEP}，最多 ${INTEREST_MAX}。`;
 export const CAMP_INTEREST_RULE = CAMP_INTEREST_SUMMARY + ' 当晚拾取不计，留到下一夜才算。';
-export function campInterestForBalance(balance) {
-  return Math.min(INTEREST_MAX, Math.floor(balance / INTEREST_STEP) * INTEREST_PER_STEP);
+export function campInterestForBalance(balance, extraCap = 0) {
+  return Math.min(INTEREST_MAX + Math.max(0, extraCap), Math.floor(balance / INTEREST_STEP) * INTEREST_PER_STEP);
 }
 
 // Use the settlement snapshot, since the current balance changes after each purchase.

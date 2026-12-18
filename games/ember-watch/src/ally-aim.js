@@ -5,10 +5,14 @@ export const pounceRate=progress=>progress<.28?.92:1.48;
 export const isFastWolf=wolf=>wolf.type==='strafe'||(wolf.type==='straight'&&wolf.speed>=8.3);
 
 export function wolfLaneX(w,z,at,bypassing=false){
-  if(bypassing) return w.baseX<0?-2.65:2.65;
+  if(bypassing) return w.baseX<0?-2.8:2.8;
   if(!w.strafeAmp) return w.baseX;
   const taper=clamp((-z-2)/26,.35,1);
-  return clamp(w.baseX+Math.sin(at*2.5+w.strafePhase)*w.strafeAmp*taper,-2.5,2.5);
+  const raw=w.baseX+Math.sin(at*2.5+w.strafePhase)*w.strafeAmp*taper;
+  // 外侧快狼（|baseX| >= 2.8）保持在拒马（±1.95）外侧绕行，绝不贴边蹭或撞进拒马
+  if (w.baseX <= -2.8) return clamp(raw, -3.7, -2.35);
+  if (w.baseX >= 2.8) return clamp(raw, 2.35, 3.7);
+  return clamp(raw, -3.7, 3.7);
 }
 
 function future(w,duration,at,iceSlow,insideIce){

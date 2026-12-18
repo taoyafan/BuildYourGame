@@ -6,19 +6,19 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 export const BUILD = {
   spear: { pierceStep:1.0, pierceMax:3.0, pierceExtra:2, forkArea:1.55, instantWindow:5, instantCooldown:2.4 },
   torch_thrower:{ rangePerLevel:.20, tempoPerLevel:.28, burnDmg:.38, burnTick:.65, burnFirstTick:.35, burnTime:2.2, burnZonesMax:2, burnTickCap:3, burnTotalCap:5, blastPush:2.6, blastRadius:.75, blastTargets:2 },
-  frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:1.4, freezeCooldown:3.2, brittle:.45 },
+  frost_hunter:{ rangePerLevel:.32, slowPerLevel:.36, freezeTime:1.4, freezeCooldown:3.2, brittle:.45, bossStun:.6, shatterBonus:1.2 },
   arbalest:{ tempoPerLevel:.16, armorPerLevel:.45, pierceHits:4, shatterDamage:2.2, shatterRadius:3.3 },
   drummer:{ tempoPerLevel:.48, auraPerLevel:.055, damage:.40, rallyDuration:3.4, rallyInterval:5 },
-  collector:{ income:10, perLevel:3, loot:4, lootCap:8, interestRate:.20, interestCap:10 },
+  collector:{ income:10, perLevel:3, loot:4, lootCap:12, interestRate:.20, interestCap:10 },
   crow_scout:{ perLevel:.26, bonusCrystal:2, cadence:4, resonance:.30, resonanceTime:4.0, diveDamage:1.8, divePush:1.4 },
-  spike_barricade:{ thorn:.72, biteThorn:1.25, fracturePush:3.0, fractureStun:1.2 },
+  spike_barricade:{ thorn:.72, biteThorn:1.25, fracturePush:3.0, fractureStun:1.2, bitePush:1.4, biteStun:.5 },
   frost_pool:{ slipTime:.65, poison:.45, poisonInterval:.75 },
   flame_gate:{ echoDamage:1.0, chainDmg:2.0, chainRadius:3.0 },
-  snare_traps:{ armorRelease:3.2, breakDamage:1.2, firstHitBonus:1.0 },
-  icefire:{ damage:2.2, radius:3.4, cooldown:1.1 },
-  spear_assist:{ cooldown:1.8 },
-  defense_resonance:{ damage:.45 },
-  crystal_war:{ step:10, bonus:.05, cap:.30 },
+  snare_traps:{ armorRelease:3.2, breakDamage:1.2, firstHitBonus:.50 },
+  icefire:{ damage:3.0, radius:3.8, cooldown:.9 },
+  spear_assist:{ cooldown:1.1, allies:2 },
+  defense_resonance:{ damage:.65 },
+  crystal_war:{ step:10, bonus:.08, cap:.56 },
 };
 const pct = value => Math.round(value * 100) + '%';
 const early = (id,name,tag,cost,maxStacks,description,unit=id,tier='normal',kind='deploy') =>
@@ -52,16 +52,16 @@ const BASICS = {
 const VARIANTS = {
   spear:[
     ['pierce','穿星递增','满蓄贯穿数 +'+BUILD.spear.pierceExtra+'，每多命中一只伤害额外 +'+BUILD.spear.pierceStep+'；范围标枪也能贯穿。'],
-    ['snipe','狙击瞬蓄','爆头击杀后，'+BUILD.spear.instantWindow+' 秒内下一支矛无需蓄力。']],
+    ['snipe','狙击瞬蓄','爆头命中或单矛击杀任意敌人后，'+BUILD.spear.instantWindow+' 秒内下一支矛无需蓄力。']],
   torch_thrower:[
     ['tar','焦油火海','落点留下 '+BUILD.torch_thrower.burnTime+' 秒燃烧火海，持续灼烧踏入的影狼。'],
     ['blast','震爆火把','大幅扩大爆炸范围并强力震退狼群，可打断嚎叫与啃咬。']],
   frost_hunter:[
-    ['freeze','极寒冻结','每隔数秒，下一枚冰矛短暂冻结命中点附近的狼。'],
+    ['freeze','极寒冻结','每隔数秒冻结命中点附近敌人并打断嚎叫/啃咬，对狼王造成短暂僵直与额外冰伤。'],
     ['brittle','碎冰易伤','减速中的敌人额外承受 '+pct(BUILD.frost_hunter.brittle)+' 伤害。']],
   arbalest:[
-    ['line','穿甲贯箭','弩矢可穿过至多 '+BUILD.arbalest.pierceHits+' 名敌人。'],
-    ['shatter','爆裂弩矢','重弩击破披甲兽时，在附近迸出穿甲破片。']],
+    ['line','穿甲贯箭','重弩高速平射可穿透至多 '+BUILD.arbalest.pierceHits+' 名敌人。'],
+    ['shatter','爆裂弩矢','重弩击破披甲兽、精英或狼王时，在附近迸出穿甲破片。']],
   drummer:[
     ['fury','战意狂潮','鼓舞期间，全队额外造成 '+pct(BUILD.drummer.damage)+' 伤害。'],
     ['volley','齐鸣号令','擂鼓时，在场输出同伴各追加 1 次攻击。']],
@@ -73,7 +73,7 @@ const VARIANTS = {
     ['dive','俯冲收割','优先扑击残血或近身的狼，追加伤害并将其击退。']],
   spike_barricade:[
     ['thorns','灼热倒刺','拦住的敌人脱离时受伤；啃障狼每次啃咬受额外反伤。'],
-    ['fracture','崩裂震退','拒马折断时震退全场普通敌人并短暂打断动作。']],
+    ['fracture','崩裂震退','啃障狼每次啃咬被小幅震退；拒马折断时震退全场并打断动作。']],
   frost_pool:[
     ['slip','冰面滑倒','普通敌人首次踏入霜池时会打滑停顿。'],
     ['poison','刺骨寒毒','影狼在霜池内持续受到冰伤。']],
@@ -82,24 +82,28 @@ const VARIANTS = {
     ['chain','连环引燃','穿门火矛首个击杀引发大范围二次爆炸，每次投矛只触发一回。']],
   snare_traps:[
     ['break','破甲重夹','捕兽夹造成伤害并暂时破掉披甲兽正面减伤。'],
-    ['volatile','诱爆夹','敌人被夹期间首次受击额外承受 '+pct(BUILD.snare_traps.firstHitBonus)+' 伤害。']],
+    ['volatile','诱爆夹','敌人被夹期间承受的所有伤害额外 +'+pct(BUILD.snare_traps.firstHitBonus)+'。']],
 };
 const WEAPON_NAMES = {spear:'标枪',torch_thrower:'火把掷手',frost_hunter:'霜晶猎手',arbalest:'重弩手',drummer:'战鼓手',
   collector:'采集员',crow_scout:'拾晶鸦',spike_barricade:'拒马',frost_pool:'霜池',flame_gate:'烈焰门',snare_traps:'捕兽夹'};
 
 export const SYNERGIES = [
   { id:'icefire', unit:'flame_gate', name:'冰火骤裂', cost:30,
-    condition:'霜晶猎手或霜池 + 火把掷手或烈焰门', desc:'火焰命中减速敌人时溅出额外冰火伤害；有短冷却。',
-    ready:has=>(has('frost_hunter')||has('frost_pool'))&&(has('torch_thrower')||has('flame_gate')) },
+    condition:'冰火单位合计 ≥ 3 件且冰、火各至少 1 件', desc:'火焰命中减速敌人时迸出强力冰火冲击波。',
+    ready:has=>{
+      const ice=['frost_hunter','frost_pool'].filter(has).length;
+      const fire=['torch_thrower','flame_gate'].filter(has).length;
+      return ice>=1 && fire>=1 && ice+fire>=3;
+    } },
   { id:'spear_assist', unit:'spear', name:'标枪协击', cost:30,
-    condition:'场上至少 2 名同伴，至少 1 名会攻击', desc:'满蓄矛命中后，1 名有攻击能力的同伴追击，轮流出手；有短冷却。',
-    ready:has=>ALLY_IDS.filter(has).length>=2 && ['torch_thrower','frost_hunter','arbalest','crow_scout'].some(has) },
+    condition:'震退 + 三连齐射 + 场上至少 2 名攻击同伴', desc:'满蓄矛命中后，至多 2 名攻击同伴立即齐射追击。',
+    ready:has=>has('knockback') && has('triple_volley') && ['torch_thrower','frost_hunter','arbalest','crow_scout'].filter(has).length>=2 },
   { id:'defense_resonance', unit:'spike_barricade', name:'防线共鸣', cost:30,
-    condition:'场上部署至少 2 种防线', desc:'被防线控制或烈焰门灼伤的敌人额外承受 '+pct(BUILD.defense_resonance.damage)+' 伤害。',
-    ready:has=>DEFENSE_IDS.filter(has).length>=2 },
+    condition:'场上部署至少 3 种防线', desc:'被防线控制或烈焰门灼伤的敌人额外承受 '+pct(BUILD.defense_resonance.damage)+' 伤害。',
+    ready:has=>DEFENSE_IDS.filter(has).length>=3 },
   { id:'crystal_war', unit:'collector', name:'以富养战', cost:30,
-    condition:'场上有晶石采集员或拾晶鸦', desc:'每留 '+BUILD.crystal_war.step+' 晶石提高全队 '+pct(BUILD.crystal_war.bonus)+' 伤害，上限 '+pct(BUILD.crystal_war.cap)+'。',
-    ready:has=>has('collector')||has('crow_scout') },
+    condition:'晶石采集员 + 拾晶鸦 + 战鼓手齐聚', desc:'每留 '+BUILD.crystal_war.step+' 晶石提高全队 '+pct(BUILD.crystal_war.bonus)+' 伤害，上限 '+pct(BUILD.crystal_war.cap)+'。',
+    ready:has=>has('collector') && has('crow_scout') && has('drummer') },
 ];
 export const availableSynergies = deployed => SYNERGIES.filter(card=>card.ready(id=>deployed.has(id)));
 const basicIcons={swift_throw:'swift_throw',rapid_pierce:'rapid_pierce',spear_pouch:'spear_pouch',
@@ -510,10 +514,10 @@ export function createSnareTrapsVisual() {
     return false;
   }
 
-  function update(dt) {
+  function update(dt, rearmRate = 1) {
     for (const t of traps) {
       if (!t.ready) {
-        t.cooldown -= dt;
+        t.cooldown -= dt * rearmRate;
         if (t.cooldown <= 0) t.ready = true;
       }
       if (t.snap > 0) t.snap = Math.max(0, t.snap - dt * 3);

@@ -9,12 +9,12 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
  */
 export const OUTPOST_SLOTS = {
   playerEye: new THREE.Vector3(0, 2.9, 6.2),
-  // 同伴沿两侧错开，保留各排纵向距离。
+  // 同伴沿两侧错开，哨台高度调低以开阔视野并让重弩平射可自然贯通整列。
   allies: [
-    new THREE.Vector3(-2.12, 2.72, 0.1),
-    new THREE.Vector3(2.12, 2.72, 0.1),
-    new THREE.Vector3(-2.56, 3.94, -0.7),
-    new THREE.Vector3(2.56, 3.94, -0.7),
+    new THREE.Vector3(-2.12, 1.35, 0.1),
+    new THREE.Vector3(2.12, 1.35, 0.1),
+    new THREE.Vector3(-2.56, 2.05, -0.7),
+    new THREE.Vector3(2.56, 2.05, -0.7),
   ],
   // 未来塔防/防线建造格（木栅栏、拒马、篝火台、箭塔）
   defenses: [
