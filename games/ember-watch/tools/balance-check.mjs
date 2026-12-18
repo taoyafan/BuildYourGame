@@ -679,3 +679,112 @@ for (const mod of CHALLENGE_MODIFIERS) {
   console.log(`${mod.name.padEnd(11, '　')} | 无火海+0.5矛/s 需 ${needLvNoTar.padEnd(5)} | 有焦油火海+0.5矛/s 需 ${needLvTar.padEnd(5)}`);
 }
 console.log('注：所有结论均由 0.1s 真实战斗仿真产出，直接暴露挂机躺平与单卡占比失衡。');
+
+console.log('\n=== 表 7：星辉岛 3 阶整局 10 关蒙特卡洛通关率仿真（120 局真实串联：抽卡+运营+3心跨关+战斗）===');
+function ownedToLoadout(owned, choices, embers) {
+  return {
+    torch: Boolean(owned.torch_thrower),
+    torchLevel: owned.torch_thrower_training || 0,
+    torchEvo: choices.torch_thrower || '',
+    frost: Boolean(owned.frost_hunter),
+    frostLevel: owned.frost_hunter_training || 0,
+    frostEvo: choices.frost_hunter || '',
+    arbalest: Boolean(owned.arbalest),
+    arbalestLevel: owned.arbalest_training || 0,
+    arbalestEvo: choices.arbalest || '',
+    drummer: Boolean(owned.drummer),
+    drummerLevel: owned.drummer_training || 0,
+    drummerEvo: choices.drummer || '',
+    barricade: Boolean(owned.spike_barricade),
+    barricadeEvo: choices.spike_barricade || '',
+    frostPool: Boolean(owned.frost_pool),
+    frostPoolEvo: choices.frost_pool || '',
+    icefire: Boolean(owned.icefire),
+    defenseResonance: Boolean(owned.defense_resonance),
+    crystalWar: Boolean(owned.crystal_war),
+    pouch: owned.spear_pouch || 0,
+    warRally: owned.war_rally || 0,
+    embersHeld: embers,
+  };
+}
+function simulateFullChallengeRun(stages, { itemLevel = 0, hitRate = 0.5, weapon = 'blast', seed = 1 }) {
+  const rng = seedRandom(seed);
+  const party = ['torch_thrower', 'frost_hunter', 'arbalest', 'drummer'];
+  const plans = ['spike_barricade', 'frost_pool', 'flame_gate'];
+  const owned = { [party[0]]: 1, [plans[0]]: 1 };
+  const choices = {};
+  let hp = 3, embers = 0, healBuys = 0, cleared = 0;
+  for (let i = 0; i < stages.length; i++) {
+    const wave = stages[i];
+    const startEmbers = embers;
+    const res = simulateWave(wave.spawns, ownedToLoadout(owned, choices, embers), hitRate, { weapon, itemLevel });
+    hp -= res.leaked;
+    if (hp <= 0) return { won: false, cleared, evoCount: Object.keys(choices).length };
+    cleared++;
+    if (i === stages.length - 1) return { won: true, cleared, evoCount: Object.keys(choices).length };
+
+    const ground = Math.round(expectedGround(wave) * (0.75 + rng() * 0.25));
+    const interest = campInterestForBalance(startEmbers);
+    embers += ground + NIGHT_SALARY + interest;
+
+    // 血量危险时优先在营地买疗伤（与真实玩家一致）
+    while (hp < 3) {
+      const healCost = 10 + healBuys * 5;
+      if (embers >= healCost && (hp === 1 || (hp === 2 && i >= 6))) {
+        embers -= healCost;
+        healBuys++;
+        hp++;
+      } else break;
+    }
+
+    const candidates = () => campCandidates({ owned, choices, party, plans, allowAdvanced: true, late: i >= 7 });
+    let previous = [];
+    let refreshCost = SHOP_REFRESH_BASE;
+    for (let r = 0; r < 2; r++) {
+      const ids = rollCampCards(candidates(), { firstVisits: i < 2, previous, owned, rng });
+      const prio = (c) => c.kind === 'synergy' ? 120 : c.kind === 'evolution' ? 105 : c.kind === 'deploy' ? 75 : c.kind === 'basic' ? 60 : 20;
+      let bought = 0;
+      for (const card of ids.map((id) => CAMP_CARDS.get(id)).sort((a, b) => prio(b) - prio(a))) {
+        if (embers < card.cost) continue;
+        embers -= card.cost;
+        owned[card.id] = (owned[card.id] || 0) + 1;
+        bought++;
+        if (card.kind === 'evolution') {
+          const pref = card.unit === 'torch_thrower' ? 'tar'
+            : card.unit === 'frost_hunter' ? 'brittle'
+            : card.unit === 'drummer' ? 'fury'
+            : card.unit === 'arbalest' ? 'shatter'
+            : card.choices[0].id;
+          choices[card.unit] = card.choices.some((x) => x.id === pref) ? pref : card.choices[0].id;
+        }
+      }
+      if (r > 0 || bought > 0 || embers < refreshCost + 20) break;
+      embers -= refreshCost;
+      refreshCost += 2;
+      previous = ids;
+    }
+  }
+  return { won: true, cleared, evoCount: Object.keys(choices).length };
+}
+console.log('挑战阶              | Lv.0 0手操 | Lv.0 正常手操 | Lv.10 正常手操 | Lv.20 正常手操 | 平均到达关(Lv.0/Lv.20)');
+console.log('--------------------|------------|---------------|----------------|----------------|-----------------------');
+for (const mod of CHALLENGE_MODIFIERS) {
+  const stages = createChallengeStages(mod);
+  const runBatch = (itemLevel, hitRate) => {
+    const N = 120;
+    let wins = 0, sumClear = 0;
+    for (let k = 0; k < N; k++) {
+      const r = simulateFullChallengeRun(stages, { itemLevel, hitRate, seed: (k + 17) * 2654435761 });
+      if (r.won) wins++;
+      sumClear += r.cleared;
+    }
+    return { rate: Math.round((wins / N) * 100) + '%', avg: (sumClear / N).toFixed(1) };
+  };
+  const a = runBatch(0, 0);
+  const b = runBatch(0, 0.5);
+  const c = runBatch(10, 0.5);
+  const d = runBatch(20, 0.5);
+  console.log(
+    `${mod.name.padEnd(11, '　')} | ${a.rate.padStart(10)} | ${b.rate.padStart(13)} | ${c.rate.padStart(14)} | ${d.rate.padStart(14)} | ${b.avg}关 / ${d.avg}关`
+  );
+}
