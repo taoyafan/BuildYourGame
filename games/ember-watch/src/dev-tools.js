@@ -190,8 +190,6 @@ export function setupDevTools({
           <button class="dev-btn" data-check="audit-sniper">审查 · 范围标枪瞬蓄</button>
           <button class="dev-btn" data-check="audit-interest">审查 · 采集员利息上限</button>
           <button class="dev-btn" data-check="audit-links">审查 · 配队联动</button>
-          <button class="dev-btn" data-check="lance-demo">贯甲矛 · 正面破甲</button>
-          <button class="dev-btn" data-check="collector-return">晶石采集员 · 小车归营</button>
         </div>
       </div>
       <div class="dev-sec">
