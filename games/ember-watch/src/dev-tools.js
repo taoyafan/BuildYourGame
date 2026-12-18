@@ -185,6 +185,14 @@ export function setupDevTools({
         <div class="dev-row">
           <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
           <button class="dev-btn" data-check="max">全解锁 · 完整配队与地图</button>
+          <button class="dev-btn" data-check="accept-lanes">待验收 · 五列通道与快狼绕路</button>
+          <button class="dev-btn" data-check="accept-barrier">待验收 · 啃障狼与跨夜拒马</button>
+          <button class="dev-btn" data-check="accept-arbalest-line">待验收 · 四座哨台与重弩贯穿</button>
+          <button class="dev-btn" data-check="accept-arbalest-shatter">待验收 · 重弩爆裂弩矢</button>
+          <button class="dev-btn" data-check="accept-snare">待验收 · 五列捕兽夹与诱爆</button>
+          <button class="dev-btn" data-check="accept-shop">待验收 · 营地二选一与联动</button>
+          <button class="dev-btn" data-check="accept-miner">待验收 · 战地掘金上限</button>
+          <button class="dev-btn" data-check="accept-training">待验收 · 13 件永久升级／Lv.20</button>
           <button class="dev-btn" data-check="audit-hit">审查 · 实战命中与捕兽夹</button>
           <button class="dev-btn" data-check="audit-frost">审查 · 双狼王与霜晶破冰</button>
           <button class="dev-btn" data-check="audit-sniper">审查 · 范围标枪瞬蓄</button>

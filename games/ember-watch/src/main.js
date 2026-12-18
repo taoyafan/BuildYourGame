@@ -3228,6 +3228,18 @@ if (globalThis.__EMBER_DEV__ !== false) {
         if(kind==='audit-interest'){next.weapon='spear';next.party=['collector'];next.frontPlan='';next.blueprints=[];next.itemTraining={collector:20};}
         if(kind==='audit-links'){next.party=['torch_thrower','frost_hunter','arbalest','collector'];next.frontPlan='knockback';next.blueprints=['spike_barricade','frost_pool','flame_gate','triple_volley'];}
       }
+      if(kind.startsWith('accept-')){
+        next.guide='';next.guideQueue=[];next.upgradeGuideDone=true;next.magnetHintDone=true;next.supplyLessonDone=true;
+        next.weapon='spear';next.party=[];next.frontPlan='';next.blueprints=[];next.itemTraining={};
+        if(kind==='accept-lanes'||kind==='accept-barrier'){next.frontPlan='spike_barricade';next.blueprints=['spike_barricade'];}
+        if(kind.startsWith('accept-arbalest'))next.party=['arbalest','collector','drummer','crow_scout'];
+        if(kind==='accept-snare')next.blueprints=['snare_traps'];
+        if(kind==='accept-miner')next.party=['collector'];
+        if(kind==='accept-shop'){
+          next.party=['frost_hunter','torch_thrower','collector','crow_scout'];
+          next.frontPlan='knockback';next.blueprints=['spike_barricade','frost_pool','flame_gate','triple_volley'];
+        }
+      }
       Object.assign(profile, next);
       nextFocus = Math.min(9, profile.cleared);
       if (table && table.active) {
@@ -3298,6 +3310,57 @@ if (globalThis.__EMBER_DEV__ !== false) {
       resetDevScene();
       nextFocus=Math.min(OUTPOSTS.length-1,profile.cleared);
       if(kind==='audit-links'){openMap('pack');return;}
+      if(kind==='accept-training'){openMap('pack');return;}
+      if(kind.startsWith('accept-')){
+        activePost=OUTPOSTS[kind==='accept-lanes'?3:8];WAVES=activePost.nights;
+        if(kind==='accept-barrier'){
+          const practice=(label,spawns)=>({name:label,subtitle:label,kind:'normal',spawns});
+          WAVES=[
+            practice('拒马验收 · 第一夜：击杀最后一只灰狼',[{type:'straight',x:0,startZ:-14,speed:0,delay:0}]),
+            practice('拒马验收 · 第二夜：等啃障狼咬断',[{type:'breaker',x:0,startZ:-15,speed:5.6,delay:0}]),
+            practice('拒马验收 · 第三夜：检查重买后的质变',[{type:'breaker',x:0,startZ:-15,speed:5.6,delay:0}]),
+          ];
+        }
+        if(kind==='accept-snare'){
+          WAVES=[{name:'捕兽夹验收 · 五列到达',kind:'normal',
+            spawns:[-3.2,-1.6,0,1.6,3.2].map((x,i)=>({type:'straight',x,fixedX:x,startZ:-17,speed:5,delay:i*.3}))}];
+        }
+        openBattleTerrain();startRun(kind==='accept-lanes'?4:0);
+        if(kind==='accept-barrier'){
+          runEvolutions.spike_barricade='fracture';
+          // Start from a visibly damaged, still standing barricade. Ordinary camp transition preserves it.
+          spikeBarricade.bite();spikeBarricade.bite();
+          embers=100;embersEarned=100;nightInterestPrincipal=100;
+        }else if(kind.startsWith('accept-arbalest')){
+          applyUpgradeCard('collector',true);applyUpgradeCard('drummer',true);applyUpgradeCard('crow_scout',true);
+          const line=kind==='accept-arbalest-line';
+          runEvolutions.arbalest=line?'line':'shatter';
+          waveSpawnCursor=WAVES[waveIndex].spawns.length;
+          if(line){
+            const x=supports.get('arbalest').root.position.x+.26;
+            for(const z of [-12,-15,-18,-21]) spawnWolf({type:'straight',x,fixedX:x,startZ:z,speed:0});
+          }else{
+            const targets=[spawnWolf({type:'armor',x:0,crosses:0,startZ:-13,speed:0}),
+              spawnWolf({type:'elite',x:.8,startZ:-21,speed:0}),spawnWolf({type:'boss',x:-.8,startZ:-17,speed:0,hp:26})];
+            for(const target of targets) target.hp=1;
+            for(const target of targets)spawnWolf({type:'straight',x:target.x+1.2,startZ:target.z,speed:0});
+          }
+        }else if(kind==='accept-snare'){
+          applyUpgradeCard('snare_traps',true);runEvolutions.snare_traps='volatile';
+        }else if(kind==='accept-shop'){
+          for(const id of ['torch_thrower','collector','crow_scout','spike_barricade','frost_pool','flame_gate','triple_volley','frost_hunter_training','frost_hunter_training','spear_pouch','swift_throw']) applyUpgradeCard(id,true);
+          embers=300;embersEarned=300;nightInterestPrincipal=300;
+          waveSpawnCursor=WAVES[waveIndex].spawns.length;
+        }else if(kind==='accept-miner'){
+          runEvolutions.collector='mine';
+          waveSpawnCursor=WAVES[waveIndex].spawns.length;
+          for(const [i,x] of [-2.4,-.8,.8,2.4].entries()){
+            const target=spawnWolf({type:'elite',x,fixedX:x,startZ:-11-i,speed:0});
+            target.hp=1;
+          }
+        }
+        updateHud();return;
+      }
       if(kind.startsWith('audit-')){
         activePost=OUTPOSTS[8];WAVES=activePost.nights;
         openBattleTerrain();startRun(0);
@@ -3308,14 +3371,13 @@ if (globalThis.__EMBER_DEV__ !== false) {
           spawnWolf({type:'straight',x:0,startZ:-11,speed:0});
           spawnWolf({type:'straight',x:2.8,startZ:-16,speed:0});
         }else if(kind==='audit-frost'){
-          applyUpgradeCard('frost_hunter',true);runEvolutions.frost_hunter='freeze';
+          runEvolutions.frost_hunter='freeze';
           // The closer boss attracts the live ice bolt; the 1 HP boss is only a splash target.
           spawnWolf({type:'boss',x:0,startZ:-17,speed:0,hp:26});
           const neighbor=spawnWolf({type:'boss',x:1.1,startZ:-17.6,speed:0,hp:26});
           neighbor.hp=1;
           syncBossHealth();
         }else if(kind==='audit-interest'){
-          applyUpgradeCard('collector',true);
           embers=120;embersEarned=120;nightInterestPrincipal=120;
           // Empty the test night; the normal camp entry computes and displays interest.
         }
