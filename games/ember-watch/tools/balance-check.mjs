@@ -766,10 +766,9 @@ function simulateFullChallengeRun(stages, { itemLevel = 0, hitRate = 0.5, weapon
   }
   return { won: true, cleared, evoCount: Object.keys(choices).length };
 }
-console.log('挑战阶              | Lv.0 0手操 | Lv.0 正常手操 | Lv.10 正常手操 | Lv.20 正常手操 | 平均到达关(Lv.0/Lv.20)');
+console.log('关卡 / 挑战阶       | Lv.0 0手操 | Lv.0 正常手操 | Lv.10 正常手操 | Lv.20 正常手操 | 平均到达关(Lv.0/Lv.20)');
 console.log('--------------------|------------|---------------|----------------|----------------|-----------------------');
-for (const mod of CHALLENGE_MODIFIERS) {
-  const stages = createChallengeStages(mod);
+for (const [label, stages] of [['主线10 · 狼王巢口', OUTPOSTS[9].nights], ...CHALLENGE_MODIFIERS.map((m) => [m.name, createChallengeStages(m)])]) {
   const runBatch = (itemLevel, hitRate) => {
     const N = 120;
     let wins = 0, sumClear = 0;
@@ -785,6 +784,6 @@ for (const mod of CHALLENGE_MODIFIERS) {
   const c = runBatch(10, 0.5);
   const d = runBatch(20, 0.5);
   console.log(
-    `${mod.name.padEnd(11, '　')} | ${a.rate.padStart(10)} | ${b.rate.padStart(13)} | ${c.rate.padStart(14)} | ${d.rate.padStart(14)} | ${b.avg}关 / ${d.avg}关`
+    `${label.padEnd(11, '　')} | ${a.rate.padStart(10)} | ${b.rate.padStart(13)} | ${c.rate.padStart(14)} | ${d.rate.padStart(14)} | ${b.avg}关 / ${d.avg}关`
   );
 }
