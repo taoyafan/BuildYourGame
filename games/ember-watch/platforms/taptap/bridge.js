@@ -1,3 +1,4 @@
+import { diagnosticErrorCode, noteDiagnostic } from '../../src/diagnostics.js';
 import { createTapTapShareAdapter } from './share.js';
 
 const ignore = () => {};
@@ -7,8 +8,8 @@ function invoke(action, onFailure = ignore) {
   try {
     action();
     return true;
-  } catch {
-    onFailure();
+  } catch(error) {
+    onFailure(error);
     return false;
   }
 }
@@ -36,12 +37,13 @@ export function createTapTapFeatures(sdk, config, shareOptions) {
           const id = info?.achievementId;
           if (pendingAchievements.delete(id)) syncedAchievements.add(id);
         },
-        onAchievementFailure(id) {
+        onAchievementFailure(id, code) {
           pendingAchievements.delete(id);
+          noteDiagnostic('平台成就','同步失败 '+diagnosticErrorCode(code));
         },
       });
       achievementManager = manager;
-    });
+    }, error=>noteDiagnostic('平台成就','初始化失败 '+diagnosticErrorCode(error)));
     return achievementManager;
   }
 
@@ -56,7 +58,7 @@ export function createTapTapFeatures(sdk, config, shareOptions) {
         if (!manager) return;
         pendingAchievements.add(nativeId);
         invoke(() => manager.unlockAchievement({ achievementId: nativeId }),
-          () => pendingAchievements.delete(nativeId));
+          error => { pendingAchievements.delete(nativeId); noteDiagnostic('平台成就','同步失败 '+diagnosticErrorCode(error)); });
       }
     },
     resultShareAction(onFailure = ignore) {

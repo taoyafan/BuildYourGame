@@ -1,3 +1,4 @@
+import { noteDiagnostic } from './diagnostics.js';
 import { loadContainerData, saveContainerData, hasFollowFeature } from './platform.js';
 
 const STORAGE_KEY = 'ember_watch_profile_v1';
@@ -60,13 +61,13 @@ export function setAchievementUnlockListener(cb) {
 function saveProfile() {
   if(realProfile) return;
   if (hasFollowFeature()) return saveContainerData(STORAGE_KEY, profile);
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch { noteDiagnostic('存档','写入成就档失败'); }
 }
 
 export async function initProfile() {
   const res = await loadContainerData(STORAGE_KEY);
   if (!hasFollowFeature()) {
-    try { res.data = JSON.parse(localStorage.getItem(STORAGE_KEY)); res.available = true; } catch {}
+    try { res.data = JSON.parse(localStorage.getItem(STORAGE_KEY)); res.available = true; } catch { noteDiagnostic('存档','读取成就档失败'); }
   }
   if (res.available && res.data && typeof res.data === 'object') {
     const saved = res.data;

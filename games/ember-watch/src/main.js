@@ -1,3 +1,4 @@
+import { diagnosticsEnabled, setDiagnosticsEnabled, noteDiagnostic, readDiagnostics } from './diagnostics.js';
 import { captureFinisher, frameFinisher } from './finisher-camera.js';
 import { stationWatcher } from './watchers.js';
 import { interceptAllyShot, isFastWolf, POUNCE_HIT_Z, pounceRate, wolfLaneX } from './ally-aim.js';
@@ -3070,14 +3071,14 @@ const SETTINGS_STORAGE_KEY = 'ember_watch_settings_1';
 function saveUserSettings() {
   if(isDevSandbox()) return;
   const payload = { muted: Boolean(sound.muted), musicOff:sound.musicOff, haptics: isHapticsEnabled() };
-  try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload)); } catch {}
+  try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload)); } catch { noteDiagnostic('设置','保存失败'); }
   saveContainerData(SETTINGS_STORAGE_KEY, payload);
 }
 
 let settingsLoaded=false;
 async function initUserSettings() {
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)); } catch {}
+  try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)); } catch { noteDiagnostic('设置','读取失败'); }
   const remote = await loadContainerData(SETTINGS_STORAGE_KEY);
   if (remote && remote.data && typeof remote.data === 'object') saved = remote.data;
   if (saved) {
@@ -3091,9 +3092,26 @@ async function initUserSettings() {
 
 const elSettingsModal = document.getElementById('settings-modal');
 let settingsOrigin = null;
+const elDiagList=document.getElementById('settings-diagnostics-list');
+const elDiagPanel=document.getElementById('settings-diagnostics-panel');
+const elDiagView=document.getElementById('settings-diagnostics-view');
+const elSettingsList=elSettingsModal.querySelector('.settings-list');
+function showDiagnosticLog(show) {
+  elDiagPanel.hidden=!show;
+  elSettingsList.hidden=show;
+  if (!show) return;
+  elDiagList.replaceChildren();
+  const lines=readDiagnostics();
+  for(const line of lines.length?lines:['日志为空。开启后遇到的错误会记录在这里。']){
+    const entry=document.createElement('p');
+    entry.textContent=line;
+    elDiagList.appendChild(entry);
+  }
+}
 function syncSettingsPanel() {
   if (PLATFORM_ID === 'taptap') document.getElementById('settings-haptic-row').hidden = !supportsHaptics();
-  for (const [name, enabled] of [['sound', !sound.muted], ['music', !sound.musicOff], ['haptic', isHapticsEnabled()]]) {
+  elDiagView.hidden=!diagnosticsEnabled();
+  for (const [name, enabled] of [['sound', !sound.muted], ['music', !sound.musicOff], ['haptic', isHapticsEnabled()], ['diagnostics',diagnosticsEnabled()]]) {
     document.getElementById('settings-' + name + '-state').textContent = enabled ? '已开启' : '已关闭';
   }
 }
@@ -3116,6 +3134,7 @@ function closeSettings() {
     gameState = settingsOrigin;
   }
   settingsOrigin = null;
+  showDiagnosticLog(false);
 }
 function toggleSoundSetting() {
   sound.muted = !sound.muted;
@@ -3144,6 +3163,11 @@ document.getElementById('settings-music-row').addEventListener('click',()=>{
 window.addEventListener('pointerdown',()=>sound.unlock(),true);
 document.getElementById('settings-sound-row').addEventListener('click', toggleSoundSetting);
 document.getElementById('settings-haptic-row').addEventListener('click', toggleHapticSetting);
+document.getElementById('settings-diagnostics-row').addEventListener('click',()=>{
+  setDiagnosticsEnabled(!diagnosticsEnabled()); syncSettingsPanel();
+});
+elDiagView.addEventListener('click',()=>showDiagnosticLog(diagnosticsEnabled()));
+document.getElementById('settings-diagnostics-back').addEventListener('click',()=>showDiagnosticLog(false));
 
 if (globalThis.__EMBER_DEV__ !== false) {
   let realProfileBackup = null;
@@ -3449,6 +3473,7 @@ function reportRuntimeError(error, phase='运行') {
   const key=phase+':'+detail;
   if(key!==lastReportKey){
     lastReportKey=key;
+    noteDiagnostic('运行',['脚本','异步操作','恢复画面'].includes(phase)?phase:'画面帧');
     console.error(phase,error);
   }
   if(globalThis.__EMBER_DEV__!==true || runtimeBanner) return;
@@ -3503,6 +3528,7 @@ document.addEventListener('visibilitychange', () => {
 });
 renderer.domElement.addEventListener('webglcontextlost', e=>{
   e.preventDefault();
+  noteDiagnostic('运行','图形上下文丢失');
   contextLost=true;sound.score.stop();resetAimGesture();stopLoop();
 });
 renderer.domElement.addEventListener('webglcontextrestored', ()=>{

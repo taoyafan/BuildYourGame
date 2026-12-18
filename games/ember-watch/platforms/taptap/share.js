@@ -1,3 +1,4 @@
+import { diagnosticErrorCode, noteDiagnostic } from '../../src/diagnostics.js';
 import { canClaimDailyShareGift } from '../../src/expedition.js';
 
 const ignore = () => {};
@@ -19,11 +20,15 @@ const SHARE_SOURCES = new Map([
 ]);
 
 function openShareboard(sdk, templateId, sceneParam, { opened, failed = ignore } = {}) {
+  const onFail=error=>{
+    if (!/:cancel(?:\b|$)/.test(shareMessage(error))) noteDiagnostic('分享','打开面板失败 '+diagnosticErrorCode(error));
+    failed(error);
+  };
   try {
-    sdk.showShareboard({ templateId, sceneParam, success: opened, fail: failed });
+    sdk.showShareboard({ templateId, sceneParam, success: opened, fail: onFail });
     return true;
   } catch (error) {
-    failed(error);
+    onFail(error);
     return false;
   }
 }
@@ -98,6 +103,7 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
   function failReward(attempt, result) {
     if (!cancelReward(attempt)) return;
     const cancelled = /:cancel(?:\b|$)/.test(shareMessage(result));
+    if (!cancelled) noteDiagnostic('分享','分享结果未确认 '+diagnosticErrorCode(result));
     attempt.feedback(cancelled ? '已取消分享，今日奖励仍可领取' :
       'TapTap 未确认分享成功' + errorCode(result) + '，未扣今日次数', '可重试');
   }
@@ -189,7 +195,10 @@ export function createTapTapShareAdapter(sdk, config, { isShareBlocked = () => f
           if (attempt === activeReward) feedback('TapTap 未确认打开面板；没弹出时可重试', '未确认 · 可重试');
         }, 5000);
         attempt.timeout = setTimeout(() => {
-          if (cancelReward(attempt)) feedback('TapTap 未回传分享结果，未扣今日次数；可重试', '未确认 · 可重试');
+          if (cancelReward(attempt)) {
+            noteDiagnostic('分享','分享结果超时');
+            feedback('TapTap 未回传分享结果，未扣今日次数；可重试', '未确认 · 可重试');
+          }
         }, 120000);
         activeReward = attempt;
         return openShareboard(sdk, rewardTemplate, REWARD_SCENE, {

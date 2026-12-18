@@ -110,6 +110,15 @@
             </div>
           </div>
         </div>
+        <div class="setting-row" id="settings-diagnostics-row">
+          <div class="setting-text"><strong>诊断日志</strong><small id="settings-diagnostics-state">已关闭</small></div>
+        </div>
+        <button id="settings-diagnostics-view" type="button" hidden>查看日志</button>
+      </div>
+      <div id="settings-diagnostics-panel" hidden>
+        <p>只保留本次运行的最近 24 条。关闭即清空，不自动发送。</p>
+        <div id="settings-diagnostics-list"></div>
+        <button id="settings-diagnostics-back" type="button">返回设置</button>
       </div>
       <div class="settings-version">微光守望 · 版本 <span id="settings-version"></span></div>
     </div>

@@ -1,3 +1,4 @@
+import { noteDiagnostic } from './diagnostics.js';
 import { loadContainerData, saveContainerData } from './platform.js';
 import { getChallengeTier, CHALLENGE_MAX_TIER } from './campaign.js';
 import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel, trainingCostTo } from './item-training.js';
@@ -225,7 +226,7 @@ function appendAlly(p, id) {
 }
 export async function loadExpedition() {
   let local;
-  try { local=JSON.parse(localStorage.getItem(KEY)); } catch {}
+  try { local=JSON.parse(localStorage.getItem(KEY)); } catch { noteDiagnostic('存档','读取局外存档失败'); }
   const remote=await loadContainerData(KEY);
   const saved=remote.data;
   const data=(saved && (!local || saved.updated>=local.updated) ? saved : local)||{};
@@ -259,7 +260,7 @@ export function saveExpedition(p) {
   if (devSandbox) return;
   p.updated=Date.now();
   const snapshot=JSON.parse(JSON.stringify(p));
-  try { localStorage.setItem(KEY,JSON.stringify(snapshot)); } catch {}
+  try { localStorage.setItem(KEY,JSON.stringify(snapshot)); } catch { noteDiagnostic('存档','写入局外存档失败'); }
   pending=pending.catch(()=>false).then(()=>saveContainerData(KEY,snapshot));
 }
 function grantFinalBlueprint(p) {
@@ -481,7 +482,7 @@ export function saveRunCheckpoint(data) {
   if (devSandbox) return;
   try {
     localStorage.setItem(RUN_CHECKPOINT_KEY, JSON.stringify({ ...data, savedAt: Date.now() }));
-  } catch {}
+  } catch { noteDiagnostic('存档','写入本局断点失败'); }
 }
 
 export function loadRunCheckpoint() {
@@ -493,11 +494,12 @@ export function loadRunCheckpoint() {
     if (!data || typeof data !== 'object' || typeof data.waveIndex !== 'number') return null;
     return data;
   } catch {
+    noteDiagnostic('存档','读取本局断点失败');
     return null;
   }
 }
 
 export function clearRunCheckpoint() {
   if (devSandbox) return;
-  try { localStorage.removeItem(RUN_CHECKPOINT_KEY); } catch {}
+  try { localStorage.removeItem(RUN_CHECKPOINT_KEY); } catch { noteDiagnostic('存档','清除本局断点失败'); }
 }

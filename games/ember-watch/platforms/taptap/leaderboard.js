@@ -1,18 +1,38 @@
+import { diagnosticErrorCode, noteDiagnostic } from '../../src/diagnostics.js';
 const periods = ['all', 'week', 'month'];
 const keys = ['progress', 'achievements', 'challenge', 'duration', 'stars'];
 const ignore = () => {};
 const idString = value => typeof value === 'string' ? value.trim() : '';
-const notAvailable = { status:'unavailable', message:'这个榜单暂未开放' };
+const unavailable = { status:'unavailable', message:'游戏内暂时无法读取该榜单' };
+const readError = { status:'error', message:'榜单暂时无法读取，请稍后重试' };
+const rollover = { status:'error', message:'榜单正在换期，请稍后重试' };
+const STALE_PERIOD=500000;
+const PAGE_SIZE=100;
+const codeOf=error=>Number(error?.errno ?? error?.errCode ?? error?.code ?? error);
+const tokenOf=result=>idString(result?.leaderboard?.period?.periodToken);
+const belongsTo=(result,id)=>!result?.leaderboard?.id || result.leaderboard.id===id;
+function successShape(result) {
+  if (typeof result==='string') return '文本';
+  if (Array.isArray(result)) return '数组';
+  if (!result || typeof result!=='object') return '空值';
+  if (Array.isArray(result.data?.scores)) return '数据在 data';
+  if (Array.isArray(result.result?.scores)) return '数据在 result';
+  return '对象无列表';
+}
+function periodEnded(token) {
+  const match=/^(\d{10})-(\d{10})$/.exec(token);
+  return Boolean(match && Number(match[1])<Number(match[2]) && Date.now()>=1000*(Number(match[2])+1));
+}
 
 function request(manager, method, params) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(reject, 8000);
+    const timer = setTimeout(()=>reject({rankFailure:'无回调'}),8000);
     const done = callback => value => { clearTimeout(timer); callback(value); };
     const onFailure = done(reject);
     try {
       manager[method]({ ...params, callback:{ onSuccess:done(resolve), onFailure } });
-    } catch {
-      onFailure();
+    } catch(error) {
+      onFailure({rankFailure:'调用异常', errno:codeOf(error)});
     }
   });
 }
@@ -28,12 +48,14 @@ function rankLabel(entry) {
   return Number.isSafeInteger(entry?.rank) && entry.rank > 0 ? String(entry.rank) : '';
 }
 
-function decodeList(entries) {
+function decodeList(entries,seenPlayers=new Set()) {
   const rows = [];
   for (const entry of entries) {
     const rankDisplay = rankLabel(entry);
     const score = scoreValue(entry);
-    if (rankDisplay && score !== null) {
+    const playerId=idString(entry?.user?.openid);
+    if (rankDisplay && score !== null && (!playerId || !seenPlayers.has(playerId))) {
+      if (playerId) seenPlayers.add(playerId);
       rows.push({ rankDisplay, score, nickname:typeof entry.user?.name === 'string' ? entry.user.name : '' });
     }
   }
@@ -78,39 +100,66 @@ export function createTapTapLeaderboards(sdk, config) {
     async fetchBoard(board, period) {
       const leaderboardId = getId(board, period);
       const api = getManager();
-      if (!leaderboardId || typeof api?.loadLeaderboardScores !== 'function') return notAvailable;
-      const params = { leaderboardId, collection:'public' };
-      try {
-        const first = await request(api, 'loadLeaderboardScores', { ...params, maxSize:50 });
-        if (!Array.isArray(first?.scores)) throw new Error('Invalid score list');
-        const periodToken = idString(first.leaderboard?.period?.periodToken);
-        // Only show a rotating board if the response identifies its period. Pin both reads to it.
-        if (period === 'all' ? periodToken : !periodToken) return notAvailable;
-        const withinPeriod = periodToken ? { ...params, periodToken } : params;
-        const mine = typeof api.loadCurrentPlayerLeaderboardScore === 'function'
-          ? request(api, 'loadCurrentPlayerLeaderboardScore', withinPeriod)
-            .then(result => idString(result?.leaderboard?.period?.periodToken) === periodToken
-              || !result?.leaderboard?.period ? decodeMine(result) : { status:'UNAVAILABLE' },
-            () => ({ status:'UNAVAILABLE' }))
-          : { status:'UNAVAILABLE' };
-
-        const list = decodeList(first.scores.slice(0, 50));
-        const continuationToken = idString(first.nextContinuationToken);
-        if (first.isTruncated && continuationToken) {
-          try {
-            const next = await request(api, 'loadLeaderboardScores',
-              { ...withinPeriod, continuationToken, maxSize:50 });
-            if (Array.isArray(next?.scores) &&
-                idString(next.leaderboard?.period?.periodToken) === periodToken) {
-              list.push(...decodeList(next.scores.slice(0, 50)));
-            }
-          } catch { /* Keep the real first page if the second isn't available. */ }
-        }
-        return { status:'ok', list, mine:await mine };
-      } catch (code) {
-        return { status:'error', message:Number(code) === 500000
-          ? '榜单已换期，请重新打开' : '榜单暂时无法读取，请稍后重试' };
+      if (!leaderboardId || typeof api?.loadLeaderboardScores !== 'function') {
+        noteDiagnostic('排行榜','缺少读取接口');
+        return unavailable;
       }
+      const params = { leaderboardId, collection:'public' };
+      const rotating = period !== 'all';
+      const report = (fault,fallback=readError)=>{
+        noteDiagnostic('排行榜',fault);
+        return fallback;
+      };
+      for (let attempt=0;attempt<2;attempt++) {
+        try {
+          // No historical token: ask TapTap for the selected board's current page.
+          const first=await request(api,'loadLeaderboardScores',{...params,maxSize:PAGE_SIZE});
+          if (!Array.isArray(first?.scores)) return report('回包不符（'+successShape(first)+'）');
+          if (!belongsTo(first,leaderboardId)) return report('回包榜单不符');
+          const periodToken=tokenOf(first);
+          // TapTap's real H5 host supplies a period object for permanent boards too.
+          // The selected permanent board is determined by its verified ID, not absence of this optional field.
+          if (rotating && periodEnded(periodToken)) throw STALE_PERIOD;
+          const seenPlayers=new Set();
+          const list=decodeList(first.scores.slice(0,PAGE_SIZE),seenPlayers);
+          // A valid first response to the current-board request does not require metadata.
+          // Without a token, don't mix it with my score or a subsequent page from another request.
+          if (rotating && !periodToken) return {status:'ok',list,mine:{status:'UNAVAILABLE'}};
+          // The official API uses no historical token when asking a permanent board.
+          const pinned=rotating && periodToken ? {...params,periodToken} : params;
+          const readPinned=async (method,extra={})=>{
+            const res=await request(api,method,{...pinned,...extra});
+            if (!belongsTo(res,leaderboardId)) return null;
+            const echo=tokenOf(res);
+            if (rotating && echo && echo!==periodToken) throw STALE_PERIOD;
+            if (!rotating && echo && periodToken && echo!==periodToken) return null;
+            return res;
+          };
+          const optional=(promise, kind)=>promise.catch(error=>{
+            if (codeOf(error)===STALE_PERIOD) throw error;
+            noteDiagnostic('排行榜',kind+' '+diagnosticErrorCode(error));
+            return null;
+          });
+          const cursor=idString(first.nextContinuationToken);
+          const canPage=first.isTruncated && cursor && list.length<PAGE_SIZE;
+          const [mine,next]=await Promise.all([
+            typeof api.loadCurrentPlayerLeaderboardScore==='function'
+              ? optional(readPinned('loadCurrentPlayerLeaderboardScore'),'个人排名失败') : null,
+            canPage ? optional(readPinned('loadLeaderboardScores',{
+              continuationToken:cursor,maxSize:PAGE_SIZE-list.length,
+            }),'分页失败') : null,
+          ]);
+          if (rotating && periodEnded(periodToken)) throw STALE_PERIOD;
+          if (Array.isArray(next?.scores)) {
+            list.push(...decodeList(next.scores,seenPlayers).slice(0,PAGE_SIZE-list.length));
+          }
+          return {status:'ok', list, mine:mine ? decodeMine(mine) : {status:'UNAVAILABLE'}};
+        } catch(error) {
+          if (codeOf(error)!==STALE_PERIOD) return report(error?.rankFailure || ('接口拒绝 '+diagnosticErrorCode(error)));
+          if (attempt) return report('反复换期 500000',rollover);
+        }
+      }
+      return rollover;
     },
     submitScores(values, selectedPeriods = periods) {
       const scores = [];
@@ -127,8 +176,8 @@ export function createTapTapLeaderboards(sdk, config) {
       if (typeof api?.submitScores !== 'function') return;
       for (let i = 0; i < scores.length; i += 5) {
         try {
-          api.submitScores({ scores:scores.slice(i, i + 5), callback:{ onSuccess:ignore, onFailure:ignore } });
-        } catch { /* Scores never block the game or get replayed into a later period. */ }
+          api.submitScores({ scores:scores.slice(i, i + 5), callback:{ onSuccess:ignore, onFailure:error=>noteDiagnostic('排行榜','上报失败 '+diagnosticErrorCode(error)) } });
+        } catch(error) { noteDiagnostic('排行榜','上报失败 '+diagnosticErrorCode(error)); }
       }
     },
   };
