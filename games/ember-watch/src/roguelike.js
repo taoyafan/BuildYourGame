@@ -18,7 +18,7 @@ export const BUILD = {
   icefire:{ damage:3.0, radius:3.8, cooldown:.9 },
   spear_assist:{ cooldown:1.1, allies:2 },
   defense_resonance:{ damage:.65 },
-  crystal_war:{ step:10, bonus:.08, cap:.56 },
+  crystal_war:{ step:10, bonus:.10, cap:.50 },
 };
 const pct = value => Math.round(value * 100) + '%';
 const early = (id,name,tag,cost,maxStacks,description,unit=id,tier='normal',kind='deploy') =>
