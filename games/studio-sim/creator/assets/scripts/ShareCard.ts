@@ -110,8 +110,8 @@ export function drawShareCard(card: ShareCard): string | null {
   try { return canvas.toDataURL('image/png'); } catch { return null; }
 }
 
-// The work preview fills the top of a 5:4 WeChat forward card. The share title repeats the actual
-// achievement from the game, and export failure falls back to the packaged studio image in Wechat.ts.
+// The current office artwork or work preview fills the top of a 5:4 WeChat forward card.
+// When the picture is unavailable, WeChat supplies its default share thumbnail.
 const FORWARD_WIDTH = 1080;
 const FORWARD_HEIGHT = 864;
 

@@ -187,7 +187,12 @@ export class StudioApp extends Component {
     // The storage warning stays until dismissed (no timer), so it is not lost while the player is still
     // reading the opening screen; normal notices still expire on their own.
     if (this.storageIssue) this.render();
-    void platform.services().then(services => {
+    void platform.services(() => ({
+      company: this.state.company,
+      headline: '开一家自己的游戏工作室',
+      detail: '',
+      picture: this.sharePicture()
+    })).then(services => {
       if (!this.isValid) return;
       this.services = services;
       void this.syncRankings();

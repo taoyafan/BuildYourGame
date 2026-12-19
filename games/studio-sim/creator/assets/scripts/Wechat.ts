@@ -1,21 +1,19 @@
 import type { StudioServices, StudioShare } from './Platform';
 import { drawForwardCard } from './ShareCard';
+import type { ShareCard } from './ShareCard';
 
-// A packaged 5:4 gameplay image is always available, including before the art resources have loaded.
-const STUDIO_IMAGE = 'studio-share.jpg';
 const STUDIO_HEADLINE = '开一家自己的游戏工作室';
 
-export function createWechatServices(wx: any): Promise<StudioServices> {
-  const options = (headline = STUDIO_HEADLINE, imageUrl = STUDIO_IMAGE) => ({
-    title: headline + '｜造游工坊',
-    imageUrl
-  });
+export function createWechatServices(wx: any, studioCard: () => ShareCard): Promise<StudioServices> {
+  const options = (card: ShareCard, headline = STUDIO_HEADLINE) => {
+    const imageUrl = drawForwardCard(card);
+    const title = headline + '｜造游工坊';
+    return imageUrl ? { title, imageUrl } : { title };
+  };
   const share: StudioShare = {
     async share(card, title) {
-      // Published books supply an RGBA work preview. Office moments use the representative studio image.
-      const workImage = card.picture?.kind === 'rgba' ? drawForwardCard(card) : null;
       try {
-        wx.shareAppMessage(options(title || STUDIO_HEADLINE, workImage || STUDIO_IMAGE));
+        wx.shareAppMessage(options(card, title || STUDIO_HEADLINE));
       } catch {
         throw new Error('转发未调起');
       }
@@ -23,7 +21,7 @@ export function createWechatServices(wx: any): Promise<StudioServices> {
   };
   try {
     wx.showShareMenu({ withShareTicket: false });
-    wx.onShareAppMessage(() => options());
+    wx.onShareAppMessage(() => options(studioCard()));
   } catch { /* older base libraries may not expose the share menu */ }
   return Promise.resolve({ rankings: null, share, achievements: null });
 }

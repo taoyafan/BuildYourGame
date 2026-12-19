@@ -55,7 +55,7 @@ export interface StudioServices {
 }
 
 export const platform = {
-  services: (): Promise<StudioServices> => host.wx ? createWechatServices(host.wx) : createXiaohongshuServices(host.xhs),
+  services: (studioCard: () => ShareCard): Promise<StudioServices> => host.wx ? createWechatServices(host.wx, studioCard) : createXiaohongshuServices(host.xhs),
   // True on the mini program (wx/tt), where the native capsule sits on top of the canvas and the
   // layout has to leave room for it. Web builds are only constrained by the notch safe area.
   get mini(): boolean { return !!api; },
