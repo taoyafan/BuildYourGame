@@ -50,11 +50,51 @@ function crystalLesson(g,view,crystal,now) {
 export function createBattleEffects(layer) {
   const popups = [];
   let banner = null, toast = null, previous = '';
+  function expire(now){
+    for(let i=popups.length-1;i>=0;i--)if(popups[i].until<=now)popups.splice(i,1);
+  }
+  function priority(text,kind){
+    if(/打断|破甲|弱点命中|空中绝杀|一矛[0-9]+杀|多杀/.test(text))return 4;
+    if(/正在呼援|啃咬|拒马断裂|援军抵达/.test(text))return 3;
+    if(kind==='headshot'||kind==='pierce'||kind==='air'||kind==='weakspot')return 2;
+    return 1;
+  }
+  function popup(x,y,text,kind,intensity=0,shotTag=null){
+    if(shotTag){
+      const old=popups.findIndex(p=>p.shotTag===shotTag);
+      if(old>=0)popups.splice(old,1);
+    }
+    const now=performance.now();expire(now);
+    const rank=priority(text,kind);
+    const bucket=text.replace(/^(拾晶鸦 )?\+[0-9]+(?: 晶石)?$/,'$1晶石').replace(/^一矛[0-9]+杀!?$/,'一矛多杀');
+    const similar=popups.find(p=>p.bucket===bucket&&now-p.start<190&&Math.abs(p.x-x)<95&&Math.abs(p.y-y)<32);
+    if(similar){
+      if(bucket==='一矛多杀')similar.text=text;
+      else if(text.match(/\+[0-9]+/)&&similar.text.match(/\+[0-9]+/)&&bucket.includes('晶石')){
+        const total=Number(similar.text.match(/\+([0-9]+)/)[1])+Number(text.match(/\+([0-9]+)/)[1]);
+        similar.text=text.replace(/\+[0-9]+/,'+'+total);
+      } else {
+        similar.count++;
+        similar.text=similar.base+' ×'+similar.count;
+      }
+      return 'merged';
+    }
+    const nearby=popups.filter(p=>Math.abs(p.x-x)<Math.min(126,16+8*Math.max(text.length,p.text.length))&&Math.abs(p.y-y)<33);
+    const budget=4;
+    const candidates=nearby.length?nearby:(popups.length>=budget?popups:[]);
+    if(candidates.length){
+      const victim=candidates.slice().sort((a,b)=>a.rank-b.rank||a.start-b.start)[0];
+      if(rank<=victim.rank)return 'suppressed';
+      popups.splice(popups.indexOf(victim),1);
+    }
+    popups.push({x,y,text,base:text,count:1,bucket,kind,rank,intensity,shotTag,start:now,until:now+750});
+    return candidates.length?'replaced':'shown';
+  }
   function paint(view, state, now, hudBottom) {
     const { width, height, top } = view;
     if (banner && banner.until <= now) banner = null;
     if (toast && toast.until <= now) toast = null;
-    while (popups.length && popups[0].until <= now) popups.shift();
+    expire(now);
     const { tutorial, crystal, intel, bars, flash } = state;
     const animated = state.combo>=2 || tutorial || popups.length || bars.length || crystal || flash;
     const key = [width, height, view.ratio, view.bottom, top, hudBottom, banner?.title, toast?.title, intel].join('|');
@@ -141,6 +181,6 @@ export function createBattleEffects(layer) {
     clear() { previous = ''; popups.length = 0; banner = null; layer.visible(false); },
     showBanner(title, sub) { banner = { title, sub, until: performance.now() + 3200 }; },
     toast(title) { toast = { title, until: performance.now() + 2600 }; },
-    popup(x, y, text, kind, intensity=0) { popups.push({ x, y, text, kind, intensity, until: performance.now() + 750 }); },
+    popup,
   };
 }

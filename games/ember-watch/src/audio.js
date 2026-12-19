@@ -1,7 +1,8 @@
 /**
- * 纯 Web Audio API 程序化音效（零外部音频文件）
+ * Web Audio 音效，矛命中采用轻量的实录短拟音。
  */
 import { createScore } from './score.js';
+import { FOLEY_HITS,FOLEY_SAMPLE_RATE } from './impact-foley.js';
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -31,11 +32,11 @@ class SoundEngine {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
     // 呼啸破风声（带通滤波白噪）
-    const dur = isCharged ? 0.28 : 0.22;
+    const dur = isCharged ? 0.21 : 0.145;
     const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < data.length; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.sin((i / data.length) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * Math.min(1,i/(data.length*.07))*Math.pow(1-i/data.length,2);
     }
     const noise = this.ctx.createBufferSource();
     noise.buffer = buf;
@@ -101,8 +102,100 @@ class SoundEngine {
     return buf;
   }
 
-  playHit(isHeadshot, isKill, combo = 1, subtle = false) {
+  _bodyFoleyBuffer(key) {
+    this._foleyHits??={};
+    if(!this._foleyHits[key]){
+      const hex=FOLEY_HITS[key], buffer=this.ctx.createBuffer(1,hex.length/2,FOLEY_SAMPLE_RATE);
+      const channel=buffer.getChannelData(0);
+      for(let i=0;i<channel.length;i++) channel[i]=(parseInt(hex.slice(i*2,i*2+2),16)-128)/128;
+      this._foleyHits[key]=buffer;
+    }
+    return this._foleyHits[key];
+  }
+
+  _allyImpactBus(){
+    if(!this._allyImpact){
+      this._allyImpact=this.ctx.createGain();
+      this._allyImpact.gain.value=.52;
+      this._allyImpact.connect(this.ctx.destination);
+    }
+    return this._allyImpact;
+  }
+
+  _foregroundImpact(){
+    const t=this.ctx.currentTime, g=this._allyImpactBus().gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(.14,t);
+    g.setValueAtTime(.14,t+.055);
+    g.linearRampToValueAtTime(.52,t+.16);
+  }
+
+  playSpearBodyHit(force=false,type='straight',quiet=false) {
+    if(this.muted||!this.ctx)return;
+    const c=this.ctx,t=c.currentTime;
+    const latch=quiet?'_quietHitUntil':'_playerHitUntil';
+    if(t<(this[latch]||0))return;
+    this[latch]=t+(quiet?.13:.05);
+    if(!quiet)this._foregroundImpact();
+    const heavy=['armor','breaker','alpha','boss'].includes(type);
+    const key=quiet?(heavy?'heavy':'compact'):'spear';
+    const src=c.createBufferSource(), gain=c.createGain(),filter=c.createBiquadFilter();
+    src.buffer=this._bodyFoleyBuffer(key);
+    src.playbackRate.value=(quiet?(heavy?.89:type==='strafe'?1.10:1):1)*(0.98+Math.random()*.04);
+    gain.gain.value=quiet?.31:(force?.70:.62);
+    filter.type='highpass';filter.frequency.value=115;
+    src.connect(filter).connect(gain).connect(quiet?this._allyImpactBus():c.destination);
+    src.start(t);
+
+  }
+
+  _playBreakImpact(armor) {
+    if(this.muted||!this.ctx)return;
+    const c=this.ctx,t=c.currentTime,key=armor?'_weakBreakUntil':'_interruptUntil';
+    if(t<(this[key]||0))return;
+    this[key]=t+.15;
+    this._foregroundImpact();
+    const bus=c.createGain();bus.gain.value=.88;bus.connect(c.destination);
+    // Shared recorded body hit, kept in a range audible on phone speakers.
+    const strike=c.createBufferSource(), body=c.createBiquadFilter(), bg=c.createGain();
+    strike.buffer=this._bodyFoleyBuffer('heavy');strike.playbackRate.value=armor?.93:1.07;
+    body.type='bandpass';body.frequency.value=590;body.Q.value=.56;bg.gain.value=.83;
+    strike.connect(body).connect(bg).connect(bus);strike.start(t+.012);
+
+    // Dry fracture instead of a rising electronic chord. Armor gets a second small chip.
+    const crack=(offset,hz,volume,rate)=>{
+      const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain();
+      src.buffer=this._getCrackBuffer();src.playbackRate.value=rate;
+      f.type='bandpass';f.frequency.value=hz;f.Q.value=.84;g.gain.value=volume;
+      src.connect(f).connect(g).connect(bus);src.start(t+offset);
+    };
+    crack(0,armor?2200:1470,armor?.79:.70,1.12);
+    if(armor)crack(.024,3650,.36,1.72);
+    else crack(.017,870,.34,.77);
+    strike.onended=()=>setTimeout(()=>bus.disconnect(),50);
+  }
+
+  playInterrupt(){this._playBreakImpact(false);}
+
+  playNightFinish() {
+    if(this.muted||!this.ctx)return;
+    const c=this.ctx,t=c.currentTime;
+    if(t<(this._nightFinishUntil||0))return;
+    this._nightFinishUntil=t+.16;
+    const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain();
+    src.buffer=this._getCrackBuffer();
+    f.type='bandpass';f.frequency.value=550;f.Q.value=.8;g.gain.value=.15;
+    src.connect(f).connect(g).connect(c.destination);src.start(t);
+    const body=c.createOscillator(), tail=c.createGain();
+    body.frequency.setValueAtTime(150,t);body.frequency.exponentialRampToValueAtTime(70,t+.10);
+    tail.gain.setValueAtTime(.001,t);tail.gain.linearRampToValueAtTime(.13,t+.006);
+    tail.gain.exponentialRampToValueAtTime(.001,t+.11);
+    body.connect(tail).connect(c.destination);body.start(t);body.stop(t+.12);
+  }
+
+  playOnlinePlayerHit(isHeadshot, isKill, combo = 1, subtle = false) {
     if (this.muted || !this.ctx) return;
+    this._foregroundImpact();
     const now = this.ctx.currentTime;
     const step = Math.min(6, Math.max(0, combo - 1));
     const comboMul = Math.pow(1.06, step);
@@ -267,7 +360,7 @@ class SoundEngine {
     osc.stop(now + 0.19);
   }
 
-  playFlameBoom() {
+  playFlameBoom(ally=false) {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -278,13 +371,14 @@ class SoundEngine {
     g.gain.setValueAtTime(0.36, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
     osc.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(ally?this._allyImpactBus():this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.38);
   }
 
-  playArmorClang() {
+  playArmorClang(ally=false) {
     if (this.muted || !this.ctx) return;
+    if(!ally)this._foregroundImpact();
     const now = this.ctx.currentTime;
     // 不谐和双频金属泛音，清脆“铛！”打铁声
     [1380, 2090].forEach((f, idx) => {
@@ -296,42 +390,13 @@ class SoundEngine {
       g.gain.setValueAtTime(idx === 0 ? 0.22 : 0.14, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
       osc.connect(g);
-      g.connect(this.ctx.destination);
+      g.connect(ally?this._allyImpactBus():this.ctx.destination);
       osc.start(now);
       osc.stop(now + 0.19);
     });
   }
 
-  playWeakspotBreak() {
-    if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    // 沉实低频贯入 + 高亮破防双音
-    const sub = this.ctx.createOscillator();
-    const sg = this.ctx.createGain();
-    sub.type = 'triangle';
-    sub.frequency.setValueAtTime(240, now);
-    sub.frequency.exponentialRampToValueAtTime(42, now + 0.19);
-    sg.gain.setValueAtTime(0.38, now);
-    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-    sub.connect(sg);
-    sg.connect(this.ctx.destination);
-    sub.start(now);
-    sub.stop(now + 0.22);
-
-    [740, 1110, 1480].forEach((f, idx) => {
-      const o = this.ctx.createOscillator();
-      const og = this.ctx.createGain();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(f, now + idx * 0.02);
-      o.frequency.exponentialRampToValueAtTime(f * 1.18, now + idx * 0.02 + 0.18);
-      og.gain.setValueAtTime(0.14, now + idx * 0.02);
-      og.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.02 + 0.2);
-      o.connect(og);
-      og.connect(this.ctx.destination);
-      o.start(now + idx * 0.02);
-      o.stop(now + idx * 0.02 + 0.21);
-    });
-  }
+  playWeakspotBreak(){this._playBreakImpact(true);}
 
   playWolfHowl() {
     if (this.muted || !this.ctx) return;

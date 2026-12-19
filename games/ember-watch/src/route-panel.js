@@ -265,7 +265,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
   };
   let trainingShowAll = false, trainingFlash = '', detailTab = 'training';
   function openBuildDetails(id, keepFlash = false) {
-    if (!keepFlash) { trainingShowAll = false; trainingFlash = ''; detailTab='training'; }
+    if (!keepFlash) { trainingShowAll = false; trainingFlash = ''; }
     const info=getBuildInfo(id);
     if (!info) return;
     const unit=info.evolution.unit;
@@ -324,14 +324,18 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         }
       } : null,
     } : null;
+    const needsTrainingGuide=Boolean(upgrade && !p.guide && !p.upgradeGuideDone);
     modal.buildDiagram={
       unit, icon:id, role:roleLabels[id],
       condition:unit==='spear'?'营地累计买 2 次标枪基础强化解锁进阶':info.basic.length?'营地专属强化升至 2 级解锁进阶':'营地部署后即可刷出进阶',
       upgrades:info.basic.map(card=>({title:card.name,detail:card.desc(0),icon:card.icon})),
       training:upgrade,
-      detailTab:upgrade?detailTab:'camp',
-      switchTab:(tab)=>{detailTab=tab;openBuildDetails(id,true);},
-      trainingGuide:upgrade && !p.guide && !p.upgradeGuideDone ? {
+      detailTab:upgrade?(needsTrainingGuide?'training':detailTab):'camp',
+      switchTab:(tab)=>{
+        if(!upgrade||needsTrainingGuide||(tab!=='training'&&tab!=='camp'))return;
+        detailTab=tab;openBuildDetails(id,true);
+      },
+      trainingGuide:needsTrainingGuide ? {
         done:()=>{
           p.upgradeGuideDone=true;
           saveExpedition(p);
@@ -790,7 +794,8 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         if (!res) return false;
         if (mode === 'daily') {
           delete recruitTab.dataset.dot;
-          delete pullRow.firstElementChild.dataset.dot;
+          const freeButton=pullRow.querySelector('.free');
+          if(freeButton)delete freeButton.dataset.dot;
         }
         unlockAchievement('first_recruit');
         syncGlobalGold();
@@ -819,7 +824,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       recBox.querySelector('.recruit-pity').dataset.progress =
         String(poolStatus.allOwned ? 1 : Math.min(1, (p.recruitPity || 0) / RECRUIT_PITY));
 
-      // 首抽免费；招募券可单抽或九券十连。
+      // 每日首次免费十连；招募券可单抽或九券十连。
       const pullRow = element(recBox, 'div', '', 'gacha-pull-row');
       pullRow.dataset.guide = 'recruit-pulls';
       const paidPull=(count,cost,action,cls)=>{
@@ -830,13 +835,13 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
           btn.setAttribute('aria-label',`消耗 ${cost} 张招募券，${count}`);
         }
       };
+      paidPull('1抽',RECRUIT_SINGLE_COST,'ticket1','gacha-pull-btn');
       if (!drawn) {
-        const free = button(pullRow, '今日免费 1 抽', () => runRecruit('daily'), 'gacha-pull-btn free');
+        const free = button(pullRow, '免费10连抽', () => runRecruit('daily'), 'gacha-pull-btn main-ten free');
         free.dataset.dot = 'true';
       } else {
-        paidPull('1抽',RECRUIT_SINGLE_COST,'ticket1','gacha-pull-btn');
+        paidPull('10连抽',RECRUIT_TEN_COST,'ticket10','gacha-pull-btn main-ten');
       }
-      paidPull('10连抽',RECRUIT_TEN_COST,'ticket10','gacha-pull-btn main-ten');
 
       // 福利 10 连抽大号入口（关注粉丝礼 / 每日首帖）
       const bonusRow = element(recBox, 'div', '', 'gacha-bonus-row');

@@ -3,7 +3,7 @@ import { triggerHaptic } from './platform.js';
 import { ITEM_NAMES } from './expedition.js';
 import { box, coinAt, coinPaint, gradient, iconAt, sans } from './canvas-art.js';
 
-const chargeMs = 650;
+const chargeMs = 420;
 const tau = Math.PI * 2;
 const clamp = t => Math.max(0, Math.min(t, 1));
 
@@ -11,7 +11,7 @@ const clamp = t => Math.max(0, Math.min(t, 1));
 export function startRecruitReveal(stage, result, onDone) {
   const ids = result.newItems;
   const rare = ids.length > 0;
-  const duration = rare ? 2250 : 1350;
+  const duration = rare ? (ids.length>1 ? 2290 : 1540) : 580;
   const start = performance.now();
   let frame, closed = false, revealed = false;
   stage.recruitFx = { ids, start, total:result.totalGold };
@@ -63,10 +63,10 @@ function sparkle(g,x,y,r) {
 // Draw directly in the panel's device-scaled coordinate space.
 export function drawRecruitReveal(g,fx,x,y,w,h,now) {
   const t=now-fx.start, charge=clamp(t/chargeMs), shown=t>=chargeMs;
-  const burst=clamp((t-chargeMs)/820), rare=fx.ids.length>0;
+  const burst=clamp((t-chargeMs)/950), rare=fx.ids.length>0;
   const eased=1-Math.pow(1-burst,3);
   const cx=x+w/2, cy=y+h/2-(rare ? 9 : 0);
-  const r=Math.min(h*.47,w*.42);
+  const r=Math.min(h*.46,w*.55);
   g.save();
   g.beginPath(); g.rect(x,y,w,h); g.clip();
   const glow=g.createRadialGradient(cx,cy,0,cx,cy,r*1.2);
@@ -107,9 +107,25 @@ export function drawRecruitReveal(g,fx,x,y,w,h,now) {
     const pop=clamp((t-chargeMs)/420);
     const scale=1+2.7*(pop-1)**3+1.7*(pop-1)**2;
     g.font='700 14px '+sans; g.fillStyle='#ffe6a1';
-    g.fillText('✦  传说降临  ✦',cx,y+17);
-    fx.ids.forEach((id,i)=>{
-      const mid=cx+(i-(fx.ids.length-1)/2)*Math.min(w*.45,138);
+    g.fillText('✦  传说降临  ✦',cx,Math.max(y+17,cy-115));
+    const chosen=fx.ids.length>1&&t-chargeMs>=830?1:0;
+    fx.ids.slice(chosen,chosen+1).forEach(id=>{
+      const mid=cx, power=clamp((t-chargeMs-chosen*830)/290);
+      g.globalAlpha=.4+.6*power;
+      g.save();g.translate(mid,cy);
+      if(id==='crow_scout'){
+        g.strokeStyle='#ffbb61';g.lineWidth=2;
+        for(const dir of [-1,1]){
+          g.beginPath();g.moveTo(dir*18,8);
+          g.quadraticCurveTo(dir*(46+35*power),-26,dir*(53+66*power),-42);g.stroke();
+        }
+      }else if(id==='triple_volley'){
+        for(let i=-1;i<=1;i++) {
+          g.save();g.translate(i*(35+35*power),0);g.rotate(i*.22-.62);
+          g.fillStyle='#ffe19a';g.fillRect(-1.5,-37,3,74);sparkle(g,0,-40,6);g.restore();
+        }
+      }
+      g.restore();
       g.save(); g.translate(mid,cy); g.scale(scale,scale);
       g.shadowColor='#ffae2a'; g.shadowBlur=12+6*Math.sin(t/170);
       box(g,-41,-41,82,82,41,gradient(g,-41,82,'#985017','#3b200c'),'#ffdc7c');

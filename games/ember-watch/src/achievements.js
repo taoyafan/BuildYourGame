@@ -1,7 +1,8 @@
+import {devSaveKey} from './dev-save-case.js';
 import { noteDiagnostic } from './diagnostics.js';
 import { loadContainerData, saveContainerData, hasFollowFeature } from './platform.js';
 
-const STORAGE_KEY = 'ember_watch_profile_v1';
+const STORAGE_KEY = devSaveKey('ember_watch_profile_v1');
 const PROFILE_SCHEMA = 2;
 
 // 已发布的成就 ID 只增不删

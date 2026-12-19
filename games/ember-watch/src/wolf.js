@@ -687,6 +687,10 @@ export function createProceduralWolf(options = {}) {
       eyeMat.emissiveIntensity = isRealistic ? 1.1 : 3.2;
     }
 
+    const style=hitArmor?[-.31,.30,.13]:hitStyle;
+    if(hitAmount>0)bChest.rotation.x+=hitAmount*style[0];
+    bNeck.rotation.z=hitAmount*hitDir*style[1];
+    headGroup.rotation.y=hitAmount*hitDir*style[2];
     // 暗影粒子向后飘散
     if (!isRealistic) {
       const arr = wispGeo.attributes.position.array;
@@ -703,6 +707,15 @@ export function createProceduralWolf(options = {}) {
     }
   }
 
+  let hitAmount=0, hitDir=1, hitArmor=false, hitStyle=[.40,.43,.24];
+  const reactions={
+    straight:[.44,.40,.24],strafe:[.28,.63,.37],elite:[.53,.37,.19],
+    breaker:[.64,.20,.12],howler:[-.36,.43,.28],armor:[.30,.37,.20],
+    alpha:[.36,.29,.15],boss:[.26,.22,.12],
+  };
+  function hitPose(amount,dir,armor=false,species='straight'){
+    hitAmount=amount;hitDir=dir;hitArmor=armor;hitStyle=reactions[species]||reactions.straight;
+  }
   function setFlash(amount) {
     const v = Math.max(0, Math.min(1, amount));
     bodyMat.emissive.setHex(0xffffff);
@@ -754,6 +767,7 @@ export function createProceduralWolf(options = {}) {
     scaleFactor: isElite ? 1.22 : 1.0,
     update,
     setFlash,
+    hitPose,
     getHitCenters,
     getBodyChain,
   };

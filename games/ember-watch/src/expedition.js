@@ -1,16 +1,17 @@
-import { noteDiagnostic } from './diagnostics.js';
+import {devSaveCase,devSaveKey} from './dev-save-case.js';
+import { noteDiagnostic, noteBootSave } from './diagnostics.js';
 import { loadContainerData, saveContainerData } from './platform.js';
 import { getChallengeTier, CHALLENGE_MAX_TIER } from './campaign.js';
 import { TRAINING_IDS, TRAINING_PRICES, legacyRefund, trainingLevel, trainingCostTo } from './item-training.js';
 
-const KEY = 'ember_watch_expedition_1';
-const RUN_CHECKPOINT_KEY = 'ember_watch_run_checkpoint_1';
+const KEY = devSaveKey('ember_watch_expedition_1');
+const RUN_CHECKPOINT_KEY = devSaveKey('ember_watch_run_checkpoint_1');
 export const ARMORY_PRICE = 5;
 export const SUPPLY_PRICES = {drummer:5,flame_gate:7};
 const LEGACY_SNARE_GOLD_PRICE = 5;
 export const RECRUIT_POOL = ['crow_scout', 'triple_volley'];
-export const RECRUIT_PITY = 20;
-export const RECRUIT_BASE_RATE = .06;
+export const RECRUIT_PITY = 50;
+export const RECRUIT_BASE_RATE = .002;
 export const RECRUIT_SINGLE_COST = 1;
 export const RECRUIT_TEN_COST = 9;
 const FOCUS_ODDS=.7;
@@ -224,12 +225,108 @@ function appendAlly(p, id) {
   if (!id || !availableItems(p).allies.includes(id) || p.party.includes(id)) return;
   putInFreeSlot(p.party,id,slotCount(p));
 }
+export class ExpeditionReadError extends Error {
+  constructor(readOnlyCleared=null) {
+    super('存档读取未确认');
+    this.readOnlyCleared=readOnlyCleared;
+  }
+}
+const KNOWN=KEY+'_known_progress';
+const LEGACY_ACTIVE=KEY+'_active_v2';
+const OLD_PAUSE_MARK=KEY+'_backup_paused_v1';
+let currentTapKey=null,currentTapBytes=null;
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const validTapSave=p=>Number.isInteger(p?.cleared)&&p.cleared>=0&&p.cleared<=10;
+function markKnown(p) {
+  if(globalThis.__EMBER_TAPTAP__===true&&validTapSave(p)&&(p.cleared>0||p.gold>0||p.tickets>0||
+    p.battleSeconds>0||p.armory?.length||p.supplyOwned?.length)){
+    try{localStorage.setItem(KNOWN,'1');}catch{}
+  }
+}
+function readLocal(key=KEY) {
+  let raw;
+  try { raw=localStorage.getItem(key); }
+  catch { return {state:'read-error'}; }
+  if(raw===null)return {state:'missing',raw};
+  try{
+    const data=JSON.parse(raw);
+    if(validTapSave(data))return {data,raw,state:'valid'};
+  }catch{}
+  return {state:'invalid',raw};
+}
+function readTapCurrent(){
+  // A private older build may have explicitly selected this record. Keep
+  // honoring it as the sole current save instead of rolling its players back.
+  const legacy=readLocal(LEGACY_ACTIVE);
+  if(legacy.state!=='missing')return {...legacy,key:LEGACY_ACTIVE};
+  return {...readLocal(KEY),key:KEY};
+}
+function openTapCurrent(local,attempt) {
+  currentTapKey=local.key;
+  currentTapBytes=local.raw;
+  noteBootSave('已读到存档',performance.now(),'attempt '+attempt+' · web valid');
+  return local.data;
+}
+async function loadTapExpeditionData() {
+  currentTapKey=null; currentTapBytes=null;
+  let detail='',sawUncertainPrimary=false;
+  const pauses=[0,160,400,850];
+  for(let i=0;i<pauses.length;i++){
+    if(pauses[i])await delay(pauses[i]);
+    const local=readTapCurrent(), attempt=i+1;
+    if(local.state==='valid')return openTapCurrent(local,attempt);
+    detail='attempt '+attempt+' · web '+local.state;
+    if(local.state!=='missing'){sawUncertainPrimary=true;continue;}
+    let hasHistory;
+    try{hasHistory=localStorage.getItem(KNOWN)!==null||localStorage.getItem(OLD_PAUSE_MARK)!==null;}
+    catch{sawUncertainPrimary=true;continue;}
+    if(hasHistory||sawUncertainPrimary){detail+=' · 曾有存档或读取未确认';continue;}
+    // Read old files only when the main record is absent. Any historical
+    // copy is evidence this may not be a new player, never a save to launch.
+    const native=await loadContainerData(KEY);
+    const again=readTapCurrent();
+    if(again.state==='valid')return openTapCurrent(again,attempt);
+    detail+=' · 旧记录检查 '+(native?.detail||'不可用');
+    if(again.state!=='missing'){sawUncertainPrimary=true;continue;}
+    if(native?.data!=null){sawUncertainPrimary=true;detail+=' · 有旧记录，不创建新档';continue;}
+    if(i===pauses.length-1&&native?.ok&&!native.inaccessible&&!native.blocked){
+      currentTapKey=KEY;currentTapBytes=null;
+      noteBootSave('未找到存档',performance.now(),detail);
+      return {};
+    }
+  }
+  noteBootSave('启动读档未确认',performance.now(),detail);
+  throw new ExpeditionReadError();
+}
+function reportTapWriteFailure(reason){
+  noteDiagnostic('存档','当前进度未能保存 · '+reason);
+  if(typeof window!=='undefined')window.dispatchEvent(new Event('ember:primary-save-failed'));
+}
+function saveTapCurrent(p) {
+  if(!currentTapKey){reportTapWriteFailure('主档未确认');return false;}
+  try {
+    if(localStorage.getItem(currentTapKey)!==currentTapBytes){
+      reportTapWriteFailure('主档已变动，未覆盖');return false;
+    }
+    const updated=Date.now(), raw=JSON.stringify({...p,updated});
+    localStorage.setItem(currentTapKey,raw);
+    if(localStorage.getItem(currentTapKey)!==raw){
+      reportTapWriteFailure('写入后读回不一致');return false;
+    }
+    currentTapBytes=raw; p.updated=updated; markKnown(p);
+    return true;
+  } catch {
+    reportTapWriteFailure('本地写入或确认失败');return false;
+  }
+}
 export async function loadExpedition() {
-  let local;
-  try { local=JSON.parse(localStorage.getItem(KEY)); } catch { noteDiagnostic('存档','读取局外存档失败'); }
-  const remote=await loadContainerData(KEY);
-  const saved=remote.data;
-  const data=(saved && (!local || saved.updated>=local.updated) ? saved : local)||{};
+  let data;
+  if(globalThis.__EMBER_TAPTAP__===true) data=await loadTapExpeditionData();
+  else {
+    const {data:local}=readLocal();
+    const saved=(await loadContainerData(KEY)).data;
+    data=(saved && (!local || saved.updated>=local.updated) ? saved : local)||{};
+  }
   const legacyFinish=Number(data.cleared)>=10 && data.finalBlueprintV1!==true;
   // The old final reward was implicit in the cleared count, not in the owned list.
   const profile=normalize(legacyFinish ? {...data,supplyOwned:[...(Array.isArray(data.supplyOwned)?data.supplyOwned:[]),'drummer']} : data);
@@ -238,7 +335,7 @@ export async function loadExpedition() {
 }
 let devSandbox = false;
 export function setDevSandbox(enabled) { devSandbox = Boolean(enabled); }
-export function isDevSandbox() { return devSandbox; }
+export function isDevSandbox() { return devSandbox || !!devSaveCase; }
 export function makeDevPreset(kind) {
   if (kind !== 'max') return normalize({});
   return normalize({
@@ -258,9 +355,11 @@ export function makeDevPreset(kind) {
 let pending = Promise.resolve();
 export function saveExpedition(p) {
   if (devSandbox) return;
+  if(globalThis.__EMBER_TAPTAP__===true)return saveTapCurrent(p);
   p.updated=Date.now();
   const snapshot=JSON.parse(JSON.stringify(p));
-  try { localStorage.setItem(KEY,JSON.stringify(snapshot)); } catch { noteDiagnostic('存档','写入局外存档失败'); }
+  try {localStorage.setItem(KEY,JSON.stringify(snapshot));}
+  catch {noteDiagnostic('存档','写入局外存档失败');}
   pending=pending.catch(()=>false).then(()=>saveContainerData(KEY,snapshot));
 }
 function grantFinalBlueprint(p) {
@@ -407,7 +506,7 @@ export function doRecruit(p, mode = 'daily') {
   if (mode === 'daily') {
     if (p.lastDraw === today) return null;
     p.lastDraw = today;
-    count = 1;
+    count = 10;
   } else if (mode === 'ticket1') {
     if (poolStatus.allOwned || p.tickets < RECRUIT_SINGLE_COST) return null;
     p.tickets -= RECRUIT_SINGLE_COST;
@@ -435,7 +534,7 @@ export function doRecruit(p, mode = 'daily') {
   for (let i = 0; i < count; i++) {
     const missing = RECRUIT_POOL.filter(id => !p.supplyOwned.includes(id));
     const guaranteed=p.recruitPity + 1 >= RECRUIT_PITY;
-    const hit=missing.length>0 && (guaranteed || Math.random()<RECRUIT_BASE_RATE);
+    const hit=missing.length>0 && (guaranteed || Math.random()<Math.min(1,RECRUIT_BASE_RATE+Math.max(0,p.recruitPity+1-40)*.02));
     if (hit) {
       const focus=missing.includes(p.recruitFocus)?p.recruitFocus:'';
       const picked=focus?(guaranteed || Math.random()<FOCUS_ODDS?focus:missing.find(id=>id!==focus)||focus):

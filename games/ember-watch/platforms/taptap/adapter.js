@@ -1,3 +1,5 @@
+import {devSaveCase,devSaveKey,devSaveSdk} from '../../src/dev-save-case.js';
+import {createNativeSaves} from './native-save.js';
 import { gameInsets } from '../../src/viewport.js';
 import { createTapTapFeatures } from './bridge.js';
 import { createTapTapLeaderboards } from './leaderboard.js';
@@ -68,8 +70,9 @@ export function supportsHaptics() {
   return Boolean(typeof sdk?.vibrateShort === 'function' || (sdk && typeof navigator.vibrate === 'function'));
 }
 
-export async function loadContainerData() { return { ok: false, data: null }; }
-export async function saveContainerData() { return false; }
+const nativeSaves=createNativeSaves(devSaveCase?devSaveSdk:tapSdk,devSaveKey('ember_watch_expedition_1'));
+export const loadContainerData=nativeSaves.load;
+export const saveContainerData=nativeSaves.save;
 export async function submitRankScore() { return false; }
 export async function fetchRankBoard() { return { ok: false, list: [], mine: null }; }
 
@@ -81,6 +84,7 @@ export async function shareToComment() { return { ok: false, reason: 'unsupporte
 export async function preparePosterAlbumSave() { return null; }
 
 export function createPlatformServices({ isShareBlocked, openPoster } = {}) {
+  if(devSaveCase)return {};
   const sdk = tapSdk();
   const config = globalThis.__EMBER_TAPTAP_CONFIG__;
   const tapTap = createTapTapFeatures(sdk, config, { isShareBlocked, openPoster });

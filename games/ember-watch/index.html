@@ -116,7 +116,7 @@
         <button id="settings-diagnostics-view" type="button" hidden>查看日志</button>
       </div>
       <div id="settings-diagnostics-panel" hidden>
-        <p>只保留本次运行的最近 24 条。关闭即清空，不自动发送。</p>
+        <p>普通错误只记本次运行；TapTap 最近 8 次启动读档留在本机。关闭即清空，不自动发送。</p>
         <div id="settings-diagnostics-list"></div>
         <button id="settings-diagnostics-back" type="button">返回设置</button>
       </div>
@@ -124,6 +124,20 @@
     </div>
   </div>
 
+  <section id="diagnostics-text-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="diagnostics-text-title"
+    style="position:fixed;z-index:150;inset:0;background:#091419d9;color:#f6e5bd;padding:max(72px,var(--safe-top,0px)) 18px max(16px,var(--safe-bottom,0px));box-sizing:border-box;overflow:auto;touch-action:auto">
+    <div style="max-width:520px;margin:auto;background:#13242b;padding:16px;border:1px solid #6e674f;border-radius:14px">
+      <h2 id="diagnostics-text-title" style="font-size:19px;margin:0 0 8px">诊断日志</h2>
+      <p style="font-size:13px;margin:0 0 12px">仅保存在本机。不会自动发送。</p>
+      <textarea id="diagnostics-copy-text" readonly aria-label="可选择的诊断日志" spellcheck="false"
+        style="display:block;width:100%;height:min(46vh,340px);min-height:100px;box-sizing:border-box;background:#09171e;color:#f2ede5;border:1px solid #47636a;border-radius:8px;padding:10px;font:16px/1.45 monospace;resize:none;user-select:text;-webkit-user-select:text;touch-action:pan-y;white-space:pre-wrap;overflow-wrap:anywhere"></textarea>
+      <p id="diagnostics-copy-status" role="status" style="min-height:1.5em;margin:7px 0;font-size:13px"></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="diagnostics-copy" type="button" style="min-height:44px;padding:6px 14px">复制日志</button>
+        <button id="diagnostics-copy-back" type="button" style="min-height:44px;padding:6px 14px">返回设置</button>
+      </div>
+    </div>
+  </section>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

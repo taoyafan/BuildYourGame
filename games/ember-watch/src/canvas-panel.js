@@ -1326,7 +1326,7 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
           supplyLandscape(g,left,cursor,inner,h,true);
         } else if (row.stage) {
           if (row.fx) {
-            drawRecruitReveal(g,row.fx,left,cursor,inner,h,performance.now());
+            if (!row.fx.ids.length) drawRecruitReveal(g,row.fx,left,cursor,inner,h,performance.now());
             animation=requestAnimationFrame(paint);
           } else {
             const legendary=ITEM_RARITY[row.icon]==='legendary';
@@ -1494,6 +1494,15 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       });
     }
     if (model.guide) paintGuide(model.guide);
+    const legendary=model.rows?.find(row=>row.fx?.ids?.length);
+    if(legendary){
+      g.fillStyle='rgba(9,14,21,.91)';g.fillRect(0,0,width,height);
+      drawRecruitReveal(g,legendary.fx,0,0,width,height,performance.now());
+      hits=[];clipTop=0;clipBottom=height;register(legendary,0,0,width,height);
+      label('轻点跳过',width/2-26,height-bottom-24,'#ffe9b5',12,580,100);
+      if(animation===null)animation=requestAnimationFrame(paint);
+    }
+
     if(wagon && camp) {
       for(const item of flights) drawDelivery(item);
     } else if(wagon && pack && loadAt && cargoStart && typeof requestAnimationFrame==='function'){

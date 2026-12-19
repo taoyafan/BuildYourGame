@@ -17,7 +17,7 @@ export function setupDevTools({
   onJumpStage,
   onJumpResult,
   onBackToMap,
-  onAddEmbers,
+  onAddEmbers, onAddTickets,
   onClearWave,
   onFullHeal,
   onSpawnEnemy,
@@ -135,7 +135,7 @@ export function setupDevTools({
       </div>
       <div class="dev-note">开启后进入纯内存沙盒，不修改真实存档、不上报排行榜，关闭后还原原存档。</div>
       <div class="dev-pass-wrap">
-        <input class="dev-input" type="password" placeholder="输入暗号" autocomplete="off" style="flex:1" />
+        <input class="dev-input" type="text" inputmode="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="输入测试暗号" autocomplete="off" style="flex:1" />
         <button class="dev-btn primary" type="button" data-ok>进入</button>
       </div>
       <div class="dev-err"></div>
@@ -185,7 +185,22 @@ export function setupDevTools({
         <div class="dev-row">
           <button class="dev-btn" data-check="fresh">白板新号 · 第 1 据点</button>
           <button class="dev-btn" data-check="max">全解锁 · 完整配队与地图</button>
-          <button class="dev-btn" data-check="slot-layout">配队槽位 · 同伴与蓝图</button>
+          <button class="dev-btn" data-check="save-probe">存档 · 备份失败仍能玩</button>
+          <button class="dev-btn" data-check="save-empty">存档 · 无法确认不重开</button>
+          <button class="dev-btn" data-check="soft-pity">招募 · 40 抽未出</button>
+          <button class="dev-btn" data-check="hard-pity">招募 · 下一抽必出</button>
+          <button class="dev-btn" data-check="finish-night">收尾 · 普通夜最后一只</button>
+          <button class="dev-btn" data-check="finish-final">收尾 · 最后一夜子弹时间</button>
+          <button class="dev-btn" data-check="finish-face">收尾 · 不出手被扑脸</button>
+          <button class="dev-btn" data-check="hit-few">受击 · 普通狼与快狼</button>
+          <button class="dev-btn" data-check="hit-armor">受击 · 披甲兽与红眼狼</button>
+          <button class="dev-btn" data-check="hit-flank">受击 · 披甲兽正面与横穿侧腹</button>
+          <button class="dev-btn" data-check="hit-special">受击 · 啃障狼与蓝鬃狼</button>
+          <button class="dev-btn" data-check="hit-boss">受击 · 暗影精英与狼王</button>
+          <button class="dev-btn" data-check="hit-pack">文字 · 多狼少字／打断</button>
+          <button class="dev-btn" data-check="ally-few">文字 · 少狼多同伴</button>
+          <button class="dev-btn" data-check="ally-damage">同伴 · 火把／霜晶／重弩／拾晶鸦</button>
+          <button class="dev-btn" data-check="ally-economy">同伴 · 战鼓／拾晶鸦／采集员</button>
         </div>
       </div>
       <div class="dev-sec">
@@ -206,6 +221,7 @@ export function setupDevTools({
         <div class="dev-sec-title">3. 局内快捷操作</div>
         <div class="dev-row">
           <button class="dev-btn" type="button" data-act="embers">+50 晶石</button>
+          <button class="dev-btn" type="button" data-act="tickets">+10 招募券</button>
           <button class="dev-btn primary" type="button" data-act="clear">一键过当前夜</button>
           <button class="dev-btn" type="button" data-act="heal">补满 3 心</button>
         </div>
@@ -300,6 +316,7 @@ export function setupDevTools({
       modal.classList.add('hidden');
       onJumpStage({ daily: true, postIndex: 2, waveIdx: Number(cStageSel.value), modId: cModSel.value });
     };
+    card.querySelector('[data-act="tickets"]').onclick = () => { onAddTickets(10); modal.classList.add('hidden'); };
     card.querySelector('[data-act="embers"]').onclick = () => { onAddEmbers(50); modal.classList.add('hidden'); };
     card.querySelector('[data-act="clear"]').onclick = () => { onClearWave(); modal.classList.add('hidden'); };
     card.querySelector('[data-act="heal"]').onclick = () => { onFullHeal(); modal.classList.add('hidden'); };
