@@ -1,29 +1,21 @@
 import type { StudioServices, StudioShare } from './Platform';
 import { drawForwardCard } from './ShareCard';
 
-// WeChat has no platform achievement API, and a global leaderboard needs a paid cloud environment.
-// The free, code-only capability here is forwarding: the in-game share button (wx.shareAppMessage) and
-// the capsule's passive forward (wx.onShareAppMessage) both use a 5:4 card drawn on an offscreen canvas.
+// A packaged 5:4 gameplay image is always available, including before the art resources have loaded.
+const STUDIO_IMAGE = 'studio-share.jpg';
+const STUDIO_HEADLINE = '开一家自己的游戏工作室';
+
 export function createWechatServices(wx: any): Promise<StudioServices> {
-  let company = '';
-  let headline = '开一家自己的游戏工作室';
-  let imageUrl: string | null = null;
-  let generatedFor = '';
-  const options = () => {
-    const key = company + '|' + headline;
-    if (!imageUrl || generatedFor !== key) {
-      imageUrl = drawForwardCard({ company, headline, detail: '从零经营你的游戏工作室' });
-      generatedFor = key;
-    }
-    return { title: headline + '｜造游工坊', ...(imageUrl ? { imageUrl } : {}) };
-  };
+  const options = (headline = STUDIO_HEADLINE, imageUrl = STUDIO_IMAGE) => ({
+    title: headline + '｜造游工坊',
+    imageUrl
+  });
   const share: StudioShare = {
     async share(card, title) {
-      company = card.company || company;
-      headline = title || headline;
-      imageUrl = null;
+      // Published books supply an RGBA work preview. Office moments use the representative studio image.
+      const workImage = card.picture?.kind === 'rgba' ? drawForwardCard(card) : null;
       try {
-        wx.shareAppMessage(options());
+        wx.shareAppMessage(options(title || STUDIO_HEADLINE, workImage || STUDIO_IMAGE));
       } catch {
         throw new Error('转发未调起');
       }

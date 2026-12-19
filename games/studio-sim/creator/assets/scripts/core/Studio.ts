@@ -9,7 +9,7 @@ export { ECONOMY };
 
 // Build version: bumped on every code change so the running preview can be matched against source.
 // Check the in-game top bar, the repo-root VERSION file, or a git tag to confirm which build is live.
-export const VERSION = '0.4.108';
+export const VERSION = '0.4.109';
 
 // Six quality dimensions. Creativity and stability carry extra mechanics: stability is scored from the
 // defects still open, and testing only decides how many of them are found in time to be fixed.
@@ -4218,7 +4218,7 @@ function checkMarks(state: any, book: any) {
   if (!book.paidBack && book.received >= book.invested) book.paidBack = true;
   if (book.paidBack && !book.paidBackAnnounced) {
     book.paidBackAnnounced = true;
-    announce(state, { kind: 'breakeven', title: `《${book.name}》回本了`, text: `累计回款超过投入 ${moneyText(book.invested)}`, amount: book.received, share: state.goals.breakEven === null });
+    announce(state, { kind: 'breakeven', title: `《${book.name}》回本了`, text: `累计回款超过投入 ${moneyText(book.invested)}`, amount: book.received, share: state.goals.breakEven === null, book: book.id });
     if (state.goals.breakEven === null) {
       state.goals.breakEven = state.day;
       tell(state, 'breakEven');
@@ -5264,7 +5264,7 @@ function awardsDay(state: any) {
     if (winner.own) {
       state.fans += half ? Math.round(tier.fans[index] / 2) : tier.fans[index];
       if (!half && level >= 1 && state.goals.award === null) state.goals.award = state.day;
-      announce(state, { kind: 'record', title: `获得${title}`, text: `第 ${year} 年 · ${winner.name} · 新增粉丝`, amount: 0, share: true });
+      announce(state, { kind: 'record', title: `获得${title}`, text: `第 ${year} 年 · ${winner.name} · 新增粉丝`, amount: 0, share: true, book: winner.id });
     }
     news(state, level, level === 2 || winner.own, `第 ${year} 年${title}：${winner.name}`, winner.own ? '本社获奖。' : '', null, winner.own);
     studioLog(state, `第 ${year} 年${title}`, `获奖作品：${winner.name}。`);

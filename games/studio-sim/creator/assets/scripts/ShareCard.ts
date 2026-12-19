@@ -110,50 +110,42 @@ export function drawShareCard(card: ShareCard): string | null {
   try { return canvas.toDataURL('image/png'); } catch { return null; }
 }
 
-// WeChat forward cards are shown at 5:4 and mini games have no toDataURL: draw a landscape card on an
-// offscreen canvas and hand back a temporary file path for wx.shareAppMessage / wx.onShareAppMessage.
+// The work preview fills the top of a 5:4 WeChat forward card. The share title repeats the actual
+// achievement from the game, and export failure falls back to the packaged studio image in Wechat.ts.
 const FORWARD_WIDTH = 1080;
 const FORWARD_HEIGHT = 864;
 
 export function drawForwardCard(card: ShareCard): string | null {
-  const host: any = globalThis as any;
-  const wx = host.wx;
-  if (!wx?.createCanvas) return null;
-  const canvas = wx.createCanvas();
-  const ctx = canvas?.getContext?.('2d');
-  if (!ctx) return null;
-  canvas.width = FORWARD_WIDTH;
-  canvas.height = FORWARD_HEIGHT;
-  ctx.fillStyle = '#faf6ec';
-  ctx.fillRect(0, 0, FORWARD_WIDTH, FORWARD_HEIGHT);
-  ctx.fillStyle = '#1b6651';
-  ctx.fillRect(0, 0, FORWARD_WIDTH, 176);
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `bold 68px ${FONT}`;
-  ctx.fillText('造游工坊', 72, 36);
-  ctx.font = `36px ${FONT}`;
-  ctx.fillStyle = '#d8ece3';
-  ctx.fillText(Array.from(card.company).slice(0, 20).join(''), 72, 116);
-  ctx.fillStyle = '#e0a526';
-  ctx.fillRect(72, 240, 14, 200);
-  ctx.fillStyle = '#243c34';
-  ctx.font = `bold 86px ${FONT}`;
-  let y = 232;
-  for (const line of wrap(ctx, card.headline, FORWARD_WIDTH - 180).slice(0, 3)) { ctx.fillText(line, 118, y); y += 104; }
-  ctx.fillStyle = '#76877d';
-  ctx.font = `40px ${FONT}`;
-  y += 16;
-  for (const line of wrap(ctx, card.detail, FORWARD_WIDTH - 180).slice(0, 2)) { ctx.fillText(line, 118, y); y += 56; }
-  ctx.fillStyle = '#eeecdf';
-  ctx.fillRect(0, FORWARD_HEIGHT - 118, FORWARD_WIDTH, 118);
-  ctx.fillStyle = '#243c34';
-  ctx.font = `bold 44px ${FONT}`;
-  ctx.fillText('开一家自己的游戏工作室', 72, FORWARD_HEIGHT - 92);
-  const options: any = { canvas, destWidth: 500, destHeight: 400, fileType: 'png' };
+  const wx: any = (globalThis as any).wx;
+  if (!card.picture || !wx?.createCanvas) return null;
   try {
-    if (typeof canvas.toTempFilePathSync === 'function') return canvas.toTempFilePathSync(options);
-    if (typeof wx.canvasToTempFilePathSync === 'function') return wx.canvasToTempFilePathSync(options);
-  } catch { /* no synchronous export on this base library */ }
-  return null;
+    const canvas = wx.createCanvas();
+    canvas.width = FORWARD_WIDTH;
+    canvas.height = FORWARD_HEIGHT;
+    const ctx = canvas.getContext?.('2d');
+    if (!ctx || !drawPicture({ wx }, ctx, card.picture, 0, 0, FORWARD_WIDTH, 588)) return null;
+    ctx.fillStyle = '#173d30';
+    ctx.fillRect(0, 588, FORWARD_WIDTH, FORWARD_HEIGHT - 588);
+    ctx.fillStyle = '#e7ad54';
+    ctx.fillRect(0, 588, FORWARD_WIDTH, 8);
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#f9f1de';
+    ctx.font = `bold 100px ${FONT}`;
+    ctx.fillText('造游工坊', 44, 620);
+    ctx.fillStyle = '#c5dfd0';
+    ctx.font = `46px ${FONT}`;
+    let y = 748;
+    for (const line of wrap(ctx, card.headline, FORWARD_WIDTH - 88).slice(0, 2)) {
+      ctx.fillText(line, 46, y);
+      y += 54;
+    }
+    const options = { canvas, destWidth: 500, destHeight: 400, fileType: 'png' };
+    let exported: any;
+    if (typeof canvas.toTempFilePathSync === 'function') exported = canvas.toTempFilePathSync(options);
+    else if (typeof wx.canvasToTempFilePathSync === 'function') exported = wx.canvasToTempFilePathSync(options);
+    const path = typeof exported === 'string' ? exported : exported?.tempFilePath;
+    return path || null;
+  } catch {
+    return null;
+  }
 }

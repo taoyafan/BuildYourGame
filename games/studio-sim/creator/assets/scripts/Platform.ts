@@ -47,7 +47,7 @@ export interface StudioAchievements {
 }
 
 // What the host platform offers beyond storage. Each platform fills in what it supports; null means
-// the feature is hidden there. Only Xiaohongshu is wired up so far.
+// the feature is hidden there.
 export interface StudioServices {
   rankings: StudioRankings | null;
   share: StudioShare | null;
