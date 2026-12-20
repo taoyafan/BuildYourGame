@@ -56,6 +56,7 @@ TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)
 | TapTap、小红书共用图标 | [icon.png](store/0.6.3/icon.png) | 1254 × 1254 |
 | TapTap 横版宣传图（一矛化三） | [taptap-banner.jpg](store/0.8.81/taptap-banner.jpg) | 1920 × 1080 |
 | TapTap 方版宣传图（竖屏实机视频封面） | [taptap-square.jpg](store/0.8.81/taptap-square.jpg) | 1440 × 1440 |
+| 微信小游戏通用封面（无文字、无蒙版，JPG 不超过 80 KB） | [wechat-cover.jpg](store/0.8.81/wechat-cover.jpg) | 650 × 250 |
 | 小红书竖版封面 | [xhs-cover.png](store/0.6.3/xhs-cover.png) | 1086 × 1448 |
 | TapTap 竖屏截图 | [screenshots/](store/0.6.3/screenshots/) | 840 × 1800 |
 
