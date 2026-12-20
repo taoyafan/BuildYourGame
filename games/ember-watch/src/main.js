@@ -11,7 +11,7 @@ import { createGameUI } from './game-ui.js';
 import { webHost } from './web-panels.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { createSandTable } from './frontier.js';
-import { beijingDay, hasConfirmedTapProfile, getCurrentCloudSnapshot, canRestoreCloudToEmpty, restoreCloudToEmpty, chooseCloudProgress, loadExpedition, ExpeditionReadError, saveExpedition, settleExpedition, claimArmory, recordBattleTime, syncAchievementTickets, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
+import { beijingDay, hasConfirmedTapProfile, getCurrentCloudSnapshot, restoreCloudProgress, loadExpedition, ExpeditionReadError, saveExpedition, settleExpedition, claimArmory, recordBattleTime, syncAchievementTickets, ITEM_NAMES, saveRunCheckpoint, loadRunCheckpoint, clearRunCheckpoint, canClaimFollowGift, setDevSandbox, isDevSandbox, makeDevPreset } from './expedition.js';
 import { setupDevTools } from './dev-tools.js';
 import { openSharePoster, openFollowGuide, openBonusTenPullModal } from './share-follow.js';
 import { createShareActions } from './share-actions.js';
@@ -89,7 +89,7 @@ function submitRankScore(boardId, score) {
 }
 import {
   RANK_BOARDS,
-  initProfile,
+  initProfile, mergeCloudAchievements,
   setDevAchievements,
   getProfileSnapshot,
   setAchievementUnlockListener,
@@ -3042,16 +3042,21 @@ async function loadExpeditionForBoot() {
   for (;;) {
     try {
       const data=await loadExpedition();
-      if(!cloudSync||!canRestoreCloudToEmpty())return data;
+      if(!cloudSync||isDevSandbox())return data;
+      await historyReady;
+      // Only boot may adopt another snapshot. Late downloads cannot replace a live run.
       let open=true,restored=null,timer;
-      await Promise.race([
-        cloudSync.restoreFresh({
-          stillEmpty:()=>open&&canRestoreCloudToEmpty(),
-          apply:cloud=>open?(restored=restoreCloudToEmpty(cloud)):false,
-        }),
-        new Promise(resolve=>{timer=setTimeout(resolve,650);}),
-      ]);
-      open=false;clearTimeout(timer);
+      try{
+        await Promise.race([
+          cloudSync.restore(getCurrentCloudSnapshot,(snapshot,local)=>{
+            if(!open)return false;
+            restored=restoreCloudProgress(snapshot,local);
+            if(restored)mergeCloudAchievements(snapshot.achievements);
+            return !!restored;
+          }),
+          new Promise(resolve=>{timer=setTimeout(resolve,2400);}),
+        ]);
+      }finally{open=false;clearTimeout(timer);}
       return restored||data;
     }
     catch(error) {
@@ -3293,9 +3298,6 @@ function openSettings() {
   } else {
     settingsOrigin = null;
   }
-  const cloudRow=document.getElementById('settings-cloud-state');
-  cloudRow.hidden=!cloudSync||isDevSandbox()||!profile;
-  cloudRow.textContent=cloudStatus;
   syncSettingsPanel();
   elSettingsModal.classList.remove('hidden');
 }
@@ -3308,61 +3310,23 @@ function closeSettings() {
   settingsOrigin = null;
   showDiagnosticLog(false);
 }
-let cloudStatus='云存档 · 查看同步状态', cloudState='none', cloudSyncTimer;
-async function syncCloudInBackground(options){
-  if(!cloudSync||isDevSandbox()||!profile)return;
-  const status=await cloudSync.sync(getCurrentCloudSnapshot,options);
-  if(status==='busy'||status==='rate'||status==='none')return status;
-  cloudState=status;
-  const titles={
-    synced:'已同步',current:'已同步',conflict:'发现不同进度，本机未改',
-    'account-changed':'账号或历史不一致，本机未改',quota:'云空间已满，本机已保存',
-    'bind-required':'启用自动同步',legacy:'发现旧测试云档，本机未改',
-    offline:'暂未同步，本机已保存',unconfirmed:'云端未确认，本机已保存'
-  };
-  cloudStatus='云存档 · '+(titles[status]||'暂未同步');
-  document.getElementById('settings-cloud-state').textContent=cloudStatus;
-  return status;
+let cloudSyncTimer;
+async function flushCloud(){
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer=null;
+  if(!cloudSync||isDevSandbox()||!profile||!hasConfirmedTapProfile())return;
+  const status=await cloudSync.sync(getCurrentCloudSnapshot);
+  if(status==='retry')queueCloudSync(65000);
 }
-function queueCloudSync(){
-  if(!cloudSync||isDevSandbox()||cloudSyncTimer)return;
-  cloudSyncTimer=setTimeout(async()=>{
-    cloudSyncTimer=null;
-    const state=await syncCloudInBackground();
-    if(['rate','offline','busy','unconfirmed'].includes(state))queueCloudSync();
-  },65000);
+function queueCloudSync(delay=1800){
+  if(!cloudSync||isDevSandbox()||cloudSyncTimer||!hasConfirmedTapProfile())return;
+  cloudSyncTimer=setTimeout(flushCloud,delay);
 }
-window.addEventListener('ember:primary-saved',queueCloudSync);
-window.addEventListener('online',queueCloudSync);
-document.getElementById('settings-cloud-state').addEventListener('click',()=>{
-  if(!cloudSync||isDevSandbox()||!profile)return;
-  closeSettings();
-  if(cloudState==='bind-required'||cloudState==='none'){
-    fieldCard('启用自动云存档？','将已保存的本机进度同步到当前 TapTap 账号，以后在后台同步。请确认当前登录的是你自己的账号。',
-      '确认启用',()=>void syncCloudInBackground({bind:true}),'取消');
-  }else if(cloudState==='conflict'){
-    void cloudSync.inspectConflict().then(branches=>{
-      if(!branches?.length){fieldCard('发现不同进度','暂不能安全区分两边进度，已暂停云同步。','知道了');return;}
-      const heads=branches.map(x=>x.rev), local=getCurrentCloudSnapshot();
-      const previous=gameState;
-      gameState='reading';resetAimGesture();
-      const finish=()=>{panels.show(null);gameState=previous;};
-      const actions=[{title:'先不决定',run:finish},{title:'保留本机进度',run:()=>{
-        finish();void syncCloudInBackground({resolveHeads:heads});
-      }}];
-      branches.forEach((b,i)=>actions.push({title:'继续云进度 '+(i+1)+' · '+b.cleared+' 据点',run:async()=>{
-        finish();
-        fieldCard('改用这份云进度？','原本机进度先保留在本机恢复记录中，不会被删除。','确认',async()=>{
-          const status=await cloudSync.chooseCloudRevision(b.rev,heads,p=>chooseCloudProgress(p,local));
-          if(status!=='restored'){fieldCard('进度未切换','可能还有进行中的守夜，或记录已变动。未替换进度。','知道了');return;}
-          await syncCloudInBackground({resolveHeads:heads});
-          location.reload();
-        },'返回');
-      }}));
-      panels.show({key:'field',title:'选择继续的进度',body:'本机已过 '+(local?.cleared??0)+' 个据点。没有自动替换任何进度。',actions});
-    });
-  } else fieldCard('云存档',cloudStatus+'。不影响本机存档。','知道了');
-});
+if(cloudSync){
+  window.addEventListener('ember:primary-saved',()=>queueCloudSync());
+  window.addEventListener('online',flushCloud);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)void flushCloud();});
+}
 function toggleSoundSetting() {
   sound.muted = !sound.muted;
   syncSettingsPanel();

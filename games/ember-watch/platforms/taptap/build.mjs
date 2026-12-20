@@ -8,8 +8,6 @@ const platformDir = path.dirname(fileURLToPath(import.meta.url));
 const gameRoot = path.resolve(platformDir, '..', '..');
 const version = fs.readFileSync(path.join(gameRoot, 'VERSION'), 'utf8').trim();
 const devTools = process.argv.includes('--dev');
-// Never ship the experimental cloud integration in any formal build.
-const cloudSaveLab = devTools && process.argv.includes('--cloud-save-lab');
 const uiPreview = devTools && process.argv.includes('--ui-preview');
 const tapConfig = JSON.parse(fs.readFileSync(path.join(platformDir, 'config.json'), 'utf8'));
 const pkgDir = path.join(gameRoot, 'dist', 'taptap', 'pkg');
@@ -41,7 +39,6 @@ const bundle = await esbuild.build({
     'globalThis.__EMBER_TAPTAP__': 'true',
     'globalThis.__EMBER_TAPTAP_CONFIG__': JSON.stringify(tapConfig),
     'globalThis.__EMBER_DEV__': devTools ? 'true' : 'false',
-    'globalThis.__EMBER_CLOUD_SAVE_LAB__': cloudSaveLab ? 'true' : 'false',
     'globalThis.__EMBER_BUILD_VERSION__': JSON.stringify(version),
     'globalThis.__EMBER_UI_PREVIEW__': uiPreview ? 'true' : 'false',
   },

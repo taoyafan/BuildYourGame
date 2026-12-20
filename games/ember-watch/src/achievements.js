@@ -85,6 +85,13 @@ export async function initProfile(ensureMainSave) {
   return profile;
 }
 
+export function mergeCloudAchievements(saved) {
+  if(!saved || realProfile)return;
+  if(Number.isSafeInteger(saved.bestWave))profile.bestWave=Math.max(profile.bestWave,saved.bestWave);
+  for(const {id} of ACHIEVEMENTS)if(saved.unlocked?.[id]===true)profile.unlocked[id]=true;
+  saveProfile();
+}
+
 export function getProfileSnapshot() {
   const count = ACHIEVEMENTS.reduce((n, a) => n + (profile.unlocked[a.id] ? 1 : 0), 0);
   const visibleAchievements = ACHIEVEMENTS.filter((a) => !a.legacy || profile.unlocked[a.id]);

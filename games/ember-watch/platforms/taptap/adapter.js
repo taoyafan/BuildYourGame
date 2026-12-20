@@ -95,6 +95,6 @@ export function createPlatformServices({ isShareBlocked, openPoster } = {}) {
     tapTap,
     tapRanks,
     shareAdapter: tapTap?.share || null,
-    cloudSync: globalThis.__EMBER_CLOUD_SAVE_LAB__===true&&typeof sdk?.getCloudSaveManager==='function'?createCloudSync(tapSdk):null,
+    cloudSync: globalThis.__EMBER_DEV__!==true && sdk ? createCloudSync(tapSdk) : null,
   };
 }

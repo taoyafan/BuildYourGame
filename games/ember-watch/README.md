@@ -39,6 +39,8 @@ npm --prefix games/ember-watch run build:wechat
 
 TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)。这里仅填写公开的客户端标识，不存放账户凭据；字段为空时不调用相应平台能力，普通浏览器仍可正常游玩。
 
+TapTap 正式包在本机保存主线进度、成就和营地断点，自动通过 [云存档](platforms/taptap/cloud-save.js) 在后台同步。每台设备轮换两份云记录。启动时优先保护本机未结算的战斗，其余情况按据点、星数、挑战进度、游玩时长和存档时间选择进度。金币和招募券随整份进度读取。断网时使用本机记录，恢复网络后重试上传，下载结果仅在启动时应用。开发包与线上云存档隔离。
+
 - `achievementIds`：将 [游戏内成就 ID](src/achievements.js) 映射到后台配置好的 TapTap **普通成就 ID**。读取旧存档和新解锁时同步，本地保存和提示不依赖平台。
 - `leaderboardIds`：按进度、成就数、挑战、时长（秒）、星数填写公开榜的客户端 ID。每项的 `all`、`week`、`month` 分别对应永久、按周重置、按月重置的独立榜单，均使用整数、降序并保留当期最佳。缺少或重复的 ID 不显示；完整配置需要 15 个不同榜单。TapTap 与小红书各用各的数据，共用同一个游戏内界面。启动只向总榜同步本地记录；挑战的周/月榜只使用当次结算成绩。
 - `shareTemplateIds`：按场景填已审核通过的 TapTap 模板 ID。`battle` 用于战斗结算（含撤退）；`achievement`、`ranking`、`progress`、`recruit` 分别用于成就、本人精确排名、未取到精确名次时的主线进度、抽出新传说的招募结果。未过审的场景留空，不复用结算模板；动态数据在游戏内海报上，不透传到 TapTap 固定卡片文案。

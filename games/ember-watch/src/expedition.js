@@ -312,7 +312,7 @@ function reportTapWriteFailure(reason){
   noteDiagnostic('存档','当前进度未能保存 · '+reason);
   if(typeof window!=='undefined')window.dispatchEvent(new Event('ember:primary-save-failed'));
 }
-function saveTapCurrent(p) {
+function saveTapCurrent(p,updated=Date.now()) {
   if(!currentTapKey){reportTapWriteFailure('主档未确认');return false;}
   try {
     if(currentTapKey===KEY && (localStorage.getItem(LEGACY_ACTIVE)!==null||
@@ -322,7 +322,7 @@ function saveTapCurrent(p) {
     if(localStorage.getItem(currentTapKey)!==currentTapBytes){
       reportTapWriteFailure('主档已变动，未覆盖');return false;
     }
-    const updated=Date.now(), raw=JSON.stringify({...p,updated});
+    const raw=JSON.stringify({...p,updated});
     localStorage.setItem(currentTapKey,raw);
     if(localStorage.getItem(currentTapKey)!==raw){
       reportTapWriteFailure('写入后读回不一致');return false;
@@ -335,35 +335,31 @@ function saveTapCurrent(p) {
   }
 }
 export function getCurrentCloudSnapshot(){
-  if(PLATFORM_CLOUD_DISABLED()||!currentTapKey||currentTapBytes===null)return null;
+  if(globalThis.__EMBER_TAPTAP__!==true||isDevSandbox()||!currentTapKey)return null;
   const local=readLocal(currentTapKey);
-  if(local.raw!==currentTapBytes||local.state!=='valid')return null;
-  return local.data;
+  if(local.raw!==currentTapBytes||!['valid','missing'].includes(local.state))return null;
+  const checkpoint=loadRunCheckpoint();
+  if(!checkpoint&&localStorage.getItem(RUN_CHECKPOINT_KEY)!==null)return null;
+  const achievements=JSON.parse(localStorage.getItem(devSaveKey('ember_watch_profile_v1')));
+  return {profile:local.data||null,checkpoint,achievements};
 }
-function PLATFORM_CLOUD_DISABLED(){return globalThis.__EMBER_TAPTAP__!==true||isDevSandbox();}
-export function canRestoreCloudToEmpty(){return !PLATFORM_CLOUD_DISABLED()&&currentTapKey===KEY&&currentTapBytes===null;}
-export function restoreCloudToEmpty(profile){
-  if(!canRestoreCloudToEmpty()||!validTapSave(profile)||(profile.cleared===0&&!profile.gold&&!profile.tickets&&!profile.battleSeconds))return false;
-  try { if(localStorage.getItem(RUN_CHECKPOINT_KEY)!==null)return false; } catch { return false; }
+export function restoreCloudProgress(snapshot,expected){
+  const {profile,checkpoint}=snapshot;
+  if(!validTapSave(profile)||!Number.isSafeInteger(profile.updated)||expected.checkpoint||
+    JSON.stringify(getCurrentCloudSnapshot())!==JSON.stringify(expected))return null;
+  if(checkpoint&&(!Number.isInteger(checkpoint.waveIndex)||checkpoint.waveIndex<0||
+    !Number.isInteger(checkpoint.postId)||checkpoint.postId<1||checkpoint.postId>10||
+    !Array.isArray(checkpoint.shopOffers)||checkpoint.shopOffers.some(o=>typeof o?.id!=='string')))return null;
   const restored=normalize(profile);
-  return saveTapCurrent(restored)?restored:false;
-}
-export function chooseCloudProgress(cloud,expectedLocal){
-  if(PLATFORM_CLOUD_DISABLED()||!currentTapKey||!currentTapBytes||!validTapSave(cloud))return false;
-  const old=readLocal(currentTapKey);
-  if(old.raw!==currentTapBytes||JSON.stringify(old.data)!==JSON.stringify(expectedLocal))return false;
-  const recovered=normalize(cloud), reserve=KEY+'_cloud_conflict_recovery_v1';
-  try{
-    if(localStorage.getItem(RUN_CHECKPOINT_KEY)!==null)return false;
-    // Never quietly replace an earlier undelivered recovery record.
-    const prior=localStorage.getItem(reserve);
-    if(prior!==null&&prior!==old.raw)return false;
-    if(prior===null){
-      localStorage.setItem(reserve,old.raw);
-      if(localStorage.getItem(reserve)!==old.raw)return false;
-    }
-  }catch{return false;}
-  return saveTapCurrent(recovered)?recovered:false;
+  if(expected.profile){
+    // Retain the displaced local branch before adopting a further cloud save.
+    const key=KEY+'_cloud_recovery_v3',raw=JSON.stringify(expected);
+    localStorage.setItem(key,raw);
+    if(localStorage.getItem(key)!==raw)return null;
+  }
+  if(!saveTapCurrent(restored,profile.updated))return null;
+  if(checkpoint)saveRunCheckpoint(checkpoint,checkpoint.savedAt);
+  return restored;
 }
 export async function loadExpedition() {
   let data;
@@ -632,10 +628,11 @@ export function recordBattleTime(p, seconds) {
   return p.battleSeconds;
 }
 
-export function saveRunCheckpoint(data) {
+export function saveRunCheckpoint(data, savedAt=Date.now()) {
   if (devSandbox) return;
   try {
-    localStorage.setItem(RUN_CHECKPOINT_KEY, JSON.stringify({ ...data, savedAt: Date.now() }));
+    localStorage.setItem(RUN_CHECKPOINT_KEY, JSON.stringify({ ...data, savedAt }));
+    if(globalThis.__EMBER_TAPTAP__===true)window.dispatchEvent(new Event('ember:primary-saved'));
   } catch { noteDiagnostic('存档','写入本局断点失败'); }
 }
 
