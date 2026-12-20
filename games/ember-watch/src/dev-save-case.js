@@ -13,6 +13,7 @@ export function startDevSaveCase(kind){
  if(globalThis.__EMBER_DEV__!==true||(kind!=='save-probe'&&kind!=='save-empty'))return;
  const prefix='__ew0867_test_'+kind+'_',key=prefix+'ember_watch_expedition_1';
  for(const k of [key,key+'_known_progress',key+'_backup_paused_v1',prefix+'ember_watch_run_checkpoint_1',prefix+'ember_watch_profile_v1',prefix+'ember_watch_diagnostics_boot_v1'])localStorage.removeItem(k);
+ if(kind==='save-empty')localStorage.setItem(key+'_known_progress','1');
  if(kind==='save-probe')localStorage.setItem(key,JSON.stringify({
    cleared:5,gold:123,tickets:12,updated:100,supplyLessonDone:true,guide:'',guideQueue:[]
  }));

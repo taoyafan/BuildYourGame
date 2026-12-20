@@ -122,7 +122,12 @@ window.addEventListener('ember:upgrade-sfx', () => {
   sound.playUpgradePick();
   triggerHaptic('light');
 });
-const historyReady = initProfile();
+// 成就和断点都会被读档流程视为历史进度，首次落盘前先确认主档。
+function ensureMainSave() {
+  return globalThis.__EMBER_TAPTAP__!==true || isDevSandbox() || hasConfirmedTapProfile() ||
+    (!!profile && saveExpedition(profile)===true);
+}
+const historyReady = initProfile(ensureMainSave);
 
 // 固定抛物线速度（自然明显弧线，瞄多久弹道都不飘）
 const FIXED_SPEAR_SPEED = 28.0;
@@ -1586,8 +1591,7 @@ function canRefreshShop() {
 }
 
 function persistRunCheckpoint() {
-  if (!activePost) return;
-  if(globalThis.__EMBER_TAPTAP__===true&&!isDevSandbox()&&!hasConfirmedTapProfile()&&saveExpedition(profile)!==true)return;
+  if (!activePost || !ensureMainSave()) return;
   saveRunCheckpoint({
     postId: activePost.id,
     daily,

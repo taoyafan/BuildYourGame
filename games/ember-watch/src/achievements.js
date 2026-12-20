@@ -40,6 +40,7 @@ let profile = {
 };
 
 let onUnlockCallback = null;
+let beforeSave = null;
 let realProfile=null;
 
 // Keep simulated unlocks out of both the cloud profile and later real saves.
@@ -60,12 +61,13 @@ export function setAchievementUnlockListener(cb) {
 }
 
 function saveProfile() {
-  if(realProfile) return;
+  if(realProfile || (beforeSave && !beforeSave())) return;
   if (hasFollowFeature()) return saveContainerData(STORAGE_KEY, profile);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch { noteDiagnostic('存档','写入成就档失败'); }
 }
 
-export async function initProfile() {
+export async function initProfile(ensureMainSave) {
+  beforeSave = ensureMainSave;
   const res = await loadContainerData(STORAGE_KEY);
   if (!hasFollowFeature()) {
     try { res.data = JSON.parse(localStorage.getItem(STORAGE_KEY)); res.available = true; } catch { noteDiagnostic('存档','读取成就档失败'); }

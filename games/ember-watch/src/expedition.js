@@ -269,30 +269,34 @@ function openTapCurrent(local,attempt) {
 }
 function detectTapHistory() {
   if(localStorage.getItem(KNOWN)!==null || localStorage.getItem(OLD_PAUSE_MARK)!==null)return 'marker';
+  if(localStorage.getItem(RUN_CHECKPOINT_KEY)!==null)return 'checkpoint';
   const achievementRaw=localStorage.getItem(devSaveKey('ember_watch_profile_v1'));
   if(achievementRaw!==null){
     const a=JSON.parse(achievementRaw);
+    // 投矛教学首杀后立即退出可能只留下这一项成就，尚未守完第一夜。
+    if(a?.schema===2 && a.bestWave===0 && a.unlocked?.first_kill===true &&
+      Object.keys(a.unlocked).length===1)return 'none';
     if(a && (Number(a.bestWave)>0 || Object.values(a.unlocked||{}).some(v=>v===true)))return 'achievements';
   }
-  if(localStorage.getItem(RUN_CHECKPOINT_KEY)!==null)return 'checkpoint';
   return 'none';
 }
 export const hasConfirmedTapProfile=()=>currentTapKey!==null&&currentTapBytes!==null;
 async function loadTapExpeditionData() {
   currentTapKey=null; currentTapBytes=null;
-  let detail='',sawUncertainPrimary=false;
+  let detail='',uncertainDetail='';
   const pauses=[0,160,400,850];
   for(let i=0;i<pauses.length;i++){
     if(pauses[i])await delay(pauses[i]);
     const local=readTapCurrent(), attempt=i+1;
     if(local.state==='valid')return openTapCurrent(local,attempt);
     detail='attempt '+attempt+' · web '+local.state;
-    if(local.state!=='missing'){sawUncertainPrimary=true;continue;}
+    if(local.state!=='missing'){uncertainDetail=detail;continue;}
     let hasHistory;
     try{hasHistory=detectTapHistory();}
-    catch{sawUncertainPrimary=true;detail+=' · history unreadable';continue;}
+    catch{uncertainDetail=detail+' · history unreadable';continue;}
     detail+=' · history '+hasHistory;
-    if(hasHistory!=='none'||sawUncertainPrimary)continue;
+    if(hasHistory!=='none'){uncertainDetail=detail;continue;}
+    if(uncertainDetail)continue;
     // The authoritative local store reported no record and no trustworthy
     // history signal. Legacy file availability must not gate a new player.
     if(i===pauses.length-1){
@@ -301,7 +305,7 @@ async function loadTapExpeditionData() {
       return {};
     }
   }
-  noteBootSave('启动读档未确认',performance.now(),detail);
+  noteBootSave('启动读档未确认',performance.now(),uncertainDetail||detail);
   throw new ExpeditionReadError();
 }
 function reportTapWriteFailure(reason){
@@ -312,7 +316,7 @@ function saveTapCurrent(p) {
   if(!currentTapKey){reportTapWriteFailure('主档未确认');return false;}
   try {
     if(currentTapKey===KEY && (localStorage.getItem(LEGACY_ACTIVE)!==null||
-      (currentTapBytes===null&&(localStorage.getItem(KNOWN)!==null||localStorage.getItem(OLD_PAUSE_MARK)!==null)))){
+      (currentTapBytes===null&&detectTapHistory()!=='none'))){
       reportTapWriteFailure('发现已有进度，未覆盖');return false;
     }
     if(localStorage.getItem(currentTapKey)!==currentTapBytes){
