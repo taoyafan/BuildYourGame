@@ -1,3 +1,4 @@
+import {createCloudSync} from './cloud-save.js';
 import {devSaveCase,devSaveKey,devSaveSdk} from '../../src/dev-save-case.js';
 import {createNativeSaves} from './native-save.js';
 import { gameInsets } from '../../src/viewport.js';
@@ -94,5 +95,6 @@ export function createPlatformServices({ isShareBlocked, openPoster } = {}) {
     tapTap,
     tapRanks,
     shareAdapter: tapTap?.share || null,
+    cloudSync: globalThis.__EMBER_CLOUD_SAVE_LAB__===true&&typeof sdk?.getCloudSaveManager==='function'?createCloudSync(tapSdk):null,
   };
 }

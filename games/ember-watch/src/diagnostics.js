@@ -10,7 +10,8 @@ const bits='\\[(?:none|'+field+'(?:\\+'+field+'){0,4}),(?:not-found|permission|t
 const failure=errorCode+bits;
 const slot='(?:found|missing|error|corrupt)(?::'+errorCode+'(?:'+bits+')?)?';
 const details=new RegExp('^attempt [1-4] · web (valid|missing|read-error|invalid) · native (unsupported|open:'+errorCode+'(?:'+bits+')?|'+slot+'/'+slot+'(?: · list (?:not-needed|unsupported|invalid|ok|error:'+failure+'))?) · known [01]$');
-const safeDetail=value=>typeof value==='string'&&details.test(value)?value:'';
+const singleMainDetail=/^attempt [1-4] · web (?:valid|missing|read-error|invalid)(?: · history (?:none|marker|achievements|checkpoint|unreadable))?$/;
+const safeDetail=value=>typeof value==='string'&&(details.test(value)||singleMainDetail.test(value))?value:'';
 let enabled=isTap, boot=[];
 try {
   const setting=localStorage.getItem(KEY);

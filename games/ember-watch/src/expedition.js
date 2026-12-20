@@ -267,6 +267,17 @@ function openTapCurrent(local,attempt) {
   noteBootSave('已读到存档',performance.now(),'attempt '+attempt+' · web valid');
   return local.data;
 }
+function detectTapHistory() {
+  if(localStorage.getItem(KNOWN)!==null || localStorage.getItem(OLD_PAUSE_MARK)!==null)return 'marker';
+  const achievementRaw=localStorage.getItem(devSaveKey('ember_watch_profile_v1'));
+  if(achievementRaw!==null){
+    const a=JSON.parse(achievementRaw);
+    if(a && (Number(a.bestWave)>0 || Object.values(a.unlocked||{}).some(v=>v===true)))return 'achievements';
+  }
+  if(localStorage.getItem(RUN_CHECKPOINT_KEY)!==null)return 'checkpoint';
+  return 'none';
+}
+export const hasConfirmedTapProfile=()=>currentTapKey!==null&&currentTapBytes!==null;
 async function loadTapExpeditionData() {
   currentTapKey=null; currentTapBytes=null;
   let detail='',sawUncertainPrimary=false;
@@ -278,18 +289,13 @@ async function loadTapExpeditionData() {
     detail='attempt '+attempt+' · web '+local.state;
     if(local.state!=='missing'){sawUncertainPrimary=true;continue;}
     let hasHistory;
-    try{hasHistory=localStorage.getItem(KNOWN)!==null||localStorage.getItem(OLD_PAUSE_MARK)!==null;}
-    catch{sawUncertainPrimary=true;continue;}
-    if(hasHistory||sawUncertainPrimary){detail+=' · 曾有存档或读取未确认';continue;}
-    // Read old files only when the main record is absent. Any historical
-    // copy is evidence this may not be a new player, never a save to launch.
-    const native=await loadContainerData(KEY);
-    const again=readTapCurrent();
-    if(again.state==='valid')return openTapCurrent(again,attempt);
-    detail+=' · 旧记录检查 '+(native?.detail||'不可用');
-    if(again.state!=='missing'){sawUncertainPrimary=true;continue;}
-    if(native?.data!=null){sawUncertainPrimary=true;detail+=' · 有旧记录，不创建新档';continue;}
-    if(i===pauses.length-1&&native?.ok&&!native.inaccessible&&!native.blocked){
+    try{hasHistory=detectTapHistory();}
+    catch{sawUncertainPrimary=true;detail+=' · history unreadable';continue;}
+    detail+=' · history '+hasHistory;
+    if(hasHistory!=='none'||sawUncertainPrimary)continue;
+    // The authoritative local store reported no record and no trustworthy
+    // history signal. Legacy file availability must not gate a new player.
+    if(i===pauses.length-1){
       currentTapKey=KEY;currentTapBytes=null;
       noteBootSave('未找到存档',performance.now(),detail);
       return {};
@@ -305,6 +311,10 @@ function reportTapWriteFailure(reason){
 function saveTapCurrent(p) {
   if(!currentTapKey){reportTapWriteFailure('主档未确认');return false;}
   try {
+    if(currentTapKey===KEY && (localStorage.getItem(LEGACY_ACTIVE)!==null||
+      (currentTapBytes===null&&(localStorage.getItem(KNOWN)!==null||localStorage.getItem(OLD_PAUSE_MARK)!==null)))){
+      reportTapWriteFailure('发现已有进度，未覆盖');return false;
+    }
     if(localStorage.getItem(currentTapKey)!==currentTapBytes){
       reportTapWriteFailure('主档已变动，未覆盖');return false;
     }
@@ -314,10 +324,42 @@ function saveTapCurrent(p) {
       reportTapWriteFailure('写入后读回不一致');return false;
     }
     currentTapBytes=raw; p.updated=updated; markKnown(p);
+    if(typeof window!=='undefined')window.dispatchEvent(new Event('ember:primary-saved'));
     return true;
   } catch {
     reportTapWriteFailure('本地写入或确认失败');return false;
   }
+}
+export function getCurrentCloudSnapshot(){
+  if(PLATFORM_CLOUD_DISABLED()||!currentTapKey||currentTapBytes===null)return null;
+  const local=readLocal(currentTapKey);
+  if(local.raw!==currentTapBytes||local.state!=='valid')return null;
+  return local.data;
+}
+function PLATFORM_CLOUD_DISABLED(){return globalThis.__EMBER_TAPTAP__!==true||isDevSandbox();}
+export function canRestoreCloudToEmpty(){return !PLATFORM_CLOUD_DISABLED()&&currentTapKey===KEY&&currentTapBytes===null;}
+export function restoreCloudToEmpty(profile){
+  if(!canRestoreCloudToEmpty()||!validTapSave(profile)||(profile.cleared===0&&!profile.gold&&!profile.tickets&&!profile.battleSeconds))return false;
+  try { if(localStorage.getItem(RUN_CHECKPOINT_KEY)!==null)return false; } catch { return false; }
+  const restored=normalize(profile);
+  return saveTapCurrent(restored)?restored:false;
+}
+export function chooseCloudProgress(cloud,expectedLocal){
+  if(PLATFORM_CLOUD_DISABLED()||!currentTapKey||!currentTapBytes||!validTapSave(cloud))return false;
+  const old=readLocal(currentTapKey);
+  if(old.raw!==currentTapBytes||JSON.stringify(old.data)!==JSON.stringify(expectedLocal))return false;
+  const recovered=normalize(cloud), reserve=KEY+'_cloud_conflict_recovery_v1';
+  try{
+    if(localStorage.getItem(RUN_CHECKPOINT_KEY)!==null)return false;
+    // Never quietly replace an earlier undelivered recovery record.
+    const prior=localStorage.getItem(reserve);
+    if(prior!==null&&prior!==old.raw)return false;
+    if(prior===null){
+      localStorage.setItem(reserve,old.raw);
+      if(localStorage.getItem(reserve)!==old.raw)return false;
+    }
+  }catch{return false;}
+  return saveTapCurrent(recovered)?recovered:false;
 }
 export async function loadExpedition() {
   let data;
