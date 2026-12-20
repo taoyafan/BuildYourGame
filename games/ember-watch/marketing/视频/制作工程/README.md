@@ -1,5 +1,7 @@
 # 宣传片制作
 
+守夜45 和星火需先从素材机取得片尾图片，放在游戏目录的 `marketing/历史素材/雪原横幅/taptap-banner.jpg`。该图片仅随本机素材保留。
+
 在 Windows 上安装游戏的 npm 依赖、Python、Playwright 及其 Chromium、Pillow、NumPy、SciPy，编码时将 FFmpeg 加入 PATH。脚本基于当前游戏模型重新渲染，不能保证与已发成片逐帧一致。成片和录屏需要单独备份。
 
 | 工程 | 用途 | 入口 |

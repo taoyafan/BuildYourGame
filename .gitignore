@@ -25,6 +25,21 @@
 # 旧美术素材：只留概念图，分层重出；归档只在本机
 /games/studio-sim/art/archive/
 
+# 商店图、推广图和原画仅由素材所在电脑保管
+/games/*/marketing/**/*.[pP][nN][gG]
+/games/*/marketing/**/*.[jJ][pP][gG]
+/games/*/marketing/**/*.[jJ][pP][eE][gG]
+/games/*/marketing/**/*.[wW][eE][bB][pP]
+/games/*/marketing/**/*.[aA][vV][iI][fF]
+/games/*/marketing/**/*.[gG][iI][fF]
+/games/*/marketing/**/*.[bB][mM][pP]
+/games/*/marketing/**/*.[tT][iI][fF]
+/games/*/marketing/**/*.[tT][iI][fF][fF]
+/games/*/marketing/**/*.[sS][vV][gG]
+/games/*/marketing/**/*.[iI][cC][oO]
+/games/*/marketing/**/*.[hH][eE][iI][cC]
+/games/*/marketing/**/*.[jJ][xX][lL]
+
 # 本机发行归档、私密回执和工作文件
 /games/*/releases/
 /games/*/workspace/
