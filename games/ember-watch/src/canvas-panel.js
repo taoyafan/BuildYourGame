@@ -9,6 +9,7 @@ const muted = '#b8c8c8';
 const priceWidth = 64;
 const priceInset = 10;
 const drawHeight = 46;
+const baseButtonSize = 14;
 const gold = '#edc980';
 
 // Group quantities with their units and keep closing punctuation off the next line.
@@ -33,7 +34,7 @@ function wrap(ctx, text, width, tokens) {
 // All dimensions and hit regions use logical screen pixels.
 export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
   const g = canvas.getContext('2d');
-  const { buttonSize = 14, slotSize = 13, progressSize = 12 } = style;
+  const { slotSize = 13, progressSize = 12 } = style;
   const outlineFill = style.outlineOnly ? null : 'transparent';
   const guideLayout = style.guide ?? { size: 14, lineHeight: 21, inset: 24, buttonWidth: 144, buttonHeight: 35 };
   let view = { width: 1, height: 1, ratio: 1, top: 0, bottom: 0 };
@@ -42,7 +43,8 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
 
   let panelFontFallback;
   function type(size, weight = 400) {
-    g.font = model?.dock ? weight+' '+size+'px '+serif : style.font ? style.font(size, weight) : weight + ' ' + size + 'px ' + sans;
+    const family = model?.dock ? serif : undefined;
+    g.font = style.font ? style.font(size, weight, family) : weight + ' ' + size + 'px ' + (family ?? sans);
     if(model?.page==='supply'||model?.page==='pack'||model?.key?.startsWith('build-detail-modal')||model?.key==='shop'||model?.key==='camp-interest'||model?.showcase){
       panelFontFallback ??= g.measureText('1抽').width===0;
       if(panelFontFallback) g.font=weight+' '+size+'px "Noto Sans CJK SC", '+serif;
@@ -222,23 +224,9 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
       gradient(g,y,h,'#2a4344','#203637');
     box(g,x+.5,y+.5,w-1,h-1,kind === 'tab' ? 5 : 7,paint,border);
     const arrow = kind === 'step';
+    const buttonSize = model.dock ? baseButtonSize : style.buttonSize ?? baseButtonSize;
     g.textAlign='center';
-    if(model.dock && style.mapButtons){
-      const cx=x+w/2, cy=y+h/2;
-      if(arrow){
-        const dx=title==='‹' ? -4.5 : 4.5;
-        g.save();
-        g.strokeStyle=pressed ? ink : color;
-        g.lineWidth=3;g.lineCap='round';g.lineJoin='round';
-        g.beginPath();g.moveTo(cx-dx,cy-9);g.lineTo(cx+dx,cy);g.lineTo(cx-dx,cy+9);g.stroke();
-        g.restore();
-      }else{
-        const size=kind==='tab' ? style.mapButtons.tab : style.mapButtons.primary;
-        g.font=style.font(size,700);
-        g.fillStyle=pressed ? ink : color;
-        g.fillText(title,cx,cy+Math.round(size*.35),w-10);
-      }
-    }else if(row.recruitCost){
+    if(row.recruitCost){
       const baseline=y+h/2+5, iconSize=16, costGap=3, actionGap=10;
       const cost='×'+row.recruitCost;
       type(12,650);

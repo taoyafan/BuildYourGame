@@ -34,10 +34,9 @@ const host = {
   // Only the native WeChat canvas needs these text and shadow workarounds.
   canvasStyle: {
     // Intermediate weights like 650 can fall back to 10px on device.
-    font: (size, weight) => (weight >= 600 ? 'bold ' : '') + size + 'px sans-serif',
+    font: (size, weight, family = 'sans-serif') => (weight >= 600 ? 'bold ' : '') + size + 'px ' + family,
     outlineOnly: true, isolateMarkerGlow: true,
     buttonSize: 15, slotSize: 14, slotHintWidth: 44, progressSize: 13,
-    mapButtons: { primary: 19, tab: 16 },
     guide: { size: 15, lineHeight: 22, inset: 28, buttonWidth: 150, buttonHeight: 39 },
   },
   createImage:()=>wx.createImage(),
