@@ -27,7 +27,7 @@ const kit = {
   arbalest: '自动发射重弩，优先射击披甲兽。',
   collector: `部署后，每夜进营地额外获得 ${BUILD.collector.income} 晶石。`,
   drummer: '周期擂鼓，短时加快同伴攻击。',
-  crow_scout: '自动拾晶并独立啄击。每拾 3 颗晶石，强化下一次普通啄击。',
+  crow_scout: `自动高速拾晶并额外 +${BUILD.crow_scout.bonusCrystal} 晶石；独立啄击，每拾 3 颗强化下一击。`,
   spike_barricade: '阻住中路普通狼；啃障狼咬三口拆毁。',
   frost_pool: '经过池面的敌人持续减速。',
   knockback: '满蓄命中震退狼群，使其失衡，可打断扑击、啃障与呼援。',
