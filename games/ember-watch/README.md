@@ -1,7 +1,9 @@
 # 微光守望（Ember Watch）
 
+[设计与实验](docs/) · [宣传素材](marketing/README.md) · [归档规则](../../AGENTS.md#游戏目录与素材归档)
+
 3D 风格化 Low-Poly 迎面暗影兽潮 + 按住蓄力抛物线投掷原型（Three.js）。  
-实验假设、指标与停止规则见 [experiment.md](experiment.md)。
+实验假设、指标与停止规则见 [experiment.md](docs/experiment.md)。
 
 ## 本地运行与打包
 
@@ -49,24 +51,11 @@ TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)
 
 ### 商店展示素材
 
-商店素材按游戏版本保存在 [store/](store/)，供 TapTap 和小红书复用。素材独立于运行时资源，不随游戏包分发。
-
-| 展示位置 | 文件 | 像素尺寸 |
-| --- | --- | --- |
-| TapTap、小红书共用图标 | [icon.png](store/0.6.3/icon.png) | 1254 × 1254 |
-| TapTap 横版宣传图（一矛化三） | [taptap-banner.jpg](store/0.8.81/taptap-banner.jpg) | 1920 × 1080 |
-| TapTap 方版宣传图（竖屏实机视频封面） | [taptap-square.jpg](store/0.8.81/taptap-square.jpg) | 1440 × 1440 |
-| 微信小游戏通用封面（无文字、无蒙版，JPG 不超过 80 KB） | [wechat-cover.jpg](store/0.8.81/wechat-cover.jpg) | 650 × 250 |
-| 小红书竖版封面 | [xhs-cover.png](store/0.6.3/xhs-cover.png) | 1086 × 1448 |
-| TapTap 竖屏截图 | [screenshots/](store/0.6.3/screenshots/) | 840 × 1800 |
-
-图标和宣传图由 AI 根据本作的影狼、烽火台与极光雪原创作。改版时优先参考[横版原图](store/0.8.81/originals/banner.png)与[方版原图](store/0.8.81/originals/square.png)。两种比例都用三支标枪和双塔同伴表现玩法，图内只放游戏名。图标和小红书封面本身就是原图。
-
-截图取自 0.6.3 游戏渲染画面，按文件名前缀依次展示狼王、沙盘、北岸桥头堡、配队、蓄力瞄准和营地。界面或玩法变化后请从新版游戏重新取景，按版本另存并更新本表。上传回执、二维码和临时素材留在仓库外或已忽略的 `dist/` 中。
+[宣传素材索引](marketing/README.md)列出三端图标、封面、截图、成片、制作工程和文案。发布时先按用途核对规格和渠道状态。
 
 ### 分享海报
 
-战斗使用[影狼原图](store/0.6.3/originals/square.png)，营地、招募和成就使用[拾晶鸦原图](store/0.6.4/originals/camp.png)。[assets/share/](assets/share/) 下的两张 900 × 900 JPEG 随小红书和 TapTap H5 构建分发，打开分享面板时按场景加载。
+战斗使用[影狼原图](marketing/品牌/宣传原画/影狼.png)，营地、招募和成就使用[拾晶鸦原图](marketing/品牌/宣传原画/拾晶鸦.png)。[assets/share/](assets/share/) 下的两张 900 × 900 JPEG 随小红书和 TapTap H5 构建分发，打开分享面板时按场景加载。
 
 [共用文案](src/share-content.js)与[海报绘制](src/share-poster.js)将实际结果合成 900 × 1200 图片。TapTap 与小红书各自发送可打开游戏的原生卡片；只有支持相册权限、存储和保存接口的宿主才显示对应的保存动作。
 
@@ -91,4 +80,4 @@ TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)
 - [src/campaign.js](src/campaign.js)：大关「雪原前哨」10 个小关、敌人属性与晶石 / 商店经济参数。
 - [src/loot.js](src/loot.js)：雪地晶石与拾取钩爪。
 - [src/audio.js](src/audio.js)：纯 Web Audio API 程序化音效，零外部音频文件。
-- [src/xhs-bridge.js](src/xhs-bridge.js) & [platforms/xiaohongshu/build.mjs](platforms/xiaohongshu/build.mjs)：小红书小工具容器适配与离线打包脚本。
+- [platforms/xiaohongshu/bridge.js](platforms/xiaohongshu/bridge.js) & [platforms/xiaohongshu/build.mjs](platforms/xiaohongshu/build.mjs)：小红书小工具容器适配与离线打包脚本。

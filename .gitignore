@@ -25,6 +25,24 @@
 # 旧美术素材：只留概念图，分层重出；归档只在本机
 /games/studio-sim/art/archive/
 
+# 本机发行归档、私密回执和工作文件
+/games/*/releases/
+/games/*/workspace/
+/games/*/marketing/视频/原始录屏/
+/games/*/marketing/视频/正式成片/
+/games/*/marketing/**/本机/
+/games/*/marketing/**/__pycache__/
+/games/*/marketing/**/*.mp4
+/games/*/marketing/**/*.mov
+/games/*/marketing/**/*.mkv
+/games/*/marketing/**/*.wav
+/games/*/marketing/**/*.zip
+/games/*/marketing/**/*.7z
+/games/*/marketing/**/*.rar
+/games/*/marketing/**/*.psd
+/games/*/marketing/**/*.prproj
+/games/*/marketing/**/bundle.js
+
 # Local promotional video
 /games/studio-sim/art/production/promo/造游工坊-竖屏宣传片.mp4
 /games/studio-sim/art/production/promo/造游工坊-立项看行情-配音实录.mp4

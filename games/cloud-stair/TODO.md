@@ -1,6 +1,6 @@
 # 踏云天梯 · 待办
 
-只保留尚未完成的事项。实验目标、假设和决策线见 [experiment.md](experiment.md)。
+只保留尚未完成的事项。实验目标、假设和决策线见 [experiment.md](docs/experiment.md)。
 
 ## 待实现
 

@@ -10,13 +10,12 @@ xiaohongshu/
   patch-csp.py        引擎动态代码静态化（升级 Cocos 后要重新核对）
   studio-storage.js  小红书容器存档适配
   serve-csp.js        本地复刻容器 CSP 的验证服务器
-  assets/cover-v2.png  小红书送审封面（3:4 竖版）
   build/              产物（git 忽略）
     minitool/         适配后的目录，可审计
     minitool.zip      上传用的包
 ```
 
-发布用的**图标不在这里**：它在游戏目录 `games/studio-sim/assets/icon.jpg`（512×512，1:1），所有平台共用一份，换图标只改那一处。
+[共用图标](../marketing/品牌/游戏图标/icon.jpg)为 512 × 512，[送审封面](../marketing/图片/小红书/cover-v2.png)为 3:4 竖版。见[宣传素材索引](../marketing/README.md)。
 
 ## 一条命令
 
@@ -63,7 +62,7 @@ python xiaohongshu/build_minitool.py
 
 - `version`：直接沿用 `games/studio-sim/VERSION`（三段数字、无前导零、无 `beta` 后缀，`build_minitool.py` 结尾会校验并打印）。
 - `appName`：`造游工坊`；`slogan`：`开一家游戏工作室`；`categories`：`["casual_game"]`。
-- 图标：`games/studio-sim/assets/icon.jpg`（1:1）；封面：`xiaohongshu/assets/cover-v2.png`（3:4 竖版）。
+- 图标：`games/studio-sim/marketing/品牌/游戏图标/icon.jpg`（1:1）；封面：`marketing/图片/小红书/cover-v2.png`（3:4 竖版）。
 - 授权：含排行榜的版本在创服勾选「用户头像和昵称」，CLI `authorizations` 填 `["apiCloudStore"]`。
 - Cocos 升级提示：`patch-csp.py` 按 `cc.js` 具体文本打补丁，仅升级 Cocos 版本时需重新定位 3 处 `Function()`（匹配失败会直接报错 `pattern not found`，不会静默产出坏包）。
 

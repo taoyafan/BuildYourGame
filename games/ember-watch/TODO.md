@@ -1,6 +1,6 @@
 # 微光守望 · 待办
 
-只保留尚未完成的事项。已确定的设计见 [游戏设计.md](游戏设计.md)，实验目标和指标见 [experiment.md](experiment.md)。
+只保留尚未完成的事项。已确定的设计见 [游戏设计.md](docs/游戏设计.md)，实验目标和指标见 [experiment.md](docs/experiment.md)。
 
 ## 待实现
 
