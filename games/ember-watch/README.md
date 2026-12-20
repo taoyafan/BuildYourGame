@@ -55,11 +55,11 @@ TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)
 | --- | --- | --- |
 | TapTap、小红书共用图标 | [icon.png](store/0.6.3/icon.png) | 1254 × 1254 |
 | TapTap 横版宣传图（一矛化三） | [taptap-banner.jpg](store/0.8.81/taptap-banner.jpg) | 1920 × 1080 |
-| TapTap 方版宣传图 | [taptap-square.jpg](store/0.6.3/taptap-square.jpg) | 1440 × 1440 |
+| TapTap 方版宣传图（竖屏实机视频封面） | [taptap-square.jpg](store/0.8.81/taptap-square.jpg) | 1440 × 1440 |
 | 小红书竖版封面 | [xhs-cover.png](store/0.6.3/xhs-cover.png) | 1086 × 1448 |
 | TapTap 竖屏截图 | [screenshots/](store/0.6.3/screenshots/) | 840 × 1800 |
 
-图标和宣传图由 AI 根据本作的影狼、烽火台与极光雪原创作。改版时优先参考[横版原图](store/0.8.81/originals/banner.png)与[方版原图](store/0.6.3/originals/square.png)。图标和小红书封面本身就是原图。
+图标和宣传图由 AI 根据本作的影狼、烽火台与极光雪原创作。改版时优先参考[横版原图](store/0.8.81/originals/banner.png)与[方版原图](store/0.8.81/originals/square.png)。两种比例都用三支标枪和双塔同伴表现玩法，图内只放游戏名。图标和小红书封面本身就是原图。
 
 截图取自 0.6.3 游戏渲染画面，按文件名前缀依次展示狼王、沙盘、北岸桥头堡、配队、蓄力瞄准和营地。界面或玩法变化后请从新版游戏重新取景，按版本另存并更新本表。上传回执、二维码和临时素材留在仓库外或已忽略的 `dist/` 中。
 
