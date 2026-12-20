@@ -124,7 +124,7 @@ class SoundEngine {
 
   _foregroundImpact(){
     const t=this.ctx.currentTime, g=this._allyImpactBus().gain;
-    g.cancelScheduledValues(t);
+    g.cancelScheduledValues?.(t);
     g.setValueAtTime(.14,t);
     g.setValueAtTime(.14,t+.055);
     g.linearRampToValueAtTime(.52,t+.16);
@@ -144,7 +144,10 @@ class SoundEngine {
     src.playbackRate.value=(quiet?(heavy?.89:type==='strafe'?1.10:1):1)*(0.98+Math.random()*.04);
     gain.gain.value=quiet?.31:(force?.70:.62);
     filter.type='highpass';filter.frequency.value=115;
-    src.connect(filter).connect(gain).connect(quiet?this._allyImpactBus():c.destination);
+    // 小游戏的 connect 可能不返回目标节点。
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(quiet?this._allyImpactBus():c.destination);
     src.start(t);
 
   }
@@ -160,14 +163,14 @@ class SoundEngine {
     const strike=c.createBufferSource(), body=c.createBiquadFilter(), bg=c.createGain();
     strike.buffer=this._bodyFoleyBuffer('heavy');strike.playbackRate.value=armor?.93:1.07;
     body.type='bandpass';body.frequency.value=590;body.Q.value=.56;bg.gain.value=.83;
-    strike.connect(body).connect(bg).connect(bus);strike.start(t+.012);
+    strike.connect(body);body.connect(bg);bg.connect(bus);strike.start(t+.012);
 
     // Dry fracture instead of a rising electronic chord. Armor gets a second small chip.
     const crack=(offset,hz,volume,rate)=>{
       const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain();
       src.buffer=this._getCrackBuffer();src.playbackRate.value=rate;
       f.type='bandpass';f.frequency.value=hz;f.Q.value=.84;g.gain.value=volume;
-      src.connect(f).connect(g).connect(bus);src.start(t+offset);
+      src.connect(f);f.connect(g);g.connect(bus);src.start(t+offset);
     };
     crack(0,armor?2200:1470,armor?.79:.70,1.12);
     if(armor)crack(.024,3650,.36,1.72);
@@ -185,12 +188,12 @@ class SoundEngine {
     const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain();
     src.buffer=this._getCrackBuffer();
     f.type='bandpass';f.frequency.value=550;f.Q.value=.8;g.gain.value=.15;
-    src.connect(f).connect(g).connect(c.destination);src.start(t);
+    src.connect(f);f.connect(g);g.connect(c.destination);src.start(t);
     const body=c.createOscillator(), tail=c.createGain();
     body.frequency.setValueAtTime(150,t);body.frequency.exponentialRampToValueAtTime(70,t+.10);
     tail.gain.setValueAtTime(.001,t);tail.gain.linearRampToValueAtTime(.13,t+.006);
     tail.gain.exponentialRampToValueAtTime(.001,t+.11);
-    body.connect(tail).connect(c.destination);body.start(t);body.stop(t+.12);
+    body.connect(tail);tail.connect(c.destination);body.start(t);body.stop(t+.12);
   }
 
   playOnlinePlayerHit(isHeadshot, isKill, combo = 1, subtle = false) {

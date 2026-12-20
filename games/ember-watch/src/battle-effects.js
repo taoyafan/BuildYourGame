@@ -131,7 +131,7 @@ export function createBattleEffects(layer) {
       g.fillStyle = '#14232a';
       g.fillRect(bar.x - 19, bar.y, 38, 5);
       g.fillStyle = '#eea967';
-      g.fillRect(bar.x - 18, bar.y + 1, 36 * bar.ratio, 3);
+      if (bar.ratio > 0) g.fillRect(bar.x - 18, bar.y + 1, Math.max(2, 36 * bar.ratio), 3);
     }
     const y = Math.max(top + 98, height * .2, hudBottom + 21);
     if (toast) note(toast.title, y, '#ffde9f');

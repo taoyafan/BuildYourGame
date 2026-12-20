@@ -223,7 +223,22 @@ export function createPanelSurface(canvas, onPaint = () => {}, style = {}) {
     box(g,x+.5,y+.5,w-1,h-1,kind === 'tab' ? 5 : 7,paint,border);
     const arrow = kind === 'step';
     g.textAlign='center';
-    if(row.recruitCost){
+    if(model.dock && style.mapButtons){
+      const cx=x+w/2, cy=y+h/2;
+      if(arrow){
+        const dx=title==='‹' ? -4.5 : 4.5;
+        g.save();
+        g.strokeStyle=pressed ? ink : color;
+        g.lineWidth=3;g.lineCap='round';g.lineJoin='round';
+        g.beginPath();g.moveTo(cx-dx,cy-9);g.lineTo(cx+dx,cy);g.lineTo(cx-dx,cy+9);g.stroke();
+        g.restore();
+      }else{
+        const size=kind==='tab' ? style.mapButtons.tab : style.mapButtons.primary;
+        g.font=style.font(size,700);
+        g.fillStyle=pressed ? ink : color;
+        g.fillText(title,cx,cy+Math.round(size*.35),w-10);
+      }
+    }else if(row.recruitCost){
       const baseline=y+h/2+5, iconSize=16, costGap=3, actionGap=10;
       const cost='×'+row.recruitCost;
       type(12,650);

@@ -37,6 +37,7 @@ const host = {
     font: (size, weight) => (weight >= 600 ? 'bold ' : '') + size + 'px sans-serif',
     outlineOnly: true, isolateMarkerGlow: true,
     buttonSize: 15, slotSize: 14, slotHintWidth: 44, progressSize: 13,
+    mapButtons: { primary: 19, tab: 16 },
     guide: { size: 15, lineHeight: 22, inset: 28, buttonWidth: 150, buttonHeight: 39 },
   },
   createImage:()=>wx.createImage(),

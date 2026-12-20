@@ -844,7 +844,7 @@ function isSlowed(w) { return w.slowTimer>0 || w.frozen>0 || standingInIce(w); }
 function formationHas(cardId) { return ownedUpgrades[cardId]>0; }
 function defenseControls(w) { return w.state==='blocked' || standingInIce(w) || w.gateHeat>0; }
 
-function subtractWolfHp(w, raw, source) {
+function subtractWolfHp(w, raw, source, hit) {
   if (raw<=0 || w.hp<=0) return 0;
   const level=permanentLevel(source);
   const specialization=mastery(source) && ['torch_thrower','frost_hunter','arbalest','flame_gate'].includes(source) ? .08 : 0;
@@ -868,8 +868,15 @@ function subtractWolfHp(w, raw, source) {
   const cap=1+warmth+rally+wealth;
   const vulnerable=1+brittle+formation+snareVuln;
   const base=Math.min(w.hp,raw*(trainingDamageMul(level)+extraRegular+specialization+gateTempo+lv20Dmg)*cap*vulnerable);
-  w.hp=Math.max(0,w.hp-base);
-  if(base>0&&source!=='spear'){
+  if (!Number.isFinite(base)) return 0;
+  const remaining=w.hp-base;
+  w.hp=remaining<1e-8 ? 0 : remaining;
+  if (!(piercingLesson && piercingLesson.targets.includes(w))) {
+    damageBySource[source]=(damageBySource[source]||0)+base;
+  }
+  // 零血时先退出战斗并结算。命中反馈中断也不能让敌人继续行动。
+  if (w.hp===0) startWolfDeath(w,hit);
+  else if(base>0&&source!=='spear'){
     startWolfImpact(w,w.x);
   }
   if(globalThis.__EMBER_DEV__===true&&isDevSandbox()&&base>0&&Array.isArray(window.__emberCompanionTestTrace))
@@ -880,9 +887,6 @@ function subtractWolfHp(w, raw, source) {
     if(brittle)evolutionImpact(hitAt,'brittle',.87);
     if(formation)evolutionImpact(hitAt,'resonance',1.26);
     if(wealth)evolutionImpact(hitAt,'wealth',.92);
-  }
-  if (!(piercingLesson && piercingLesson.targets.includes(w))) {
-    damageBySource[source]=(damageBySource[source]||0)+base;
   }
   return base;
 }
@@ -903,14 +907,12 @@ function pushWolf(w, force, duration) {
 function secondaryHit(w, dmg, source, {armorPierce=false,color=0xaaf0ff}={}) {
   if (!activeWolves.includes(w)) return false;
   const {dmg:resisted}=computeDamage(w,{rawDmg:dmg,isAoe:true,pierceArmor:armorPierce});
-  subtractWolfHp(w,resisted,source);
+  subtractWolfHp(w,resisted,source,{isGold:source==='spear'});
   w.flashTimer=Math.max(w.flashTimer,.55);
   if (w.hp>0) { onWolfHurt(w); return false; }
   const point=new THREE.Vector3(w.x,.65,w.z);
-  kills++; rewardKill(w); registerKillCombo(source!=='spear');
+  registerKillCombo(source!=='spear');
   spawnBurst(point,color,12);
-  startWolfDeath(w,null,source==='spear');
-  activeWolves.splice(activeWolves.indexOf(w),1);
   updateHud();
   return true;
 }
@@ -1062,18 +1064,37 @@ function resultDamageRows() {
   })),...(headshots?[{note:true,title:'单局高光 · 精准爆头 '+headshots+' 次'}]:[])];
 }
 
-function startWolfDeath(w, knockDir, isGold = false, spear=null) {
-  const dx = knockDir ? knockDir.x : 0;
-  const dz = knockDir ? knockDir.z : -1;
+function startWolfDeath(w, {knockDir, blastCenter, isGold=false, spear, headshot=false, air=false, armor=false}={}) {
+  const index=activeWolves.indexOf(w);
+  if (index<0) return;
+  activeWolves.splice(index,1);
+  const practice=piercingLesson?.targets.includes(w);
+  const dx = blastCenter ? w.x-blastCenter.x : knockDir?.x ?? 0;
+  const dz = blastCenter ? w.z-blastCenter.z-.6 : knockDir?.z ?? -1;
   const len = Math.hypot(dx, dz) || 1;
+  const landedLast = gameState === 'playing' && WAVES[waveIndex] &&
+    waveSpawnCursor >= WAVES[waveIndex].spawns.length &&
+    activeWolves.length===0 && !practice;
+  const isFinaleKill=landedLast && waveIndex+1>=WAVES.length;
+  dyingWolves.push({
+    visual: w.visual,
+    vx: (dx / len) * (w.isElite ? 4.8 : 6.4),
+    vy: isFinaleKill ? (w.isElite?1.45:1.9) : (w.isElite?.48:.68),
+    vz: (dz / len) * (w.isElite ? 4.8 : 6.4),
+    age: 0,
+    duration: isFinaleKill ? .65 : (landedLast ? .40 : .32),
+    struck:true,strikeDir:Math.sign(dx)||Math.sign(w.x)||1,strikeArmor:armor,species:w.type,
+    baseScale: w.visual.root.scale.x,
+    isGold: isGold || landedLast,
+  });
+  if (!practice) {
+    kills++;
+    rewardKill(w,headshot,air);
+  }
   w.stopHowl?.();
   if(w.visual.circle) w.visual.circle.visible=false;
   w.iceVisual?.update(false,0);
   w.visual.setFlash(.25);
-  const landedLast = gameState === 'playing' && WAVES[waveIndex] &&
-    waveSpawnCursor >= WAVES[waveIndex].spawns.length &&
-    activeWolves.length===1 && activeWolves[0]===w && !(piercingLesson && piercingLesson.targets.includes(w));
-  const isFinaleKill=landedLast && waveIndex+1>=WAVES.length;
   if(landedLast&&!isFinaleKill){
     hitstopTimer=Math.max(hitstopTimer,.12);
     spawnBurst(new THREE.Vector3(w.x,.65,w.z),0xffcb79,20);
@@ -1091,17 +1112,6 @@ function startWolfDeath(w, knockDir, isGold = false, spear=null) {
     spawnBurst(new THREE.Vector3(w.x, 1.0, w.z), 0xffe296, 36);
     triggerHaptic('heavy');
   }
-  dyingWolves.push({
-    visual: w.visual,
-    vx: (dx / len) * (w.isElite ? 4.8 : 6.4),
-    vy: isFinaleKill ? (w.isElite?1.45:1.9) : (w.isElite?.48:.68),
-    vz: (dz / len) * (w.isElite ? 4.8 : 6.4),
-    age: 0,
-    duration: isFinaleKill ? .65 : (landedLast ? .40 : .32),
-    struck:true,strikeDir:w.joltDir||1,strikeArmor:!!w.joltArmor,species:w.type,
-    baseScale: w.visual.root.scale.x,
-    isGold: isGold || landedLast,
-  });
 }
 
 function registerKillCombo(ally=false) {
@@ -1980,8 +1990,7 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
   let clanged = false, icefireAt = null, chainAt = null;
   for (const item of hitList) {
     const w = item.w;
-    const idx = activeWolves.indexOf(w);
-    if (idx < 0) continue;
+    if (!activeWolves.includes(w)) continue;
     if (meta.gate) w.gateHeat=1.2;
     if (formationHas('icefire') && !icefireAt && buildWave.icefire<=0 && isSlowed(w)) {
       icefireAt=new THREE.Vector3(w.x,.3,w.z);
@@ -1990,7 +1999,8 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
     const blastDirect = source==='spear' && !meta.gate && w===meta.direct;
     const targetDmg = blastDirect ? dmg + (charged ? 0.5 : 0.35) : dmg;
     const res = computeDamage(w, { rawDmg: targetDmg, isAoe: !blastDirect, pierceArmor: false, isHeadshot: Boolean(blastDirect && meta.head) });
-    subtractWolfHp(w,res.dmg,source);
+    const precise=w===meta.direct && meta.head && !res.hitArmorFront;
+    subtractWolfHp(w,res.dmg,source,{blastCenter:centerPos,isGold:!fromTorch,headshot:precise,armor:res.hitArmorFront});
     if(shot&&source!=='torch_thrower'&&res.dmg>0&&(!playerBlastContact||w===meta.direct))playerBlastContact={w,armored:res.hitArmorFront,weak:res.hitWeakFlank,head:res.usedHeadshot};
     if (res.usedHeadshot) {
       blastHeadPos=new THREE.Vector3(w.x,1.35,w.z);
@@ -2011,11 +2021,8 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
       showPopup(p, '甲板减伤', 'clang');
     }
     if (w.hp <= 0) {
-      kills++;
       boomKills++;
       registerKillCombo(fromTorch);
-      const precise=w===meta.direct && meta.head && !res.hitArmorFront;
-      rewardKill(w,precise);
       if (!fromTorch && shot) grantSniper(w, shot);
       if (precise && shot) {
         headshots++;
@@ -2029,8 +2036,6 @@ function triggerFlameExplosion(centerPos, radius = 3.85, dmg = 2, fromTorch = fa
       const away = new THREE.Vector3(w.x - centerPos.x, 0, w.z - centerPos.z - 0.6);
       spawnBurst(diePos, 0xff9b42, 18);
       spawnShards(diePos, away, !fromTorch, 6);
-      startWolfDeath(w, away, !fromTorch);
-      activeWolves.splice(idx, 1);
     } else {
       onWolfHurt(w);
     }
@@ -4561,7 +4566,7 @@ function animateFrame(now) {
               }
               if (near.type === 'boss') {
                 near.frozen = Math.max(near.frozen || 0, BUILD.frost_hunter.bossStun);
-                if (near === w) subtractWolfHp(near, BUILD.frost_hunter.shatterBonus, 'frost_hunter');
+                if (near === w) subtractWolfHp(near, BUILD.frost_hunter.shatterBonus, 'frost_hunter',{knockDir:b.vel});
                 else splashBosses.push(near);
               } else {
                 near.frozen = Math.max(near.frozen || 0, BUILD.frost_hunter.freezeTime);
@@ -4578,18 +4583,14 @@ function animateFrame(now) {
           isHeadshot: false,
           isArbalest: isArb,
         });
-        subtractWolfHp(w,res.dmg,isArb?'arbalest':'frost_hunter');
+        subtractWolfHp(w,res.dmg,isArb?'arbalest':'frost_hunter',{knockDir:b.vel,armor:res.hitArmorFront});
         spawnBurst(tmpBody, res.hitArmorFront ? 0xd8e8ff : 0x7ef2ff, 14);
         if (res.hitArmorFront) {startWolfImpact(w,b.vel.x,true);sound.playArmorClang(true);}
         else sound.playSpearBodyHit(isArb,w.type,true);
 
         if (w.hp <= 0) {
-          kills++;
-          rewardKill(w);
           registerKillCombo(true);
           spawnShards(tmpBody, b.vel, false, 6);
-          startWolfDeath(w, b.vel, false);
-          activeWolves.splice(j, 1);
           showPopup(tmpBody, isArb ? '重弩击杀' : '冰霜击碎', 'normal');
           if (isArb && (w.type==='armor' || w.type==='elite' || w.type==='boss') && evolution('arbalest','shatter')) {
             evolutionImpact(tmpBody,'armor',BUILD.arbalest.shatterRadius);
@@ -4727,7 +4728,10 @@ function animateFrame(now) {
           isHeadshot: rawHeadshot,
         });
         const isHeadshot = dmgRes.usedHeadshot;
-        subtractWolfHp(w,dmgRes.dmg,'spear');
+        const isBigKill = (isHeadshot && w.isElite) || isAir || s.isCharged || dmgRes.hitWeakFlank || s.kills >= 1;
+        subtractWolfHp(w,dmgRes.dmg,'spear',{
+          knockDir:s.vel,isGold:isBigKill,spear:s,headshot:isHeadshot,air:isAir,armor:dmgRes.hitArmorFront,
+        });
         if(dmgRes.dmg>0) markSpearHit(s.shot,s.mesh.position);
         startWolfImpact(w,s.vel.x,dmgRes.hitArmorFront);
         const testImpact=globalThis.__EMBER_DEV__===true&&isDevSandbox()&&Array.isArray(window.__emberHitTestTrace)?
@@ -4740,8 +4744,6 @@ function animateFrame(now) {
           if (practice) {
             if (s.isCharged && piercingLesson.targets.every(target=>s.hitWolves.has(target))) finishPiercingLesson();
           } else {
-            kills++;
-            rewardKill(w, isHeadshot, isAir);
             grantSniper(w, s.shot);
           }
           if (isHeadshot && !practice) {
@@ -4758,14 +4760,11 @@ function animateFrame(now) {
           }
 
           const combo = practice && piercingLesson ? 1 : registerKillCombo();
-          const isBigKill = (isHeadshot && w.isElite) || isAir || s.isCharged || dmgRes.hitWeakFlank || s.kills >= 2;
           const hitPos = isHeadshot ? tmpHead : tmpBody;
           const burstColor = dmgRes.hitWeakFlank ? 0xffae42 : (s.isCharged ? 0xfff0b5 : (isHeadshot ? 0xffd275 : 0x5aefff));
           spawnBurst(hitPos, burstColor, isBigKill ? 34 : 22);
           spawnShards(hitPos, s.vel, isBigKill, isBigKill ? 9 : 6);
           shockwaves.push(createFlameShockwave(scene, new THREE.Vector3(w.x, 0.45, w.z), isBigKill ? 2.1 : 1.35));
-          startWolfDeath(w, s.vel, isBigKill,s);
-          activeWolves.splice(j, 1);
 
           impact(s.shot,s.kills>=2 ? .12 : isAir ? .11 : isBigKill ? .09 : .04);
           shakeIntensity=Math.max(shakeIntensity,isBigKill ? .14 : .046);
