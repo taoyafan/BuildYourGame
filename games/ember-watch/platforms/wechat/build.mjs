@@ -10,8 +10,12 @@ const html = await fs.readFile(path.join(root,'index.html'), 'utf8');
 const body = html.match(/<body>([\s\S]*?)<\/body>/i)[1].replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
   .replace('<span id="settings-version"></span>', '<span id="settings-version">' + version + '</span>');
 const options = { absWorkingDir:root, bundle:true, minify:true, format:'iife', target:'es2017', legalComments:'none' };
-await fs.mkdir(path.join(out,'assets'), { recursive:true });
+await fs.mkdir(path.join(out,'assets/share'), { recursive:true });
 await fs.copyFile(path.join(root,'assets/items.png'),path.join(out,'assets/items.png'));
+for (const name of ['wolf.jpg', 'camp.jpg']) {
+  const file = path.join('assets/share', name);
+  await fs.copyFile(path.join(root, file), path.join(out, file));
+}
 await build({ ...options, entryPoints:['platforms/wechat/runtime.js'], outfile:path.join(out,'runtime.js'),
   plugins:[{ name:'game-markup', setup(b) {
     b.onResolve({ filter:/^ember:document$/ }, () => ({ path:'document', namespace:'ember' }));

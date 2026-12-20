@@ -11,7 +11,7 @@ import {
   ITEM_NAMES, ITEM_RARITY, availableItems, slotCount, knownBlueprints, blueprintCapacity,
   ARMORY_PRICE,
   SUPPLY_PRICES, RECRUIT_POOL, RECRUIT_PITY, RECRUIT_SINGLE_COST, RECRUIT_TEN_COST,
-  getRecruitPoolStatus, canClaimFollowGift, beijingDay, setRecruitFocus, recruitFocusInfo,
+  getRecruitPoolStatus, canClaimFollowGift, beijingDay, freeRecruitMode, setRecruitFocus, recruitFocusInfo,
   buyTraining, resetTraining, editLoadoutSlots,
   saveExpedition, advanceGuide, claimArmory, buySupplyItem, doRecruit,
 } from './expedition.js';
@@ -84,7 +84,7 @@ function button(parent, label, action, cls, disabled = false) {
   return b;
 }
 
-export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
+export function routePanel(p, select, launch, sharing, launchBonusTenPull, dailyRecruitBonus = false) {
   const panel = document.querySelector('#route-panel');
   const groups = { all:'全部', weapons:'主武器', tools:'副具', allies:'同伴', blueprints:'蓝图' };
   let selected = 0, page = 'map', group = 'all', supplyTab = 'armory', supplyStep = 0, busy = false, message = '';
@@ -200,7 +200,10 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
             });
           } else {
             if (supplyTab !== 'recruit') { supplyTab = 'recruit'; render(); return; }
-            showSpotlight(panel.querySelector('[data-guide="recruit-pulls"]'), '「补给」每天免费招募 1 次，也可用招募券抽卡；点击奖池中的传说可设为心愿。', { label: '知道了' });
+            const tip = dailyRecruitBonus
+              ? '每天免费十连，抽完再领一次加赠十连。点击奖池里的传说可设为心愿。'
+              : '「补给」每天免费招募 1 次，也可用招募券抽卡；点击奖池中的传说可设为心愿。';
+            showSpotlight(panel.querySelector('[data-guide="recruit-pulls"]'), tip, { label: '知道了' });
           }
         }
       } else if (g === 'weapon') {
@@ -406,7 +409,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
   }
   function supplyHints() {
     return {
-      daily: p.cleared >= 4 && p.lastDraw !== beijingDay(),
+      daily: freeRecruitMode(p, dailyRecruitBonus),
       armory: p.cleared >= 7 && p.armory.length === 1 && !p.armorySeen,
     };
   }
@@ -792,7 +795,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
         if (recruitment) return false;
         const res = doRecruit(p, mode);
         if (!res) return false;
-        if (mode === 'daily') {
+        if ((mode === 'daily' || mode === 'bonus10') && !freeRecruitMode(p, dailyRecruitBonus)) {
           delete recruitTab.dataset.dot;
           const freeButton=pullRow.querySelector('.free');
           if(freeButton)delete freeButton.dataset.dot;
@@ -824,7 +827,7 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       recBox.querySelector('.recruit-pity').dataset.progress =
         String(poolStatus.allOwned ? 1 : Math.min(1, (p.recruitPity || 0) / RECRUIT_PITY));
 
-      // 每日首次免费十连；招募券可单抽或九券十连。
+      // 免费次数和加赠次数都用完后才显示付费十连。
       const pullRow = element(recBox, 'div', '', 'gacha-pull-row');
       pullRow.dataset.guide = 'recruit-pulls';
       const paidPull=(count,cost,action,cls)=>{
@@ -837,7 +840,8 @@ export function routePanel(p, select, launch, sharing, launchBonusTenPull) {
       };
       paidPull('1抽',RECRUIT_SINGLE_COST,'ticket1','gacha-pull-btn');
       if (!drawn) {
-        const free = button(pullRow, '免费10连抽', () => runRecruit('daily'), 'gacha-pull-btn main-ten free');
+        const label = hints.daily === 'bonus10' ? '加赠10连抽' : '免费10连抽';
+        const free = button(pullRow, label, () => runRecruit(hints.daily), 'gacha-pull-btn main-ten free');
         free.dataset.dot = 'true';
       } else {
         paidPull('10连抽',RECRUIT_TEN_COST,'ticket10','gacha-pull-btn main-ten');

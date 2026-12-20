@@ -55,9 +55,11 @@ TapTap 构建读取 [platforms/taptap/config.json](platforms/taptap/config.json)
 
 ### 分享海报
 
-战斗使用[影狼原图](marketing/品牌/宣传原画/影狼.png)，营地、招募和成就使用[拾晶鸦原图](marketing/品牌/宣传原画/拾晶鸦.png)。[assets/share/](assets/share/) 下的两张 900 × 900 JPEG 随小红书和 TapTap H5 构建分发，打开分享面板时按场景加载。
+战斗使用[影狼原图](marketing/品牌/宣传原画/影狼.png)，营地、招募和成就使用[拾晶鸦原图](marketing/品牌/宣传原画/拾晶鸦.png)。[assets/share/](assets/share/) 下的两张 900 × 900 JPEG 随三端构建分发，按场景加载。
 
 [共用文案](src/share-content.js)与[海报绘制](src/share-poster.js)将实际结果合成 900 × 1200 图片。TapTap 与小红书各自发送可打开游戏的原生卡片；只有支持相册权限、存储和保存接口的宿主才显示对应的保存动作。
+
+微信由[转发适配器](platforms/wechat/share.js)处理。右上角菜单使用影狼封面，支持的客户端可分享到朋友圈。结算、成就、传说招募结果及设置中的「分享进度」使用共用文案和微信原生 Canvas 生成 750 × 600 好友卡片，图片尚未就绪或导出失败时用包内底图。无需配置后台图片编号。分享完全自愿，补给加赠独立领取。
 
 ### 游戏内资源
 

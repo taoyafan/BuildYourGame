@@ -490,11 +490,16 @@ export function canClaimFollowGift(p) {
   return Boolean(p && p.cleared >= 4 && !p.followGiftClaimed);
 }
 
-export function canClaimDailyShareGift(p) {
-  if (!p || p.cleared < 4) return false;
+// Each platform uses the same extra draw slot. WeChat has no social prerequisite.
+export function freeRecruitMode(p, dailyRecruitBonus = false) {
+  if (!p || p.cleared < 4) return null;
   const today = beijingDay();
-  // Keep the existing save field, so note and share rewards use one daily draw quota.
-  return p.lastNoteGiftDay !== today;
+  if (p.lastDraw !== today) return 'daily';
+  return dailyRecruitBonus && p.lastNoteGiftDay !== today ? 'bonus10' : null;
+}
+
+export function canClaimDailyShareGift(p) {
+  return Boolean(p && p.cleared >= 4 && p.lastNoteGiftDay !== beijingDay());
 }
 
 export const canClaimDailyNoteGift = canClaimDailyShareGift;
@@ -518,6 +523,10 @@ export function doRecruit(p, mode = 'daily') {
   } else if (mode === 'follow10') {
     if (p.followGiftClaimed) return null;
     p.followGiftClaimed = true;
+    count = 10;
+  } else if (mode === 'bonus10') {
+    if (freeRecruitMode(p, true) !== 'bonus10') return null;
+    p.lastNoteGiftDay = today;
     count = 10;
   } else if (mode === 'note10' || mode === 'share10') {
     if (p.lastNoteGiftDay === today || (mode === 'share10' && !canClaimDailyShareGift(p))) return null;

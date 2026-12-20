@@ -287,7 +287,7 @@ const tmpMark = new THREE.Vector3();
 // ==========================================
 // 4. 共用 Canvas 界面与菜单控制器
 // ==========================================
-const { tapTap, tapRanks, shareAdapter } = createPlatformServices({
+const { tapTap, tapRanks, shareAdapter, dailyRecruitBonus } = createPlatformServices({
   isShareBlocked: () => false,
   openPoster: openSharePoster,
 });
@@ -3098,7 +3098,7 @@ const ready=Promise.all([loadExpeditionForBoot(), historyReady]).then(([data])=>
       openBattleTerrain();
       startRun();
     });
-  }, sharing, launchBonusTenPull);
+  }, sharing, launchBonusTenPull, dailyRecruitBonus);
   nextFocus=Math.min(9,profile.cleared);
   const cp = loadRunCheckpoint();
   if (!profile.cleared) {
@@ -3197,6 +3197,9 @@ const elDiagList=document.getElementById('settings-diagnostics-list');
 const elDiagPanel=document.getElementById('settings-diagnostics-panel');
 const elDiagView=document.getElementById('settings-diagnostics-view');
 const elSettingsList=elSettingsModal.querySelector('.settings-list');
+// Hosts without a ranking tab can expose the same progress story in settings.
+const elProgressShare = shareAdapter?.progressInSettings
+  ? elSettingsList.appendChild(document.createElement('button')) : null;
 const elLogSheet=document.getElementById('diagnostics-text-sheet');
 const elLogText=document.getElementById('diagnostics-copy-text');
 const elLogCopy=document.getElementById('diagnostics-copy');
@@ -3258,6 +3261,7 @@ function syncSettingsPanel() {
 }
 function openSettings() {
   if (!elSettingsModal.classList.contains('hidden')) return;
+  if (elProgressShare) setShareButton(elProgressShare, profile && sharing.action('progress', { profile }));
   if (gameState === 'playing') {
     settingsOrigin = gameState;
     gameState = 'reading';

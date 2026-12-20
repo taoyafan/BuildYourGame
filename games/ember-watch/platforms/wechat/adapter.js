@@ -1,4 +1,5 @@
 import { gameInsets } from '../../src/viewport.js';
+import { createWechatShare, defaultCard } from './share.js';
 
 export const PLATFORM_ID = 'wechat';
 export const hasFollowFeature = () => false;
@@ -37,13 +38,20 @@ export async function saveContainerData() { return false; }
 export async function submitRankScore() { return false; }
 export async function fetchRankBoard() { return { ok: false, list: [], mine: null }; }
 
-export function getKnownShareCapabilities() { return { note: false, card: false, comment: false, album: false }; }
+export function getKnownShareCapabilities() { return { note: false, card: typeof wx.shareAppMessage === 'function', comment: false, album: false }; }
 export async function getShareCapabilities() { return getKnownShareCapabilities(); }
-export async function shareWithFriends() { return { ok: false, reason: 'unsupported' }; }
+export async function shareWithFriends() {
+  if (!getKnownShareCapabilities().card) return { ok: false, reason: 'unsupported' };
+  try { wx.shareAppMessage(defaultCard()); return { ok: true }; }
+  catch { return { ok: false, reason: 'unavailable' }; }
+}
 export async function postNoteWithImage() { return { ok: false, reason: 'unsupported' }; }
 export async function shareToComment() { return { ok: false, reason: 'unsupported' }; }
 export async function preparePosterAlbumSave() { return null; }
 
-export function createPlatformServices() {
-  return { tapTap: null, tapRanks: null, shareAdapter: null };
+export function createPlatformServices({ isShareBlocked } = {}) {
+  return {
+    tapTap: null, tapRanks: null, shareAdapter: createWechatShare(wx, isShareBlocked),
+    dailyRecruitBonus: true,
+  };
 }
