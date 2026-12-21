@@ -50,8 +50,18 @@ const host = {
     const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     let capsule;
     try { capsule = wx.getMenuButtonBoundingClientRect?.(); } catch {}
+    const insets = gameInsets(info, [capsule]);
+    // A portrait window can receive a landscape safe area on iPad. Recover
+    // only a plausible system inset, never the difference between the axes.
+    const maxBottom = 64;
+    if (insets.bottom > maxBottom) {
+      const edge = info.safeArea.bottom;
+      const height = [info.screenHeight, info.windowWidth, info.screenWidth]
+        .find(size => size > 0 && size >= edge && size - edge <= maxBottom);
+      insets.bottom = height ? Math.ceil(height - edge) : 20;
+    }
     return { width: info.windowWidth, height: info.windowHeight, ratio: uiPixelRatio(info.windowWidth,info.windowHeight,info.pixelRatio,2),
-      ...gameInsets(info, [capsule]) };
+      ...insets };
   },
   layer(name) {
     const layer = { name, canvas: offscreen(), shown: false, clip: 0, changed: true,
