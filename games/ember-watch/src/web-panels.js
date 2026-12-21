@@ -40,6 +40,13 @@ export function webHost() {
       new MutationObserver(resize).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     },
     listen(surface) {
+      // 游戏操作使用 Pointer Events。只取消游戏区的原生长按行为，保留日志复制和输入框选取。
+      const preventSelection = e => { if (e.cancelable) e.preventDefault(); };
+      for (const target of [document.getElementById('stage'), panel]) {
+        target.addEventListener('touchstart', preventSelection, { passive: false });
+        target.addEventListener('selectstart', preventSelection);
+        target.addEventListener('contextmenu', preventSelection);
+      }
       panel.addEventListener('pointerdown', e => {
         if (e.isPrimary === false || e.button !== 0) return;
         panel.setPointerCapture(e.pointerId);
