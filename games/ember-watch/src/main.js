@@ -3760,6 +3760,8 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  // Keep the next drag anchored to the same aim point after tablet rotation.
+  if (window.emberHost) setAimScreen((1 + pointerNDC.x) * window.innerWidth / 2, (1 - pointerNDC.y) * window.innerHeight / 2);
   renderer.setPixelRatio(computeSafePixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight, !window.emberHost);
   applySafeAreaLayout();

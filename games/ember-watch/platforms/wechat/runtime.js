@@ -46,23 +46,7 @@ const host = {
   },
   setKeepScreenOn(options) { return wx.setKeepScreenOn?.(options); },
   vibrateShort(options) { return wx.vibrateShort?.(options); },
-  viewport() {
-    const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-    let capsule;
-    try { capsule = wx.getMenuButtonBoundingClientRect?.(); } catch {}
-    const insets = gameInsets(info, [capsule]);
-    // A portrait window can receive a landscape safe area on iPad. Recover
-    // only a plausible system inset, never the difference between the axes.
-    const maxBottom = 64;
-    if (insets.bottom > maxBottom) {
-      const edge = info.safeArea.bottom;
-      const height = [info.screenHeight, info.windowWidth, info.screenWidth]
-        .find(size => size > 0 && size >= edge && size - edge <= maxBottom);
-      insets.bottom = height ? Math.ceil(height - edge) : 20;
-    }
-    return { width: info.windowWidth, height: info.windowHeight, ratio: uiPixelRatio(info.windowWidth,info.windowHeight,info.pixelRatio,2),
-      ...insets };
-  },
+  viewport() { return view; },
   layer(name) {
     const layer = { name, canvas: offscreen(), shown: false, clip: 0, changed: true,
       dirty() { layer.changed = true; },
@@ -74,9 +58,34 @@ const host = {
   onResize(fn) { win.addEventListener('resize', fn); },
   listen(surface) { this.panelSurface = surface; },
 };
-function resize() {
-  const v = host.viewport();
-  Object.assign(win, { innerWidth: v.width, innerHeight: v.height, devicePixelRatio: v.ratio });
+let view, active = null;
+function cancelTouch() {
+  active = null;
+  host.panelSurface?.cancel();
+  emit(events, 'pointercancel');
+}
+function resize(event) {
+  const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+  // The resize event can arrive before getWindowInfo catches up. Use one
+  // snapshot for the camera, canvas layers and hit testing.
+  const size = event?.size ?? event;
+  if (size && !(size.windowWidth > 0 && size.windowHeight > 0)) return;
+  const w = size?.windowWidth ?? (info.windowWidth || info.screenWidth);
+  const h = size?.windowHeight ?? (info.windowHeight || info.screenHeight);
+  let capsule;
+  try { capsule = wx.getMenuButtonBoundingClientRect?.(); } catch {}
+  const insets = gameInsets({ ...info, windowWidth:w, windowHeight:h }, [capsule]);
+  // WeChat can report the safe area in the other orientation on iPad.
+  const edge = info.safeArea?.bottom;
+  const maxBottom = 64;
+  if (insets.bottom > maxBottom || edge > h) {
+    const height = [w, info.screenHeight, info.screenWidth]
+      .find(size => size > 0 && size >= edge && size - edge <= maxBottom);
+    insets.bottom = height ? Math.ceil(height - edge) : (edge > h ? 0 : 20);
+  }
+  if (active) cancelTouch();
+  view = { width: w, height: h, ratio: uiPixelRatio(w,h,info.pixelRatio,2), ...insets };
+  Object.assign(win, { innerWidth: w, innerHeight: h, devicePixelRatio: view.ratio });
   emit(events, 'resize');
 }
 screen.addEventListener = screenEvents.addEventListener.bind(screenEvents);
@@ -85,15 +94,10 @@ screen.getBoundingClientRect = () => ({ left: 0, top: 0, width: win.innerWidth, 
 win.emberHost = host;
 resize();
 wx.onWindowResize?.(resize);
-let active = null;
 function touch(type, event) {
   const point = Array.from(event.changedTouches || []).find(p => active === null || p.identifier === active.id);
   if (!point) {
-    if (type === 'pointercancel') {
-      active = null;
-      host.panelSurface?.cancel();
-      emit(events, type);
-    }
+    if (type === 'pointercancel') cancelTouch();
     return;
   }
   const id = point.identifier, x = point.clientX ?? point.pageX, y = point.clientY ?? point.pageY;

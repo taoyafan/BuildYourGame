@@ -33,7 +33,8 @@ await build({ ...options, entryPoints:['src/main.js'], outfile:path.join(out,'ga
     'globalThis.__EMBER_DEV__':'false' },
 });
 await fs.writeFile(path.join(out,'game.js'), "require('./runtime.js');\nrequire('./game-core.js');\n");
-await fs.writeFile(path.join(out,'game.json'), JSON.stringify({deviceOrientation:'portrait'}, null, 2));
+// Keep phones portrait and let iPad follow the actual window orientation.
+await fs.writeFile(path.join(out,'game.json'), JSON.stringify({deviceOrientation:'portrait', resizable:true}, null, 2));
 await fs.writeFile(path.join(out,'project.config.json'), JSON.stringify({
   projectname:'ember-watch', description:'微光守望 '+version, compileType:'game',
   appid:process.env.WECHAT_APP_ID || 'touristappid', setting:{es6:false, minified:true},
