@@ -80,6 +80,8 @@ import {
   createFrostPoolVisual,
   createFlameGateVisual,
   createSnareTrapsVisual,
+  BARRICADE_CONFIG,
+  SNARE_CONFIG,
 } from '../src/roguelike.js';
 import { createProceduralWolf, addArmorVisual } from '../src/wolf.js';
 import { createSpearMesh } from '../src/spear.js';
@@ -268,10 +270,10 @@ const CATALOG = {
   defenses: {
     label: '防线与武器 (5)',
     items: [
-      { id: 'barricade', name: '尖刺拒马', tag: '防线', dist: 6.2, targetY: 0.7, build: () => { const v = createSpikeBarricadeVisual(); v.root.position.set(0, 0, 0); return { root: v.root, trigger: () => v.triggerRattle?.(), update: (dt) => v.update(dt) }; } },
+      { id: 'barricade', name: '尖刺拒马', tag: '防线', dist: 6.2, targetY: 0.7, build: () => { const v = createSpikeBarricadeVisual(); return { root: fromBattleline(v.root, BARRICADE_CONFIG.z), trigger: () => v.triggerRattle?.(), update: (dt) => v.update(dt) }; } },
       { id: 'flame_gate', name: '附魔烈焰门', tag: '防线', dist: 10.5, targetY: 2.2, build: () => { const v = createFlameGateVisual(); v.root.position.set(0, 0, 0); return { root: v.root, trigger() {}, update: (_dt, t) => v.update(t) }; } },
       { id: 'frost_pool', name: '霜池', tag: '防线', dist: 8.5, targetY: 0.3, build: () => { const v = createFrostPoolVisual(); v.position.set(0, 0.05, 0); return { root: v, trigger() {}, update() {} }; } },
-      { id: 'snare', name: '5 列捕兽夹', tag: '防线', dist: 8.0, targetY: 0.3, build: () => { const v = createSnareTrapsVisual(); v.root.position.set(0, 0, 0); return { root: v.root, trigger: () => v.tryTrigger(0), update: (dt) => v.update(dt) }; } },
+      { id: 'snare', name: '5 列捕兽夹', tag: '防线', dist: 8.0, targetY: 0.3, build: () => { const v = createSnareTrapsVisual(); return { root: fromBattleline(v.root, SNARE_CONFIG.z), trigger: () => v.tryTrigger(0), update: (dt) => v.update(dt) }; } },
       {
         id: 'spear', name: '微光标枪（满蓄）', tag: '武器', dist: 3.4, targetY: 0.8,
         build() {
@@ -284,6 +286,14 @@ const CATALOG = {
     ],
   },
 };
+
+// 这两种防线在模型内部维护战场 z 坐标，用外层反向偏移移回展台中心。
+function fromBattleline(root, z) {
+  const holder = new THREE.Group();
+  holder.position.z = -z;
+  holder.add(root);
+  return holder;
+}
 
 function wrapWolf(opts, armored = false) {
   const v = createProceduralWolf(opts);
@@ -397,12 +407,20 @@ function loadModel(groupKey, itemId) {
   const item = CATALOG[groupKey].items.find((i) => i.id === itemId);
   if (!item) return;
   activeEntry = item.build();
-  stage.add(activeEntry.root);
+  // 自动将模型包围盒 X/Z 中心归零（解决拒马/捕兽夹/霜池等自带战场 z 偏移的问题）
+  const wrap = new THREE.Group();
+  wrap.add(activeEntry.root);
+  const rawBox = new THREE.Box3().setFromObject(wrap);
+  const rawCenter = new THREE.Vector3();
+  rawBox.getCenter(rawCenter);
+  activeEntry.root.position.x -= rawCenter.x;
+  activeEntry.root.position.z -= rawCenter.z;
+  stage.add(wrap);
   const aspectFactor = camera.aspect < 1 ? Math.min(1.8, 1.08 / Math.max(0.45, camera.aspect)) : 1;
   orbit.dist = (item.dist || 4.8) * aspectFactor;
   orbit.targetY = item.targetY ?? 0.9;
   orbit.panX = 0;
-  const info = measureModel(activeEntry.root);
+  const info = measureModel(wrap);
   document.getElementById('stats').innerHTML =
     `<strong>${item.name}</strong><br>` +
     `网格数：${info.meshes} · 三角面：${info.tris}<br>` +
