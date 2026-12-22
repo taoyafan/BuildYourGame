@@ -30,10 +30,11 @@ function flame(x,y,z,r){
 // The torchbearer already carries a finished face and torch.
 item('torch_thrower',-.5,.14);
 const bearer=createWatcher('torch_thrower',createTorchMesh());
-bearer.update(0,0);
+bearer.update(0,.6);
 bearer.root.rotation.y=Math.PI;
 root.add(bearer.root);
 items.at(-1).crop=.36;
+items.at(-1).flame=[.55,1.62,.75];
 for(const id of ['frost_hunter','arbalest','collector','drummer']){
   item(id,-.44,.19);
   const model=createWatcher(id).root;
@@ -154,8 +155,9 @@ const w=160,h=128,cols=5,W=w*cols,H=h*Math.ceil(items.length/cols),aa=3;
 const pixels=Buffer.alloc((W*4+1)*H);
 const sun=new T.Vector3(-.4,.78,.56).normalize();
 const blend=([a,b,c],u,v,w)=>new T.Color(a.r*u+b.r*v+c.r*w,a.g*u+b.g*v+c.g*w,a.b*u+b.b*v+c.b*w).getHex();
-function draw({root,crop=0},ix){
+function draw({root,crop=0,flame},ix){
   root.updateMatrixWorld();
+  const glow=flame&&new T.Vector3(-flame[0],flame[1],flame[2]).applyMatrix4(root.matrixWorld), ray=new T.Vector3();
   const tris=[],bounds=new T.Box3();
   root.traverse(m=>{
     if(!m.isMesh||!m.parent.visible||m.material.isShaderMaterial)return;
@@ -173,6 +175,10 @@ function draw({root,crop=0},ix){
           const c=new T.Color().fromBufferAttribute(color,i+k), q=new T.Vector3().fromBufferAttribute(normal,i+k).applyMatrix3(turn).normalize();
           c.multiplyScalar(.5+Math.max(0,q.dot(sun))*.62);
           c.b+=.025*(1-Math.max(0,q.z));
+          if(glow){
+            const d=ray.subVectors(glow,vs[k]).length(), w=1.5*Math.max(0,(q.dot(ray)/d+.4)/1.4)/(1+d*d*1.5);
+            c.r*=1+w;c.g*=1+w*.56;c.b*=1+w*.2;
+          }
           return c;
         });
         tris.push([vs,shades]);
