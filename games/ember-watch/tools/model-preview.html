@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>微光守望 · 3D 模型预览与宣传图对照台</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b162c; color: #e9f3ff; font-family: "Microsoft YaHei", system-ui, sans-serif; }
+  .layout { display: flex; flex-direction: column; width: 100%; height: 100%; }
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(11, 22, 44, 0.94); border-bottom: 1px solid rgba(130, 185, 255, 0.18); flex-wrap: wrap; z-index: 10; }
+  .brand { font-size: 15px; font-weight: 700; color: #ffd97a; margin-right: 6px; white-space: nowrap; }
+  .group-tabs, .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .actions { margin-left: auto; }
+  button { background: rgba(34, 62, 110, 0.65); color: #dcecff; border: 1px solid rgba(138, 192, 255, 0.25); border-radius: 7px; padding: 6px 11px; font-size: 13px; cursor: pointer; transition: 0.15s; }
+  button:hover { background: rgba(56, 98, 165, 0.85); }
+  button.active { background: #2d72d9; border-color: #8fd0ff; color: #fff; font-weight: 700; }
+  button.gold { background: rgba(196, 132, 30, 0.35); border-color: #ffd06b; color: #ffe4a3; }
+  button.gold.active { background: #d4891a; color: #1a1204; }
+  .main { display: flex; flex: 1; min-height: 0; position: relative; }
+  .sidebar { width: 188px; background: rgba(10, 20, 40, 0.92); border-right: 1px solid rgba(130, 185, 255, 0.16); padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+  .sidebar h3 { margin: 6px 4px 4px; font-size: 12px; color: #8cb7e8; letter-spacing: 0.5px; text-transform: uppercase; }
+  .model-btn { text-align: left; width: 100%; padding: 7px 9px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+  .model-btn small { font-size: 11px; opacity: 0.72; }
+  .viewport-wrap { flex: 1; position: relative; min-width: 0; }
+  #viewport { width: 100%; height: 100%; display: block; cursor: grab; }
+  #viewport:active { cursor: grabbing; }
+  .stats-overlay { position: absolute; left: 12px; top: 12px; background: rgba(9, 18, 36, 0.78); border: 1px solid rgba(140, 195, 255, 0.22); border-radius: 8px; padding: 7px 11px; font-size: 12px; line-height: 1.55; pointer-events: none; }
+  .hint-overlay { position: absolute; left: 12px; bottom: 10px; background: rgba(9, 18, 36, 0.72); border-radius: 8px; padding: 5px 10px; font-size: 11px; color: #9fc5f0; pointer-events: none; }
+  .ref-panel { width: min(320px, 30vw); background: rgba(9, 18, 36, 0.96); border-left: 1px solid rgba(130, 185, 255, 0.18); display: flex; flex-direction: column; padding: 8px; gap: 8px; }
+  .ref-panel.hidden { display: none; }
+  .ref-tabs { display: flex; gap: 6px; }
+  .ref-img-box { flex: 1; display: flex; align-items: center; justify-content: center; background: #071021; border-radius: 8px; overflow: hidden; border: 1px solid rgba(130, 185, 255, 0.16); padding: 6px; }
+  .ref-img-box img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; }
+  .ref-note { font-size: 12px; color: #9fc5f0; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="topbar">
+    <div class="brand">微光守望 · 3D 模型对照台</div>
+    <div class="group-tabs" id="groupTabs"></div>
+    <div class="actions">
+      <button id="btnFront" class="active">正侧 3/4</button>
+      <button id="btnBack">游戏背面视角</button>
+      <button id="btnAction">触发动作 / 攻击</button>
+      <button id="btnSpin">自动旋转: 开</button>
+      <button id="btnRef" class="gold active">宣传图对照: 开</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="sidebar" id="modelList"></div>
+    <div class="viewport-wrap">
+      <canvas id="viewport"></canvas>
+      <div class="stats-overlay" id="stats"></div>
+      <div class="hint-overlay">左键拖拽 360° 旋转 · 滚轮缩放 · 右键平移</div>
+    </div>
+    <div class="ref-panel" id="refPanel">
+      <div class="ref-tabs" id="refTabs">
+        <button data-src="../marketing/图片/微信/wechat-cover.jpg" class="active">微信封面</button>
+        <button data-src="../assets/share/wolf.jpg">影狼原画</button>
+        <button data-src="../assets/share/camp.jpg">营地原画</button>
+        <button data-src="../assets/items.png">图标总览</button>
+      </div>
+      <div class="ref-img-box">
+        <img id="refImg" src="../marketing/图片/微信/wechat-cover.jpg" alt="宣传参考图" />
+      </div>
+      <div class="ref-note" id="refNote">点击左侧切换任意游戏内 3D 模型，可同屏与微信封面/原画对比体态、配色、质感与面数。</div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from '../node_modules/three/build/three.module.min.js';
+import { createWatcher, stationWatcher } from '../src/watchers.js';
+import {
+  createFrostHunterVisual,
+  createTorchThrowerVisual,
+  createSpikeBarricadeVisual,
+  createFrostPoolVisual,
+  createFlameGateVisual,
+  createSnareTrapsVisual,
+} from '../src/roguelike.js';
+import { createProceduralWolf, addArmorVisual } from '../src/wolf.js';
+import { createSpearMesh } from '../src/spear.js';
+
+// ==================================================
+// 纯程序重制原型：对标 wechat-cover.jpg 的 Q 版霜晶猎手
+// ==================================================
+function createStylizedFrostHunter() {
+  const root = new THREE.Group();
+  const bodyRoot = new THREE.Group();
+  root.add(bodyRoot);
+
+  const matCobalt = new THREE.MeshStandardMaterial({ color: 0x1d58c4, roughness: 0.58, metalness: 0.08, flatShading: true });
+  const matBlueLight = new THREE.MeshStandardMaterial({ color: 0x3b84e8, roughness: 0.52, metalness: 0.1, flatShading: true });
+  const matNavy = new THREE.MeshStandardMaterial({ color: 0x122652, roughness: 0.72, flatShading: true });
+  const matFur = new THREE.MeshStandardMaterial({ color: 0xeaf6ff, roughness: 0.82, metalness: 0.02, flatShading: true });
+  const matVoid = new THREE.MeshBasicMaterial({ color: 0x070a14 });
+  const matEye = new THREE.MeshBasicMaterial({ color: 0xffd84a });
+  const matGold = new THREE.MeshStandardMaterial({ color: 0xf4b644, roughness: 0.35, metalness: 0.65, flatShading: true });
+  const matWood = new THREE.MeshStandardMaterial({ color: 0x5c3622, roughness: 0.8, flatShading: true });
+  const matBoot = new THREE.MeshStandardMaterial({ color: 0x3b2a26, roughness: 0.78, flatShading: true });
+  const matCrystal = new THREE.MeshStandardMaterial({
+    color: 0x5ceeff, emissive: 0x1ec8ff, emissiveIntensity: 0.95, roughness: 0.15, metalness: 0.1, flatShading: true,
+  });
+  const matCrystalCore = new THREE.MeshBasicMaterial({ color: 0xd9ffff });
+
+  const add = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.scale.set(sx, sy, sz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+
+  for (const s of [-1, 1]) {
+    add(bodyRoot, new THREE.DodecahedronGeometry(0.16, 0), matBoot, s * 0.17, 0.12, 0.04, 0, 0, 0, 1.05, 0.75, 1.35);
+    add(bodyRoot, new THREE.CylinderGeometry(0.11, 0.13, 0.16, 8), matNavy, s * 0.17, 0.24, 0.0);
+  }
+
+  const cloakPts = [
+    new THREE.Vector2(0.01, 0.22), new THREE.Vector2(0.46, 0.22), new THREE.Vector2(0.49, 0.34),
+    new THREE.Vector2(0.44, 0.62), new THREE.Vector2(0.36, 0.88), new THREE.Vector2(0.26, 0.98),
+  ];
+  add(bodyRoot, new THREE.LatheGeometry(cloakPts, 10), matCobalt, 0, 0, 0);
+  add(bodyRoot, new THREE.TorusGeometry(0.46, 0.085, 6, 12), matFur, 0, 0.26, 0, Math.PI / 2, 0, 0);
+  add(bodyRoot, new THREE.BoxGeometry(0.14, 0.62, 0.12), matBlueLight, 0, 0.56, 0.37, -0.14, 0, 0);
+  add(bodyRoot, new THREE.OctahedronGeometry(0.075, 0), matGold, 0, 0.81, 0.42, 0, 0, 0, 1.0, 1.2, 0.55);
+
+  const scarfGroup = new THREE.Group();
+  scarfGroup.position.set(0, 0.96, 0.02);
+  bodyRoot.add(scarfGroup);
+  add(scarfGroup, new THREE.TorusGeometry(0.33, 0.13, 7, 12), matFur, 0, 0, 0, Math.PI / 2, 0, 0, 1.05, 1.0, 0.92);
+  add(scarfGroup, new THREE.BoxGeometry(0.22, 0.30, 0.11), matFur, 0.12, -0.16, 0.30, -0.22, 0.18, -0.15);
+  add(scarfGroup, new THREE.BoxGeometry(0.16, 0.22, 0.09), matFur, -0.10, -0.13, 0.31, -0.18, -0.2, 0.12);
+
+  const head = new THREE.Group();
+  head.position.set(0, 1.32, 0.02);
+  bodyRoot.add(head);
+  add(head, new THREE.IcosahedronGeometry(0.45, 1), matCobalt, 0, 0.04, -0.14, 0.10, 0, 0, 1.05, 0.98, 1.02);
+  add(head, new THREE.ConeGeometry(0.24, 0.36, 7), matBlueLight, 0, 0.34, -0.34, -0.78, 0, 0);
+  add(head, new THREE.IcosahedronGeometry(0.145, 1), matFur, 0, 0.44, -0.48);
+  add(head, new THREE.TorusGeometry(0.355, 0.118, 7, 14), matFur, 0, -0.02, 0.22, 0.15, 0, 0, 1.06, 0.95, 1.15);
+  add(head, new THREE.SphereGeometry(0.33, 14, 12), matVoid, 0, -0.03, 0.22, 0, 0, 0, 1.02, 0.92, 0.72);
+  for (const s of [-1, 1]) {
+    add(head, new THREE.SphereGeometry(0.068, 10, 8), matEye, s * 0.125, -0.01, 0.465, 0, 0, 0, 0.85, 1.18, 0.45);
+  }
+
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.40, 0.78, 0.04);
+  bodyRoot.add(leftArm);
+  add(leftArm, new THREE.CapsuleGeometry(0.11, 0.20, 4, 8), matCobalt, -0.05, -0.10, 0.05, 0.35, 0, 0.45);
+  add(leftArm, new THREE.TorusGeometry(0.11, 0.048, 5, 8), matFur, -0.11, -0.20, 0.11, Math.PI / 2 - 0.35, 0, 0.45);
+  add(leftArm, new THREE.DodecahedronGeometry(0.095, 0), matNavy, -0.13, -0.25, 0.15);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.41, 0.82, 0.08);
+  bodyRoot.add(rightArm);
+  add(rightArm, new THREE.CapsuleGeometry(0.11, 0.22, 4, 8), matCobalt, 0.07, -0.04, 0.12, -0.75, 0, -0.35);
+  add(rightArm, new THREE.TorusGeometry(0.11, 0.048, 5, 8), matFur, 0.13, 0.04, 0.24, 0.65, 0, -0.3);
+  add(rightArm, new THREE.DodecahedronGeometry(0.095, 0), matNavy, 0.15, 0.08, 0.29);
+
+  const staff = new THREE.Group();
+  staff.position.set(0.17, 0.10, 0.32);
+  staff.rotation.set(0.28, 0, -0.22);
+  rightArm.add(staff);
+  add(staff, new THREE.CylinderGeometry(0.036, 0.044, 1.38, 7), matWood, 0, 0.08, 0);
+  add(staff, new THREE.CylinderGeometry(0.075, 0.055, 0.14, 6), matGold, 0, 0.72, 0);
+
+  const crystalCluster = new THREE.Group();
+  crystalCluster.position.set(0, 0.96, 0);
+  staff.add(crystalCluster);
+  add(crystalCluster, new THREE.OctahedronGeometry(0.22, 0), matCrystal, 0, 0.16, 0, 0, 0.3, 0, 0.78, 1.65, 0.78);
+  add(crystalCluster, new THREE.OctahedronGeometry(0.13, 0), matCrystalCore, 0, 0.14, 0, 0, 0.8, 0, 0.65, 1.4, 0.65);
+  for (const [x, y, z, rx, ry, rz, sx, sy, sz] of [
+    [-0.18, 0.05, 0.06, 0.2, 0, 0.52, 0.55, 1.15, 0.55],
+    [0.19, 0.04, -0.04, -0.18, 0, -0.58, 0.52, 1.10, 0.52],
+    [0.05, 0.02, 0.18, 0.58, 0.2, -0.15, 0.45, 0.95, 0.45],
+    [-0.08, 0.00, -0.16, -0.52, -0.1, 0.25, 0.45, 0.92, 0.45],
+  ]) {
+    add(crystalCluster, new THREE.OctahedronGeometry(0.16, 0), matCrystal, x, y, z, rx, ry, rz, sx, sy, sz);
+  }
+  const floaters = [];
+  for (let i = 0; i < 4; i++) {
+    const f = add(crystalCluster, new THREE.OctahedronGeometry(0.055, 0), matCrystalCore, 0, 0, 0, 0, 0, 0, 0.6, 1.3, 0.6);
+    floaters.push({ mesh: f, angle: (i / 4) * Math.PI * 2, r: 0.38 + (i % 2) * 0.08, y: 0.08 + (i % 2) * 0.22 });
+  }
+  const staffLight = new THREE.PointLight(0x4beeff, 2.2, 4.5);
+  staffLight.position.set(0, 0.15, 0.1);
+  crystalCluster.add(staffLight);
+
+  let swing = 0;
+  return {
+    root,
+    trigger() { swing = 1; },
+    update(dt, t) {
+      swing = Math.max(0, swing - dt * 2.8);
+      bodyRoot.position.y = Math.sin(t * 2.6) * 0.03;
+      head.rotation.z = Math.sin(t * 1.8) * 0.04;
+      rightArm.rotation.x = -Math.sin(swing * Math.PI) * 0.9;
+      crystalCluster.rotation.y = t * 0.9;
+      for (const fl of floaters) {
+        const a = fl.angle + t * 1.8;
+        fl.mesh.position.set(Math.cos(a) * fl.r, fl.y + Math.sin(t * 3 + fl.angle) * 0.06, Math.sin(a) * fl.r);
+        fl.mesh.rotation.y = -a;
+      }
+    },
+  };
+}
+
+// ==================================================
+// 模型目录配置
+// ==================================================
+const CATALOG = {
+  allies: {
+    label: '同伴 (9)',
+    items: [
+      {
+        id: 'frost_compare', name: '霜晶 · 旧 vs 纯程序新版', tag: '对比', dist: 6.4, targetY: 1.0,
+        build() {
+          const g = new THREE.Group();
+          const oldF = createFrostHunterVisual();
+          oldF.root.position.set(-0.98, 0, 0);
+          oldF.root.rotation.y = Math.PI;
+          const newF = createStylizedFrostHunter();
+          newF.root.position.set(0.98, 0, 0);
+          g.add(oldF.root, newF.root);
+          return {
+            root: g,
+            trigger() { oldF.triggerThrow?.(); newF.trigger(); },
+            update(dt, t) { oldF.update(dt, t); newF.update(dt, t); },
+          };
+        },
+      },
+      { id: 'frost_new', name: '霜晶猎手（纯程序新版）', tag: '原型', dist: 4.2, targetY: 1.0, build: () => createStylizedFrostHunter() },
+      { id: 'torch', name: '火把掷手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createTorchThrowerVisual(); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
+      { id: 'frost_old', name: '霜晶猎手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createFrostHunterVisual(); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
+      { id: 'arbalest', name: '重弩手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('arbalest'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
+      { id: 'drummer', name: '战鼓手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('drummer'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
+      { id: 'collector', name: '采集员（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('collector'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
+      { id: 'crow', name: '拾晶鸦（现版）', tag: '传说', dist: 3.6, targetY: 1.2, build: () => { const v = createWatcher('crow_scout'); return { root: v.root, trigger() {}, update: (dt, t) => v.update(dt, t) }; } },
+      {
+        id: 'tower', name: '哨台 + 火把掷手', tag: '站位', dist: 5.5, targetY: 1.2,
+        build() {
+          const v = createTorchThrowerVisual();
+          const stationed = stationWatcher(v, new THREE.Vector3(0, 1.35, 0));
+          stationed.rotation.y = Math.PI;
+          return { root: stationed, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) };
+        },
+      },
+    ],
+  },
+  wolves: {
+    label: '影狼与狼王 (6)',
+    items: [
+      { id: 'wolf_boss', name: '暗影狼王（现版）', tag: 'Boss', dist: 5.6, targetY: 1.1, build: () => wrapWolf({ variant: 'boss', type: 'boss' }) },
+      { id: 'wolf_normal', name: '普通影狼（现版）', tag: '小怪', dist: 3.8, targetY: 0.65, build: () => wrapWolf({ variant: 'normal', type: 'straight' }) },
+      { id: 'wolf_elite', name: '赤眸精英（现版）', tag: '精英', dist: 4.2, targetY: 0.75, build: () => wrapWolf({ variant: 'elite', type: 'elite' }) },
+      { id: 'wolf_armor', name: '披甲兽（现版）', tag: '重甲', dist: 4.5, targetY: 0.8, build: () => wrapWolf({ variant: 'elite', type: 'armor' }, true) },
+      { id: 'wolf_breaker', name: '啃障狼（现版）', tag: '拆障', dist: 4.4, targetY: 0.75, build: () => wrapWolf({ variant: 'elite', type: 'breaker' }) },
+      { id: 'wolf_howler', name: '嚎叫狼（现版）', tag: '呼援', dist: 4.2, targetY: 0.75, build: () => wrapWolf({ variant: 'elite', type: 'howler' }) },
+    ],
+  },
+  defenses: {
+    label: '防线与武器 (5)',
+    items: [
+      { id: 'barricade', name: '尖刺拒马', tag: '防线', dist: 6.2, targetY: 0.7, build: () => { const v = createSpikeBarricadeVisual(); v.root.position.set(0, 0, 0); return { root: v.root, trigger: () => v.triggerRattle?.(), update: (dt) => v.update(dt) }; } },
+      { id: 'flame_gate', name: '附魔烈焰门', tag: '防线', dist: 10.5, targetY: 2.2, build: () => { const v = createFlameGateVisual(); v.root.position.set(0, 0, 0); return { root: v.root, trigger() {}, update: (_dt, t) => v.update(t) }; } },
+      { id: 'frost_pool', name: '霜池', tag: '防线', dist: 8.5, targetY: 0.3, build: () => { const v = createFrostPoolVisual(); v.position.set(0, 0.05, 0); return { root: v, trigger() {}, update() {} }; } },
+      { id: 'snare', name: '5 列捕兽夹', tag: '防线', dist: 8.0, targetY: 0.3, build: () => { const v = createSnareTrapsVisual(); v.root.position.set(0, 0, 0); return { root: v.root, trigger: () => v.tryTrigger(0), update: (dt) => v.update(dt) }; } },
+      {
+        id: 'spear', name: '微光标枪（满蓄）', tag: '武器', dist: 3.4, targetY: 0.8,
+        build() {
+          const m = createSpearMesh({ charged: true });
+          m.position.set(0, 0.85, 0);
+          m.rotation.set(0.1, Math.PI / 4, Math.PI / 5);
+          return { root: m, trigger() {}, update() {} };
+        },
+      },
+    ],
+  },
+};
+
+function wrapWolf(opts, armored = false) {
+  const v = createProceduralWolf(opts);
+  if (armored) addArmorVisual(v);
+  let mode = 'run';
+  return {
+    root: v.root,
+    trigger() { mode = mode === 'run' ? 'pounce' : mode === 'pounce' ? 'idle' : 'run'; },
+    update(dt) { v.update(dt, mode); },
+  };
+}
+
+// ==================================================
+// Three.js 场景与轨道相机
+// ==================================================
+const canvas = document.getElementById('viewport');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1c3a);
+scene.fog = new THREE.FogExp2(0x0d1c3a, 0.022);
+
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+scene.add(new THREE.HemisphereLight(0x88c8ff, 0x1b2748, 1.15));
+const moon = new THREE.DirectionalLight(0xbbe8ff, 1.8);
+moon.position.set(-5, 8, 6);
+moon.castShadow = true;
+scene.add(moon);
+const warmRim = new THREE.DirectionalLight(0xffb454, 1.2);
+warmRim.position.set(5, 4, -3);
+scene.add(warmRim);
+
+const ground = new THREE.Mesh(
+  new THREE.CylinderGeometry(8, 8.5, 0.3, 40),
+  new THREE.MeshStandardMaterial({ color: 0xb7d4f2, roughness: 0.85, metalness: 0.05 })
+);
+ground.position.y = -0.15;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(14, 14, 0x5888c4, 0x355786);
+grid.position.y = 0.01;
+grid.material.transparent = true;
+grid.material.opacity = 0.35;
+scene.add(grid);
+
+const stage = new THREE.Group();
+scene.add(stage);
+
+const orbit = { yaw: -0.45, pitch: 0.28, dist: 5.8, targetY: 1.0, panX: 0, autoSpin: true };
+let activeEntry = null;
+let activeGroup = 'allies';
+let activeId = 'frost_compare';
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  camera.aspect = Math.max(0.1, rect.width / Math.max(1, rect.height));
+  camera.updateProjectionMatrix();
+  renderer.setSize(rect.width, rect.height, false);
+}
+window.addEventListener('resize', resize);
+
+// 鼠标轨道交互
+let dragMode = null, lastX = 0, lastY = 0;
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('pointerdown', (e) => {
+  dragMode = e.button === 2 ? 'pan' : 'orbit';
+  lastX = e.clientX; lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragMode) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  if (dragMode === 'orbit') {
+    orbit.yaw -= dx * 0.008;
+    orbit.pitch = Math.max(-0.1, Math.min(1.25, orbit.pitch + dy * 0.007));
+  } else {
+    orbit.panX -= dx * 0.005 * (orbit.dist / 5);
+    orbit.targetY += dy * 0.005 * (orbit.dist / 5);
+  }
+});
+canvas.addEventListener('pointerup', () => { dragMode = null; });
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  orbit.dist = Math.max(1.8, Math.min(18, orbit.dist * (e.deltaY > 0 ? 1.08 : 0.92)));
+}, { passive: false });
+
+function measureModel(root) {
+  let tris = 0, meshes = 0;
+  root.traverse((obj) => {
+    if (obj.isMesh && obj.geometry) {
+      meshes++;
+      const g = obj.geometry;
+      tris += g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3;
+    }
+  });
+  const box = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  return { tris: Math.round(tris), meshes, size };
+}
+
+function loadModel(groupKey, itemId) {
+  activeGroup = groupKey;
+  activeId = itemId;
+  while (stage.children.length) stage.remove(stage.children[0]);
+  const item = CATALOG[groupKey].items.find((i) => i.id === itemId);
+  if (!item) return;
+  activeEntry = item.build();
+  stage.add(activeEntry.root);
+  const aspectFactor = camera.aspect < 1 ? Math.min(1.8, 1.08 / Math.max(0.45, camera.aspect)) : 1;
+  orbit.dist = (item.dist || 4.8) * aspectFactor;
+  orbit.targetY = item.targetY ?? 0.9;
+  orbit.panX = 0;
+  const info = measureModel(activeEntry.root);
+  document.getElementById('stats').innerHTML =
+    `<strong>${item.name}</strong><br>` +
+    `网格数：${info.meshes} · 三角面：${info.tris}<br>` +
+    `包围盒：${info.size.x.toFixed(2)}m × ${info.size.y.toFixed(2)}m × ${info.size.z.toFixed(2)}m`;
+  renderSidebar();
+}
+
+function renderTabs() {
+  const wrap = document.getElementById('groupTabs');
+  wrap.innerHTML = '';
+  for (const [key, g] of Object.entries(CATALOG)) {
+    const b = document.createElement('button');
+    b.textContent = g.label;
+    if (key === activeGroup) b.classList.add('active');
+    b.onclick = () => {
+      activeGroup = key;
+      loadModel(key, CATALOG[key].items[0].id);
+      renderTabs();
+    };
+    wrap.appendChild(b);
+  }
+}
+
+function renderSidebar() {
+  const wrap = document.getElementById('modelList');
+  wrap.innerHTML = `<h3>${CATALOG[activeGroup].label}</h3>`;
+  for (const item of CATALOG[activeGroup].items) {
+    const b = document.createElement('button');
+    b.className = 'model-btn' + (item.id === activeId ? ' active' : '');
+    b.innerHTML = `<span>${item.name}</span><small>${item.tag}</small>`;
+    b.onclick = () => loadModel(activeGroup, item.id);
+    wrap.appendChild(b);
+  }
+}
+
+// 顶部控制按钮
+document.getElementById('btnFront').onclick = () => {
+  orbit.yaw = -0.45; orbit.pitch = 0.25;
+  document.getElementById('btnFront').classList.add('active');
+  document.getElementById('btnBack').classList.remove('active');
+};
+document.getElementById('btnBack').onclick = () => {
+  orbit.yaw = Math.PI - 0.55; orbit.pitch = 0.32;
+  document.getElementById('btnBack').classList.add('active');
+  document.getElementById('btnFront').classList.remove('active');
+};
+document.getElementById('btnAction').onclick = () => activeEntry?.trigger?.();
+document.getElementById('btnSpin').onclick = (e) => {
+  orbit.autoSpin = !orbit.autoSpin;
+  e.target.textContent = '自动旋转: ' + (orbit.autoSpin ? '开' : '关');
+};
+document.getElementById('btnRef').onclick = (e) => {
+  const panel = document.getElementById('refPanel');
+  panel.classList.toggle('hidden');
+  const open = !panel.classList.contains('hidden');
+  e.target.classList.toggle('active', open);
+  e.target.textContent = '宣传图对照: ' + (open ? '开' : '关');
+  requestAnimationFrame(resize);
+};
+
+document.querySelectorAll('#refTabs button').forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll('#refTabs button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('refImg').src = btn.dataset.src;
+  };
+});
+
+resize();
+renderTabs();
+loadModel('allies', 'frost_compare');
+
+const clock = new THREE.Clock();
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  if (orbit.autoSpin && !dragMode) orbit.yaw += dt * 0.35;
+  activeEntry?.update?.(dt, t);
+  const r = orbit.dist * Math.cos(orbit.pitch);
+  camera.position.set(
+    orbit.panX + Math.sin(orbit.yaw) * r,
+    orbit.targetY + orbit.dist * Math.sin(orbit.pitch),
+    Math.cos(orbit.yaw) * r
+  );
+  camera.lookAt(orbit.panX, orbit.targetY, 0);
+  renderer.render(scene, camera);
+}
+tick();
+</script>
+</body>
+</html>
