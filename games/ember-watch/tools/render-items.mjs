@@ -153,18 +153,32 @@ box(red,.34,2.23,0,.7,.34,.04);
 const w=160,h=128,cols=5,W=w*cols,H=h*Math.ceil(items.length/cols),aa=3;
 const pixels=Buffer.alloc((W*4+1)*H);
 const sun=new T.Vector3(-.4,.78,.56).normalize();
+const blend=([a,b,c],u,v,w)=>new T.Color(a.r*u+b.r*v+c.r*w,a.g*u+b.g*v+c.g*w,a.b*u+b.b*v+c.b*w).getHex();
 function draw({root,crop=0},ix){
   root.updateMatrixWorld();
   const tris=[],bounds=new T.Box3();
   root.traverse(m=>{
     if(!m.isMesh||!m.parent.visible||m.material.isShaderMaterial)return;
     const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry;
-    const {position,color}=g.attributes;
+    const {position,color,normal}=g.attributes, soft=m.geometry.userData.smooth&&!m.material.isMeshBasicMaterial;
+    const turn=new T.Matrix3().getNormalMatrix(m.matrixWorld);
     for(let i=0;i<position.count;i+=3){
       const vs=[0,1,2].map(k=>new T.Vector3().fromBufferAttribute(position,i+k).applyMatrix4(m.matrixWorld));
       const base=color?new T.Color().fromBufferAttribute(color,i):m.material.color.clone();
       const n=new T.Triangle(...vs).getNormal(new T.Vector3());
       if(m.material.side===T.BackSide&&n.z>0)continue;
+      if(soft){
+        if(n.z<0)continue;
+        const shades=[0,1,2].map(k=>{
+          const c=new T.Color().fromBufferAttribute(color,i+k), q=new T.Vector3().fromBufferAttribute(normal,i+k).applyMatrix3(turn).normalize();
+          c.multiplyScalar(.5+Math.max(0,q.dot(sun))*.62);
+          c.b+=.025*(1-Math.max(0,q.z));
+          return c;
+        });
+        tris.push([vs,shades]);
+        vs.forEach(v=>bounds.expandByPoint(v));
+        continue;
+      }
       if(n.z<0)n.negate();
       if(!(color&&m.material.isMeshBasicMaterial)){
         const k=.44+Math.max(0,n.dot(sun))*.91;
@@ -190,7 +204,10 @@ function draw({root,crop=0},ix){
         const v=((d.y-a.y)*(x-d.x)+(a.x-d.x)*(y-d.y))/det;
         if(u<0||v<0||u+v>1)continue;
         const depth=u*a.z+v*b.z+(1-u-v)*d.z,p=y*stride+x;
-        if(depth>z[p]){ z[p]=depth;rgb[p]=c; }
+        if(depth>z[p]){
+          z[p]=depth;
+          rgb[p]=Array.isArray(c)?blend(c,u,v,1-u-v):c;
+        }
       }
     }
   }
