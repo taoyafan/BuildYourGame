@@ -222,7 +222,7 @@ function buildBody({sheet,blob,limb,hard}) {
   // Cloak: heavy folds gather at the hem and vanish under the cape; it parts at the front.
   const folds=a=>.6*Math.cos(6*a+.5)+.4*Math.cos(9*a+2.1);
   sheet(30,7,(u,v)=>{
-    const a=u*TAU, y=along([[0,.24],[.1,.13],[.22,.17],[1,1.02]],v);
+    const a=u*TAU, y=along([[0,.28],[.1,.18],[.22,.22],[1,1.02]],v);
     let r=along([[0,.36],[.1,.44],[.22,.47],[.6,.37],[1,.22]],v)*(1+.12*(1-v)*(1-v)*folds(a));
     r-=.055*smooth(.86,.99,front(a))*(1-v);
     return [r*Math.cos(a),y+.022*Math.sin(3*a+1)*(1-v),r*.88*Math.sin(a)];
@@ -268,10 +268,10 @@ function buildScarf({sheet,limb}) {
     (u,v)=>[v>.62&&v<.72||v>.8&&v<.9?scarfDark:scarf,.88+.16*Math.sin(u*TAU)],{wind:(u,v)=>v*v,across:[1,.1,-.25]});
 }
 
-const EYE_Y=.3;
-const onFace=(x,y)=>-.115-.245*Math.sqrt(Math.max(0,1-(x/.3)**2-((y-.29)/.27)**2));
+const EYE_Y=.285;
+const onFace=(x,y)=>-.11-.26*Math.sqrt(Math.max(0,1-(x/.325)**2-((y-.3)/.3)**2));
 function buildHead({sheet,blob}) {
-  // Hood: a peaked brim overhangs the brow, the sides open for the profile, the tip slumps behind.
+  // Hood: a round brim frames the face closely, the sides open for the profile, the tip slumps behind.
   const rows=[ // z, y, rx, ry, tilt, x
     [-.1,.31,.004,.004,0,0],[-.13,.31,.31,.3,0,0],[-.33,.295,.31,.285,0,0],[-.365,.3,.345,.325,0,0],[-.33,.31,.385,.365,0,0],
     [-.2,.33,.412,.392,0,0],[-.03,.355,.415,.4,.05,0],[.13,.385,.37,.37,.16,.005],[.26,.43,.28,.285,.3,.015],
@@ -279,10 +279,10 @@ function buildHead({sheet,blob}) {
   ];
   sheet(22,rows.length-1,(u,v)=>{
     const j=Math.round(v*(rows.length-1)), [z,y,rx,ry,tilt,x]=rows[j], a=u*TAU+Math.PI/2;
-    const up=Math.max(0,Math.sin(a)), rim=j<2?0:j<6?1-Math.max(0,j-4)*.5:0, slack=smooth(6,10,j);
+    const up=Math.max(0,Math.sin(a)), down=Math.max(0,-Math.sin(a)), rim=j<2?0:j<6?1-Math.max(0,j-4)*.5:0, slack=smooth(6,10,j);
     const w=1+.05*slack*Math.cos(5*a+.8)+.012*Math.cos(4*a);
-    const h=ry*w*Math.sin(a)+.055*up**5*rim;
-    return [x+rx*w*Math.cos(a),y+h*Math.cos(tilt),z+h*Math.sin(tilt)-.085*up*up*rim+.085*Math.cos(a)**2*rim];
+    const h=ry*w*Math.sin(a)+.012*up**5*rim;
+    return [x+rx*w*Math.cos(a),y+h*Math.cos(tilt),z+h*Math.sin(tilt)-.03*up*up*rim+.085*Math.cos(a)**2*rim+.17*down*down*rim];
   },(u,v)=>{
     const j=Math.round(v*(rows.length-1)), a=u*TAU+Math.PI/2;
     if(j<3) return [lining,j===2?.9:.35];
@@ -290,16 +290,26 @@ function buildHead({sheet,blob}) {
     return [cape,(.86+.2*Math.sin(a))*(1+.12*smooth(6,10,j)*Math.cos(5*a+.8))];
   });
   sheet(14,4,(u,v)=>{
-    const r=v*.97, x=.3*r*Math.cos(u*TAU), y=.29+.27*r*Math.sin(u*TAU);
+    const r=v*.97, x=.325*r*Math.cos(u*TAU), y=.3+.3*r*Math.sin(u*TAU);
     return [x,y,onFace(x,y)];
   },()=>[voidFace,1]);
 }
-// Eyes wrap around the face, so one still shows in profile.
+// Big upright eyes sit low and close, with a catchlight; they wrap around the face so one still shows in profile.
 function buildEyes({sheet}) {
-  for(const s of [-1,1]) sheet(14,3,(u,v)=>{
-    const a=u*TAU, x=s*.122+v*(.047*Math.cos(a)+s*.012*Math.sin(a)), y=EYE_Y+v*.082*Math.sin(a);
-    return [x,y-EYE_Y,onFace(x,y)-.007];
-  },(u,v)=>[v<.5?0xfff6c4:v<.9?0xffdf62:0xffb52e,1]);
+  const dot=(x0,y0,rx,ry,lift,paint)=>sheet(16,3,(u,v)=>{
+    const x=x0+v*rx*Math.cos(u*TAU), y=y0+v*ry*Math.sin(u*TAU);
+    return [x,y-EYE_Y,onFace(x,y)-lift];
+  },paint);
+  for(const s of [-1,1]) {
+    dot(s*.118,EYE_Y,.066,.092,.006,(u,v)=>[v<.9?0xffd95e:0xffbe3d,1]);
+    dot(s*.118+.02,EYE_Y+.037,.021,.027,.012,()=>[0xfffdf0,1]);
+  }
+}
+function buildBlush({sheet}) {
+  for(const s of [-1,1]) sheet(12,3,(u,v)=>{
+    const x=s*.212+v*.044*Math.cos(u*TAU), y=.2+v*.025*Math.sin(u*TAU);
+    return [x,y,onFace(x,y)-.005];
+  },(u,v)=>[0xd9573a,1-.55*v]);
 }
 
 export function createTorchbearer(prop) {
@@ -313,10 +323,13 @@ export function createTorchbearer(prop) {
   head.position.set(0,1.06,-.03);
   const hood=sculpt(head,material);
   buildHead(hood);hood.finish();
+  head.scale.setScalar(1.1);
   eyes.position.y=EYE_Y;
   const lids=sculpt(eyes,glow);
   buildEyes(lids);
-  const lit=lids.finish();lit.castShadow=lit.receiveShadow=false;
+  const cheeks=sculpt(head,glow);
+  buildBlush(cheeks);
+  for(const lit of [lids.finish(),cheeks.finish()]) lit.castShadow=lit.receiveShadow=false;
   // A live ember hangs from the tip of the hood.
   charm.position.set(.117,.2,.525);
   const ember=batch(charm,glow);
