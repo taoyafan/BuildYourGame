@@ -2,7 +2,7 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { batch } from './facets.js';
 import { TAU, along, halo, keep, sculpt, smooth } from './soft-mesh.js';
 
-// The shared body of every human companion. A look supplies colors, back gear, hood charm and weapon.
+// Shared rig and lighting. A look can supply its own costume, hood and casting pose.
 const snow=0xeef5ff, voidFace=0x08070d;
 
 // Lambert cloth lit by the weapon it carries: wrap light near the glow, blue in the shade.
@@ -11,10 +11,11 @@ function clothMaterial(uniforms) {
   const material=new THREE.MeshLambertMaterial({vertexColors:true,toneMapped:false});
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniforms);
-    shader.vertexShader='attribute float sway;\nuniform float clothTime;\nvarying vec3 clothAt;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    shader.vertexShader='attribute float sway;\nuniform float clothTime,castWind;\nvarying vec3 clothAt;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       clothAt=position;
       transformed.x+=sway*.075*sin(clothTime*2.3+position.y*5.);
-      transformed.z+=sway*.06*(1.+sin(clothTime*1.7+position.y*4.));`);
+      transformed.z+=sway*.06*(1.+sin(clothTime*1.7+position.y*4.));
+      transformed.yz+=castWind*sway*vec2(.52,.35);`);
     shader.fragmentShader=`uniform vec4 weaponLight;
       uniform vec3 weaponHue;
       uniform vec3 shadeHue;
@@ -115,7 +116,7 @@ function tailor({coat,under,trim,scarf,stitch,lining,glove},gear) {
       (u,v)=>[v>.55&&v<.7||v>.8&&v<.93?scarf:trim,.9+.14*Math.sin(u*TAU)],{wind:(u,v)=>v*v,across:[1,.1,-.25]});
   }
 
-  function buildHead({sheet}) {
+  function buildHood({sheet}) {
     // A slouchy hood pulled low: the brim presses on the brow, the crown is broad, the tail slumps behind.
     const rows=[ // z, y, rx, ry, tilt, x
       [-.02,.29,.004,.004,0,0],[-.05,.29,.35,.28,0,0],[-.29,.23,.345,.27,0,0],[-.29,.25,.375,.34,0,0],[-.17,.31,.415,.39,0,0],
@@ -135,10 +136,6 @@ function tailor({coat,under,trim,scarf,stitch,lining,glove},gear) {
       return [coat,(.9+.16*Math.sin(a))*(1+.14*smooth(5,9,j)*Math.cos(5*a+.8))];
     });
     fleece(sheet,a=>[[.345*Math.cos(a),.25+.318*Math.sin(a),-.3+ease(a,1)],[Math.cos(a),Math.sin(a),.3]],[0,0,1],.066,.085,1,34);
-    sheet(14,4,(u,v)=>{
-      const r=v*.97, x=.35*r*Math.cos(u*TAU), y=.29+.29*r*Math.sin(u*TAU);
-      return [x,y,onFace(x,y)];
-    },()=>[voidFace,1]);
     // Snow settles on the crown in one soft, uneven drift.
     sheet(20,4,(u,v)=>{
       const a=u*TAU, t=(1-v)*(.72+.12*Math.sin(3*a+.6)+.09*Math.sin(5*a+2)), lift=1+.085*smooth(0,.5,v)-.03;
@@ -151,14 +148,21 @@ function tailor({coat,under,trim,scarf,stitch,lining,glove},gear) {
     blob([.215,.345,-.265],[.105,.115,.105],glove,10,6);
     blob([.135,.36,-.31],[.042,.062,.047],glove,8,5);
   }
-  return {buildBody,buildScarf,buildHead,buildSleeve};
+  return {buildBody,buildScarf,buildHood,buildSleeve};
+}
+
+function buildFace({sheet}) {
+  sheet(14,4,(u,v)=>{
+    const r=v*.97, x=.35*r*Math.cos(u*TAU), y=.29+.29*r*Math.sin(u*TAU);
+    return [x,y,onFace(x,y)];
+  },()=>[voidFace,1]);
 }
 
 const HEAD=1.17;
 // Sculpting takes several milliseconds, so each look is shaped once and shared by all its figures.
 function shapesOf(look) {
   if(look.shapes) return look.shapes;
-  const bench=new THREE.Group(), {buildBody,buildScarf,buildHead,buildSleeve}=tailor(look.cloth,look.gear);
+  const bench=new THREE.Group(), {buildBody,buildScarf,buildHood,buildSleeve}=tailor(look.cloth,look.gear);
   const shape=(...builders)=>{
     const clay=sculpt(bench);
     for(const build of builders) build(clay);
@@ -167,7 +171,8 @@ function shapesOf(look) {
   const charm=batch(bench);
   look.charm(charm.face);
   return look.shapes={
-    body:shape(buildBody,buildScarf), head:shape(buildHead), eyes:shape(buildEyes), sleeve:shape(buildSleeve),
+    body:look.costume?shape(look.costume):shape(buildBody,buildScarf),
+    head:shape(look.hood??buildHood,buildFace), eyes:shape(buildEyes), sleeve:shape(buildSleeve),
     charm:keep(charm.finish().geometry),
   };
 }
@@ -178,7 +183,7 @@ const spareCloth=[];
 function takeCloth() {
   const spare=spareCloth.pop();
   if(spare) {spare.spare=false;return spare;}
-  const uniforms={clothTime:{value:0},weaponLight:{value:new THREE.Vector4()},weaponHue:{value:new THREE.Vector3()},shadeHue:{value:new THREE.Vector3()}};
+  const uniforms={clothTime:{value:0},castWind:{value:0},weaponLight:{value:new THREE.Vector4()},weaponHue:{value:new THREE.Vector3()},shadeHue:{value:new THREE.Vector3()}};
   const cloth={uniforms,material:clothMaterial(uniforms),spare:false};
   cloth.material.dispose=()=>{if(!cloth.spare){cloth.spare=true;spareCloth.push(cloth);}};
   return cloth;
@@ -195,6 +200,7 @@ export function createNightWatch(look,weapon) {
   uniforms.weaponHue.value.fromArray(look.light);
   uniforms.shadeHue.value.fromArray(look.shade);
   uniforms.weaponLight.value.w=0;
+  uniforms.castWind.value=0;
   const root=new THREE.Group(), torso=new THREE.Group(), head=new THREE.Group(), arm=new THREE.Group();
   const eyes=new THREE.Group(), charm=new THREE.Group();
   root.add(torso);torso.add(head,arm);head.add(eyes,charm);
@@ -205,11 +211,12 @@ export function createNightWatch(look,weapon) {
   };
   wear(torso,shapes.body);wear(head,shapes.head);wear(arm,shapes.sleeve);
   wear(eyes,shapes.eyes,glowMat);wear(charm,shapes.charm,glowMat);
-  head.position.set(0,.92,-.03);
-  head.scale.setScalar(HEAD);
+  head.position.set(0,look.headHeight??.92,-.03);
+  head.scale.setScalar(look.headScale??HEAD);
   eyes.position.y=EYE_Y;
   // A small light of the companion's own element hangs from the tip of the hood.
-  charm.position.set(.142,.03,.475);
+  if(look.charmAt) charm.position.fromArray(look.charmAt);
+  else charm.position.set(.142,.03,.475);
   const spark=halo(look.haloColor);
   spark.position.y=-.1;spark.scale.setScalar(.42);
   charm.add(spark);
@@ -228,6 +235,7 @@ export function createNightWatch(look,weapon) {
     uniforms.clothTime.value=t;
     swing=Math.max(0,swing-dt*3.2);
     const follow=Math.sin(swing*Math.PI), late=Math.sin(Math.min(1,swing*1.35)*Math.PI);
+    uniforms.castWind.value=(look.castWind??0)*late;
     const breath=Math.sin(t*2.2);
     torso.scale.y=Math.abs(torso.scale.x)*(1+.012*breath);
     torso.rotation.set(-.16*follow,-.16*follow,.012*Math.sin(t*1.1));
@@ -236,6 +244,7 @@ export function createNightWatch(look,weapon) {
     const blink=t%3.9;
     eyes.scale.y=blink<.14?Math.max(.08,Math.abs(blink-.07)/.07):1;
     arm.rotation.x=.03*Math.sin(t*2.3)-1.15*follow;
+    look.pose?.(torso,head,arm,follow,late);
     const held=Math.max(0,1-swing/.35);
     if(loose) {
       loose.visible=swing<.35;
