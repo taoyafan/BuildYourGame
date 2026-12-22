@@ -19,6 +19,9 @@
 # 美术练习草稿：只在本机保留
 /games/*/art-studies/
 
+# 微光守望基础战场对照图仅在本机保留
+/games/ember-watch/art/概念图/雪夜守线/08-五路雪原竖屏.png
+
 # 本地旧版 HTML 预览产物，不属于 Creator 工程
 /games/studio-sim/web/
 
