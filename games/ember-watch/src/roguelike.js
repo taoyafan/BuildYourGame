@@ -1,5 +1,7 @@
 import { batch } from './facets.js';
 import { createWatcher } from './watchers.js';
+import { createTorchMesh } from './torchbearer.js';
+export { createTorchMesh };
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 // This is the single source of truth for in-run prices, effects and player-facing copy.
@@ -248,29 +250,6 @@ export function createFrostSpearMesh() {
   const tip = new THREE.Mesh(tipGeo, frostTipMat);
   tip.position.z = 0.72;
   g.add(tip);
-  return g;
-}
-
-/**
- * 火把掷手的火把（+Z 朝前，前端燃烧）
- */
-const torchStickMat = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9, flatShading: true });
-const torchFlameMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
-const torchCoreMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
-
-export function createTorchMesh() {
-  const g = new THREE.Group();
-  const stickGeo = new THREE.CylinderGeometry(0.03, 0.035, 0.8, 5);
-  stickGeo.rotateX(Math.PI / 2);
-  g.add(new THREE.Mesh(stickGeo, torchStickMat));
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 5), torchFlameMat);
-  flame.rotation.x = Math.PI / 2;
-  flame.position.z = 0.5;
-  g.add(flame);
-  const core = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.18, 5), torchCoreMat);
-  core.rotation.x = Math.PI / 2;
-  core.position.z = 0.48;
-  g.add(core);
   return g;
 }
 

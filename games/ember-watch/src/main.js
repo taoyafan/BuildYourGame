@@ -1904,10 +1904,11 @@ function fireTorch(targetWolf) {
   if (!torchThrower || !targetWolf || targetWolf.hp<=0) return;
   torchThrower.triggerThrow();
 
-  const origin = torchThrower.root.position.clone().add(new THREE.Vector3(.26,.96,-.27));
+  const at = torchThrower.root.position;
+  const origin = at.clone().add(new THREE.Vector3(at.x>0?-.26:.26,.96,-.27));
   const vel=alliedVelocity(targetWolf,origin,20,true);
 
-  const mesh = createTorchMesh();
+  const mesh = createTorchMesh({flying:true});
   mesh.position.copy(origin);
   scene.add(mesh);
   allyBolts.push({ kind: 'torch', mesh, pos: origin.clone(), prevPos: origin.clone(), vel, age: 0 });

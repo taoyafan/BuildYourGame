@@ -3,6 +3,7 @@ import * as T from 'three';
 import {writeFileSync,mkdirSync} from 'node:fs';
 import {deflateSync} from 'node:zlib';
 import {createWatcher} from '../src/watchers.js';
+import {createTorchMesh} from '../src/torchbearer.js';
 import {createSpikeBarricadeVisual,createFrostPoolVisual,createFlameGateVisual,createSnareTrapsVisual} from '../src/roguelike.js';
 
 const gold=0xffb23f,cream=0xffedab,red=0xe54823,wood=0x894326,iron=0x465976,ice=0x5adeff,white=0xf3fcff;
@@ -26,7 +27,14 @@ function flame(x,y,z,r){
   gem(gold,x,y,z+r*.53,r*.71);
   gem(cream,x,y-.22*r,z+r*.92,r*.42);
 }
-for(const id of ['torch_thrower','frost_hunter','arbalest','collector','drummer']){
+// The torchbearer already carries a finished face and torch.
+item('torch_thrower',-.5,.14);
+const bearer=createWatcher('torch_thrower',createTorchMesh());
+bearer.update(0,0);
+bearer.root.rotation.y=Math.PI;
+root.add(bearer.root);
+items.at(-1).crop=.36;
+for(const id of ['frost_hunter','arbalest','collector','drummer']){
   item(id,-.44,.19);
   const model=createWatcher(id).root;
   if(id==='arbalest')model.children[0].children.at(-1).visible=false;
@@ -37,10 +45,6 @@ for(const id of ['torch_thrower','frost_hunter','arbalest','collector','drummer'
   mask.scale.set(.93,.87,.57);
   for(const s of [-1,1]) box(id==='frost_hunter'?ice:cream,s*.083,1.439,.31,.061,.062,.028);
   pole(gold,0,1.2,.275,.065,.11);
-  if(id==='torch_thrower'){
-    pole(wood,-.42,1.02,.21,.063,.78);pole(gold,-.42,1.32,.21,.126,.17);
-    flame(-.42,1.61,.21,.203);
-  }
   if(id==='frost_hunter'){
     pole(iron,-.39,1,.27,.061,1.1); gem(ice,-.39,1.59,.27,.19);
   }
@@ -160,10 +164,13 @@ function draw({root,crop=0},ix){
       const vs=[0,1,2].map(k=>new T.Vector3().fromBufferAttribute(position,i+k).applyMatrix4(m.matrixWorld));
       const base=color?new T.Color().fromBufferAttribute(color,i):m.material.color.clone();
       const n=new T.Triangle(...vs).getNormal(new T.Vector3());
+      if(m.material.side===T.BackSide&&n.z>0)continue;
       if(n.z<0)n.negate();
-      const k=.44+Math.max(0,n.dot(sun))*.91;
-      base.multiplyScalar(k);
-      base.b+=.09*(1-n.z);
+      if(!(color&&m.material.isMeshBasicMaterial)){
+        const k=.44+Math.max(0,n.dot(sun))*.91;
+        base.multiplyScalar(k);
+        base.b+=.09*(1-n.z);
+      }
       const value=base.getHex();
       tris.push([vs,value]);
       vs.forEach(v=>bounds.expandByPoint(v));

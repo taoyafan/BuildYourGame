@@ -1,10 +1,10 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { batch } from './facets.js';
+import { createTorchbearer } from './torchbearer.js';
 
 const leather=0x502e28, dark=0x1a1929, wool=0xffe2b0;
 const uniforms={
   frost_hunter:[0x285095,0x8eeaff,0x477aba],
-  torch_thrower:[0xb33825,0xffbf43,0xee6931],
   arbalest:[0x11615a,0xc8eae1,0x408673],
   collector:[0xb56d20,0xffdb75,0xe8a840],
   drummer:[0x843465,0xffae85,0xb25975],
@@ -70,6 +70,7 @@ function makeRaven(material) {
 // The player sees these figures from above and behind. A split hem, cowl,
 // scarf and a different pack silhouette keep their roles legible at small sizes.
 export function createWatcher(role,prop) {
+  if(role==='torch_thrower') return createTorchbearer(prop);
   const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
   if(role==='crow_scout') return makeRaven(material);
   const [coat,trim,fold]=uniforms[role]||uniforms.arbalest;
@@ -101,9 +102,6 @@ export function createWatcher(role,prop) {
   if(role==='frost_hunter') {
     for(const s of [-1,1]) round(0x79ecff,s*.18,1.47,-.055,.066,.28,.062,.01,5,s*.063);
     face(trim,[0,1.02,.266],[.075,.865,.278],[0,.67,.331],[-.075,.865,.278]);
-  } else if(role==='torch_thrower') {
-    round(wool,0,1.51,-.065,.237,.066,.22,.86,9);
-    for(const s of [-1,1]) face(trim,[s*.14,.97,.23],[s*.13,.82,.26],[0,.7,.327]);
   } else if(role==='collector') {
     box(leather,0,.51,.295,.5,.5,.26);
     box(0xd18c40,0,.81,.3,.52,.15,.31);
@@ -150,6 +148,8 @@ export function stationWatcher(watcher,slot) {
   const s=Math.sign(slot.x), h=slot.y;
   root.position.copy(slot);
   for(const part of root.children) part.scale.multiplyScalar(.78);
+  // On the right-hand deck the outer arm falls off a portrait screen.
+  if(s>0) watcher.useLeftHand?.();
   const tower=batch(root,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
   const slate=0x485670, frost=0xc0ddf1, timber=0x593337, beam=0x9b5431, brass=0xe5a753;
   const {box,face}=tower;

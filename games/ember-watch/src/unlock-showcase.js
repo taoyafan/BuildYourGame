@@ -186,13 +186,13 @@ export function createUnlockShowcase(id) {
       const unit=createWatcher(i?'frost_hunter':'torch_thrower',stagedModel(i?createFrostSpearMesh():createTorchMesh()));
       unit.root.position.set(x,.04,z);unit.root.scale.setScalar(.8);unit.root.rotation.y=-1.18;
       stage.add(unit.root);
-      const shot=stagedModel(i?createFrostSpearMesh():createTorchMesh());
+      const shot=stagedModel(i?createFrostSpearMesh():createTorchMesh({flying:true}));
       stage.add(shot);
       volley.push({unit,shot,from:vec(x,1.04,z),target:vec(1.42+i*.64,.68,-.1+i*.29)});
     }
   }
   if(kind==='strike' || armorDemo || id==='knockback'){
-    product=stagedModel(id==='torch_thrower'?createTorchMesh():id==='frost_hunter'||id==='arbalest'?createFrostSpearMesh():createSpearMesh({charged:true}));
+    product=stagedModel(id==='torch_thrower'?createTorchMesh({flying:true}):id==='frost_hunter'||id==='arbalest'?createFrostSpearMesh():createSpearMesh({charged:true}));
     if(id==='blast') igniteSpearMesh(product);
     if(id==='blast' || id==='knockback'){
       prop=stagedModel(createSpearMesh({charged:true}));
