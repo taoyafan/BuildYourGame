@@ -33,6 +33,9 @@
   .ref-img-box { flex: 1; display: flex; align-items: center; justify-content: center; background: #071021; border-radius: 8px; overflow: hidden; border: 1px solid rgba(130, 185, 255, 0.16); padding: 6px; }
   .ref-img-box img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; }
   .ref-note { font-size: 12px; color: #9fc5f0; line-height: 1.5; }
+  select { background: rgba(34, 62, 110, 0.85); color: #dcecff; border: 1px solid rgba(138, 192, 255, 0.35); border-radius: 7px; padding: 5px 8px; font-size: 13px; cursor: pointer; }
+  .toast { position: absolute; right: 12px; top: 12px; background: rgba(24, 110, 74, 0.92); color: #eafff4; border: 1px solid #63e6a8; border-radius: 8px; padding: 7px 12px; font-size: 12px; display: none; z-index: 20; }
+  body.clean .topbar, body.clean .sidebar, body.clean .ref-panel, body.clean .stats-overlay, body.clean .hint-overlay { display: none !important; }
 </style>
 </head>
 <body>
@@ -41,11 +44,18 @@
     <div class="brand">微光守望 · 3D 模型对照台</div>
     <div class="group-tabs" id="groupTabs"></div>
     <div class="actions">
+      <select id="poseSelect" title="切换模型动作">
+        <option value="idle">动作: 待机</option>
+        <option value="run" selected>动作: 奔跑/常态</option>
+        <option value="attack">动作: 攻击/触发循环</option>
+        <option value="pounce">动作: 扑击</option>
+        <option value="howl">动作: 嚎叫</option>
+      </select>
       <button id="btnFront" class="active">正侧 3/4</button>
-      <button id="btnBack">游戏背面视角</button>
-      <button id="btnAction">触发动作 / 攻击</button>
-      <button id="btnSpin">自动旋转: 开</button>
-      <button id="btnRef" class="gold active">宣传图对照: 开</button>
+      <button id="btnBack">背面</button>
+      <button id="btnSpin">旋转: 开</button>
+      <button id="btnShot" class="gold">导出 PNG</button>
+      <button id="btnRef" class="gold active">对照图: 开</button>
     </div>
   </div>
   <div class="main">
@@ -53,6 +63,7 @@
     <div class="viewport-wrap">
       <canvas id="viewport"></canvas>
       <div class="stats-overlay" id="stats"></div>
+      <div class="toast" id="toast"></div>
       <div class="hint-overlay">左键拖拽 360° 旋转 · 滚轮缩放 · 右键平移</div>
     </div>
     <div class="ref-panel" id="refPanel">
@@ -298,11 +309,13 @@ function fromBattleline(root, z) {
 function wrapWolf(opts, armored = false) {
   const v = createProceduralWolf(opts);
   if (armored) addArmorVisual(v);
-  let mode = 'run';
   return {
     root: v.root,
-    trigger() { mode = mode === 'run' ? 'pounce' : mode === 'pounce' ? 'idle' : 'run'; },
-    update(dt) { v.update(dt, mode); },
+    trigger() {},
+    update(dt, _t, pose) {
+      const m = ['idle', 'run', 'pounce', 'howl'].includes(pose) ? pose : pose === 'attack' ? 'pounce' : 'run';
+      v.update(dt, m);
+    },
   };
 }
 
@@ -315,7 +328,7 @@ scene.background = new THREE.Color(0x0d1c3a);
 scene.fog = new THREE.FogExp2(0x0d1c3a, 0.022);
 
 const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -456,28 +469,103 @@ function renderSidebar() {
   }
 }
 
+let currentPose = 'run';
+let attackPulse = 0;
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => { el.style.display = 'none'; }, 3000);
+}
+
+function setPose(pose) {
+  currentPose = ['idle', 'run', 'attack', 'pounce', 'howl'].includes(pose) ? pose : 'run';
+  document.getElementById('poseSelect').value = currentPose;
+  attackPulse = 0;
+  if (currentPose === 'attack') activeEntry?.trigger?.();
+}
+
+function setAnglePreset(angle) {
+  const presets = {
+    front: { yaw: -0.45, pitch: 0.25 },
+    back: { yaw: Math.PI - 0.55, pitch: 0.32 },
+    side: { yaw: Math.PI / 2, pitch: 0.2 },
+    top: { yaw: 0, pitch: 1.15 },
+  };
+  const p = presets[angle] || presets.front;
+  orbit.yaw = p.yaw;
+  orbit.pitch = p.pitch;
+  document.getElementById('btnFront').classList.toggle('active', angle === 'front');
+  document.getElementById('btnBack').classList.toggle('active', angle === 'back');
+}
+
+function selectById(id) {
+  for (const [gKey, g] of Object.entries(CATALOG)) {
+    if (g.items.some((item) => item.id === id)) {
+      activeGroup = gKey;
+      renderTabs();
+      loadModel(gKey, id);
+      return true;
+    }
+  }
+  return false;
+}
+
+function renderOnce(dt = 0.016, t = 0) {
+  activeEntry?.update?.(dt, t, currentPose);
+  const r = orbit.dist * Math.cos(orbit.pitch);
+  camera.position.set(
+    orbit.panX + Math.sin(orbit.yaw) * r,
+    orbit.targetY + orbit.dist * Math.sin(orbit.pitch),
+    Math.cos(orbit.yaw) * r
+  );
+  camera.lookAt(orbit.panX, orbit.targetY, 0);
+  renderer.render(scene, camera);
+}
+
+async function saveShot(customName) {
+  renderOnce(0.016, clock.elapsedTime);
+  const name = customName || `${activeId}-${currentPose}-${Date.now()}.png`;
+  const dataUrl = canvas.toDataURL('image/png');
+  try {
+    const resp = await fetch('/api/save-shot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, dataUrl }),
+    });
+    if (resp.ok) {
+      const json = await resp.json();
+      if (json?.ok) {
+        showToast('已保存到 workspace/' + name);
+        return json;
+      }
+    }
+  } catch {}
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = name;
+  a.click();
+  showToast('已触发浏览器下载: ' + name);
+  return { ok: true, downloaded: true, name };
+}
+
 // 顶部控制按钮
-document.getElementById('btnFront').onclick = () => {
-  orbit.yaw = -0.45; orbit.pitch = 0.25;
-  document.getElementById('btnFront').classList.add('active');
-  document.getElementById('btnBack').classList.remove('active');
-};
-document.getElementById('btnBack').onclick = () => {
-  orbit.yaw = Math.PI - 0.55; orbit.pitch = 0.32;
-  document.getElementById('btnBack').classList.add('active');
-  document.getElementById('btnFront').classList.remove('active');
-};
-document.getElementById('btnAction').onclick = () => activeEntry?.trigger?.();
+document.getElementById('poseSelect').onchange = (e) => setPose(e.target.value);
+document.getElementById('btnFront').onclick = () => setAnglePreset('front');
+document.getElementById('btnBack').onclick = () => setAnglePreset('back');
 document.getElementById('btnSpin').onclick = (e) => {
   orbit.autoSpin = !orbit.autoSpin;
-  e.target.textContent = '自动旋转: ' + (orbit.autoSpin ? '开' : '关');
+  e.target.textContent = '旋转: ' + (orbit.autoSpin ? '开' : '关');
 };
+document.getElementById('btnShot').onclick = () => saveShot();
 document.getElementById('btnRef').onclick = (e) => {
   const panel = document.getElementById('refPanel');
   panel.classList.toggle('hidden');
   const open = !panel.classList.contains('hidden');
   e.target.classList.toggle('active', open);
-  e.target.textContent = '宣传图对照: ' + (open ? '开' : '关');
+  e.target.textContent = '对照图: ' + (open ? '开' : '关');
   requestAnimationFrame(resize);
 };
 
@@ -489,9 +577,61 @@ document.querySelectorAll('#refTabs button').forEach((btn) => {
   };
 });
 
+// 暴露给 AI / 自动化脚本的统一编程接口
+window.__MODEL_PREVIEW__ = {
+  help() {
+    return {
+      urlParams: 'model, pose(idle|run|attack|pounce|howl), angle(front|back|side|top), yaw, pitch, dist, spin(0|1), ref(0|1), clean(1)',
+      methods: ['listModels()', 'select(id)', 'setPose(pose)', 'setAngle(angle)', 'setCamera({yaw,pitch,dist,targetY,spin})', 'captureDataUrl()', 'saveShot(filename?)'],
+      models: this.listModels(),
+    };
+  },
+  listModels() {
+    return Object.entries(CATALOG).flatMap(([group, g]) => g.items.map((i) => ({ id: i.id, name: i.name, group })));
+  },
+  select: selectById,
+  setPose,
+  setAngle: setAnglePreset,
+  setCamera(opts = {}) {
+    if (typeof opts.yaw === 'number') orbit.yaw = opts.yaw;
+    if (typeof opts.pitch === 'number') orbit.pitch = opts.pitch;
+    if (typeof opts.dist === 'number') orbit.dist = opts.dist;
+    if (typeof opts.targetY === 'number') orbit.targetY = opts.targetY;
+    if (typeof opts.spin === 'boolean') {
+      orbit.autoSpin = opts.spin;
+      document.getElementById('btnSpin').textContent = '旋转: ' + (orbit.autoSpin ? '开' : '关');
+    }
+    renderOnce(0.016, clock.elapsedTime);
+  },
+  captureDataUrl() {
+    renderOnce(0.016, clock.elapsedTime);
+    return canvas.toDataURL('image/png');
+  },
+  saveShot,
+};
+
 resize();
 renderTabs();
-loadModel('allies', 'frost_compare');
+const params = new URLSearchParams(window.location.search);
+if (params.get('clean') === '1') document.body.classList.add('clean');
+if (params.get('ref') === '0') {
+  document.getElementById('refPanel').classList.add('hidden');
+  document.getElementById('btnRef').classList.remove('active');
+  document.getElementById('btnRef').textContent = '对照图: 关';
+}
+resize();
+if (!params.get('model') || !selectById(params.get('model'))) {
+  loadModel('allies', 'frost_compare');
+}
+if (params.get('pose')) setPose(params.get('pose'));
+if (params.get('angle')) setAnglePreset(params.get('angle'));
+if (params.get('spin') === '0') {
+  orbit.autoSpin = false;
+  document.getElementById('btnSpin').textContent = '旋转: 关';
+}
+if (params.has('yaw')) orbit.yaw = Number(params.get('yaw'));
+if (params.has('pitch')) orbit.pitch = Number(params.get('pitch'));
+if (params.has('dist')) orbit.dist = Number(params.get('dist'));
 
 const clock = new THREE.Clock();
 function tick() {
@@ -499,15 +639,14 @@ function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   if (orbit.autoSpin && !dragMode) orbit.yaw += dt * 0.35;
-  activeEntry?.update?.(dt, t);
-  const r = orbit.dist * Math.cos(orbit.pitch);
-  camera.position.set(
-    orbit.panX + Math.sin(orbit.yaw) * r,
-    orbit.targetY + orbit.dist * Math.sin(orbit.pitch),
-    Math.cos(orbit.yaw) * r
-  );
-  camera.lookAt(orbit.panX, orbit.targetY, 0);
-  renderer.render(scene, camera);
+  if (currentPose === 'attack') {
+    attackPulse += dt;
+    if (attackPulse >= 1.15) {
+      attackPulse = 0;
+      activeEntry?.trigger?.();
+    }
+  }
+  renderOnce(dt, t);
 }
 tick();
 </script>
