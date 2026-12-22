@@ -228,7 +228,7 @@ const CATALOG = {
     label: '同伴 (9)',
     items: [
       {
-        id: 'frost_compare', name: '霜晶 · 旧 vs 纯程序新版', tag: '对比', dist: 6.4, targetY: 1.0,
+        id: 'frost_compare', name: '霜晶 · 现版 vs 早期原型', tag: '对比', dist: 6.4, targetY: 1.0,
         build() {
           const g = new THREE.Group();
           const oldF = createFrostHunterVisual();
@@ -244,7 +244,7 @@ const CATALOG = {
           };
         },
       },
-      { id: 'frost_new', name: '霜晶猎手（纯程序新版）', tag: '原型', dist: 4.2, targetY: 1.0, build: () => createStylizedFrostHunter() },
+      { id: 'frost_new', name: '霜晶猎手（早期原型）', tag: '原型', dist: 4.2, targetY: 1.0, build: () => createStylizedFrostHunter() },
       { id: 'torch', name: '火把掷手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createTorchThrowerVisual(); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
       { id: 'frost_old', name: '霜晶猎手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createFrostHunterVisual(); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
       { id: 'arbalest', name: '重弩手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('arbalest'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },

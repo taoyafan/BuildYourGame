@@ -3,7 +3,7 @@ import { addArmorVisual, createProceduralWolf } from './wolf.js';
 import { createWatcher } from './watchers.js';
 import { createSpearMesh, igniteSpearMesh } from './spear.js';
 import {
-  BARRICADE_CONFIG, createFrostSpearMesh, createTorchMesh, createFrostPoolVisual, createSpikeBarricadeVisual, createFlameShockwave,
+  BARRICADE_CONFIG, createFrostSpearMesh, createIceBolt, createTorchMesh, createFrostPoolVisual, createSpikeBarricadeVisual, createFlameShockwave,
 } from './roguelike.js';
 
 const SPECS={
@@ -156,9 +156,7 @@ export function createUnlockShowcase(id) {
   let actor, product, prop, barrier, field, age=0, cast=false, hits=0, effectTime=-4, disposed=false;
   const wolves=[],volley=[],gems=[],waves=[];
   if(['torch_thrower','frost_hunter','arbalest','drummer'].includes(id)){
-    const equip=id==='torch_thrower'?stagedModel(createTorchMesh()):id==='frost_hunter'?stagedModel(createFrostSpearMesh()):
-      id==='arbalest'?gearProp('arbalest'):null;
-    actor=createWatcher(id,equip);
+    actor=createWatcher(id,id==='arbalest'?gearProp('arbalest'):undefined);
     actor.root.position.copy(left);
     actor.root.scale.setScalar(1.17);
     // Give the coat and throwing arm a side/front outline, rather than hiding both behind the rig.
@@ -183,16 +181,16 @@ export function createUnlockShowcase(id) {
     const drum=mesh(stage,new THREE.CylinderGeometry(.36,.36,.42,10),material(0x995951),-1.88,.82,.91);
     mesh(stage,new THREE.CylinderGeometry(.36,.36,.045,10),material(0xe9cf95),drum.position.x,1.04,drum.position.z);
     for(const [i,x,z] of [[0,-1.1,-1.27],[1,-.05,1.16]]){
-      const unit=createWatcher(i?'frost_hunter':'torch_thrower',stagedModel(i?createFrostSpearMesh():createTorchMesh()));
+      const unit=createWatcher(i?'frost_hunter':'torch_thrower');
       unit.root.position.set(x,.04,z);unit.root.scale.setScalar(.8);unit.root.rotation.y=-1.18;
       stage.add(unit.root);
-      const shot=stagedModel(i?createFrostSpearMesh():createTorchMesh({flying:true}));
+      const shot=stagedModel(i?createIceBolt():createTorchMesh({flying:true}));
       stage.add(shot);
       volley.push({unit,shot,from:vec(x,1.04,z),target:vec(1.42+i*.64,.68,-.1+i*.29)});
     }
   }
   if(kind==='strike' || armorDemo || id==='knockback'){
-    product=stagedModel(id==='torch_thrower'?createTorchMesh({flying:true}):id==='frost_hunter'||id==='arbalest'?createFrostSpearMesh():createSpearMesh({charged:true}));
+    product=stagedModel(id==='torch_thrower'?createTorchMesh({flying:true}):id==='frost_hunter'?createIceBolt():id==='arbalest'?createFrostSpearMesh():createSpearMesh({charged:true}));
     if(id==='blast') igniteSpearMesh(product);
     if(id==='blast' || id==='knockback'){
       prop=stagedModel(createSpearMesh({charged:true}));

@@ -1,10 +1,10 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { batch } from './facets.js';
+import { createFrostHunter } from './frost-hunter.js';
 import { createTorchbearer } from './torchbearer.js';
 
 const leather=0x502e28, dark=0x1a1929, wool=0xffe2b0;
 const uniforms={
-  frost_hunter:[0x285095,0x8eeaff,0x477aba],
   arbalest:[0x11615a,0xc8eae1,0x408673],
   collector:[0xb56d20,0xffdb75,0xe8a840],
   drummer:[0x843465,0xffae85,0xb25975],
@@ -71,6 +71,7 @@ function makeRaven(material) {
 // scarf and a different pack silhouette keep their roles legible at small sizes.
 export function createWatcher(role,prop) {
   if(role==='torch_thrower') return createTorchbearer(prop);
+  if(role==='frost_hunter') return createFrostHunter(prop);
   const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
   if(role==='crow_scout') return makeRaven(material);
   const [coat,trim,fold]=uniforms[role]||uniforms.arbalest;
@@ -99,10 +100,7 @@ export function createWatcher(role,prop) {
   round(coat,0,1.26,-.065,.206,.213,.195,1.16,9);
   round(fold,0,1.47,-.065,.241,.149,.226,.65,9);
   round(coat,0,1.619,-.065,.157,.058,.148,.22,9);
-  if(role==='frost_hunter') {
-    for(const s of [-1,1]) round(0x79ecff,s*.18,1.47,-.055,.066,.28,.062,.01,5,s*.063);
-    face(trim,[0,1.02,.266],[.075,.865,.278],[0,.67,.331],[-.075,.865,.278]);
-  } else if(role==='collector') {
+  if(role==='collector') {
     box(leather,0,.51,.295,.5,.5,.26);
     box(0xd18c40,0,.81,.3,.52,.15,.31);
     box(trim,0,.747,.462,.104,.135,.035);

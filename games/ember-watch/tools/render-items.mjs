@@ -3,7 +3,6 @@ import * as T from 'three';
 import {writeFileSync,mkdirSync} from 'node:fs';
 import {deflateSync} from 'node:zlib';
 import {createWatcher} from '../src/watchers.js';
-import {createTorchMesh} from '../src/torchbearer.js';
 import {createSpikeBarricadeVisual,createFrostPoolVisual,createFlameGateVisual,createSnareTrapsVisual} from '../src/roguelike.js';
 
 const gold=0xffb23f,cream=0xffedab,red=0xe54823,wood=0x894326,iron=0x465976,ice=0x5adeff,white=0xf3fcff;
@@ -27,15 +26,16 @@ function flame(x,y,z,r){
   gem(gold,x,y,z+r*.53,r*.71);
   gem(cream,x,y-.22*r,z+r*.92,r*.42);
 }
-// The torchbearer already carries a finished face and torch.
-item('torch_thrower',-.5,.14);
-const bearer=createWatcher('torch_thrower',createTorchMesh());
-bearer.update(0,.6);
-bearer.root.rotation.y=Math.PI;
-root.add(bearer.root);
-items.at(-1).crop=.36;
-items.at(-1).flame=[.55,1.62,.75];
-for(const id of ['frost_hunter','arbalest','collector','drummer']){
+// These two already carry a finished face and weapon. The lamp repeats the weapon light on their cloth.
+for(const [id,at,hue] of [['torch_thrower',[.55,1.62,.75],[1,.56,.2]],['frost_hunter',[.55,1.8,.6],[.34,.78,1]]]) {
+  item(id,-.5,.14);
+  const watcher=createWatcher(id);
+  watcher.update(0,.6);
+  watcher.root.rotation.y=Math.PI;
+  root.add(watcher.root);
+  Object.assign(items.at(-1),{crop:.36,lamp:{at,hue}});
+}
+for(const id of ['arbalest','collector','drummer']){
   item(id,-.44,.19);
   const model=createWatcher(id).root;
   if(id==='arbalest')model.children[0].children.at(-1).visible=false;
@@ -44,11 +44,8 @@ for(const id of ['frost_hunter','arbalest','collector','drummer']){
   // Hood lining and glowing eyes read even at 32 pixels.
   const mask=mesh(new T.IcosahedronGeometry(.205,1),0x17223c,0,1.429,.203);
   mask.scale.set(.93,.87,.57);
-  for(const s of [-1,1]) box(id==='frost_hunter'?ice:cream,s*.083,1.439,.31,.061,.062,.028);
+  for(const s of [-1,1]) box(cream,s*.083,1.439,.31,.061,.062,.028);
   pole(gold,0,1.2,.275,.065,.11);
-  if(id==='frost_hunter'){
-    pole(iron,-.39,1,.27,.061,1.1); gem(ice,-.39,1.59,.27,.19);
-  }
   if(id==='arbalest'){
     box(wood,-.22,.86,.43,.205,.18,.68);box(gold,-.22,.89,.71,.91,.083,.1);gem(white,-.22,.94,.82,.128);
   }
@@ -155,9 +152,9 @@ const w=160,h=128,cols=5,W=w*cols,H=h*Math.ceil(items.length/cols),aa=3;
 const pixels=Buffer.alloc((W*4+1)*H);
 const sun=new T.Vector3(-.4,.78,.56).normalize();
 const blend=([a,b,c],u,v,w)=>new T.Color(a.r*u+b.r*v+c.r*w,a.g*u+b.g*v+c.g*w,a.b*u+b.b*v+c.b*w).getHex();
-function draw({root,crop=0,flame},ix){
+function draw({root,crop=0,lamp},ix){
   root.updateMatrixWorld();
-  const glow=flame&&new T.Vector3(-flame[0],flame[1],flame[2]).applyMatrix4(root.matrixWorld), ray=new T.Vector3();
+  const glow=lamp&&new T.Vector3(-lamp.at[0],lamp.at[1],lamp.at[2]).applyMatrix4(root.matrixWorld), ray=new T.Vector3();
   const tris=[],bounds=new T.Box3();
   root.traverse(m=>{
     if(!m.isMesh||!m.parent.visible||m.material.isShaderMaterial)return;
@@ -177,7 +174,7 @@ function draw({root,crop=0,flame},ix){
           c.b+=.025*(1-Math.max(0,q.z));
           if(glow){
             const d=ray.subVectors(glow,vs[k]).length(), w=1.5*Math.max(0,(q.dot(ray)/d+.4)/1.4)/(1+d*d*1.5);
-            c.r*=1+w;c.g*=1+w*.56;c.b*=1+w*.2;
+            c.r*=1+w*lamp.hue[0];c.g*=1+w*lamp.hue[1];c.b*=1+w*lamp.hue[2];
           }
           return c;
         });

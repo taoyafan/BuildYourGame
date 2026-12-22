@@ -33,6 +33,7 @@ import {
   BUILD, CAMP_CARDS, SPEAR_BASICS, ALLY_IDS, DEFENSE_IDS, SYNERGIES, campCandidates, rollCampCards, buildCharge, getBuildInfo,
   createSupportAlly, createFrostHunterVisual, createFrostPoolVisual,
   createFrostSpearMesh,
+  createIceBolt,
   createTorchThrowerVisual,
   createTorchMesh,
   createFlameGateVisual,
@@ -1871,16 +1872,18 @@ function alliedVelocity(w,origin,speed,lob=false,gravity=SPEAR_GRAVITY) {
     (shot.z-origin.z)/t,
   );
 }
+// 站右侧哨台时，火把掷手和霜晶猎手改用左手
+const throwOrigin=(root,mirrors)=>root.position.clone().add(new THREE.Vector3(mirrors&&root.position.x>0?-.26:.26,.96,-.27));
 function fireFrostBolt(targetWolf, shooter=frostHunter, kind='frost') {
   if (!shooter || !targetWolf || targetWolf.hp<=0) return;
   shooter.triggerThrow();
 
   const isArb = kind === 'arbalest';
-  const origin = shooter.root.position.clone().add(new THREE.Vector3(.26,.96,-.27));
+  const origin = throwOrigin(shooter.root,!isArb);
   const gravity = isArb ? SPEAR_GRAVITY * 0.18 : SPEAR_GRAVITY;
   const vel=alliedVelocity(targetWolf,origin,isArb?42:22,false,gravity);
 
-  const mesh = createFrostSpearMesh();
+  const mesh = isArb ? createFrostSpearMesh() : createIceBolt();
   if(isArb) mesh.scale.set(1.4,1.4,1.6);
   mesh.position.copy(origin);
   mesh.lookAt(origin.clone().add(vel));
@@ -1904,8 +1907,7 @@ function fireTorch(targetWolf) {
   if (!torchThrower || !targetWolf || targetWolf.hp<=0) return;
   torchThrower.triggerThrow();
 
-  const at = torchThrower.root.position;
-  const origin = at.clone().add(new THREE.Vector3(at.x>0?-.26:.26,.96,-.27));
+  const origin = throwOrigin(torchThrower.root,true);
   const vel=alliedVelocity(targetWolf,origin,20,true);
 
   const mesh = createTorchMesh({flying:true});

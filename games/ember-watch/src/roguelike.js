@@ -1,7 +1,7 @@
 import { batch } from './facets.js';
 import { createWatcher } from './watchers.js';
-import { createTorchMesh } from './torchbearer.js';
-export { createTorchMesh };
+export { createTorchMesh } from './torchbearer.js';
+export { createIceBolt } from './frost-hunter.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 // This is the single source of truth for in-run prices, effects and player-facing copy.
@@ -210,11 +210,11 @@ export function rollCampCards(cards, {count=3, firstVisits=false, previous=[], p
  * 1. 可见同伴：哨台左侧的 Low-Poly 霜晶猎手
  */
 export function createFrostHunterVisual() {
-  return createWatcher('frost_hunter',createFrostSpearMesh());
+  return createWatcher('frost_hunter');
 }
 
 export function createTorchThrowerVisual() {
-  return createWatcher('torch_thrower',createTorchMesh());
+  return createWatcher('torch_thrower');
 }
 
 export function createSupportAlly(id) {
@@ -222,7 +222,7 @@ export function createSupportAlly(id) {
 }
 
 /**
- * 霜晶猎手抛出的冰晶短矛（+Z 朝前）
+ * 重弩射出的冰晶短矢（+Z 朝前）
  */
 const frostShaftMat = new THREE.MeshStandardMaterial({
   color: 0x62b7e8,
