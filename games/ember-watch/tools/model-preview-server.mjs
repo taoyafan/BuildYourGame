@@ -17,7 +17,7 @@ const HELP = `微光守望 · 3D 模型预览服务与 AI 截图接口
   http://127.0.0.1:<port>/tools/model-preview.html
 
 URL 查询参数（适合浏览器/Playwright 直接打开指定状态）：
-  model   模型 ID（如 frost_compare / frost_new / torch / wolf_boss / barricade / snare）
+  model   模型 ID（如 torch / frost / wolf_boss / barricade / snare）
   pose    动作状态：idle | run | attack | pounce | howl
   angle   预设视角：front | back | side | top
   yaw     自定义水平角（弧度）  pitch  俯仰角（弧度）  dist  相机距离
