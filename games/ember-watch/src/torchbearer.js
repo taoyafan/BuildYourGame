@@ -335,39 +335,65 @@ function buildEyes({sheet}) {
 }
 
 const HEAD=1.17;
+// Sculpting takes several milliseconds, so every torchbearer shares one set of shapes.
+let shapes;
+function sculptShapes() {
+  const bench=new THREE.Group();
+  const shape=(...builders)=>{
+    const clay=sculpt(bench);
+    for(const build of builders) build(clay);
+    return keep(clay.finish().geometry);
+  };
+  const ember=batch(bench);
+  skin(ember.face,tube([[0,.01,0,.012],[0,-.03,0,.05],[0,-.045,0,.052],[0,-.05,0,.03]],6),()=>0x3b2a2c);
+  skin(ember.face,tube([[0,-.045,0,.03],[0,-.085,0,.062],[0,-.125,0,.05],[0,-.18,0,.004]],6),(i,j)=>[[0xffc24a,0xffa92e],[0xfff0a8,0xffd560],[0xff9a2c,0xff7a1c]][i][j%2]);
+  return {
+    body:shape(buildBody,buildScarf), head:shape(buildHead), eyes:shape(buildEyes), sleeve:shape(buildSleeve),
+    ember:keep(ember.finish().geometry),
+  };
+}
+function buildSleeve({limb,blob}) {
+  limb([[-.04,-.06,.04,.1],[.09,.02,-.07,.135],[.17,.15,-.17,.14],[.185,.2,-.2,.12]],11,6,(u,v)=>[red,.8+.25*v]);
+  limb([[.175,.165,-.18,.11],[.185,.205,-.2,.165],[.195,.25,-.225,.165],[.2,.275,-.235,.09]],12,6,u=>[cream,.95+.08*Math.sin(u*TAU*4)]);
+  blob([.215,.345,-.265],[.105,.115,.105],glove,10,6);
+  blob([.135,.36,-.31],[.042,.062,.047],glove,8,5);
+}
+
+// Cloth carries its own wind and torchlight, so two figures on screen cannot share it.
+// Scene cleanup disposes it; that returns it here with its shader still compiled.
+const spareCloth=[];
+function takeCloth() {
+  const spare=spareCloth.pop();
+  if(spare) {spare.spare=false;return spare;}
+  const uniforms={clothTime:{value:0},torchLight:{value:new THREE.Vector4()}};
+  const cloth={uniforms,material:clothMaterial(uniforms),spare:false};
+  cloth.material.dispose=()=>{if(!cloth.spare){cloth.spare=true;spareCloth.push(cloth);}};
+  return cloth;
+}
+const glowMat=keep(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
+
 export function createTorchbearer(prop) {
-  const uniforms={clothTime:{value:0},torchLight:{value:new THREE.Vector4()}}, material=clothMaterial(uniforms);
-  const glow=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
+  shapes??=sculptShapes();
+  const {uniforms,material}=takeCloth();
   const root=new THREE.Group(), torso=new THREE.Group(), head=new THREE.Group(), arm=new THREE.Group();
   const eyes=new THREE.Group(), charm=new THREE.Group();
   root.add(torso);torso.add(head,arm);head.add(eyes,charm);
-  const body=sculpt(torso,material);
-  buildBody(body);buildScarf(body);body.finish();
+  const wear=(parent,shape,paint=material)=>{
+    const mesh=new THREE.Mesh(shape,paint);
+    mesh.castShadow=mesh.receiveShadow=paint===material;
+    parent.add(mesh);
+  };
+  wear(torso,shapes.body);wear(head,shapes.head);wear(arm,shapes.sleeve);
+  wear(eyes,shapes.eyes,glowMat);wear(charm,shapes.ember,glowMat);
   head.position.set(0,.92,-.03);
   head.scale.setScalar(HEAD);
-  const hood=sculpt(head,material);
-  buildHead(hood);hood.finish();
   eyes.position.y=EYE_Y;
-  const lids=sculpt(eyes,glow);
-  buildEyes(lids);
-  const lit=lids.finish();lit.castShadow=lit.receiveShadow=false;
   // A live ember hangs from the tip of the hood.
   charm.position.set(.142,.03,.475);
-  const ember=batch(charm,glow);
-  skin(ember.face,tube([[0,.01,0,.012],[0,-.03,0,.05],[0,-.045,0,.052],[0,-.05,0,.03]],6),()=>0x3b2a2c);
-  skin(ember.face,tube([[0,-.045,0,.03],[0,-.085,0,.062],[0,-.125,0,.05],[0,-.18,0,.004]],6),(i,j)=>[[0xffc24a,0xffa92e],[0xfff0a8,0xffd560],[0xff9a2c,0xff7a1c]][i][j%2]);
-  ember.finish().castShadow=false;
   const spark=flameHalo();
   spark.position.y=-.1;spark.scale.setScalar(.42);
   charm.add(spark);
-
   arm.position.set(.31,.82,-.1);
-  const sleeve=sculpt(arm,material);
-  sleeve.limb([[-.04,-.06,.04,.1],[.09,.02,-.07,.135],[.17,.15,-.17,.14],[.185,.2,-.2,.12]],11,6,(u,v)=>[red,.8+.25*v]);
-  sleeve.limb([[.175,.165,-.18,.11],[.185,.205,-.2,.165],[.195,.25,-.225,.165],[.2,.275,-.235,.09]],12,6,u=>[cream,.95+.08*Math.sin(u*TAU*4)]);
-  sleeve.blob([.215,.345,-.265],[.105,.115,.105],glove,10,6);
-  sleeve.blob([.135,.36,-.31],[.042,.062,.047],glove,8,5);
-  sleeve.finish();
   const reach=1.05;
   if(prop) {
     prop.position.set(.225,.42,-.29);

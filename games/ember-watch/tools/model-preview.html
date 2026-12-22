@@ -45,11 +45,6 @@
     <div class="group-tabs" id="groupTabs"></div>
     <div class="actions">
       <select id="poseSelect" title="切换模型动作">
-        <option value="idle">动作: 待机</option>
-        <option value="run" selected>动作: 奔跑/常态</option>
-        <option value="attack">动作: 攻击/触发循环</option>
-        <option value="pounce">动作: 扑击</option>
-        <option value="howl">动作: 嚎叫</option>
       </select>
       <button id="btnFront" class="active">正侧 3/4</button>
       <button id="btnBack">背面</button>
@@ -255,7 +250,7 @@ const CATALOG = {
       { id: 'arbalest', name: '重弩手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('arbalest'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
       { id: 'drummer', name: '战鼓手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('drummer'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
       { id: 'collector', name: '采集员（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('collector'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
-      { id: 'crow', name: '拾晶鸦（现版）', tag: '传说', dist: 3.6, targetY: 1.2, build: () => { const v = createWatcher('crow_scout'); return { root: v.root, trigger() {}, update: (dt, t) => v.update(dt, t) }; } },
+      { id: 'crow', name: '拾晶鸦（现版）', tag: '传说', dist: 3.6, targetY: 1.2, build: () => { const v = createWatcher('crow_scout'); return { root: v.root, trigger: () => v.fly([v.root.position.clone().add(new THREE.Vector3(0.4, 0.9, -2.2))]), update: (dt, t) => v.update(dt, t) }; } },
       {
         id: 'tower', name: '哨台 + 火把掷手', tag: '站位', dist: 5.5, targetY: 1.2,
         build() {
@@ -439,6 +434,7 @@ function loadModel(groupKey, itemId) {
     `网格数：${info.meshes} · 三角面：${info.tris}<br>` +
     `包围盒：${info.size.x.toFixed(2)}m × ${info.size.y.toFixed(2)}m × ${info.size.z.toFixed(2)}m`;
   renderSidebar();
+  renderPoses();
 }
 
 function renderTabs() {
@@ -478,6 +474,19 @@ function showToast(msg) {
   el.style.display = 'block';
   clearTimeout(showToast._timer);
   showToast._timer = setTimeout(() => { el.style.display = 'none'; }, 3000);
+}
+
+// 只列出当前模型真正有的动作
+const POSES = {
+  allies: { idle: '待机', attack: '攻击（循环）' },
+  wolves: { idle: '待机', run: '奔跑', pounce: '扑击', howl: '嚎叫' },
+  defenses: { idle: '常态', attack: '触发（循环）' },
+};
+function renderPoses() {
+  const poses = POSES[activeGroup];
+  document.getElementById('poseSelect').innerHTML = Object.entries(poses)
+    .map(([id, name]) => `<option value="${id}">动作: ${name}</option>`).join('');
+  setPose(poses[currentPose] ? currentPose : activeGroup === 'wolves' ? 'run' : 'idle');
 }
 
 function setPose(pose) {
