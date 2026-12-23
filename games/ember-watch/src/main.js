@@ -4055,7 +4055,7 @@ function animateFrame(now) {
       0.14 - pointerNDC.x * 0.24 - pull * 0.06,
       -0.08 - pull * 0.08 - reach * 0.6
     );
-    turnAboutTip(isPortrait ? -0.24 : -0.1, isPortrait ? 0.08 : -0.02);
+    turnAboutTip(isPortrait ? -0.24 : -0.1, isPortrait ? 0.36 : 0.26);
   }
   chargeFx.update(rawDt, chargeVal, visibleHeld && isCharging, chargeReady, elapsed);
   instantPulse.update(visibleHeld && buildWave.sniper>0,elapsed);
