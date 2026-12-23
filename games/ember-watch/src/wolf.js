@@ -1,3 +1,4 @@
+import { buildShadowWolf } from './shadow-wolf.js';
 import { batch } from './facets.js';
 import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
@@ -155,26 +156,10 @@ function applyRimLight(material, rimColorHex, rimPower, rimStrength) {
   material.needsUpdate = true;
 }
 
-/**
- * 创建程序化骨骼蒙皮狼
- * @param {{ style?: 'shadow' | 'realistic', variant?: 'normal' | 'elite' | 'boss', enableEyeLight?: boolean }} options
- */
-export function createProceduralWolf(options = {}) {
-  const style = options.style || 'shadow';
-  const variant = options.variant || 'normal';
-  const isKing = variant === 'boss';
-  const isElite = variant === 'elite' || isKing;
-  const isRealistic = style === 'realistic';
-  const flat = !isRealistic;
-  const enableEyeLight = options.enableEyeLight ?? true;
-
-  const root = new THREE.Group();
-  const rig = new THREE.Group();
-  if (isElite) {
-    rig.scale.setScalar(1.22);
-  }
-  root.add(rig);
-
+// The realistic preview, red-eyed variants and the king use the standard rig.
+function buildStandardRig(rig,bones,eyeMat,isRealistic,isElite,isKing) {
+  const [bPelvis,,bChest,,bHead]=bones;
+  const flat=!isRealistic;
   const { map, bumpMap } = isRealistic ? createFurTextures() : {map:null,bumpMap:null};
 
   const bodyMat = new THREE.MeshStandardMaterial({
@@ -212,55 +197,6 @@ export function createProceduralWolf(options = {}) {
     flatShading: flat,
   });
 
-  const eyeColor = isRealistic ? 0xffb347 : (isElite ? 0xff5a36 : 0x4df3ff);
-  const eyeMat = new THREE.MeshStandardMaterial({
-    color: eyeColor,
-    emissive: eyeColor,
-    emissiveIntensity: isRealistic ? 1.1 : (isElite ? 3.8 : 3.2),
-    roughness: 0.1,
-  });
-
-  // ==========================================
-  // 1. 构建脊椎 + 尾巴骨骼链 (SkinnedMesh 使用)
-  // ==========================================
-  // 坐标系：地面 y = 0，狼朝向 +Z，肩高约 0.95m，体长约 1.55m
-  const bPelvis = new THREE.Bone();
-  bPelvis.position.set(0, 0.84, -0.46);
-
-  const bSpine = new THREE.Bone();
-  bSpine.position.set(0, 0.03, 0.42);
-  bPelvis.add(bSpine);
-
-  const bChest = new THREE.Bone();
-  bChest.position.set(0, 0.04, 0.44);
-  bSpine.add(bChest);
-
-  const bNeck = new THREE.Bone();
-  bNeck.position.set(0, 0.12, 0.28);
-  bChest.add(bNeck);
-
-  const bHead = new THREE.Bone();
-  bHead.position.set(0, 0.11, 0.24);
-  bNeck.add(bHead);
-
-  // 尾巴骨骼链（从骨盆向 -Z 延伸）
-  const bTail0 = new THREE.Bone();
-  bTail0.position.set(0, 0.04, -0.18);
-  bPelvis.add(bTail0);
-
-  const bTail1 = new THREE.Bone();
-  bTail1.position.set(0, -0.05, -0.22);
-  bTail0.add(bTail1);
-
-  const bTail2 = new THREE.Bone();
-  bTail2.position.set(0, -0.07, -0.22);
-  bTail1.add(bTail2);
-
-  const bTail3 = new THREE.Bone();
-  bTail3.position.set(0, -0.04, -0.20);
-  bTail2.add(bTail3);
-
-  const bones = [bPelvis, bSpine, bChest, bNeck, bHead, bTail0, bTail1, bTail2, bTail3];
   const skeleton = new THREE.Skeleton(bones);
 
   // ==========================================
@@ -429,13 +365,6 @@ export function createProceduralWolf(options = {}) {
     eyes.push(eye);
   }
 
-  // 暗影风格的额前眼部微弱点光源（预览开启；多狼同屏可关闭以节省着色器开销）
-  if (enableEyeLight && !isRealistic) {
-    const eyeLight = new THREE.PointLight(eyeColor, 1.4, 2.2);
-    eyeLight.position.set(0, 0.07, 0.26);
-    headGroup.add(eyeLight);
-  }
-
   // ==========================================
   // 6. 四肢双关节结构（挂在胸骨/骨盆上）
   // ==========================================
@@ -491,6 +420,89 @@ export function createProceduralWolf(options = {}) {
     bl: createLimb(false, -1),
     br: createLimb(false, 1),
   };
+  return {headGroup,jawPivot,ears,limbs,bodyMat,maneMat};
+}
+
+/**
+ * 创建程序化骨骼蒙皮狼
+ * @param {{ style?: 'shadow' | 'realistic', variant?: 'normal' | 'elite' | 'boss', enableEyeLight?: boolean }} options
+ */
+export function createProceduralWolf(options = {}) {
+  const style = options.style || 'shadow';
+  const variant = options.variant || 'normal';
+  const isKing = variant === 'boss';
+  const isElite = variant === 'elite' || isKing;
+  const isRealistic = style === 'realistic';
+  const flat = !isRealistic;
+  const enableEyeLight = options.enableEyeLight ?? true;
+
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  if (isElite) {
+    rig.scale.setScalar(1.22);
+  }
+  root.add(rig);
+
+  const eyeColor = isRealistic ? 0xffb347 : (isElite ? 0xff5a36 : 0x4df3ff);
+  const eyeMat = new THREE.MeshStandardMaterial({
+    color: eyeColor,
+    emissive: eyeColor,
+    emissiveIntensity: isRealistic ? 1.1 : (isElite ? 3.8 : 3.2),
+    roughness: 0.1,
+  });
+
+  // ==========================================
+  // 1. 构建脊椎 + 尾巴骨骼链 (SkinnedMesh 使用)
+  // ==========================================
+  // 坐标系：地面 y = 0，狼朝向 +Z，肩高约 0.95m，体长约 1.55m
+  const bPelvis = new THREE.Bone();
+  bPelvis.position.set(0, 0.84, -0.46);
+
+  const bSpine = new THREE.Bone();
+  bSpine.position.set(0, 0.03, 0.42);
+  bPelvis.add(bSpine);
+
+  const bChest = new THREE.Bone();
+  bChest.position.set(0, 0.04, 0.44);
+  bSpine.add(bChest);
+
+  const bNeck = new THREE.Bone();
+  bNeck.position.set(0, 0.12, 0.28);
+  bChest.add(bNeck);
+
+  const bHead = new THREE.Bone();
+  bHead.position.set(0, 0.11, 0.24);
+  bNeck.add(bHead);
+
+  // 尾巴骨骼链（从骨盆向 -Z 延伸）
+  const bTail0 = new THREE.Bone();
+  bTail0.position.set(0, 0.04, -0.18);
+  bPelvis.add(bTail0);
+
+  const bTail1 = new THREE.Bone();
+  bTail1.position.set(0, -0.05, -0.22);
+  bTail0.add(bTail1);
+
+  const bTail2 = new THREE.Bone();
+  bTail2.position.set(0, -0.07, -0.22);
+  bTail1.add(bTail2);
+
+  const bTail3 = new THREE.Bone();
+  bTail3.position.set(0, -0.04, -0.20);
+  bTail2.add(bTail3);
+
+  const bones = [bPelvis, bSpine, bChest, bNeck, bHead, bTail0, bTail1, bTail2, bTail3];
+  const shadow=flat && !isElite;
+  const {headGroup,jawPivot,ears,limbs,paint,animate,bodyMat,maneMat}=shadow
+    ? buildShadowWolf(rig,bones,eyeMat)
+    : buildStandardRig(rig,bones,eyeMat,isRealistic,isElite,isKing);
+
+  // 暗影风格的额前眼部微弱点光源（预览开启；多狼同屏可关闭以节省着色器开销）
+  if (enableEyeLight && !isRealistic) {
+    const eyeLight = new THREE.PointLight(eyeColor, shadow ? 0.025 : 1.4, 2.2);
+    eyeLight.position.set(0, 0.07, 0.26);
+    headGroup.add(eyeLight);
+  }
 
   // ==========================================
   // 7. 暗影拖尾粒子（仅暗影风格激活）
@@ -525,7 +537,9 @@ export function createProceduralWolf(options = {}) {
   let phase = 0;
 
   function update(dt, mode = 'run', extra = {}) {
-    if (mode === 'run') {
+    if (animate) {
+      animate(dt,mode,extra);
+    } else if (mode === 'run') {
       const speed = extra.speed ?? 11.5;
       phase += dt * speed;
 
@@ -690,7 +704,8 @@ export function createProceduralWolf(options = {}) {
     const style=hitArmor?[-.31,.30,.13]:hitStyle;
     if(hitAmount>0)bChest.rotation.x+=hitAmount*style[0];
     bNeck.rotation.z=hitAmount*hitDir*style[1];
-    headGroup.rotation.y=hitAmount*hitDir*style[2];
+    if(shadow)bHead.rotation.y+=hitAmount*hitDir*style[2];
+    else headGroup.rotation.y=hitAmount*hitDir*style[2];
     // 暗影粒子向后飘散
     if (!isRealistic) {
       const arr = wispGeo.attributes.position.array;
@@ -718,6 +733,10 @@ export function createProceduralWolf(options = {}) {
   }
   function setFlash(amount) {
     const v = Math.max(0, Math.min(1, amount));
+    if (paint) {
+      paint.emissive.setScalar(v*.9);
+      return;
+    }
     bodyMat.emissive.setHex(0xffffff);
     bodyMat.emissiveIntensity = v * 0.9;
     maneMat.emissive.setHex(0xffffff);
