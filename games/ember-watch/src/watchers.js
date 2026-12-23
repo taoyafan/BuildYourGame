@@ -2,6 +2,7 @@ import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { batch } from './facets.js';
 import { createFrostHunter } from './frost-hunter.js';
 import { createTorchbearer } from './torchbearer.js';
+import { halo, keep } from './soft-mesh.js';
 
 const leather=0x502e28, dark=0x1a1929, wool=0xffe2b0;
 const uniforms={
@@ -139,6 +140,71 @@ export function createWatcher(role,prop) {
   }};
 }
 
+const postMat=keep(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
+const timber=0x9a4a2a, beam=0xc9682f, plank=0x5f2f2b, brace=0x7a3b33, stone=0x66708f, snow=0xe4eeff, snowEdge=0xb9cdf2, brass=0xffb03c, amber=0xffc53d;
+const postGlow=new Map([[brass,2],[amber,5],[snow,1.5],[snowEdge,1.3],[0xd23a30,2],[beam,1.12],[timber,1.2],[plank,1.3],[brace,1.3]]);
+
+// A timber post on splayed legs. Walls stop short of the ground, so wolves stay visible underneath.
+function buildPost({face,loft,box},s,h) {
+  const W=.47, foot=.57;
+  // A soft drift: wide base, rounded shoulder, slightly off-centre crown.
+  const drift=(x,y,z,w,d,t,lean=0)=>{
+    const base=[[-.5,-.34],[-.3,-.5],[.3,-.5],[.5,-.3],[.5,.32],[.28,.5],[-.32,.5],[-.5,.3]].map(([a,b])=>[a*w,b*d]);
+    loft(snowEdge,base,[[y-.015,.96,x,z],[y+t*.4,1.04,x,z]]);
+    loft(snow,base,[[y+t*.4,1.04,x,z],[y+t*.8,.8,x+lean*.4,z],[y+t,.42,x+lean,z]]);
+  };
+  const slab=(color,[ax,az,ay],[bx,bz,by],w,d)=>{
+    const ring=(x,y,z)=>[[-w,-d],[w,-d],[w,d],[-w,d]].map(([a,b])=>[x+a/2,y,z+b/2]);
+    const a=ring(ax,ay,az),b=ring(bx,by,bz);
+    for(let i=0;i<4;i++) face(color,a[i],a[(i+1)%4],b[(i+1)%4],b[i]);
+  };
+  for(const x of [-1,1]) for(const z of [-1,1]) {
+    slab(z>0?beam:timber,[x*foot,z*foot,-h+.1],[x*(W-.03),z*(W-.03),-.2],.17,.17);
+    box(stone,x*foot,-h-.05,z*foot,.31,.23,.31,0,.8);
+    drift(x*foot,-h+.17,z*foot,.27,.27,.07);
+    // Corner blocks tie the beams together and carry the railing.
+    box(beam,x*W,-.25,z*W,.21,.21,.21);
+    box(timber,x*W,-.04,z*W,.15,.27,.15);
+    if(!(x===s&&z>0)) drift(x*W,.23,z*W,.21,.21,.1,.02*x);
+  }
+  for(const z of [-1,1]) {
+    box(beam,0,-.22,z*W,.78,.15,.15);
+    box(timber,0,.08,z*W,.8,.1,.09);
+    drift(0,.18,z*W,.74,.15,.06);
+    box(beam,0,-.8,z*(W+.05),.92,.11,.11);
+    drift(z*.2,-.69,z*(W+.05),.36,.13,.045);
+    // Dark boards with a cross brace.
+    box(plank,0,-.7,z*(W-.05),.82,.5,.05);
+  }
+  for(const x of [-1,1]) {
+    box(beam,x*W,-.22,0,.15,.15,.78);
+    box(timber,x*W,.08,0,.09,.1,.8);
+    drift(x*W,.18,0,.15,.74,.06);
+    box(plank,x*(W-.05),-.7,0,.05,.5,.82);
+    for(const k of [-1,1]) slab(brace,[x*(W+.01),k*.34,-.68],[x*(W+.01),-k*.34,-.24],.05,.09);
+  }
+  box(plank,0,-.12,0,.86,.1,.86);
+  box(0x9c5a38,0,-.03,0,.84,.03,.84);
+  // The star banner hangs on the player's side.
+  const z=W+.09;
+  box(brass,0,-.26,z,.56,.045,.045);
+  for(const x of [-1,1]) box(brass,x*.29,-.275,z,.05,.075,.075);
+  const cloth=(k,dz,tail)=>[[-.21*k,-.27],[.21*k,-.27],[.21*k,-.71-tail],[0,-.6-tail],[-.21*k,-.71-tail]].map(([x,y])=>[x,y,z+dz]);
+  for(const [color,k,dz,tail] of [[brass,1,.012,.02],[0xd23a30,.8,.022,-.02]]) {
+    const [a,b,c,d,e]=cloth(k,dz,tail);
+    face(color,a,b,c,d);face(color,a,d,e);
+  }
+  const star=(r,a)=>[r*Math.sin(a),-.45+r*Math.cos(a)*1.15,z+.032];
+  for(let i=0;i<8;i++) face(brass,[0,-.45,z+.05],star(i%2?.03:.1,i*Math.PI/4),star(i%2?.1:.03,(i+1)*Math.PI/4));
+  // A lantern stands on the outer corner, clear of the companion.
+  const lx=s*W;
+  box(beam,lx,.2,W,.23,.06,.23);
+  box(amber,lx,.26,W,.15,.23,.15,0,1.15);
+  for(const x of [-1,1]) for(const k of [-1,1]) box(timber,lx+x*.085,.26,W+k*.085,.035,.24,.035);
+  box(beam,lx,.49,W,.26,.06,.26);
+  drift(lx,.55,W,.25,.25,.11,.02*s);
+}
+
 // Each occupied slot brings its own lookout. The root stays at deck height,
 // so hand effects and ally actions follow the same position as the model.
 export function stationWatcher(watcher,slot) {
@@ -148,31 +214,12 @@ export function stationWatcher(watcher,slot) {
   for(const part of root.children) part.scale.multiplyScalar(.78);
   // On the right-hand deck the outer arm falls off a portrait screen.
   if(s>0) watcher.useLeftHand?.();
-  const tower=batch(root,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
-  const slate=0x485670, frost=0xc0ddf1, timber=0x593337, beam=0x9b5431, brass=0xe5a753;
-  const {box,face}=tower;
-  // The footing sits outboard, leaving a clear view underneath the inner deck.
-  box(slate,s*.48,-h,.04,.68,h-.57,.8,0,.78);
-  box(0x303c55,s*.48,-.84,.04,.68,.13,.83);
-  box(timber,s*.27,-.61,0,.73,.43,.91);
-  for(const side of [-1,1]){
-    box(beam,s*.27+side*.32,-.72,.43,.093,.59,.14);
-    box(timber,side*.396,-.19,0,.09,.51,.94);
-    box(frost,side*.396,.32,0,.1,.05,.96);
-    box(beam,side*.39,-.26,.434,.105,.67,.112);
-    box(brass,side*.39,.29,.434,.13,.085,.15);
-  }
-  box(timber,0,-.25,0,.98,.21,1);
-  box(frost,0,-.065,0,1,.065,1.02);
-  box(brass,0,-.235,.505,.99,.046,.022);
-  box(beam,0,0,-.44,.87,.32,.085);
-  box(frost,0,.32,-.44,.9,.062,.114);
-  // Cloth pennant and a small amber diamond on the front of each balcony.
-  face(0x992a30,[-.235,-.18,.53],[.235,-.18,.53],[.235,-.7,.56],[-.235,-.7,.56]);
-  face(0xb73833,[-.235,-.7,.56],[.235,-.7,.56],[0,-.88,.58]);
-  face(0xffc556,[0,-.29,.59],[.103,-.47,.59],[0,-.64,.59],[-.103,-.47,.59]);
+  const tower=batch(root,postMat,postGlow);
+  buildPost(tower,s,h);
   const platform=tower.finish();
-  platform.scale.x=.89;
   platform.receiveShadow=false;
+  const lamp=halo(0xffa23a);
+  lamp.position.set(s*.47,.44,.47);lamp.scale.setScalar(.85);
+  root.add(lamp);
   return root;
 }

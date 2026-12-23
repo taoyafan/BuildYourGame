@@ -1,4 +1,5 @@
 import { batch } from './facets.js';
+import { skin, tube } from './soft-mesh.js';
 import { createWatcher } from './watchers.js';
 export { createTorchMesh } from './torchbearer.js';
 export { createIceBolt } from './frost-hunter.js';
@@ -364,40 +365,76 @@ export const BARRICADE_CONFIG = {
   holdDuration: 3.1,
 };
 
+// 削尖的粗木桩捆在横梁上，两端用人字架撑住；分左右两半，被啃时从正中折断
+const STAKES = [[0.39, 1.2], [1.11, 1.0], [1.83, 1.26]];
 export function createSpikeBarricadeVisual() {
   const root = new THREE.Group();
   root.position.set(0, 0, BARRICADE_CONFIG.z);
+  const bark = [0xa4512e, 0x8b4326], cut = [0xffcf98, 0xf0b078, 0xffdcb0], rope = 0x57343a, snow = 0xe4eeff, shade = 0xb9cdf2;
+  const beam = 0.56;
 
-  const heat=[];
-  const halves=[-1,1].map(s=>{
-    const half=new THREE.Group();
-    half.rotation.order='YXZ';
-    half.position.set(0,.56,0);
+  const heat = [];
+  const halves = [-1, 1].map((s) => {
+    const half = new THREE.Group();
+    half.rotation.order = 'YXZ';
+    half.position.set(0, beam, 0);
     root.add(half);
-    const {box,round,finish}=batch(half,stoneMaterial());
-    box(0x79412c,s*2.32,0,0,4.64,.25,.29);
-    box(0xb8d9eb,s*2.32,.25,0,4.64,.052,.32);
-    for(let j=0;j<5;j++){
-      const x=s*(.47+j*.92);
-      const h=.86+.13*Math.sin(j*4);
-      round(0x643522,x,-.53,-.08,.23,h,.135,.89,6);
-      round(0xe7c292,x,h-.53,-.08,.21,.24,.122,.03,6);
-      box(0x41404b,x,-.02,.146,.42,.299,.07);
-      box(0xd49857,x,.077,.195,.17,.087,.019);
+    const { face, loft, finish } = batch(half, stoneMaterial(), new Map([[snow, 1.5], [shade, 1.3], ...cut.map((tone) => [tone, 1.8]), [0xb05c30, 1.3], [0x97492a, 1.3]]));
+    const pole = (tones, points, n) => skin(face, tube(points, n), (a, b) => tones[(a + b) % tones.length]);
+    const drift = (x, y, z, w, d, t) => {
+      const base = [[-0.5, -0.3], [-0.28, -0.5], [0.3, -0.5], [0.5, -0.26], [0.5, 0.3], [0.26, 0.5], [-0.3, 0.5], [-0.5, 0.28]].map(([a, b]) => [a * w, b * d]);
+      loft(shade, base, [[y - 0.03, 0.95, x, z], [y + t * 0.4, 1.04, x, z]]);
+      loft(snow, base, [[y + t * 0.4, 1.04, x, z], [y + t * 0.8, 0.78, x, z], [y + t, 0.4, x + 0.02 * s, z]]);
+    };
+    pole([0xb05c30, 0x97492a], [[0, 0, 0, 0.115], [s * 2.2, 0, 0, 0.115]], 6);
+    pole(cut, [[s * 2.2, 0, 0, 0.112], [s * 2.21, 0, 0, 0.004]], 6);
+    for (const z of [-1, 1]) pole([0xb05c30, 0x97492a], [[s * 2.02, 0.12, z * 0.03, 0.095], [s * 2.2, -beam, z * 0.4, 0.12]], 5);
+    drift(s * 2.06, 0.1, 0, 0.44, 0.38, 0.17);
+    for (const [k, [x, top]] of STAKES.entries()) {
+      const y = top - beam, r = 0.155;
+      pole(bark, [[s * x, 0.06 - beam, -0.02, r * 0.8], [s * x, y - 0.38, -0.02, r]], 7);
+      pole(cut, [[s * x, y - 0.38, -0.02, r * 1.04], [s * x, y - 0.33, -0.02, r * 1.1], [s * x, y, -0.02, 0.008]], 7);
+      if (k !== 1) for (const d of [-1, 1]) {
+        // 交叉的麻绳
+        const at = (a, b) => [s * x + a, b, 0];
+        for (const z of [-1, 1]) {
+          const lift = z * (r + 0.03);
+          const [a, b, c, e] = [at(-0.19, -d * 0.13), at(-0.19, -d * 0.03), at(0.19, d * 0.13), at(0.19, d * 0.03)];
+          face(rope, [a[0], a[1], lift], [b[0], b[1], lift], [c[0], c[1], lift], [e[0], e[1], lift]);
+        }
+      }
     }
+    for (const [x, w] of [[0.75, 0.42], [1.47, 0.4]]) drift(s * x, 0.1, 0, w, 0.27, 0.1);
     finish();
-    const paint=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.55,depthWrite:false,
-      blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false});
-    const embers=batch(half,paint);
-    for(let j=0;j<5;j++){
-      const x=s*(.47+j*.92), tip=.35+.13*Math.sin(j*4);
-      embers.face(0xffb057,[x-.10,tip-.27,.071],[x+.10,tip-.27,.071],[x,tip+.31,-.073]);
-      embers.face(0xff5b26,[x+.108,tip-.39,-.15],[x+.105,tip-.22,.071],[x,tip+.28,-.073]);
+    const paint = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+    const embers = batch(half, paint);
+    for (const [x, top] of STAKES) {
+      const y = top - beam;
+      skin(embers.face, tube([[s * x, y - 0.34, -0.02, 0.19], [s * x, y - 0.16, -0.02, 0.12], [s * x, y + 0.12, -0.02, 0.01]], 7), (a) => a ? 0xff5b26 : 0xffb057);
     }
-    const hot=embers.finish();hot.visible=false;hot.castShadow=false;heat.push(hot);
+    const hot = embers.finish(); hot.visible = false; hot.castShadow = false; heat.push(hot);
     return half;
   });
-  const [leftHalf,rightHalf]=halves;
+  const [leftHalf, rightHalf] = halves;
+
+  // 碎木屑：每次被啃飞出几片，彻底断裂时整座炸开
+  const chipShape = batch(new THREE.Group());
+  chipShape.loft(0x9a4d2b, [[-0.5, -0.5], [0.5, -0.35], [0.5, 0.5], [-0.5, 0.4]], [[-0.5, 0.55], [0.28, 1], [0.5, 0.2, 0.3]]);
+  const chips = new THREE.InstancedMesh(chipShape.finish().geometry, stoneMaterial(), 30);
+  chips.frustumCulled = false; chips.castShadow = true; chips.count = 0;
+  root.add(chips);
+  const flying = [], pose = new THREE.Object3D(), tone = new THREE.Color();
+  function splinter(count, spread) {
+    for (let i = 0; i < count && flying.length < 30; i++) {
+      const x = (Math.random() - 0.5) * spread, long = 0.16 + Math.random() * 0.36;
+      chips.setColorAt(flying.length, tone.setHex(i % 4 ? 0xffffff : 0xffe0b0).multiplyScalar(i % 4 ? 1 : 2.2));
+      flying.push({ at: new THREE.Vector3(x, 0.35 + Math.random() * 0.6, 0), speed: new THREE.Vector3(x * 0.8 + (Math.random() - 0.5) * 2, 2 + Math.random() * 3.2, 1 + Math.random() * 3),
+        turn: new THREE.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6), size: [0.06 + Math.random() * 0.07, long, 0.05 + Math.random() * 0.05], age: 0 });
+    }
+    if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
+  }
+
   let rattle = 0;
   function triggerRattle() {
     rattle = 1.0;
@@ -410,32 +447,53 @@ export function createSpikeBarricadeVisual() {
     } else {
       root.position.z = BARRICADE_CONFIG.z;
     }
+    if (!flying.length) return;
+    for (const [i, chip] of flying.entries()) {
+      chip.age += dt;
+      if (chip.at.y > 0.04 || chip.speed.y > 0) {
+        chip.speed.y -= 13 * dt;
+        chip.at.addScaledVector(chip.speed, dt);
+        chip.at.y = Math.max(0.04, chip.at.y);
+        pose.rotation.set(chip.turn.x * (1 + chip.age * 2), chip.turn.y, chip.turn.z * (1 + chip.age * 2));
+        chip.rest = pose.rotation.clone();
+      }
+      pose.position.copy(chip.at);
+      pose.rotation.copy(chip.rest);
+      pose.scale.fromArray(chip.size).multiplyScalar(Math.max(0.001, 1 - Math.max(0, chip.age - 1.4) * 2));
+      pose.updateMatrix();
+      chips.setMatrixAt(i, pose.matrix);
+    }
+    chips.count = flying.length;
+    chips.instanceMatrix.needsUpdate = true;
+    if (flying.every((chip) => chip.age > 1.9)) { flying.length = 0; chips.count = 0; }
   }
 
-  root.scale.x=0.48;
-  const crack=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.52,0.34),new THREE.MeshBasicMaterial({color:0x1b1416}));
-  crack.position.set(0,0.56,0.06);
-  crack.visible=false;
+  const crack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.27, 0.27), new THREE.MeshBasicMaterial({ color: 0x1b1416 }));
+  crack.position.set(0, beam, 0);
+  crack.visible = false;
   root.add(crack);
-  let bites=0;
+  let bites = 0;
   function bite() {
     bites++;
     triggerRattle();
-    crack.visible=true;
+    crack.visible = true;
     if (bites === 1) {
-      // 第 1 次被啃：正中折断，左半整段向前放倒平躺在雪地上（y=0.26 稳浮于地面之上）
-      leftHalf.rotation.set(Math.PI / 2 - 0.08, 0.24, 0);
-      leftHalf.position.set(-0.38, 0.26, 0.48);
+      // 第 1 次被啃：正中折断，左半整段向前放倒平躺在雪地上
+      leftHalf.rotation.set(Math.PI / 2 - 0.08, 0.12, 0);
+      leftHalf.position.set(-0.18, 0.26, 0.48);
+      splinter(7, 0.9);
     }
     if (bites === 2) {
-      // 第 2 次被啃：右半整段也从中间折断放倒平躺在雪地上
-      rightHalf.rotation.set(Math.PI / 2 - 0.08, -0.24, 0);
-      rightHalf.position.set(0.38, 0.26, 0.48);
+      // 第 2 次被啃：右半整段也放倒平躺在雪地上
+      rightHalf.rotation.set(Math.PI / 2 - 0.08, -0.12, 0);
+      rightHalf.position.set(0.18, 0.26, 0.48);
       crack.visible = false;
+      splinter(8, 1.4);
     }
     if (bites >= 3) {
-      root.scale.y = 0.35;
-      root.position.y = 0.06;
+      leftHalf.visible = rightHalf.visible = crack.visible = false;
+      flying.length = 0;
+      splinter(30, 4.2);
     }
     return bites;
   }

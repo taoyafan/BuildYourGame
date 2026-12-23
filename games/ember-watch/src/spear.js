@@ -1,95 +1,77 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
+import { batch } from './facets.js';
+import { keep, skin, tube } from './soft-mesh.js';
 
 export const SPEAR_GRAVITY = -26.0;
 
-const shaftMat = new THREE.MeshStandardMaterial({
-  color: 0x6f4a2e,
-  roughness: 0.82,
-  flatShading: true,
-});
+const HEAD_AT = 0.665;
+const shaftMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
+const tipPaint = (r, g, b) => keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
+// 矛头自发光，明暗画在切面上，夜里始终是画面最亮的暖金色
+const tipMat = tipPaint(1, 1, 1), chargedTipMat = tipPaint(1.3, 1.28, 1.5), flameTipMat = tipPaint(1.6, 0.62, 0.42);
 
-const wrapMat = new THREE.MeshStandardMaterial({
-  color: 0x2c1d16,
-  roughness: 0.9,
-  flatShading: true,
-});
+const wood = [0x9a4a2c, 0x7f3a24], grip = [0x54303c, 0x422531], teal = [0x187083, 0x115565];
+// 金件同样自发光，八个面从亮到暗画出圆柱感
+const gold = [0xffc23c, 0xffe08a, 0xffd163, 0xf5a62a, 0xd97e1a, 0xb8601a, 0xc96f1a, 0xec9626];
 
-const tipMat = new THREE.MeshStandardMaterial({
-  color: 0xffd78c,
-  emissive: 0xff9b38,
-  emissiveIntensity: 1.65,
-  roughness: 0.25,
-  metalness: 0.45,
-  flatShading: true,
-});
+function buildShaft() {
+  const dull = batch(new THREE.Group(), shaftMat), bright = batch(new THREE.Group(), tipMat);
+  const turn = (tones, n, ...rings) => skin((tones === gold ? bright : dull).face, tube(rings.map(([z, r], i) => [0, 0, z + i * 1e-5, r]), n), (i, j) => tones[tones === gold ? (j + (i % 2) * 7) % 8 : (i + j) % tones.length]);
+  turn(wood, 6, [-0.8, 0.033], [0.52, 0.035]);
+  turn(gold, 8, [-0.9, 0.004], [-0.9, 0.04], [-0.88, 0.06], [-0.81, 0.06], [-0.79, 0.045], [-0.74, 0.045], [-0.74, 0.03]);
+  // 握柄：斜缠的深色皮带，两端扣金环
+  for (let i = 0; i < 7; i++) {
+    const z = 0.03 + i * 0.046;
+    turn(grip, 8, [z, 0.036], [z + 0.008, 0.048], [z + 0.036, 0.048], [z + 0.046, 0.036]);
+  }
+  for (const z of [-0.02, 0.355]) turn(gold, 8, [z, 0.034], [z, 0.06], [z + 0.048, 0.06], [z + 0.048, 0.034]);
+  for (let i = 0; i < 3; i++) turn(teal, 8, [0.45 + i * 0.03, 0.036], [0.456 + i * 0.03, 0.053], [0.476 + i * 0.03, 0.053], [0.482 + i * 0.03, 0.036]);
+  turn(gold, 8, [0.54, 0.035], [0.54, 0.055], [0.572, 0.055], [0.572, 0.066], [0.605, 0.066], [0.605, 0.08], [0.655, 0.08], [0.67, 0.055], [0.67, 0.01]);
+  return [dull, bright].map(part => keep(part.finish().geometry));
+}
 
-const fletchMat = new THREE.MeshStandardMaterial({
-  color: 0xffa64d,
-  emissive: 0xff7b24,
-  emissiveIntensity: 0.9,
-  roughness: 0.4,
-  side: THREE.DoubleSide,
-});
+// 菱形矛头扁面朝上（±Y），第一人称握持时玩家看到整片星徽
+function buildTip() {
+  const { face, finish } = batch(new THREE.Group(), tipMat);
+  const outer = [[0.06, 0], [0.165, 0.125], [0, 0.415]], inner = [[0.034, 0.028], [0.11, 0.128], [0, 0.315]];
+  for (const up of [-1, 1]) for (const s of [-1, 1]) {
+    const o = outer.map(([x, z]) => [s * x, 0, z]), k = inner.map(([x, z]) => [s * x, up * 0.034, z]);
+    const lit = s > 0;
+    face(lit ? 0xffd766 : 0xffb93a, o[0], o[1], k[1], k[0]);
+    face(lit ? 0xfff6cf : 0xffdf8a, o[1], o[2], k[2], k[1]);
+    // 内面向中脊凹下，左右一明一暗
+    const heart = [0, up * 0.02, 0.125], root = [0, up * 0.03, 0.02];
+    face(lit ? 0xff9a1f : 0xe86f10, root, k[0], k[1], heart);
+    face(lit ? 0xffcf23 : 0xff9d12, heart, k[1], k[2]);
+    const at = (x, z) => [s * x, up * 0.044, 0.125 + z];
+    face(0xfffbe2, at(0, 0), at(0, 0.066), at(0.014, 0.014));
+    face(0xffeeb0, at(0, 0), at(0.014, 0.014), at(0.047, 0));
+    face(0xfffbe2, at(0, 0), at(0.047, 0), at(0.014, -0.014));
+    face(0xffeeb0, at(0, 0), at(0.014, -0.014), at(0, -0.066));
+  }
+  return keep(finish().geometry);
+}
 
+let shaftShapes, tipShape;
 /**
- * 创建微光标枪模型（统一规范：质心在原点，+Z 为矛尖朝向，总长约 1.85m）
+ * 创建微光标枪模型（统一规范：质心在原点，+Z 为矛尖朝向，矛尖在 z = 1.08）
  */
 export function createSpearMesh(options = {}) {
-  const isCharged = !!options.charged;
+  shaftShapes ??= buildShaft();
+  tipShape ??= buildTip();
   const group = new THREE.Group();
-
-  // 木杆
-  const shaftGeo = new THREE.CylinderGeometry(0.022, 0.028, 1.45, 6);
-  shaftGeo.rotateX(Math.PI / 2);
-  const shaft = new THREE.Mesh(shaftGeo, shaftMat);
+  const shaft = new THREE.Mesh(shaftShapes[0], shaftMat);
   shaft.castShadow = true;
-  group.add(shaft);
-
-  // 握柄缠布
-  const wrapGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.26, 6);
-  wrapGeo.rotateX(Math.PI / 2);
-  const wrap = new THREE.Mesh(wrapGeo, wrapMat);
-  wrap.position.z = -0.08;
-  group.add(wrap);
-
-  // 暖金发光棱面矛尖（+Z）
-  const localTipMat = isCharged
-    ? new THREE.MeshStandardMaterial({
-        color: 0xfff5d6,
-        emissive: 0xffd266,
-        emissiveIntensity: 3.4,
-        roughness: 0.15,
-        metalness: 0.5,
-        flatShading: true,
-      })
-    : tipMat;
-
-  const tipGeo = new THREE.ConeGeometry(isCharged ? 0.068 : 0.056, isCharged ? 0.44 : 0.38, 4);
-  tipGeo.rotateX(Math.PI / 2);
-  const tip = new THREE.Mesh(tipGeo, localTipMat);
-  tip.position.z = 0.88;
-  group.add(tip);
-
-  // 护手菱环
-  const collar = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), localTipMat);
-  collar.scale.set(1, 1, 0.5);
-  collar.position.z = 0.70;
-  group.add(collar);
-
-  // 发光尾羽（便于空中追踪轨迹和雪地插标校准）
-  const finGeo = new THREE.PlaneGeometry(0.14, 0.28);
-  const fin1 = new THREE.Mesh(finGeo, fletchMat);
-  fin1.rotation.x = Math.PI / 2;
-  fin1.position.z = -0.62;
-  group.add(fin1);
-
-  const fin2 = new THREE.Mesh(finGeo, fletchMat);
-  fin2.rotation.x = Math.PI / 2;
-  fin2.rotation.z = Math.PI / 2;
-  fin2.position.z = -0.62;
-  group.add(fin2);
-
+  const tip = new THREE.Mesh(tipShape, options.charged ? chargedTipMat : tipMat);
+  tip.name = 'tip';
+  tip.position.z = HEAD_AT;
+  group.add(shaft, new THREE.Mesh(shaftShapes[1], tipMat), tip);
   return group;
+}
+
+/** 按装备改变矛头：爆裂更宽，穿甲更长 */
+export function styleSpear(mesh, id) {
+  mesh.getObjectByName('tip').scale.set(id === 'blast' ? 1.35 : 1, id === 'blast' ? 1.8 : 1, id === 'lance' ? 1.45 : 1);
 }
 
 /**
@@ -591,22 +573,11 @@ export function createSpearTrail(scene, isCharged = false) {
   return { push, setFlaming, dispose };
 }
 
-const flameTipMat = new THREE.MeshStandardMaterial({
-  color: 0xffe49e,
-  emissive: 0xff4d14,
-  emissiveIntensity: 3.6,
-  roughness: 0.15,
-  flatShading: true,
-});
-
 /**
- * 飞行途中穿过烈焰门时，实时点燃标枪模型（矛尖爆红金光 + 尾羽燃火）
+ * 飞行途中穿过烈焰门时，实时点燃标枪模型（矛头转为橙红并放大）
  */
 export function igniteSpearMesh(mesh) {
-  mesh.traverse((child) => {
-    if (child.isMesh && child.position.z > 0.5) {
-      child.material = flameTipMat;
-      child.scale.setScalar(1.25);
-    }
-  });
+  const tip = mesh.getObjectByName('tip');
+  tip.material = flameTipMat;
+  tip.scale.setScalar(1.25);
 }

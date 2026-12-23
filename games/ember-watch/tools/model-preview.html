@@ -91,6 +91,7 @@ import {
 } from '../src/roguelike.js';
 import { createProceduralWolf, addArmorVisual } from '../src/wolf.js';
 import { createSpearMesh } from '../src/spear.js';
+import { createSpearGrip } from '../src/spear-grip.js';
 
 // ==================================================
 // 模型目录配置
@@ -99,8 +100,8 @@ const CATALOG = {
   allies: {
     label: '同伴 (7)',
     items: [
-      { id: 'torch', name: '火把掷手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createTorchThrowerVisual(); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
-      { id: 'frost', name: '霜晶猎手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createFrostHunterVisual(); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
+      { id: 'torch', name: '火把掷手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createTorchThrowerVisual(); v.root.rotation.y = Math.PI; return { root: v.root, cheer: v.cheer, startle: v.startle, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
+      { id: 'frost', name: '霜晶猎手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createFrostHunterVisual(); v.root.rotation.y = Math.PI; return { root: v.root, cheer: v.cheer, startle: v.startle, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
       { id: 'arbalest', name: '重弩手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('arbalest'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
       { id: 'drummer', name: '战鼓手（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('drummer'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
       { id: 'collector', name: '采集员（现版）', tag: '同伴', dist: 4.2, targetY: 0.9, build: () => { const v = createWatcher('collector'); v.root.rotation.y = Math.PI; return { root: v.root, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) }; } },
@@ -111,7 +112,7 @@ const CATALOG = {
           const v = createTorchThrowerVisual();
           const stationed = stationWatcher(v, new THREE.Vector3(0, 1.35, 0));
           stationed.rotation.y = Math.PI;
-          return { root: stationed, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) };
+          return { root: stationed, cheer: v.cheer, startle: v.startle, trigger: () => v.triggerThrow?.(), update: (dt, t) => v.update(dt, t) };
         },
       },
     ],
@@ -128,9 +129,9 @@ const CATALOG = {
     ],
   },
   defenses: {
-    label: '防线与武器 (5)',
+    label: '防线与武器 (6)',
     items: [
-      { id: 'barricade', name: '尖刺拒马', tag: '防线', dist: 6.2, targetY: 0.7, build: () => { const v = createSpikeBarricadeVisual(); return { root: fromBattleline(v.root, BARRICADE_CONFIG.z), trigger: () => v.triggerRattle?.(), update: (dt) => v.update(dt) }; } },
+      { id: 'barricade', name: '尖刺拒马', tag: '防线', dist: 6.2, targetY: 0.7, build: () => { const v = createSpikeBarricadeVisual(); return { root: fromBattleline(v.root, BARRICADE_CONFIG.z), trigger: () => v.triggerRattle?.(), break: () => v.bites < 3 && v.bite(), update: (dt) => v.update(dt) }; } },
       { id: 'flame_gate', name: '附魔烈焰门', tag: '防线', dist: 10.5, targetY: 2.2, build: () => { const v = createFlameGateVisual(); v.root.position.set(0, 0, 0); return { root: v.root, trigger() {}, update: (_dt, t) => v.update(t) }; } },
       { id: 'frost_pool', name: '霜池', tag: '防线', dist: 8.5, targetY: 0.3, build: () => { const v = createFrostPoolVisual(); v.position.set(0, 0.05, 0); return { root: v, trigger() {}, update() {} }; } },
       { id: 'snare', name: '5 列捕兽夹', tag: '防线', dist: 8.0, targetY: 0.3, build: () => { const v = createSnareTrapsVisual(); return { root: fromBattleline(v.root, SNARE_CONFIG.z), trigger: () => v.tryTrigger(0), update: (dt) => v.update(dt) }; } },
@@ -140,6 +141,16 @@ const CATALOG = {
           const m = createSpearMesh({ charged: true });
           m.position.set(0, 0.85, 0);
           m.rotation.set(0.1, Math.PI / 4, Math.PI / 5);
+          return { root: m, trigger() {}, update() {} };
+        },
+      },
+      {
+        id: 'grip', name: '持矛的手', tag: '武器', dist: 3.4, targetY: 0.8,
+        build() {
+          const m = createSpearMesh();
+          m.add(createSpearGrip());
+          m.position.set(0, 0.85, 0);
+          m.rotation.set(0.3, Math.PI - 0.5, 0);
           return { root: m, trigger() {}, update() {} };
         },
       },
@@ -332,9 +343,9 @@ function showToast(msg) {
 
 // 只列出当前模型真正有的动作
 const POSES = {
-  allies: { idle: '待机', attack: '攻击（循环）' },
+  allies: { idle: '待机', attack: '攻击（循环）', cheer: '欢呼（循环）', startle: '受惊（循环）' },
   wolves: { idle: '待机', run: '奔跑', pounce: '扑击', howl: '嚎叫' },
-  defenses: { idle: '常态', attack: '触发（循环）' },
+  defenses: { idle: '常态', attack: '触发（循环）', break: '逐次击毁' },
 };
 function renderPoses() {
   const poses = POSES[activeGroup];
@@ -344,10 +355,15 @@ function renderPoses() {
 }
 
 function setPose(pose) {
-  currentPose = ['idle', 'run', 'attack', 'pounce', 'howl'].includes(pose) ? pose : 'run';
+  currentPose = POSES[activeGroup][pose] ? pose : activeGroup === 'wolves' ? 'run' : 'idle';
   document.getElementById('poseSelect').value = currentPose;
   attackPulse = 0;
+  playOnce();
+}
+const LOOPS = { attack: 1.15, cheer: 2.2, startle: 3, break: 2 };
+function playOnce() {
   if (currentPose === 'attack') activeEntry?.trigger?.();
+  else activeEntry?.[currentPose]?.();
 }
 
 function setAnglePreset(angle) {
@@ -444,7 +460,7 @@ document.querySelectorAll('#refTabs button').forEach((btn) => {
 window.__MODEL_PREVIEW__ = {
   help() {
     return {
-      urlParams: 'model, pose(idle|run|attack|pounce|howl), angle(front|back|side|top), yaw, pitch, dist, spin(0|1), ref(0|1), clean(1)',
+      urlParams: 'model, pose(idle|run|attack|pounce|howl|cheer|startle|break), angle(front|back|side|top), yaw, pitch, dist, spin(0|1), ref(0|1), clean(1)',
       methods: ['listModels()', 'select(id)', 'setPose(pose)', 'setAngle(angle)', 'setCamera({yaw,pitch,dist,targetY,spin})', 'captureDataUrl()', 'saveShot(filename?)'],
       models: this.listModels(),
     };
@@ -502,11 +518,11 @@ function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   if (orbit.autoSpin && !dragMode) orbit.yaw += dt * 0.35;
-  if (currentPose === 'attack') {
+  if (LOOPS[currentPose]) {
     attackPulse += dt;
-    if (attackPulse >= 1.15) {
+    if (attackPulse >= LOOPS[currentPose]) {
       attackPulse = 0;
-      activeEntry?.trigger?.();
+      playOnce();
     }
   }
   renderOnce(dt, t);

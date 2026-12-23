@@ -1,10 +1,13 @@
 .workbuddy/
+# 本地临时目录与一次性验证脚本
+.tmp/
+tmp/
+temp/
 *.tmp.cjs
 *.tmp.js
 *.tmp.html
 **/node_modules/
 /games/studio-sim/creator/library/
-/games/studio-sim/creator/temp/
 /games/studio-sim/creator/local/
 /games/studio-sim/creator/build/
 /games/studio-sim/creator/profiles/

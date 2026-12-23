@@ -73,7 +73,8 @@ export function addNightSky(scene) {
 
 const snow=0xcce7ff, stone=0x5f7798, slate=0x354663, bark=0x482b31, beam=0x9e5634;
 const gold=0xffad35, fire=0xff8222, banner=0xb03535;
-const glow=new Map([[gold,13],[fire,4],[0x93e7ff,1.55],[0xca70ff,1.42]]);
+const pinewood=0x7a4032, oak=0xb8622f, plank=0x6b3630, roof=0x3650c8, needle=0x1d5560, shadeNeedle=0x153f4c, drift=0xe6f1ff, driftEdge=0xa9c4ea, rock=0x8e98bb, rockDark=0x5d6790, ice=0x7fdcff;
+const glow=new Map([[ice,1.7],[oak,1.2],[gold,13],[fire,4],[0x93e7ff,1.55],[0xca70ff,1.42]]);
 export function buildBattleRoute(scene) {
   const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
   material.shadowSide=THREE.BackSide;
@@ -115,26 +116,146 @@ export function buildBattleRoute(scene) {
     if(sky) sky.material.color.setHex(id===10 ? 0xff89ae : valley ? 0xddacff : 0xffffff);
     scene.fog.color.setHex(valley?0x34335c:0x234568);
     scene.fog.density=valley ? .019 : .017;
+    // Boughs hang in zigzag skirts: dark needles below, a thick notched layer of snow on top.
     function pine(x,z,h) {
-      round(bark,x,-.75,z,h*.045,h*.48+.75,h*.045,.6,6);
+      round(pinewood,x,-.75,z,h*.055,h*.34+.75,h*.055,.7,6);
+      const turn=random()*6, n=6;
       for(let i=0;i<4;i++){
-        const y=h*(.125+i*.187), r=h*(.29-.046*i);
-        round(i%2?0x174150:0x133448,x,y,z,r,h*.37,r,.018,7);
-        round(i===3?0xd9f2ff:0xa8cde8,x,y+h*.095,z,r*.815,h*.297,r*.815,.008,7);
+        const y=h*(.17+i*.19), r=h*(.27-.052*i), top=y+h*(i===3?.27:.3);
+        const at=(k,far,low)=>{const a=turn+i*.5+k*Math.PI/n;return [x+far*Math.cos(a),low,z+far*Math.sin(a)];};
+        for(let k=0;k<2*n;k++) {
+          const tip=k%2===0, a=at(k,tip?r:r*.74,tip?y-h*.035:y+h*.03), b=at(k+1,tip?r*.74:r,tip?y+h*.03:y-h*.035);
+          face(k%4<2?needle:shadeNeedle,a,b,[x,top-h*.04,z]);
+          const c=at(k,tip?r*.9:r*.66,tip?y+h*.012:y+h*.075), d=at(k+1,tip?r*.66:r*.9,tip?y+h*.075:y+h*.012);
+          face(k%3?snow:drift,c,d,[x,top,z]);
+        }
       }
     }
+    // A cracked boulder under a rounded cap of snow; the cap follows the lean of the rock.
     function cliff(x,z,h,r) {
-      const lean=(random()-.5)*r*.65;
-      round(random()>.5?stone:slate,x,-1,z,r,h+1,r*.96,.68,7,lean);
-      round(snow,x+lean,h-.25,z,r*.73,.42,r*.72,.76,7);
+      const lean=(random()-.5)*r*.65, n=7, turn=random()*6, tall=h+1;
+      const ring=(k,y,sag=0)=>Array.from({length:n},(_,i)=>{
+        const a=turn+i*2*Math.PI/n, bump=k*(1+.14*Math.sin(i*2.4+turn));
+        return [x+lean*(y+1)/tall+r*bump*Math.cos(a),y+sag*Math.sin(i*2.1+turn),z+r*.96*bump*Math.sin(a)];
+      });
+      const layers=[ring(1.04,-1),ring(1,h*.45),ring(.8,h-.06*r,.09*r),ring(.86,h+.05*r,.09*r),ring(.72,h+.22*r),ring(.36,h+.32*r)];
+      for(let j=1;j<layers.length;j++) for(let i=0;i<n;i++) {
+        const k=(i+1)%n, a=layers[j-1], b=layers[j];
+        face(j<3?[rock,rockDark,stone][(i+j)%3]:j===3?driftEdge:j===4?snow:drift,a[i],a[k],b[k],b[i]);
+      }
+      const crown=layers.at(-1);
+      for(let i=2;i<n;i++) face(drift,crown[0],crown[i-1],crown[i]);
+    }
+    function cap(x,y,z,w,d,t=.16) {
+      box(driftEdge,x,y-.03,z,w*1.02,t*.5,d*1.02,0,1.06);
+      box(drift,x,y+t*.47-.03,z,w*1.07,t*.62,d*1.07,0,.62);
     }
     function lantern(x,y,z) {
       lamps.push(x,y+1.95,z+.31);
-      box(bark,x,y,z,.22,1.68,.22);
-      box(beam,x,y+1.5,z,.68,.14,.68);
-      box(gold,x,y+1.64,z,.44,.62,.44);
-      box(bark,x,y+2.26,z,.78,.37,.78,0,.14);
-      box(snow,x,y+2.39,z,.56,.27,.56,0,.1);
+      box(rock,x,y-.05,z,.56,.33,.56,0,.8);
+      cap(x,y+.28,z,.44,.44,.1);
+      box(oak,x,y+.25,z,.25,1.26,.25);
+      box(oak,x,y+1.48,z,.6,.15,.6);
+      box(gold,x,y+1.63,z,.38,.56,.38,0,1.14);
+      for(const s of [-1,1]) for(const k of [-1,1]) box(pinewood,x+s*.225,y+1.61,z+k*.225,.075,.6,.075);
+      box(oak,x,y+2.18,z,.68,.13,.68);
+      cap(x,y+2.31,z,.6,.6,.26);
+    }
+    // Two rails between capped posts, running along the edge of the approach.
+    function fence(x,z,length) {
+      for(const end of [-1,1]) {
+        const at=z+end*length/2;
+        box(rock,x,-.05,at,.44,.26,.44,0,.82);
+        box(oak,x,.2,at,.24,.68,.24);
+        cap(x,.88,at,.27,.27,.17);
+      }
+      for(const y of [.34,.64]) {
+        box(oak,x,y,z,.1,.14,length);
+        cap(x,y+.14,z,.13,length*.9,.08);
+      }
+    }
+    // Weathered stone voussoirs over a clear opening, lit from within the side piers.
+    function arch(x,z,span,rise) {
+      const depth=1.7, r=span/2, spring=rise-r;
+      for(const s of [-1,1]) {
+        const px=x+s*(r+.55);
+        box(rock,px,-.3,z,1.5,.9,depth+.35,0,.92);
+        box(0x7f8ab0,px,.6,z,1.15,spring-.6,depth);
+        box(rock,px,spring-.18,z,1.4,.42,depth+.2);
+        const side=x+s*(r+1.75);
+        box(rock,side,-.3,z+.1,1.6,1,depth+.45,0,.9);
+        cap(side,.7,z+.1,1.3,depth+.1,.2);
+        box(0x7f8ab0,side,.7,z,1.15,1.75,depth-.1);
+        box(oak,side,1,z+depth/2-.03,.82,1.02,.1);
+        box(gold,side,1.12,z+depth/2+.02,.56,.78,.1);
+        box(oak,side,1.12,z+depth/2+.06,.07,.78,.07);box(oak,side,1.47,z+depth/2+.06,.56,.07,.07);
+        lamps.push(side,1.5,z+depth/2+.4);
+        box(rock,side,2.4,z,1.45,.38,depth+.1);
+        cap(side,2.78,z,1.4,depth+.05,.34);
+      }
+      const blocks=9, wide=.95;
+      for(let i=0;i<blocks;i++) {
+        const a=Math.PI*(i+.03)/blocks, b=Math.PI*(i+.97)/blocks, key=i===4;
+        const p=(q,k,front)=>[x+Math.cos(q)*k,spring+Math.sin(q)*k,z+front*depth/2*(key?1.12:1)];
+        const inner=r, outer=r+wide*(key?1.22:1), tone=[rock,0x7f8ab0,0x9ca6c8][i%3];
+        for(const f of [-1,1]) face(tone,p(a,inner,f),p(b,inner,f),p(b,outer,f),p(a,outer,f));
+        face(rockDark,p(a,inner,-1),p(a,inner,1),p(b,inner,1),p(b,inner,-1));
+        const high=Math.sin((a+b)/2);
+        if(high>.45) {
+          const q=(t,k,f)=>[x+Math.cos(t)*k,spring+Math.sin(t)*k,z+f*(depth/2+.1)];
+          for(const f of [-1,1]) face(driftEdge,q(a-.03,outer-.1,f),q(b+.03,outer-.1,f),q(b+.03,outer+.14,f),q(a-.03,outer+.14,f));
+          const ridge=t=>[x+Math.cos(t)*(outer+.36),spring+Math.sin(t)*(outer+.36),z];
+          for(const f of [-1,1]) face(f>0?drift:snow,q(a-.03,outer+.14,f),q(b+.03,outer+.14,f),ridge(b+.03),ridge(a-.03));
+        } else face(rockDark,p(a,outer,-1),p(b,outer,-1),p(b,outer,1),p(a,outer,1));
+      }
+      box(pinewood,x,rise-.62,z,.1,.6,.1);
+      box(oak,x,rise-.72,z,.62,.14,.62);
+      box(gold,x,rise-1.3,z,.42,.58,.42,0,1.15);
+      box(oak,x,rise-1.4,z,.5,.12,.5);
+      lamps.push(x,rise-1,z+.5);
+    }
+    // A timber cottage half buried in snow; the gable faces the outpost.
+    function cottage(x,z,k) {
+      const w=2.1*k, d=1.7*k, wall=1.7*k, peak=3.5*k, eave=2.65*k;
+      for(const s of [-1,1]) for(const e of [-1,1]) {
+        box(rock,x+s*w,-.2,z+e*d,.75*k,.75*k,.75*k,0,.85);
+        box(oak,x+s*w*.96,.4*k,z+e*d*.96,.36*k,wall,.36*k);
+        cap(x+s*w,.55*k,z+e*d,.6*k,.6*k,.14*k);
+      }
+      box(plank,x,0,z,2*w-.2,wall+.35*k,2*d-.2);
+      face(plank,[x-w,wall,z+d-.08],[x+w,wall,z+d-.08],[x,peak-.15*k,z+d-.08]);
+      box(oak,x,wall+.05*k,z+d,2*w,.24*k,.2*k);
+      box(gold,x-.95*k,.75*k,z+d-.03,.72*k,.72*k,.12);box(gold,x+.95*k,.75*k,z+d-.03,.72*k,.72*k,.12);
+      box(gold,x,wall+.55*k,z+d-.03,.6*k,.6*k,.12);
+      for(const c of [-.95,.95]) {box(oak,x+c*k,.75*k,z+d+.05,.07*k,.72*k,.05);box(oak,x+c*k,1.08*k,z+d+.05,.72*k,.07*k,.05);}
+      lamps.push(x-.95*k,1.1*k,z+d+.4,x+.95*k,1.1*k,z+d+.4);
+      box(oak,x,0,z+d,.7*k,1.35*k,.16);box(pinewood,x,.02,z+d+.06,.5*k,1.2*k,.1);
+      for(const s of [-1,1]) {
+        const slope=(u,y0,front)=>[x+s*eave*u,peak+(wall-.25*k-peak)*u+y0,z+front*(d+.45*k)];
+        face(roof,slope(0,0,1),slope(1,0,1),slope(1,0,-1),slope(0,0,-1));
+        face(oak,slope(0,0,1),slope(1,0,1),slope(1,-.26*k,1),slope(0,-.28*k,1));
+        // Snow stops short of the eave in an uneven edge.
+        const lip=[.86,.7,.9,.74,.84];
+        for(let i=0;i<4;i++) {
+          const f=q=>1.04-q*2.08/4;
+          const a=slope(0,.42*k,f(i)),b=slope(0,.42*k,f(i+1)),c=slope(lip[i],.3*k,f(i)),e=slope(lip[i+1],.3*k,f(i+1));
+          face(i%2?snow:drift,a,c,e,b);
+          face(driftEdge,c,e,slope(lip[i+1]+.02,.02,f(i+1)),slope(lip[i]+.02,.02,f(i)));
+          if(i===0) face(drift,a,c,slope(lip[0],.0,1.04),slope(0,.0,1.04));
+        }
+      }
+      box(stone,x+.95*k,peak-.9*k,z-.4*k,.8*k,1.7*k,.8*k);
+      box(rock,x+.95*k,peak+.7*k,z-.4*k,.98*k,.2*k,.98*k);
+      cap(x+.95*k,peak+.9*k,z-.4*k,.9*k,.9*k,.3*k);
+    }
+    // Low snowed-over rocks with frost grass and a sliver of ice.
+    function outcrop(x,z,k) {
+      cliff(x,z,.5*k,.8*k);cliff(x+.85*k,z+.35*k,.22*k,.55*k);cliff(x-.75*k,z+.4*k,.16*k,.5*k);
+      round(ice,x+.42*k,-.05,z+.62*k,.24*k,.62*k,.2*k,.3,5,.1*k);
+      for(let i=0;i<5;i++) {
+        const a=i*1.25, lean=.28*k;
+        face(i%2?0x8fd0dc:0x5fa3b8,[x-.55*k,.18*k,z+.75*k],[x-.5*k+.1*k*Math.cos(a+1.4),.42*k,z+.75*k+.1*k*Math.sin(a+1.4)],[x-.55*k+lean*Math.cos(a),.68*k,z+.75*k+lean*Math.sin(a)]);
+      }
     }
     function tower(x,z,h) {
       lamps.push(x,h+1.61,z+1.82);
@@ -158,6 +279,7 @@ export function buildBattleRoute(scene) {
       for(let i=0;i<25;i++) {
         const z=-3-i*2.27+random(), x=s*(8.6+random()*3.5);
         if(valley) cliff(x,z,4+random()*7,2+random()*2.1);
+        else if(id===1 && z<-33) continue;
         else if(!bridge || z<-34) pine(x,z,5+random()*6);
         if(i%3===0) pine(s*(13+random()*4),z,8+random()*9);
       }
@@ -176,11 +298,13 @@ export function buildBattleRoute(scene) {
           box(stone,x,0,z,1.28,.57,1.2,0,.75);
           lantern(x,.57,z);
         }
+        for(const z of [-9.4,-18.2]) fence(s*(5.5-z*.02),z,3.3);
+        for(const z of [-6,-21.4,-28.5]) outcrop(s*(5.9-z*.03),z,.8+random()*.35);
       }
     }
-    if(id===1 || id===2) {
+    if(id===2) {
       tower(-7.8,-31,3.2);
-      if(id===2) tower(8.1,-25,2);
+      tower(8.1,-25,2);
     }
     if(bridge) {
       const start=id===3?-23:id===4?3:9;
@@ -228,12 +352,9 @@ export function buildBattleRoute(scene) {
     // A different silhouette at each vanishing point.
     const far=-45;
     if(id===1) {
-      for(const x of [-3,2.6]){
-        box(bark,x,0,far,3.3,2.7,3);
-        box(snow,x,2.5,far,4.3,2.1,4,.08,.04);
-        box(gold,x,1,far+1.55,.85,.9,.1);
-        lamps.push(x,1.4,far+1.7);
-      }
+      arch(0,far+3,6.4,7.6);
+      cottage(-9.6,far+4,1.4);cottage(9.7,far+3,1.35);
+      for(const s of [-1,1]) lantern(s*4.4,.1,far+8);
     } else if(id===2) {
       box(stone,0,.05,far,10,.53,10);
       for(const s of [-1,1]) for(let j=0;j<3;j++) lantern(s*4,.46,far+j*3);
@@ -252,11 +373,7 @@ export function buildBattleRoute(scene) {
     } else {
       const h=id===8?7:id===4?5:3;
       for(const s of [-1,1]) tower(s*4.3,far,h);
-      if(id!==8){
-        box(stone,0,h,far,8,1.6,2);
-        box(snow,0,h+1.6,far,8,.23,2.2);
-        for(let j=-2;j<=2;j++) box(slate,j*1.3,h+1.8,far,.72,.67,1.6);
-      }
+      if(id!==8) arch(0,far+.6,4.4,h+2.4);
     }
     halos.geometry.dispose();
     halos.geometry=new THREE.BufferGeometry();

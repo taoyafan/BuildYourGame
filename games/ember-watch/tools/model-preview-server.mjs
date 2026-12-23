@@ -18,7 +18,7 @@ const HELP = `微光守望 · 3D 模型预览服务与 AI 截图接口
 
 URL 查询参数（适合浏览器/Playwright 直接打开指定状态）：
   model   模型 ID（如 torch / frost / wolf_boss / barricade / snare）
-  pose    动作状态：idle | run | attack | pounce | howl
+  pose    动作状态：idle | run | attack | pounce | howl | cheer | startle | break
   angle   预设视角：front | back | side | top
   yaw     自定义水平角（弧度）  pitch  俯仰角（弧度）  dist  相机距离
   spin    0 关闭自动旋转 / 1 开启
@@ -29,7 +29,7 @@ URL 查询参数（适合浏览器/Playwright 直接打开指定状态）：
   help()                         返回完整参数与方法说明对象
   listModels()                   返回所有可用模型 ID 与名称
   select(id)                     切换模型
-  setPose(pose)                  切换动作（idle/run/attack/pounce/howl）
+  setPose(pose)                  切换动作（同上方 pose）
   setCamera({yaw,pitch,dist,targetY,spin})  精确定位相机
   captureDataUrl()               返回当前 3D 画布 PNG DataURL
   await saveShot(filename?)      通过 POST /api/save-shot 写入 games/ember-watch/workspace/<filename>.png
