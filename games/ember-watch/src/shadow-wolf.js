@@ -80,16 +80,16 @@ function buildBody(part) {
   });
   const around=(a,r,y,z,squash=1)=>[r*Math.sin(a),y+r*squash*Math.cos(a),z];
   // Overlapping rows of fur, each wider than the neck in front of it. Angle 0 is the spine.
-  const row=(bone,angles,from,to,wide)=>part(bone,face=>{
+  const row=(bone,angles,from,to,wide,tones)=>part(bone,face=>{
     for(const deg of angles) {
       const a=deg*Math.PI/180, low=Math.abs(deg)>75;
       lock(face,around(a,...from),around((a===0?0:a*1.18),to[0]*(low?.92:1),to[1]-(Math.abs(deg)<55?.07:.085),to[2]+(low?.04:-.065)),wide,[Math.sin(a),Math.cos(a),.25],
-        low?[fur[2],fur[3]]:deg<=0?[fur[0],fur[1]]:[fur[1],fur[2]]);
+        low?[tones[1],tones[2],fur[3]]:[tones[0],tones[1],tones[2]]);
     }
   });
 
-  row(1.9,[-123,123,-71,71,-29,29,0],[.24,.93,.52],[.393,.93,.025],.152);
-  row(2.7,[-129,129,-87,87,-44,44,0],[.20,1.04,.73],[.45,1.05,.27],.148);
+  row(1.9,[-122,122,-72,72,-30,30,0],[.243,.94,.53],[.385,.91,-.03],.142,[fur[1],fur[2],fur[3]]);
+  row(2.7,[-128,128,-90,90,-45,45,0],[.205,1.05,.745],[.466,1.055,.31],.158,[fur[0],fur[1],fur[2]]);
 
   // The pale mark points down between the forelegs.
   part(2.2,face=>{
@@ -126,17 +126,17 @@ function buildHead(face) {
     const p=(x,y,z)=>mirror([x,y,z],s), lit=s<0?0:1;
     const bridge=[0,.115,.3], snout=[0,.025,.47], side=p(.092,-.022,.446), lip=p(.090,-.105,.425), chin=[0,-.103,.42];
     const inner=p(.066,.085,.285), outer=p(.235,.18,.13), cheek=p(.184,-.025,.27), wing=p(.30,.04,.025), jaw=p(.193,-.165,.13);
-    const brow=p(.215,.27,.07), crest=p(.105,.335,.06), top=[0,.4,.02], fore=[0,.23,.2], back=p(.18,.3,-.17), low=p(.2,-.13,-.16), rear=[0,.34,-.2];
+    const brow=p(.229,.295,.112), crest=p(.107,.353,.086), top=[0,.4,.02], fore=[0,.258,.218], back=p(.18,.3,-.17), low=p(.2,-.13,-.16), rear=[0,.34,-.2];
     face(coal[0],bridge,snout,side,inner);
     face(coal[1],inner,side,cheek);face(coal[1],side,lip,cheek);face(coal[2],lip,jaw,cheek);
     face(coal[2],chin,snout,side,lip);
     const cheekPlane=p(.222,-.012,.19);
     face(coal[1],inner,cheekPlane,outer);face(0x555980,inner,cheek,cheekPlane);
     face(coal[0],outer,cheekPlane,wing);face(coal[1],cheekPlane,cheek,jaw,wing);
-    face(coal[0],inner,outer,brow);face(coal[1],inner,brow,crest);
+    face(coal[2],inner,outer,brow);face(0x747bb4,inner,brow,crest);
     // The violet blaze widens from between the eyes to the crown.
     face(fur[lit],bridge,inner,fore);face(fur[lit],inner,crest,fore);face(fur[lit],fore,crest,top);
-    face(coal[1],brow,back,crest);face(coal[2],wing,back,brow);face(coal[2],jaw,low,wing);face(coal[2],low,back,wing);
+    face(0x60679d,brow,back,crest);face(coal[2],wing,back,brow);face(coal[2],jaw,low,wing);face(coal[2],low,back,wing);
     face(fur[1+lit],top,crest,back,rear);
     // Roof of the mouth and the long upper teeth.
     face(gum,chin,lip,p(.1,-.1,.14),[0,-.1,.14]);
