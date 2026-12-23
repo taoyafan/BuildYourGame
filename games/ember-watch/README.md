@@ -79,9 +79,9 @@ TapTap 正式包在本机保存主线进度、成就和营地断点，自动通�
 
 ## 架构与后续扩展预留
 
-- [src/wolf.js](src/wolf.js)：程序化 9 节骨骼蒙皮暗影影狼（直冲 / 三段式扑击 / 受击闪白），统一输出 `{ root, attachNode, scaleFactor, update, setFlash, getHitCenters }`，后续可无缝替换为外部 `.glb` 模型。
-- [src/scene.js](src/scene.js)：雪夜哨站、灯光、飘雪与站位。各据点景物见 [src/battle-landscape.js](src/battle-landscape.js)，同伴和两侧错层哨台见 [src/watchers.js](src/watchers.js)，火把掷手见 [src/torchbearer.js](src/torchbearer.js)，霜晶猎手见 [src/frost-hunter.js](src/frost-hunter.js)，两人共用 [src/night-watch.js](src/night-watch.js) 的身体、布料和动作。
-- [src/spear.js](src/spear.js)：微光标枪（统一 `+Z` 朝前）、3D 弧形柔光锥（末端落地/被物体截断）、烈焰附魔与飞行拖尾。
+- [src/wolf.js](src/wolf.js)：程序化 9 节骨骼蒙皮暗影影狼（直冲 / 三段式扑击 / 受击闪白），统一输出 `{ root, attachNode, scaleFactor, update, setFlash, getHitCenters }`，后续可无缝替换为外部 `.glb` 模型。普通影狼的外形见 [src/shadow-wolf.js](src/shadow-wolf.js)，精英狼与狼王共用同一骨架和动作。
+- [src/scene.js](src/scene.js)：雪夜哨站、灯光、飘雪与站位。各据点景物见 [src/battle-landscape.js](src/battle-landscape.js)，同伴和两侧错层哨台见 [src/watchers.js](src/watchers.js)，火把掷手见 [src/torchbearer.js](src/torchbearer.js)，霜晶猎手见 [src/frost-hunter.js](src/frost-hunter.js)，两人共用 [src/night-watch.js](src/night-watch.js) 的身体、布料和动作（含供视频使用的 `cheer()` 欢呼与 `startle()` 受惊）。
+- [src/spear.js](src/spear.js)：微光标枪（统一 `+Z` 朝前）、3D 弧形柔光锥（末端落地/被物体截断）、烈焰附魔与飞行拖尾。第一人称的手套与袖口见 [src/spear-grip.js](src/spear-grip.js)。
 - [src/roguelike.js](src/roguelike.js)：9 张肉鸽机制卡池（霜晶猎手 / 附魔烈焰门 / 尖刺拒马 / 极速蓄力 / 三连齐射 / 疾风连掷 / 矛袋 / 火把掷手 / 捕兽夹）及对应 3D 可见同伴/防线实体。
 - [src/campaign.js](src/campaign.js)：大关「雪原前哨」10 个小关、敌人属性与晶石 / 商店经济参数。
 - [src/loot.js](src/loot.js)：雪地晶石与拾取钩爪。

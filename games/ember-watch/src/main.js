@@ -19,9 +19,11 @@ import { battleStory } from './share-content.js';
 import { trainingLevel, trainingDamageMul, trainingTempoMul } from './item-training.js';
 import { routePanel, rewardInfo, rewardGroup, rewardIcon, insignia } from './route-panel.js';
 import { addArmorVisual, createProceduralWolf } from './wolf.js';
+import { createSpearGrip } from './spear-grip.js';
 import { buildSnowOutpostScene, buildBattleRoute, OUTPOST_SLOTS } from './scene.js';
 import {
   createSpearMesh,
+  styleSpear,
   igniteSpearMesh,
   createChargeEffect,
   createAimConeGuide,
@@ -259,6 +261,7 @@ heldSpearPivot.rotation.set(0.14, 0.16, -0.08);
 const heldSpearMesh = createSpearMesh();
 heldSpearMesh.rotation.y = Math.PI; // 矛尖朝向 -Z（画面前方）
 heldSpearMesh.scale.setScalar(0.58);
+heldSpearMesh.add(createSpearGrip());
 heldSpearPivot.add(heldSpearMesh);
 camera.add(heldSpearPivot);
 
@@ -266,6 +269,15 @@ camera.add(heldSpearPivot);
 const handTipAnchor = new THREE.Object3D();
 handTipAnchor.position.set(0, 0, 0.96);
 heldSpearMesh.add(handTipAnchor);
+
+// 绕矛尖转动手里的矛：握矛的手收进画面，矛尖与出手点保持不动
+const heldTip = new THREE.Vector3(), heldTurn = new THREE.Euler(), heldQuat = new THREE.Quaternion();
+function turnAboutTip(yaw, pitch) {
+  const reach = -handTipAnchor.position.z * heldSpearMesh.scale.z;
+  heldTip.set(0, 0, reach).applyQuaternion(heldSpearPivot.quaternion).add(heldSpearPivot.position);
+  heldSpearPivot.quaternion.premultiply(heldQuat.setFromEuler(heldTurn.set(pitch, yaw, 0)));
+  heldSpearPivot.position.copy(heldTip).sub(heldTip.set(0, 0, reach).applyQuaternion(heldSpearPivot.quaternion));
+}
 
 const chargeFx = createChargeEffect(heldSpearMesh);
 const instantPulse=createInstantChargeVisual(heldSpearMesh);
@@ -1337,13 +1349,9 @@ function computeLaunch(applySpread = false, chargeProgress = 0, isCharged = fals
   return { origin, velocity };
 }
 
-function styleWeapon(mesh,id) {
-  const tip=mesh.children[2];
-  tip.scale.set(id==='blast'?1.9:1,id==='blast'?1.9:1,id==='lance'?1.7:1);
-}
 function spawnSingleSpear(origin, velocity, isCharged, shot, echo = false) {
   const mesh = createSpearMesh({ charged: isCharged });
-  styleWeapon(mesh, piercingLesson ? 'spear' : profile.weapon);
+  styleSpear(mesh, piercingLesson ? 'spear' : profile.weapon);
   mesh.position.copy(origin);
   const lookTarget = origin.clone().add(velocity);
   mesh.lookAt(lookTarget);
@@ -1525,7 +1533,7 @@ function advanceToNextWave() {
     if (!daily && activePost.id === 1 && !profile.cleared) {
       piercingLesson = {formation, targets:formation.map(spawnWolf), retryDelay:0, aligned:false,
         cardDelay:1.1, hint:'长按蓄力，可一穿二'};
-      styleWeapon(heldSpearMesh,'spear');
+      styleSpear(heldSpearMesh,'spear');
     } else {
       for (const wolf of formation) spawnWolf({...wolf, hoverLeap:false, speed:5.5, startZ:NORMAL_SPAWN_Z});
     }
@@ -2332,7 +2340,7 @@ function finishPiercingLesson() {
   piercingLesson = null;
   profile.seen.push('piercing-pair');
   saveExpedition(profile);
-  styleWeapon(heldSpearMesh,profile.weapon);
+  styleSpear(heldSpearMesh,profile.weapon);
   unlockAchievement('multi_pierce');
   showWaveBanner('一矛穿双狼！','');
 }
@@ -2535,7 +2543,7 @@ function startRun(startWaveIdx = 0) {
   panels.show(null);
   resetAimCenter();
   updateHud();
-  styleWeapon(heldSpearMesh,profile.weapon);
+  styleSpear(heldSpearMesh,profile.weapon);
   runPlan=tutorialStage?'':profile.frontPlan;
   if(!tutorialStage && profile.party[0]) applyUpgradeCard(profile.party[0],true);
   if(runPlan) applyUpgradeCard(runPlan,true);
@@ -3011,7 +3019,7 @@ function resumeFromCheckpoint(cp) {
   hookTutorialCleared = true;
   panels.show(null);
   resetAimCenter();
-  styleWeapon(heldSpearMesh, profile.weapon);
+  styleSpear(heldSpearMesh, profile.weapon);
   runPlan=cp.runPlan||'';
   feathers=Math.max(0,Math.floor(Number(cp.feathers)||0));
   const oldCards=cp.ownedUpgrades && typeof cp.ownedUpgrades==='object' ? {...cp.ownedUpgrades} : {};
@@ -4047,6 +4055,7 @@ function animateFrame(now) {
       0.14 - pointerNDC.x * 0.24 - pull * 0.06,
       -0.08 - pull * 0.08 - reach * 0.6
     );
+    turnAboutTip(isPortrait ? -0.24 : -0.1, isPortrait ? 0.08 : -0.02);
   }
   chargeFx.update(rawDt, chargeVal, visibleHeld && isCharging, chargeReady, elapsed);
   instantPulse.update(visibleHeld && buildWave.sniper>0,elapsed);
@@ -4519,7 +4528,7 @@ function animateFrame(now) {
             // 折断后需在营地重买（已选质变 runEvolutions.spike_barricade 永久保留，重买后自动生效）
             runMods.hasBarricade=false;
             ownedUpgrades.spike_barricade=0;
-            rubbleTime=1;
+            rubbleTime=1.9;
             if (evolution('spike_barricade','fracture')) {
               for (const wolf of activeWolves) pushWolf(wolf,BUILD.spike_barricade.fracturePush,BUILD.spike_barricade.fractureStun);
               shockwaves.push(createFlameShockwave(scene,new THREE.Vector3(0,.2,BARRICADE_CONFIG.z),5.7,0xffdb91));

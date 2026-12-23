@@ -18,7 +18,7 @@ node games/ember-watch/tools/model-preview-server.mjs --port 18766
 ```
 
 - 浏览器访问：`http://127.0.0.1:18766/tools/model-preview.html`
-- **URL 参数**：`?model=<id>&pose=idle|run|attack|pounce|howl&angle=front|back|side|top&yaw=<rad>&pitch=<rad>&dist=<m>&spin=0|1&ref=0|1&clean=1`
+- **URL 参数**：`?model=<id>&pose=idle|run|attack|pounce|howl|cheer|startle|break&angle=front|back|side|top&yaw=<rad>&pitch=<rad>&dist=<m>&spin=0|1&ref=0|1&clean=1`
 - **页面 JS API（`window.__MODEL_PREVIEW__`）**：
   - `help()` / `listModels()`：查询完整参数与模型 ID 列表
   - `select(id)` / `setPose(pose)` / `setAngle(angle)` / `setCamera({yaw, pitch, dist, targetY, spin})`

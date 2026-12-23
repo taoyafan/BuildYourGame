@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { batch } from './facets.js';
 import { createNightWatch } from './night-watch.js';
-import { halo, keep, mix, skin, tube } from './soft-mesh.js';
+import { TAU, along, halo, keep, mix, skin, smooth, tube } from './soft-mesh.js';
 
 const EMBER=0xff7a1e;
 const stickMat=keep(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
@@ -47,10 +47,13 @@ function createFlame() {
 
 let model;
 function buildTorch() {
-  const g=new THREE.Group(), stick=batch(g,stickMat);
-  const wood=[0x8a4a26,0x75391f], head=[0x5b2d1d,0x6d3822];
-  skin(stick.face,tube([[0,0,-.3,.032],[0,0,.27,.042]]),(i,j)=>mix(wood,i,j));
-  skin(stick.face,tube([[0,0,.25,.03],[0,0,.27,.07],[0,0,.37,.092],[0,0,.385,.02]],7),(i,j)=>mix(head,i,j));
+  const wood=[0x8a4a26,0x75391f], cup=[0xffae42,0xe07f26,0xffc46a,0xc96a20], coal=[0x5b2d1d,0x6d3822];
+  const g=new THREE.Group(), stick=batch(g,stickMat,new Map(cup.map(tone=>[tone,2.1])));
+  skin(stick.face,tube([[0,0,-.27,.05],[0,0,.2,.058]]),(i,j)=>mix(wood,i,j));
+  // A brass basket holds the fire, with a brass cap on the butt.
+  skin(stick.face,tube([[0,0,-.31,.02],[0,0,-.3,.066],[0,0,-.235,.07],[0,0,-.23,.05]],8),(i,j)=>mix(cup,i,j));
+  skin(stick.face,tube([[0,0,.17,.056],[0,0,.18,.08],[0,0,.22,.08],[0,0,.24,.07],[0,0,.36,.135],[0,0,.37,.1]],8),(i,j)=>mix(cup,i,j));
+  skin(stick.face,tube([[0,0,.35,.11],[0,0,.385,.02]],7),(i,j)=>mix(coal,i,j));
   stick.finish().receiveShadow=false;
   g.add(createFlame());
   g.traverse(part=>{if(part.isMesh) keep(part.geometry);});
@@ -66,24 +69,65 @@ export function createTorchMesh({flying=false}={}) {
   return torch;
 }
 
+// The stoutest of the watch: a barrel coat over short legs, with a thick fleece laid across round shoulders.
+const RED=0xd02a2c, WINE=0x7a1f2e, FLEECE=0xf0cf9c, BOOT=0x4a2c24;
+function coat({sheet,blob,limb,hard}) {
+  for(const s of [-1,1]) {
+    blob([s*.2,.09,-.06],[.17,.12,.23],BOOT,10,5);
+    blob([s*.2,.2,-.01],[.165,.09,.165],0x5c382d,10,4);
+  }
+  sheet(24,2,(u,v)=>{
+    const a=u*TAU, r=along([[0,.4],[.3,.47],[1,.44]],v)*(1+.03*(1-v)*Math.cos(8*a));
+    return [r*Math.cos(a),.19+.2*v,r*.9*Math.sin(a)];
+  },(u,v)=>[WINE,.75+.3*v+.1*Math.cos(8*u*TAU)]);
+  // The coat hangs a little open at the front and folds over the belt.
+  const at=(a,v,grow=0)=>{
+    const r=along([[0,.565],[.2,.575],[.36,.53],[.62,.52],[.84,.46],[1,.3]],v)*(1+.035*(1-v)*Math.cos(7*a+.4))+grow;
+    return [r*Math.cos(a),.27+.02*Math.cos(3*a+1)+.73*v,r*.89*Math.sin(a)];
+  };
+  sheet(32,8,(u,v)=>{
+    const a=u*TAU;
+    if(v>0) return at(a,(v-.125)/.875);
+    const [x,y,z]=at(a,0);return [x*.88,y+.05,z*.88];
+  },(u,v)=>v===0?[0x3a1219,1]:v<.15?[0xe08a35,1]:[RED,(1.04-.1*v)*(1+.13*(1-v)*Math.cos(7*u*TAU+.4))]);
+  for(const s of [-1,1]) {
+    const seam=-Math.PI/2+s*.16;
+    limb([0,.25,.5,.75].map(v=>[...at(seam,v,.008),.04,.024]),9,8,(u,v)=>[FLEECE,1-.25*smooth(.7,1,v)],{across:[1,0,0]});
+  }
+  sheet(28,2,(u,v)=>{
+    const a=u*TAU, k=.548+.022*Math.sin(v*Math.PI);
+    return [k*Math.cos(a),.485+.13*v,k*.89*Math.sin(a)];
+  },()=>[0x4e2a20,1]);
+  // Fleece in soft uneven rolls, heaviest over the shoulders and parted under the chin.
+  for(let i=0;i<11;i++) {
+    const a=-Math.PI/2+(i+.5+(i%2)*.12)*TAU/11, side=Math.abs(Math.cos(a)), front=Math.max(0,-Math.sin(a));
+    const r=.4+.07*side, size=.145+.035*side-.03*front;
+    blob([r*Math.cos(a),.855+.03*side-.05*front+(i%2)*.02,r*.86*Math.sin(a)],[size*1.05,size*.86,size],FLEECE,9,5);
+  }
+  // The free arm: a short puffed sleeve and an oversized mitten.
+  limb([[-.42,.8,-.04,.13],[-.55,.66,-.14,.155],[-.56,.55,-.24,.14]],12,5,()=>[RED,.95]);
+  limb([[-.56,.585,-.2,.1],[-.56,.555,-.24,.172],[-.555,.52,-.28,.172],[-.55,.5,-.3,.1]],12,5,u=>[FLEECE,.95+.07*Math.sin(u*TAU*4)]);
+  blob([-.535,.43,-.33],[.125,.135,.13],BOOT,10,6);
+  blob([-.435,.46,-.37],[.05,.075,.055],BOOT,8,6);
+  // Three stubby spares stand in a row across the back.
+  for(const [i,x] of [-.21,0,.21].entries()) {
+    const lean=x*.12, up=(k,r)=>[x+lean*k,.4+.5*k+(i===1?.05:0),.55-.03*k,r];
+    hard(tube([up(0,.004),up(.02,.058),up(.72,.063)],7),(a,b)=>mix([0x8d5230,0x75401f],a,b));
+    hard(tube([up(.3,.06),up(.31,.078),up(.42,.078),up(.43,.06)],8),(a,b)=>mix([0xffc24a,0xe08f26,0xffd777],a,b));
+    hard(tube([up(.7,.062),up(.76,.09),up(1.02,.094),up(1.12,.05),up(1.13,.004)],7),(a,b)=>a===2?0xf2d3a0:mix([0xd9ab74,0xc08a58],a,b));
+  }
+}
+
 const look={
-  cloth:{coat:0xd02a2c,under:0x86202e,trim:0xf0c884,scarf:0xffb52b,stitch:0xe08a35,lining:0x3a1219,glove:0x40261f},
-  light:[1,.56,.2], shade:[.13,.09,.12], haloColor:EMBER,
-  // Spare torches strapped across the back.
-  gear({hard}) {
-    for(const [x,y,lean] of [[.06,.05,0],[.18,.02,.05],[.29,-.03,.1]]) {
-      const at=(k,r)=>[x+k*(.17+lean),.42+y+k*.5,.55-k*.1,r];
-      hard(tube([at(0,.004),at(.01,.034),at(.72,.036)],6),(i,j)=>mix([0x8d5230,0x75401f],i,j));
-      hard(tube([at(.66,.04),at(.72,.07),at(.98,.078),at(1.1,.05),at(1.12,.004)],7),(i,j)=>i===2?0xe8bd76:mix([0xcf9a58,0xb87f43],i,j));
-    }
-  },
+  cloth:{coat:RED,under:0x86202e,trim:0xf0c884,scarf:0xffb52b,stitch:0xe08a35,lining:0x3a1219,glove:0x40261f},
+  light:[1,.56,.2], shade:[.13,.09,.12], haloColor:EMBER, coat, headHeight:.86,
   // A live ember.
   charm(face) {
     skin(face,tube([[0,.01,0,.012],[0,-.03,0,.05],[0,-.045,0,.052],[0,-.05,0,.03]],6),()=>0x3b2a2c);
     skin(face,tube([[0,-.045,0,.03],[0,-.085,0,.062],[0,-.125,0,.05],[0,-.18,0,.004]],6),(i,j)=>[[0xffc24a,0xffa92e],[0xfff0a8,0xffd560],[0xff9a2c,0xff7a1c]][i][j%2]);
   },
   // The torch is held high, leaning out and ahead.
-  hold:{at:[.225,.42,-.29],lean:[.3,.9,-.34],reach:1.05,glow:'flame',light:[0,.2,0],stir(fire,t) {
+  hold:{at:[.225,.42,-.29],lean:[.3,.9,-.34],reach:1.12,glow:'flame',light:[0,.2,0],stir(fire,t) {
     fire.scale.set(1+.06*Math.sin(t*13),1+.1*Math.sin(t*10)+.06*Math.sin(t*23),1+.06*Math.cos(t*11));
     fire.rotation.y=.35*Math.sin(t*3.1);
     return 3.7+.22*Math.sin(t*10)+.12*Math.sin(t*23);

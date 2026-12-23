@@ -3,6 +3,7 @@ import * as T from 'three';
 import {writeFileSync,mkdirSync} from 'node:fs';
 import {deflateSync} from 'node:zlib';
 import {createWatcher} from '../src/watchers.js';
+import {createSpearMesh,styleSpear} from '../src/spear.js';
 import {createSpikeBarricadeVisual,createFrostPoolVisual,createFlameGateVisual,createSnareTrapsVisual} from '../src/roguelike.js';
 
 const gold=0xffb23f,cream=0xffedab,red=0xe54823,wood=0x894326,iron=0x465976,ice=0x5adeff,white=0xf3fcff;
@@ -65,7 +66,7 @@ bird.rotation.y=Math.PI;
 bird.children[0].children.slice(0,2).forEach((wing,i)=>wing.rotation.z=i===0?-.72:.72);
 root.add(bird);gem(ice,0,1.27,.53,.123);
 item('spike_barricade',-.54,.4);
-const fence=createSpikeBarricadeVisual().root;fence.position.z=0;fence.scale.set(.43,1,.93);root.add(fence);
+const fence=createSpikeBarricadeVisual().root;fence.position.z=0;fence.scale.set(.62,1,.93);root.add(fence);
 item('flame_gate',-.32,.15);
 const gate=createFlameGateVisual().root;gate.position.z=0;root.add(gate);flame(0,4,.3,1.7);
 item('snare_traps',.49,.55);
@@ -90,10 +91,17 @@ for(const id of ['spear','blast','lance','knockback','triple_volley','rapid_pier
   item(id,.26,.1,-.8);
   for(const j of id==='triple_volley'?[-1,0,1]:[0]){
     const x=j*.64,y=-Math.abs(j)*.38;
-    pole(wood,x,y-.51,0,.107,1.68);pole(gold,x,y+.19,0,.204,.31);
-    const tip=gem(id==='blast'?0xff632b:id==='lance'?0x91d5ff:white,x,y+.82,0,id==='lance' ? .49 : .342);
-    tip.scale.y=1.98;
-    box(gold,x,y+.34,0,.71,.09,.13);
+    // The in-game spear, thickened so shaft and head survive at icon size.
+    const spear=createSpearMesh();
+    styleSpear(spear,id);
+    spear.position.set(x,y,0);spear.rotation.x=-Math.PI/2;spear.scale.set(2.5,2.5,1.4);
+    if(id==='blast'||id==='lance') {
+      const head=spear.getObjectByName('tip'), hue=new T.Color(id==='blast'?0xff5a30:0x8fd4ff);
+      head.geometry=head.geometry.clone();
+      const c=head.geometry.attributes.color;
+      for(let k=0;k<c.count;k++) {const l=c.getX(k)*.35+c.getY(k)*.65;c.setXYZ(k,hue.r*(.4+l),hue.g*(.4+l),hue.b*(.4+l));}
+    }
+    root.add(spear);
     if(id==='blast')for(const s of [-1,1])gem(gold,s*.31,.71,0,.135);
     if(id==='lance') for(const s of [-1,1])pole(gold,s*.4,.67,0,.12,.78,.01);
   }
@@ -157,7 +165,7 @@ function draw({root,crop=0,lamp},ix){
   const glow=lamp&&new T.Vector3(-lamp.at[0],lamp.at[1],lamp.at[2]).applyMatrix4(root.matrixWorld), ray=new T.Vector3();
   const tris=[],bounds=new T.Box3();
   root.traverse(m=>{
-    if(!m.isMesh||!m.parent.visible||m.material.isShaderMaterial)return;
+    if(!m.isMesh||!m.visible||m.count===0||!m.parent.visible||m.material.isShaderMaterial)return;
     const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry;
     const {position,color,normal}=g.attributes, soft=m.geometry.userData.smooth&&!m.material.isMeshBasicMaterial;
     const turn=new T.Matrix3().getNormalMatrix(m.matrixWorld);

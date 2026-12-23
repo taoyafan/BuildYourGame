@@ -1,5 +1,6 @@
 import { batch } from './facets.js';
 import { textureCanvas } from './viewport.js';
+import { dressShadowWolf } from './shadow-wolf.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 
 /**
@@ -166,6 +167,8 @@ export function createProceduralWolf(options = {}) {
   const isElite = variant === 'elite' || isKing;
   const isRealistic = style === 'realistic';
   const flat = !isRealistic;
+  // 普通影狼有独立外形（shadow-wolf.js），与精英狼、狼王共用骨架和动作
+  const isCommon = flat && !isElite;
   const enableEyeLight = options.enableEyeLight ?? true;
 
   const root = new THREE.Group();
@@ -177,7 +180,9 @@ export function createProceduralWolf(options = {}) {
 
   const { map, bumpMap } = isRealistic ? createFurTextures() : {map:null,bumpMap:null};
 
-  const bodyMat = new THREE.MeshStandardMaterial({
+  const bodyMat = isCommon ? new THREE.MeshStandardMaterial({
+    vertexColors: true, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, toneMapped: false,
+  }) : new THREE.MeshStandardMaterial({
     map,
     bumpMap,
     bumpScale: isRealistic ? 0.045 : 0.015,
@@ -193,7 +198,7 @@ export function createProceduralWolf(options = {}) {
     applyRimLight(bodyMat, 0x9ec5e8, 3.2, 0.22);
   }
 
-  const maneMat = new THREE.MeshStandardMaterial({
+  const maneMat = isCommon ? bodyMat : new THREE.MeshStandardMaterial({
     map,
     bumpMap,
     bumpScale: isRealistic ? 0.05 : 0.02,
@@ -202,7 +207,7 @@ export function createProceduralWolf(options = {}) {
     metalness: isRealistic ? 0.0 : 0.18,
     flatShading: flat,
   });
-  if (!isRealistic) {
+  if (!isRealistic && !isCommon) {
     applyRimLight(maneMat, isElite ? 0xff935c : 0x7ef2ff, 2.4, .62);
   }
 
@@ -212,12 +217,13 @@ export function createProceduralWolf(options = {}) {
     flatShading: flat,
   });
 
-  const eyeColor = isRealistic ? 0xffb347 : (isElite ? 0xff5a36 : 0x4df3ff);
+  const eyeColor = isRealistic ? 0xffb347 : (isElite ? 0xff5a36 : 0x2aa6cc);
   const eyeMat = new THREE.MeshStandardMaterial({
     color: eyeColor,
     emissive: eyeColor,
     emissiveIntensity: isRealistic ? 1.1 : (isElite ? 3.8 : 3.2),
     roughness: 0.1,
+    toneMapped: !isCommon,
   });
 
   // ==========================================
@@ -263,61 +269,63 @@ export function createProceduralWolf(options = {}) {
   const bones = [bPelvis, bSpine, bChest, bNeck, bHead, bTail0, bTail1, bTail2, bTail3];
   const skeleton = new THREE.Skeleton(bones);
 
-  // ==========================================
-  // 2. 躯干蒙皮网格（放样 + 骨骼权重）
-  // ==========================================
-  const torsoSections = [
-    { z: -0.66, y: 0.85, rx: 0.06, ry: 0.07, boneA: 0, boneB: 5, weightB: 0.35, topPinch: 0.1 },
-    { z: -0.52, y: 0.86, rx: 0.19, ry: 0.20, boneA: 0, boneB: 1, weightB: 0.10, topPinch: 0.2, bellyLift: 0.12 },
-    { z: -0.28, y: 0.85, rx: 0.17, ry: 0.18, boneA: 0, boneB: 1, weightB: 0.55, topPinch: 0.2, bellyLift: 0.25 },
-    { z: -0.02, y: 0.86, rx: 0.16, ry: 0.19, boneA: 1, boneB: 2, weightB: 0.30, topPinch: 0.22, bellyLift: 0.22 },
-    { z: 0.24,  y: 0.88, rx: 0.23, ry: 0.26, boneA: 1, boneB: 2, weightB: 0.85, topPinch: 0.25, bellyLift: 0.05 },
-    { z: 0.46,  y: 0.91, rx: 0.25, ry: 0.27, boneA: 2, boneB: 3, weightB: 0.20, topPinch: 0.28, bellyLift: 0.04 },
-    { z: 0.64,  y: 0.98, rx: 0.21, ry: 0.22, boneA: 2, boneB: 3, weightB: 0.70, topPinch: 0.20 },
-    { z: 0.80,  y: 1.07, rx: 0.15, ry: 0.16, boneA: 3, boneB: 4, weightB: 0.45, topPinch: 0.15 },
-    { z: 0.94,  y: 1.12, rx: 0.11, ry: 0.12, boneA: 3, boneB: 4, weightB: 0.85, topPinch: 0.10 },
-  ];
+  if (!isCommon) {
+    // ==========================================
+    // 2. 躯干蒙皮网格（放样 + 骨骼权重）
+    // ==========================================
+    const torsoSections = [
+      { z: -0.66, y: 0.85, rx: 0.06, ry: 0.07, boneA: 0, boneB: 5, weightB: 0.35, topPinch: 0.1 },
+      { z: -0.52, y: 0.86, rx: 0.19, ry: 0.20, boneA: 0, boneB: 1, weightB: 0.10, topPinch: 0.2, bellyLift: 0.12 },
+      { z: -0.28, y: 0.85, rx: 0.17, ry: 0.18, boneA: 0, boneB: 1, weightB: 0.55, topPinch: 0.2, bellyLift: 0.25 },
+      { z: -0.02, y: 0.86, rx: 0.16, ry: 0.19, boneA: 1, boneB: 2, weightB: 0.30, topPinch: 0.22, bellyLift: 0.22 },
+      { z: 0.24,  y: 0.88, rx: 0.23, ry: 0.26, boneA: 1, boneB: 2, weightB: 0.85, topPinch: 0.25, bellyLift: 0.05 },
+      { z: 0.46,  y: 0.91, rx: 0.25, ry: 0.27, boneA: 2, boneB: 3, weightB: 0.20, topPinch: 0.28, bellyLift: 0.04 },
+      { z: 0.64,  y: 0.98, rx: 0.21, ry: 0.22, boneA: 2, boneB: 3, weightB: 0.70, topPinch: 0.20 },
+      { z: 0.80,  y: 1.07, rx: 0.15, ry: 0.16, boneA: 3, boneB: 4, weightB: 0.45, topPinch: 0.15 },
+      { z: 0.94,  y: 1.12, rx: 0.11, ry: 0.12, boneA: 3, boneB: 4, weightB: 0.85, topPinch: 0.10 },
+    ];
 
-  const torsoMesh = buildLoftedSkinnedMesh(torsoSections, isRealistic ? 12 : 8, bodyMat, flat);
-  torsoMesh.add(bPelvis);
-  torsoMesh.bind(skeleton);
-  rig.add(torsoMesh);
+    const torsoMesh = buildLoftedSkinnedMesh(torsoSections, isRealistic ? 12 : 8, bodyMat, flat);
+    torsoMesh.add(bPelvis);
+    torsoMesh.bind(skeleton);
+    rig.add(torsoMesh);
 
-  // ==========================================
-  // 3. 尾巴蒙皮网格
-  // ==========================================
-  const tailSections = [
-    { z: -0.60, y: 0.88, rx: 0.06, ry: 0.06, boneA: 0, boneB: 5, weightB: 0.6 },
-    { z: -0.78, y: 0.85, rx: 0.095, ry: 0.10, boneA: 5, boneB: 6, weightB: 0.35 },
-    { z: -0.98, y: 0.79, rx: 0.11, ry: 0.115, boneA: 6, boneB: 7, weightB: 0.45 },
-    { z: -1.18, y: 0.73, rx: 0.08, ry: 0.085, boneA: 7, boneB: 8, weightB: 0.55 },
-    { z: -1.36, y: 0.69, rx: 0.025, ry: 0.025, boneA: 8, boneB: 8, weightB: 1.0 },
-  ];
-  const tailMesh = buildLoftedSkinnedMesh(tailSections, isRealistic ? 10 : 6, maneMat, flat);
-  tailMesh.bind(skeleton);
-  rig.add(tailMesh);
+    // ==========================================
+    // 3. 尾巴蒙皮网格
+    // ==========================================
+    const tailSections = [
+      { z: -0.60, y: 0.88, rx: 0.06, ry: 0.06, boneA: 0, boneB: 5, weightB: 0.6 },
+      { z: -0.78, y: 0.85, rx: 0.095, ry: 0.10, boneA: 5, boneB: 6, weightB: 0.35 },
+      { z: -0.98, y: 0.79, rx: 0.11, ry: 0.115, boneA: 6, boneB: 7, weightB: 0.45 },
+      { z: -1.18, y: 0.73, rx: 0.08, ry: 0.085, boneA: 7, boneB: 8, weightB: 0.55 },
+      { z: -1.36, y: 0.69, rx: 0.025, ry: 0.025, boneA: 8, boneB: 8, weightB: 1.0 },
+    ];
+    const tailMesh = buildLoftedSkinnedMesh(tailSections, isRealistic ? 10 : 6, maneMat, flat);
+    tailMesh.bind(skeleton);
+    rig.add(tailMesh);
 
-  // ==========================================
-  // 4. 颈毛鬃刺（挂在 bChest / bNeck 上，增强狼的凶悍轮廓）
-  // ==========================================
-  const ruffGroup = new THREE.Group();
-  const ruffSpikes = [
-    [0, 0.25, 0.06, 0.14, 0.32, 0.14, -0.55, 0, 0],
-    [-0.16, 0.17, 0.08, 0.12, 0.28, 0.12, -0.4, 0, 0.55],
-    [0.16, 0.17, 0.08, 0.12, 0.28, 0.12, -0.4, 0, -0.55],
-    [-0.19, 0.02, 0.12, 0.11, 0.26, 0.11, -0.3, 0, 1.0],
-    [0.19, 0.02, 0.12, 0.11, 0.26, 0.11, -0.3, 0, -1.0],
-    [0, 0.22, -0.10, 0.13, 0.28, 0.13, -0.75, 0, 0],
-  ];
-  for (const [x, y, z, sx, sy, sz, rx, ry, rz] of ruffSpikes) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, flat ? 5 : 8), maneMat);
-    cone.position.set(x, y, z);
-    cone.scale.set(sx, sy, sz);
-    cone.rotation.set(rx, ry, rz);
-    cone.castShadow = true;
-    ruffGroup.add(cone);
+    // ==========================================
+    // 4. 颈毛鬃刺（挂在 bChest / bNeck 上，增强狼的凶悍轮廓）
+    // ==========================================
+    const ruffGroup = new THREE.Group();
+    const ruffSpikes = [
+      [0, 0.25, 0.06, 0.14, 0.32, 0.14, -0.55, 0, 0],
+      [-0.16, 0.17, 0.08, 0.12, 0.28, 0.12, -0.4, 0, 0.55],
+      [0.16, 0.17, 0.08, 0.12, 0.28, 0.12, -0.4, 0, -0.55],
+      [-0.19, 0.02, 0.12, 0.11, 0.26, 0.11, -0.3, 0, 1.0],
+      [0.19, 0.02, 0.12, 0.11, 0.26, 0.11, -0.3, 0, -1.0],
+      [0, 0.22, -0.10, 0.13, 0.28, 0.13, -0.75, 0, 0],
+    ];
+    for (const [x, y, z, sx, sy, sz, rx, ry, rz] of ruffSpikes) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, flat ? 5 : 8), maneMat);
+      cone.position.set(x, y, z);
+      cone.scale.set(sx, sy, sz);
+      cone.rotation.set(rx, ry, rz);
+      cone.castShadow = true;
+      ruffGroup.add(cone);
+    }
+    bChest.add(ruffGroup);
   }
-  bChest.add(ruffGroup);
 
   // ==========================================
   // 5. 狼头（挂在 bHead 上：颅骨、吻部、可张合下颌、尖耳、发光眼）
@@ -325,77 +333,81 @@ export function createProceduralWolf(options = {}) {
   const headGroup = new THREE.Group();
   bHead.add(headGroup);
 
-  // 颅骨
-  const craniumGeo = new THREE.DodecahedronGeometry(0.18, isRealistic ? 1 : 0);
-  craniumGeo.scale(0.92, 0.88, 1.18);
-  if (flat) headGroup.scale.set(1.27,1.19,1.05);
-  const cranium = new THREE.Mesh(craniumGeo, bodyMat);
-  cranium.position.set(0, 0.03, 0.06);
-  cranium.castShadow = true;
-  headGroup.add(cranium);
+  if (!isCommon) {
+    // 颅骨
+    const craniumGeo = new THREE.DodecahedronGeometry(0.18, isRealistic ? 1 : 0);
+    craniumGeo.scale(0.92, 0.88, 1.18);
+    if (flat) headGroup.scale.set(1.27,1.19,1.05);
+    const cranium = new THREE.Mesh(craniumGeo, bodyMat);
+    cranium.position.set(0, 0.03, 0.06);
+    cranium.castShadow = true;
+    headGroup.add(cranium);
 
-  // 上吻部
-  const snoutGeo = new THREE.CylinderGeometry(0.06, 0.12, 0.30, flat ? 6 : 10);
-  snoutGeo.rotateX(Math.PI / 2);
-  snoutGeo.scale(0.95, 0.78, 1);
-  const snout = new THREE.Mesh(snoutGeo, bodyMat);
-  snout.position.set(0, -0.01, 0.27);
-  snout.castShadow = true;
-  headGroup.add(snout);
+    // 上吻部
+    const snoutGeo = new THREE.CylinderGeometry(0.06, 0.12, 0.30, flat ? 6 : 10);
+    snoutGeo.rotateX(Math.PI / 2);
+    snoutGeo.scale(0.95, 0.78, 1);
+    const snout = new THREE.Mesh(snoutGeo, bodyMat);
+    snout.position.set(0, -0.01, 0.27);
+    snout.castShadow = true;
+    headGroup.add(snout);
 
-  if (flat) {
-    const ruff=batch(headGroup,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
-    const edge=isElite ? 0xbb4d38 : 0x4073a1;
-    const fur=isElite ? 0x793142 : 0x273e60;
-    for(const s of [-1,1]) {
-      const brow=[s*.052,.114,.189], temple=[s*.169,.144,.121];
-      const cheek=[s*.161,.013,.127], chin=[s*.057,-.065,.228];
-      ruff.face(edge,brow,temple,[s*.182,.164,.031],[s*.043,.157,.102]);
-      ruff.face(fur,temple,cheek,[s*.262,-.039,-.02]);
-      ruff.face(edge,cheek,chin,[s*.213,-.142,.021]);
-      ruff.face(fur,[s*.14,.05,.164],cheek,chin);
-      ruff.face(fur,chin,[s*.05,.022,.364],[s*.14,.05,.164]);
-    }
-    if (isKing) {
-      // A crown of amethyst and a pale blaze distinguish the king at range.
-      const crown=batch(headGroup,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
-      for (const s of [-1,1]) {
-        crown.face(0x963765,[0,.133,.198],[s*.11,.246,.12],[s*.157,.129,.119]);
-        crown.face(0xe59696,[0,.114,.205],[s*.048,.181,.189],[0,.255,.168]);
-        for (let j=0;j<3;j++) {
-          const x=s*(.148+.038*j),y=.15-j*.07;
-          const tip=[s*(.278+j*.061),y+.28-j*.076,-.11];
-          crown.face(0x631e47,[x,y,.08],tip,[x+s*.068,y-.113,.038]);
-          crown.face(0xf37581,[x,y,.08],tip,[x+s*.035,y-.018,.081]);
-        }
+    if (flat) {
+      const ruff=batch(headGroup,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
+      const edge=isElite ? 0xbb4d38 : 0x4073a1;
+      const fur=isElite ? 0x793142 : 0x273e60;
+      for(const s of [-1,1]) {
+        const brow=[s*.052,.114,.189], temple=[s*.169,.144,.121];
+        const cheek=[s*.161,.013,.127], chin=[s*.057,-.065,.228];
+        ruff.face(edge,brow,temple,[s*.182,.164,.031],[s*.043,.157,.102]);
+        ruff.face(fur,temple,cheek,[s*.262,-.039,-.02]);
+        ruff.face(edge,cheek,chin,[s*.213,-.142,.021]);
+        ruff.face(fur,[s*.14,.05,.164],cheek,chin);
+        ruff.face(fur,chin,[s*.05,.022,.364],[s*.14,.05,.164]);
       }
-      crown.finish();
+      if (isKing) {
+        // A crown of amethyst and a pale blaze distinguish the king at range.
+        const crown=batch(headGroup,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
+        for (const s of [-1,1]) {
+          crown.face(0x963765,[0,.133,.198],[s*.11,.246,.12],[s*.157,.129,.119]);
+          crown.face(0xe59696,[0,.114,.205],[s*.048,.181,.189],[0,.255,.168]);
+          for (let j=0;j<3;j++) {
+            const x=s*(.148+.038*j),y=.15-j*.07;
+            const tip=[s*(.278+j*.061),y+.28-j*.076,-.11];
+            crown.face(0x631e47,[x,y,.08],tip,[x+s*.068,y-.113,.038]);
+            crown.face(0xf37581,[x,y,.08],tip,[x+s*.035,y-.018,.081]);
+          }
+        }
+        crown.finish();
+      }
+      ruff.finish();
     }
-    ruff.finish();
-  }
 
-  // 鼻尖
-  const nose = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), accentMat);
-  nose.position.set(0, 0.005, 0.425);
-  headGroup.add(nose);
+    // 鼻尖
+    const nose = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), accentMat);
+    nose.position.set(0, 0.005, 0.425);
+    headGroup.add(nose);
+  }
 
   // 可张合下颌
   const jawPivot = new THREE.Group();
   jawPivot.position.set(0, -0.055, 0.12);
   headGroup.add(jawPivot);
 
-  const jawGeo = new THREE.BoxGeometry(0.11, 0.055, 0.26);
-  const jaw = new THREE.Mesh(jawGeo, accentMat);
-  jaw.position.set(0, -0.02, 0.13);
-  jawPivot.add(jaw);
+  if (!isCommon) {
+    const jawGeo = new THREE.BoxGeometry(0.11, 0.055, 0.26);
+    const jaw = new THREE.Mesh(jawGeo, accentMat);
+    jaw.position.set(0, -0.02, 0.13);
+    jawPivot.add(jaw);
 
-  // 獠牙（2 颗微亮犬齿）
-  const fangMat = new THREE.MeshStandardMaterial({ color: 0xeaf6ff, roughness: 0.25 });
-  for (const side of [-1, 1]) {
-    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.055, 4), fangMat);
-    fang.position.set(side * 0.045, -0.045, 0.34);
-    fang.rotation.x = Math.PI;
-    headGroup.add(fang);
+    // 獠牙（2 颗微亮犬齿）
+    const fangMat = new THREE.MeshStandardMaterial({ color: 0xeaf6ff, roughness: 0.25 });
+    for (const side of [-1, 1]) {
+      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.055, 4), fangMat);
+      fang.position.set(side * 0.045, -0.045, 0.34);
+      fang.rotation.x = Math.PI;
+      headGroup.add(fang);
+    }
   }
 
   // 尖耳（带耳朵独立微动）
@@ -410,15 +422,14 @@ export function createProceduralWolf(options = {}) {
     const ear = new THREE.Mesh(earGeo, maneMat);
     ear.position.set(0, 0.09, 0);
     ear.castShadow = true;
-    earPivot.add(ear);
+    if (!isCommon) earPivot.add(ear);
 
     headGroup.add(earPivot);
     ears.push(earPivot);
   }
 
   // 发光双眸
-  const eyes = [];
-  for (const side of [-1, 1]) {
+  if (!isCommon) for (const side of [-1, 1]) {
     const eyeGeo = new THREE.OctahedronGeometry(0.032, 0);
     eyeGeo.scale(flat ? 1.46 : 1.1, .64, .8);
     const eye = new THREE.Mesh(eyeGeo, eyeMat);
@@ -426,7 +437,6 @@ export function createProceduralWolf(options = {}) {
     eye.rotation.y = side * 0.32;
     eye.rotation.z = side * .32;
     headGroup.add(eye);
-    eyes.push(eye);
   }
 
   // 暗影风格的额前眼部微弱点光源（预览开启；多狼同屏可关闭以节省着色器开销）
@@ -454,7 +464,7 @@ export function createProceduralWolf(options = {}) {
     upperGeo.translate(0, -upperLen / 2, 0);
     const upper = new THREE.Mesh(upperGeo, bodyMat);
     upper.castShadow = true;
-    hip.add(upper);
+    if (!isCommon) hip.add(upper);
 
     const knee = new THREE.Group();
     knee.position.set(0, -upperLen, 0);
@@ -465,14 +475,14 @@ export function createProceduralWolf(options = {}) {
     lowerGeo.translate(0, -lowerLen / 2, 0);
     const lower = new THREE.Mesh(lowerGeo, maneMat);
     lower.castShadow = true;
-    knee.add(lower);
+    if (!isCommon) knee.add(lower);
 
     const pawGeo = new THREE.BoxGeometry(0.085, 0.055, 0.14);
     if (flat) pawGeo.scale(1.42,1.52,1.33);
     const paw = new THREE.Mesh(pawGeo, accentMat);
     paw.position.set(0, -lowerLen, 0.035);
     paw.castShadow = true;
-    knee.add(paw);
+    if (!isCommon) knee.add(paw);
 
     if (isFront) {
       hip.position.set(side * 0.19, -0.05, 0.02);
@@ -491,6 +501,7 @@ export function createProceduralWolf(options = {}) {
     bl: createLimb(false, -1),
     br: createLimb(false, 1),
   };
+  if (isCommon) dressShadowWolf({ rig, skeleton, head: headGroup, jaw: jawPivot, ears, limbs: Object.values(limbs) }, bodyMat, eyeMat);
 
   // ==========================================
   // 7. 暗影拖尾粒子（仅暗影风格激活）
@@ -762,6 +773,7 @@ export function createProceduralWolf(options = {}) {
       }
       fractureMesh=seams.finish();
       fractureMesh.castShadow=false;
+      if(isCommon) fractureMesh.scale.set(1.5,1.35,1.2);
     },
     attachNode: bChest,
     scaleFactor: isElite ? 1.22 : 1.0,

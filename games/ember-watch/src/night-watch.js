@@ -171,7 +171,7 @@ function shapesOf(look) {
   const charm=batch(bench);
   look.charm(charm.face);
   return look.shapes={
-    body:look.costume?shape(look.costume):shape(buildBody,buildScarf),
+    body:look.costume?shape(look.costume):shape(look.coat??buildBody,buildScarf),
     head:shape(look.hood??buildHood,buildFace), eyes:shape(buildEyes), sleeve:shape(buildSleeve),
     charm:keep(charm.finish().geometry),
   };
@@ -188,6 +188,7 @@ function takeCloth() {
   cloth.material.dispose=()=>{if(!cloth.spare){cloth.spare=true;spareCloth.push(cloth);}};
   return cloth;
 }
+const MOODS={cheer:1.5,startle:2.4};
 const glowMat=keep(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
 
 /*
@@ -229,8 +230,33 @@ export function createNightWatch(look,weapon) {
   }
   const glow=weapon?.getObjectByName(hold.glow), at=new THREE.Vector3();
   const loose=hold.loose?weapon?.getObjectByName(hold.loose):weapon, size=loose?.scale.x;
-  let swing=0;
-  return {root,triggerThrow(){swing=1;},useLeftHand(){torso.scale.x*=-1;},update(dt,now){
+  const headAt=head.position.y;
+  let swing=0, mood=null, age=0;
+  const feel=name=>()=>{mood=name;age=0;torso.position.set(0,0,0);head.position.y=headAt;eyes.scale.x=1;};
+  // Cheer: two hops with the weapon waved overhead. Startle: a jolt, then frozen and staring up.
+  function act(dt) {
+    age+=dt;
+    if(age>=MOODS[mood]) {mood=null;torso.position.set(0,0,0);head.position.y=headAt;eyes.scale.x=1;return;}
+    if(mood==='cheer') {
+      const beat=age/.46, k=beat%1, up=beat<3?Math.sin(k*Math.PI):0, land=beat<3?Math.max(0,1-k*6)+Math.max(0,k*6-5):0;
+      torso.position.y=.27*up;
+      torso.scale.y*=1+.1*up-.13*land;
+      torso.rotation.z+=.11*Math.sin(beat*Math.PI);
+      head.rotation.x-=.16*up;head.rotation.z+=.16*Math.sin(beat*Math.PI);
+      arm.rotation.x+=.14*up;arm.rotation.z=.34*Math.sin(age*15)*smooth(0,.15,age)*(1-smooth(1.2,MOODS.cheer,age));
+      return;
+    }
+    const jolt=Math.sin(Math.min(1,age/.24)*Math.PI), stare=smooth(.12,.4,age)*(1-smooth(MOODS.startle-.35,MOODS.startle,age));
+    torso.position.y=.15*jolt;
+    torso.scale.y*=1+.09*jolt-.05*stare;
+    torso.position.x=.007*stare*Math.sin(age*58);
+    torso.rotation.set(.13*stare,0,0);
+    head.position.y=headAt+.085*stare;
+    head.rotation.set(-.4*stare-.1*jolt,0,.012*stare*Math.sin(age*47));
+    arm.rotation.x=.24*stare;
+    eyes.scale.set(1+.16*stare,1+.2*stare,1);
+  }
+  return {root,triggerThrow(){swing=1;},cheer:feel('cheer'),startle:feel('startle'),useLeftHand(){torso.scale.x*=-1;},update(dt,now){
     const t=now+phase;
     uniforms.clothTime.value=t;
     swing=Math.max(0,swing-dt*3.2);
@@ -244,7 +270,9 @@ export function createNightWatch(look,weapon) {
     const blink=t%3.9;
     eyes.scale.y=blink<.14?Math.max(.08,Math.abs(blink-.07)/.07):1;
     arm.rotation.x=.03*Math.sin(t*2.3)-1.15*follow;
+    arm.rotation.z=0;
     look.pose?.(torso,head,arm,follow,late);
+    if(mood) act(dt);
     const held=Math.max(0,1-swing/.35);
     if(loose) {
       loose.visible=swing<.35;
