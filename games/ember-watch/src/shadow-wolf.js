@@ -4,7 +4,7 @@ import { batch } from './facets.js';
 // The common wolf: charcoal body, layers of blue-violet fur, a pale chest mark and tail tip.
 // Fitted to the skeleton in wolf.js. Coordinates below are the rest pose, +Z forward.
 const coal=[0x5f638c,0x50547c,0x43466a], ear=0x2f3258;
-const fur=[0xb4a8fa,0x9a90f0,0x8078d8,0x6a62bc], pale=[0xc8f0ff,0x98d6fb], nose=0x14152a, gum=0x7c2747, tongue=0xc4506c, fang=0xf2f8ff;
+const fur=[0x8e91ce,0x767ab8,0x6066a3,0x51558d], pale=[0xa8d4ef,0x81aed7], nose=0x14152a, gum=0x7c2747, tongue=0xc4506c, fang=0xf2f8ff;
 const mirror=([x,y,z],s)=>[s*x,y,z];
 
 // How far along the bone chain a point follows: 0 pelvis, 1 spine, 2 chest, 3 neck, 4 head, 5-8 tail.
@@ -19,7 +19,7 @@ const TAIL=[[-1.4,8],[-1.18,7.55],[-.98,6.45],[-.78,5.35],[-.66,5]];
 function skinned(material,skeleton,build) {
   const bones=[], weights=[];
   let hold=null;
-  const {face,finish}=batch(new THREE.Group(),material,new Map(pale.map(tone=>[tone,1.9])));
+  const {face,finish}=batch(new THREE.Group(),material,new Map(pale.map(tone=>[tone,1.22])));
   const pull=([,,z])=>{
     const f=hold??follow(BODY,z), i=Math.min(Math.floor(f),skeleton.bones.length-1), k=f-i;
     bones.push(i,Math.min(i+1,skeleton.bones.length-1),0,0);weights.push(1-k,k,0,0);
@@ -48,7 +48,7 @@ function lock(face,root,tip,wide,out,[light,dark,under=dark]) {
 
 function buildBody(part) {
   // z, y, half width, half height
-  const rows=[[-.72,.9,.05,.06],[-.62,.89,.18,.17],[-.44,.88,.215,.2],[-.2,.88,.185,.17],[.05,.88,.215,.215],[.28,.89,.265,.275],[.5,.91,.27,.29],[.68,.99,.215,.25],[.84,1.08,.17,.2],[.98,1.14,.13,.15]];
+  const rows=[[-.72,.9,.05,.06],[-.62,.89,.18,.17],[-.44,.91,.19,.175],[-.2,.925,.165,.14],[.05,.91,.196,.185],[.28,.89,.265,.275],[.5,.91,.27,.29],[.68,.99,.215,.25],[.84,1.08,.17,.2],[.98,1.14,.13,.15]];
   const ring=([z,y,w,h])=>Array.from({length:8},(_,i)=>{
     const a=(i+.5)*Math.PI/4, x=Math.cos(a), v=Math.sin(a);
     return [w*x*(v>0?.9:1),y+h*v*(v<0?.95:1),z];
@@ -63,17 +63,17 @@ function buildBody(part) {
     }
   });
   const around=(a,r,y,z,squash=1)=>[r*Math.sin(a),y+r*squash*Math.cos(a),z];
-  // Three overlapping rows of fur, each wider than the neck in front of it. Angle 0 is the spine.
+  // Overlapping rows of fur, each wider than the neck in front of it. Angle 0 is the spine.
   const row=(bone,angles,from,to,wide)=>part(bone,face=>{
     for(const deg of angles) {
       const a=deg*Math.PI/180, low=Math.abs(deg)>75;
-      lock(face,around(a,...from),around(a*1.03,to[0]*(low?.94:1),to[1],to[2]+(low?.12:0)),wide,[Math.sin(a),Math.cos(a),.25],
+      lock(face,around(a,...from),around((a===0?0:a*1.2),to[0]*(low?.94:1),to[1]-(Math.abs(deg)<55?.09:.035),to[2]+(low?.12:-.06)),wide,[Math.sin(a),Math.cos(a),.25],
         low?[fur[2],fur[3]]:deg<=0?[fur[0],fur[1]]:[fur[1],fur[2]]);
     }
   });
-  row(1.35,[-38,38,0],[.2,.93,.16],[.3,.9,-.5],.22);
-  row(1.9,[-122,122,-80,80,-40,40,0],[.24,.93,.44],[.54,.9,-.06],.25);
-  row(2.7,[-134,134,-88,88,-46,46,0],[.2,1.02,.68],[.52,1.0,.22],.235);
+
+  row(1.9,[-110,110,-60,60,0],[.24,.93,.52],[.36,.9,.1],.145);
+  row(2.7,[-125,125,-83,83,-42,42,0],[.2,1.02,.71],[.425,1.0,.29],.155);
   // The pale mark points down between the forelegs.
   part(2.2,face=>{
     const deep=[0,.79,.865], low=[0,.6,.7], neck=[0,1.0,.86];
@@ -99,17 +99,17 @@ function buildBody(part) {
     }
   });
   const shade=deg=>Math.abs(deg)>100?[fur[3],fur[3]]:deg<0?[fur[0],fur[1]]:[fur[1],fur[2]];
-  spray(-1.2,.75,.05,.54,.1,.17,[0,90,180,-90],deg=>deg===180?[pale[1],pale[1]]:pale);
-  spray(-.94,.84,.09,.5,.1,.2,[180,120,-120,60,-60,0],shade);
-  spray(-.68,.91,.06,.46,.07,.16,[120,-120,50,-50],shade);
+  spray(-1.24,.75,.05,.34,.13,.095,[0,90,180,-90],deg=>deg===180?[pale[1],pale[1]]:pale);
+  spray(-1.03,.81,.08,.35,.13,.12,[120,-120,0],shade);
+
 }
 
 function buildHead(face) {
   for(const s of [-1,1]) {
     const p=(x,y,z)=>mirror([x,y,z],s), lit=s<0?0:1;
-    const bridge=[0,.1,.3], snout=[0,.005,.45], side=p(.078,-.03,.435), lip=p(.076,-.1,.4), chin=[0,-.103,.42];
+    const bridge=[0,.115,.3], snout=[0,.025,.47], side=p(.078,-.03,.435), lip=p(.076,-.1,.4), chin=[0,-.103,.42];
     const inner=p(.066,.085,.285), outer=p(.235,.18,.13), cheek=p(.165,-.04,.27), wing=p(.33,.03,.02), jaw=p(.19,-.15,.12);
-    const brow=p(.215,.27,.07), crest=p(.105,.335,.06), top=[0,.4,.02], fore=[0,.27,.2], back=p(.18,.3,-.17), low=p(.2,-.13,-.16), rear=[0,.34,-.2];
+    const brow=p(.215,.27,.07), crest=p(.105,.335,.06), top=[0,.4,.02], fore=[0,.23,.2], back=p(.18,.3,-.17), low=p(.2,-.13,-.16), rear=[0,.34,-.2];
     face(coal[0],bridge,snout,side,inner);
     face(coal[1],inner,side,cheek);face(coal[1],side,lip,cheek);face(coal[2],lip,jaw,cheek);
     face(coal[2],chin,snout,side,lip);
@@ -145,10 +145,10 @@ function buildJaw(face) {
 }
 
 function buildEar(face,s) {
-  const a=[-.085,0,.045],b=[.085,0,.045],c=[.05,0,-.07],d=[-.05,0,-.07],tip=[s*.03,.36,-.045];
+  const a=[-.087,0,.045],b=[.087,0,.045],c=[.05,0,-.07],d=[-.05,0,-.07],tip=[s*.038,.285,-.055];
   const inset=k=>[k[0]*.6,.05,k[2]+.008];
   face(coal[0],a,b,tip);face(coal[1],b,c,tip);face(coal[2],c,d,tip);face(coal[1],d,a,tip);
-  face(ear,inset(a),inset(b),[s*.022,.27,-.012]);
+  face(ear,inset(a),inset(b),[s*.027,.215,-.018]);
 }
 
 const hoop=(y,w,front,rear)=>[[-w*.55,y,front],[w*.55,y,front],[w,y,(front+rear)/2],[w*.55,y,rear],[-w*.55,y,rear],[-w,y,(front+rear)/2]];
@@ -206,15 +206,15 @@ export function dressShadowWolf({rig,skeleton,head,jaw,ears,limbs},paint,eyePain
   }
   const wear=(parent,shape,material=paint)=>{
     const mesh=new THREE.Mesh(shape,material);
-    mesh.castShadow=mesh.receiveShadow=material===paint;
+    mesh.castShadow=material===paint;
     parent.add(mesh);
     return mesh;
   };
   const body=new THREE.SkinnedMesh(shapes.body,paint);
-  body.castShadow=body.receiveShadow=true;
+  body.castShadow=true;
   body.add(skeleton.bones[0]);body.bind(skeleton);rig.add(body);
   wear(head,shapes.head);wear(head,shapes.eyes,eyePaint);
-  head.scale.setScalar(1.14);
+  head.scale.set(.91,.94,1.05);
   jaw.position.set(0,-.103,.14);wear(jaw,shapes.jaw);
   ears.forEach((pivot,i)=>{
     pivot.position.set((i?1:-1)*.15,.285,-.01);
