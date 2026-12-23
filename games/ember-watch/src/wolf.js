@@ -551,15 +551,15 @@ export function createProceduralWolf(options = {}) {
 
       // 犬科不对称飞奔步态（左前/右前错相，后肢协同蹬地）
       const flP = phase;
-      const frP = phase + 0.85;
-      const blP = phase + Math.PI + 0.2;
-      const brP = phase + Math.PI + 1.05;
+      const frP = phase + (isCommon ? 1.07 : 0.85);
+      const blP = phase + Math.PI + (isCommon ? 0.48 : 0.2);
+      const brP = phase + Math.PI + (isCommon ? 1.48 : 1.05);
 
       limbs.fl.hip.rotation.x = Math.sin(flP) * 0.85 - 0.1;
-      limbs.fl.knee.rotation.x = Math.max(0, -Math.cos(flP)) * 1.15;
+      limbs.fl.knee.rotation.x = Math.max(0, -Math.cos(flP)) * (isCommon ? 0.92 : 1.15);
 
       limbs.fr.hip.rotation.x = Math.sin(frP) * 0.85 - 0.1;
-      limbs.fr.knee.rotation.x = Math.max(0, -Math.cos(frP)) * 1.15;
+      limbs.fr.knee.rotation.x = Math.max(0, -Math.cos(frP)) * (isCommon ? 0.92 : 1.15);
 
       limbs.bl.hip.rotation.x = Math.sin(blP) * 0.9 + 0.15;
       limbs.bl.knee.rotation.x = -Math.max(0, Math.cos(blP)) * 1.05;
