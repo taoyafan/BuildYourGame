@@ -4,7 +4,7 @@ import { batch } from './facets.js';
 // The common wolf: charcoal body, layers of blue-violet fur, a pale chest mark and tail tip.
 // Fitted to the skeleton in wolf.js. Coordinates below are the rest pose, +Z forward.
 const coal=[0x5f638c,0x50547c,0x43466a], ear=0x2f3258;
-const fur=[0x8e91ce,0x767ab8,0x6066a3,0x51558d], pale=[0xa8d4ef,0x81aed7], nose=0x14152a, gum=0x7c2747, tongue=0xc4506c, fang=0xf2f8ff;
+const fur=[0x9494d9,0x7b7cc5,0x6468ad,0x53578f], pale=[0xa8d4ef,0x81aed7], nose=0x14152a, gum=0x7c2747, tongue=0xc4506c, fang=0xf2f8ff;
 const mirror=([x,y,z],s)=>[s*x,y,z];
 
 // How far along the bone chain a point follows: 0 pelvis, 1 spine, 2 chest, 3 neck, 4 head, 5-8 tail.
@@ -36,17 +36,30 @@ function skinned(material,skeleton,build) {
   return geometry;
 }
 
-// A folded leaf of fur from root to tip, creased along the middle.
+// A curved, closed lock with an elliptical root and tapered end.
 function lock(face,root,tip,wide,out,[light,dark,under=dark]) {
-  const r=new THREE.Vector3(...root), t=new THREE.Vector3(...tip), n=new THREE.Vector3(...out).normalize();
-  const run=t.clone().sub(r), side=run.clone().cross(n).normalize();
-  const at=(k,w,h)=>r.clone().addScaledVector(run,k).addScaledVector(side,w).addScaledVector(n,h).toArray();
-  const ridge=at(.52,0,wide*.34), a=at(.46,-wide,-.03), b=at(.46,wide,-.03), top=at(0,0,wide*.20), al=at(0,-wide*.62,0), bl=at(0,wide*.62,0);
-  face(light,top,al,a,ridge);face(dark,top,ridge,b,bl);
-  const seam=at(.78,0,wide*.16);
-  const edgeA=at(.72,-wide*.46,0), edgeB=at(.72,wide*.46,0);
-  face(light,ridge,a,edgeA,seam);face(dark,seam,edgeA,tip);
-  face(dark,ridge,seam,edgeB,b);face(under,seam,tip,edgeB);
+  const r=new THREE.Vector3(...root), run=new THREE.Vector3(...tip).sub(r);
+  const tangent=run.clone().normalize();
+  const up=new THREE.Vector3(...out).addScaledVector(tangent,-tangent.dot(new THREE.Vector3(...out))).normalize();
+  const side=up.clone().cross(tangent).normalize();
+  const specs=[[0,.52,.26,-.01],[.34,.89,.36,.10],[.70,.58,.22,.055]];
+  const ring=([t,w,h,c])=>Array.from({length:5},(_,i)=>{
+    const a=i*Math.PI*2/5;
+    return r.clone().addScaledVector(run,t)
+      .addScaledVector(side,wide*w*Math.cos(a))
+      .addScaledVector(up,wide*(c+h*Math.sin(a))).toArray();
+  });
+  const rows=specs.map(ring), tones=[light,light,dark,under,dark];
+  rows.forEach((start,i)=>{
+    const end=rows[i+1];
+    for(let j=0;j<5;j++){
+      const k=(j+1)%5;
+      if(end) face(tones[j],start[j],start[k],end[k],end[j]);
+      else face(tones[j],start[j],start[k],tip);
+    }
+  });
+  const base=rows[0];
+  for(let i=1;i<base.length-1;i++) face(under,base[0],base[i+1],base[i]);
 }
 
 function buildBody(part) {
@@ -70,14 +83,14 @@ function buildBody(part) {
   const row=(bone,angles,from,to,wide)=>part(bone,face=>{
     for(const deg of angles) {
       const a=deg*Math.PI/180, low=Math.abs(deg)>75;
-      lock(face,around(a,...from),around((a===0?0:a*1.2),to[0]*(low?.94:1),to[1]-(Math.abs(deg)<55?.09:.035),to[2]+(low?.12:-.06)),wide,[Math.sin(a),Math.cos(a),.25],
+      lock(face,around(a,...from),around((a===0?0:a*1.18),to[0]*(low?.92:1),to[1]-(Math.abs(deg)<55?.07:.085),to[2]+(low?.04:-.065)),wide,[Math.sin(a),Math.cos(a),.25],
         low?[fur[2],fur[3]]:deg<=0?[fur[0],fur[1]]:[fur[1],fur[2]]);
     }
   });
 
-  row(1.9,[-110,110,-60,60,0],[.24,.93,.52],[.38,.9,.11],.137);
-  row(2.7,[-125,125,-83,83,-42,42,0],[.2,1.02,.71],[.435,1.0,.29],.14);
-  row(2.38,[-105,105,-66,66,-25,25],[.21,1.0,.65],[.395,.93,.19],.10);
+  row(1.9,[-123,123,-71,71,-29,29,0],[.24,.93,.52],[.393,.93,.025],.152);
+  row(2.7,[-129,129,-87,87,-44,44,0],[.20,1.04,.73],[.45,1.05,.27],.148);
+
   // The pale mark points down between the forelegs.
   part(2.2,face=>{
     const deep=[0,.79,.865], low=[0,.6,.7], neck=[0,1.0,.86];
@@ -111,8 +124,8 @@ function buildBody(part) {
 function buildHead(face) {
   for(const s of [-1,1]) {
     const p=(x,y,z)=>mirror([x,y,z],s), lit=s<0?0:1;
-    const bridge=[0,.115,.3], snout=[0,.025,.47], side=p(.078,-.03,.435), lip=p(.076,-.1,.4), chin=[0,-.103,.42];
-    const inner=p(.066,.085,.285), outer=p(.235,.18,.13), cheek=p(.165,-.04,.27), wing=p(.33,.03,.02), jaw=p(.19,-.15,.12);
+    const bridge=[0,.115,.3], snout=[0,.025,.47], side=p(.092,-.022,.446), lip=p(.090,-.105,.425), chin=[0,-.103,.42];
+    const inner=p(.066,.085,.285), outer=p(.235,.18,.13), cheek=p(.184,-.025,.27), wing=p(.30,.04,.025), jaw=p(.193,-.165,.13);
     const brow=p(.215,.27,.07), crest=p(.105,.335,.06), top=[0,.4,.02], fore=[0,.23,.2], back=p(.18,.3,-.17), low=p(.2,-.13,-.16), rear=[0,.34,-.2];
     face(coal[0],bridge,snout,side,inner);
     face(coal[1],inner,side,cheek);face(coal[1],side,lip,cheek);face(coal[2],lip,jaw,cheek);
@@ -133,7 +146,7 @@ function buildHead(face) {
     lock(face,p(.21,.02,.07),p(.41,-.1,-.13),.1,[s*.6,0,1],[fur[1+lit],fur[3]]);
     lock(face,p(.2,.17,.02),p(.4,.17,-.17),.09,[s*.5,.4,1],[fur[lit],fur[2]]);
   }
-  const a=[-.052,.012,.438], b=[.052,.012,.438], tip=[0,-.015,.5], under=[0,-.062,.45];
+  const a=[-.056,.018,.448], b=[.056,.018,.448], tip=[0,-.014,.498], under=[0,-.065,.462];
   face(nose,a,b,tip);face(nose,a,tip,under);face(nose,b,under,tip);
 }
 
@@ -175,8 +188,8 @@ function buildLeg(front) {
   };
   return [
     geometry(face=>column(face,front
-      ?[hoop(.14,.09,.12,-.14),hoop(-.05,.125,.155,-.155),hoop(-.24,.105,.12,-.115),hoop(-.45,.082,.08,-.09)]
-      :[hoop(.12,.09,.12,-.16),hoop(-.06,.135,.19,-.19),hoop(-.25,.115,.15,-.15),hoop(-.47,.08,.075,-.085)],!front)),
+      ?[hoop(.14,.09,.12,-.14),hoop(-.05,.148,.163,-.155),hoop(-.24,.118,.126,-.12),hoop(-.45,.082,.08,-.09)]
+      :[hoop(.12,.09,.12,-.16),hoop(-.06,.15,.20,-.20),hoop(-.25,.128,.154,-.15),hoop(-.47,.08,.075,-.085)],!front)),
     geometry(face=>{
       const foot=front?-.44:-.46;
       column(face,[hoop(.03,.078,.08,-.085),hoop(-.16,.074,.068,-.078),hoop(foot+.09,.081,.07,-.07)],!front);
