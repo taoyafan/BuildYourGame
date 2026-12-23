@@ -43,7 +43,10 @@ function lock(face,root,tip,wide,out,[light,dark,under=dark]) {
   const at=(k,w,h)=>r.clone().addScaledVector(run,k).addScaledVector(side,w).addScaledVector(n,h).toArray();
   const ridge=at(.52,0,wide*.34), a=at(.46,-wide,-.03), b=at(.46,wide,-.03), top=at(0,0,wide*.20), al=at(0,-wide*.62,0), bl=at(0,wide*.62,0);
   face(light,top,al,a,ridge);face(dark,top,ridge,b,bl);
-  face(light,ridge,a,tip);face(under,ridge,tip,b);
+  const seam=at(.78,0,wide*.16);
+  const edgeA=at(.72,-wide*.46,0), edgeB=at(.72,wide*.46,0);
+  face(light,ridge,a,edgeA,seam);face(dark,seam,edgeA,tip);
+  face(dark,ridge,seam,edgeB,b);face(under,seam,tip,edgeB);
 }
 
 function buildBody(part) {
@@ -114,7 +117,9 @@ function buildHead(face) {
     face(coal[0],bridge,snout,side,inner);
     face(coal[1],inner,side,cheek);face(coal[1],side,lip,cheek);face(coal[2],lip,jaw,cheek);
     face(coal[2],chin,snout,side,lip);
-    face(coal[1],inner,cheek,outer);face(coal[0],outer,cheek,wing);face(coal[2],cheek,jaw,wing);
+    const cheekPlane=p(.222,-.012,.19);
+    face(coal[1],inner,cheekPlane,outer);face(0x555980,inner,cheek,cheekPlane);
+    face(coal[0],outer,cheekPlane,wing);face(coal[1],cheekPlane,cheek,jaw,wing);
     face(coal[0],inner,outer,brow);face(coal[1],inner,brow,crest);
     // The violet blaze widens from between the eyes to the crown.
     face(fur[lit],bridge,inner,fore);face(fur[lit],inner,crest,fore);face(fur[lit],fore,crest,top);
@@ -153,8 +158,8 @@ function buildEar(face,s) {
 }
 
 const hoop=(y,w,front,rear)=>[[-w*.55,y,front],[w*.55,y,front],[w,y,(front+rear)/2],[w*.55,y,rear],[-w*.55,y,rear],[-w,y,(front+rear)/2]];
-function column(face,rings) {
-  const tone=[coal[0],coal[1],coal[2],coal[2],coal[2],coal[1]];
+function column(face,rings,shaded=false) {
+  const tone=shaded?[coal[1],0x474b72,0x393d61,coal[2],0x393d61,0x474b72]:[coal[0],coal[1],coal[2],coal[2],coal[2],coal[1]];
   for(let i=1;i<rings.length;i++) for(let j=0;j<6;j++) {
     const k=(j+1)%6;
     face(tone[j],rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j]);
@@ -171,13 +176,13 @@ function buildLeg(front) {
   return [
     geometry(face=>column(face,front
       ?[hoop(.14,.09,.12,-.14),hoop(-.05,.125,.155,-.155),hoop(-.24,.105,.12,-.115),hoop(-.45,.082,.08,-.09)]
-      :[hoop(.12,.09,.12,-.16),hoop(-.06,.135,.19,-.19),hoop(-.25,.115,.15,-.15),hoop(-.47,.08,.075,-.085)])),
+      :[hoop(.12,.09,.12,-.16),hoop(-.06,.135,.19,-.19),hoop(-.25,.115,.15,-.15),hoop(-.47,.08,.075,-.085)],!front)),
     geometry(face=>{
       const foot=front?-.44:-.46;
-      column(face,[hoop(.03,.078,.08,-.085),hoop(-.16,.074,.068,-.078),hoop(foot+.09,.085,.075,-.075)]);
+      column(face,[hoop(.03,.078,.08,-.085),hoop(-.16,.074,.068,-.078),hoop(foot+.09,.081,.07,-.07)],!front);
       // A broad paw with two toe creases.
       const lo=hoop(foot-.028,.128,.19,-.09), mid=hoop(foot+.045,.122,.178,-.085), hi=hoop(foot+.11,.086,.085,-.075);
-      column(face,[hi,mid,lo]);
+      column(face,[hi,mid,lo],!front);
       for(const x of [-.035,.035]) face(ear,[x-.008,foot+.05,.182],[x+.008,foot+.05,.182],[x+.008,foot-.02,.194],[x-.008,foot-.02,.194]);
     }),
   ];
