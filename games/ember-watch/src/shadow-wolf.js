@@ -41,7 +41,7 @@ function lock(face,root,tip,wide,out,[light,dark,under=dark]) {
   const r=new THREE.Vector3(...root), t=new THREE.Vector3(...tip), n=new THREE.Vector3(...out).normalize();
   const run=t.clone().sub(r), side=run.clone().cross(n).normalize();
   const at=(k,w,h)=>r.clone().addScaledVector(run,k).addScaledVector(side,w).addScaledVector(n,h).toArray();
-  const ridge=at(.52,0,wide*.24), a=at(.46,-wide,-.03), b=at(.46,wide,-.03), top=at(0,0,wide*.16), al=at(0,-wide*.62,0), bl=at(0,wide*.62,0);
+  const ridge=at(.52,0,wide*.34), a=at(.46,-wide,-.03), b=at(.46,wide,-.03), top=at(0,0,wide*.20), al=at(0,-wide*.62,0), bl=at(0,wide*.62,0);
   face(light,top,al,a,ridge);face(dark,top,ridge,b,bl);
   face(light,ridge,a,tip);face(under,ridge,tip,b);
 }
@@ -72,8 +72,9 @@ function buildBody(part) {
     }
   });
 
-  row(1.9,[-110,110,-60,60,0],[.24,.93,.52],[.36,.9,.1],.145);
-  row(2.7,[-125,125,-83,83,-42,42,0],[.2,1.02,.71],[.425,1.0,.29],.155);
+  row(1.9,[-110,110,-60,60,0],[.24,.93,.52],[.38,.9,.11],.137);
+  row(2.7,[-125,125,-83,83,-42,42,0],[.2,1.02,.71],[.435,1.0,.29],.14);
+  row(2.38,[-105,105,-66,66,-25,25],[.21,1.0,.65],[.395,.93,.19],.10);
   // The pale mark points down between the forelegs.
   part(2.2,face=>{
     const deep=[0,.79,.865], low=[0,.6,.7], neck=[0,1.0,.86];
@@ -84,7 +85,7 @@ function buildBody(part) {
     }
   });
   // Tail: a slim root, then leaves of fur closing on a pale point.
-  const spine=[[-.66,.9,.06],[-.86,.86,.1],[-1.08,.79,.13],[-1.3,.72,.1]];
+  const spine=[[-.66,.9,.06],[-.86,.86,.1],[-1.08,.79,.165],[-1.3,.72,.12]];
   for(let i=1;i<spine.length;i++) part(follow(TAIL,(spine[i-1][0]+spine[i][0])/2),face=>{
     const [z0,y0,r0]=spine[i-1],[z1,y1,r1]=spine[i];
     for(let j=0;j<6;j++) {
@@ -99,8 +100,8 @@ function buildBody(part) {
     }
   });
   const shade=deg=>Math.abs(deg)>100?[fur[3],fur[3]]:deg<0?[fur[0],fur[1]]:[fur[1],fur[2]];
-  spray(-1.24,.75,.05,.34,.13,.095,[0,90,180,-90],deg=>deg===180?[pale[1],pale[1]]:pale);
-  spray(-1.03,.81,.08,.35,.13,.12,[120,-120,0],shade);
+  spray(-1.24,.75,.075,.34,.16,.115,[0,90,180,-90],deg=>deg===180?[pale[1],pale[1]]:pale);
+  spray(-.99,.82,.115,.39,.16,.136,[120,-120,68,-68],shade);
 
 }
 
