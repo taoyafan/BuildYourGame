@@ -193,7 +193,7 @@ export function createProceduralWolf(options = {}) {
   });
 
   if (!isRealistic) {
-    applyRimLight(bodyMat, isElite ? 0xff7052 : 0x6ce5ff, 2.7, isElite ? .68 : .55);
+    applyRimLight(bodyMat, isElite ? 0xff7052 : 0x6ce5ff, 2.7, isElite ? .68 : isCommon ? .28 : .55);
   } else {
     applyRimLight(bodyMat, 0x9ec5e8, 3.2, 0.22);
   }

@@ -194,13 +194,39 @@ function buildEye(face,s) {
   for(const [i,j] of [[a,b],[b,c],[c,d],[d,a]]) s<0?face(0xffffff,i,j,m):face(0xffffff,j,i,m);
 }
 
+// Shade neighboring faces as one surface only across shallow seams.
+// Keep distinct silhouettes and hard creases, and never blend unrelated color accents.
+function soften(geometry, crease, strength) {
+  const positions=geometry.attributes.position, normals=geometry.attributes.normal, colors=geometry.attributes.color;
+  const original=normals.array.slice(), base=colors.array.slice(), shared=new Map(), groups=[];
+  for(let i=0;i<positions.count;i++){
+    const key=[positions.getX(i),positions.getY(i),positions.getZ(i)].map(x=>Math.round(x*10000)).join('/');
+    if(!shared.has(key)) shared.set(key,[]);
+    const group=shared.get(key); group.push(i); groups.push(group);
+  }
+  for(let i=0;i<positions.count;i++){
+    const k=i*3; let x=original[k], y=original[k+1], z=original[k+2], r=0,g=0,b=0,w=0;
+    for(const j of groups[i]){
+      const t=j*3, dot=original[k]*original[t]+original[k+1]*original[t+1]+original[k+2]*original[t+2];
+      if(dot<crease) continue;
+      if(j!==i){x+=original[t]*strength;y+=original[t+1]*strength;z+=original[t+2]*strength;}
+      const difference=Math.abs(base[k]-base[t])+Math.abs(base[k+1]-base[t+1])+Math.abs(base[k+2]-base[t+2]);
+      if(difference>.19) continue;
+      const amount=j===i?1:strength*.6; r+=base[t]*amount;g+=base[t+1]*amount;b+=base[t+2]*amount;w+=amount;
+    }
+    const length=Math.hypot(x,y,z)||1;
+    normals.setXYZ(i,x/length,y/length,z/length); if(w) colors.setXYZ(i,r/w,g/w,b/w);
+  }
+  return geometry;
+}
+
 let shapes;
 function cut(skeleton) {
   const plain=draw=>{const {face,finish}=batch(new THREE.Group(),null);draw(face);return finish().geometry;};
   return {
-    body:skinned(null,skeleton,buildBody), head:plain(buildHead), jaw:plain(buildJaw),
+    body:soften(skinned(null,skeleton,buildBody),.52,.86), head:soften(plain(buildHead),.50,.88), jaw:soften(plain(buildJaw),.62,.65),
     ears:[-1,1].map(s=>plain(face=>buildEar(face,s))), eyes:plain(face=>{for(const s of [-1,1]) buildEye(face,s);}),
-    front:buildLeg(true), hind:buildLeg(false),
+    front:buildLeg(true).map(g=>soften(g,.59,.77)), hind:buildLeg(false).map(g=>soften(g,.59,.77)),
   };
 }
 
