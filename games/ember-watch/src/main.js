@@ -2,7 +2,7 @@ import {devSaveCase,devSaveKey,installDevSaveBar,startDevSaveCase,showDevSaveRes
 import { diagnosticsEnabled, setDiagnosticsEnabled, noteDiagnostic, readDiagnostics } from './diagnostics.js';
 import { captureFinisher, frameFinisher } from './finisher-camera.js';
 import { stationWatcher } from './watchers.js';
-import { interceptAllyShot, isFastWolf, POUNCE_HIT_Z, pounceRate, wolfLaneX } from './ally-aim.js';
+import { gaitSpeed, interceptAllyShot, isFastWolf, POUNCE_HIT_Z, pouncePose, pounceRate, wolfLaneX } from './ally-aim.js';
 import { createCompositor } from './composite.js';
 import { createUnlockShowcase, showcaseDetail } from './unlock-showcase.js';
 import { createAllyAura, createEmberPatch, createEvolutionImpact, createFrostMist, createIceShell, createInstantChargeVisual } from './evolution-vfx.js';
@@ -4430,7 +4430,7 @@ function animateFrame(now) {
       w.visual.root.position.set(w.x, 0, w.z);
       w.visual.root.rotation.x = 0;
       w.visual.root.rotation.y = Math.atan2(dx, dz);
-      w.visual.update(dt, 'run', { speed: 10 + w.speed * slowMul * 0.55 });
+      w.visual.update(dt, 'run', { speed: gaitSpeed(w.speed * slowMul) });
       if (p >= 1 || w.z >= w.pounceZ) {
         w.baseX = w.x;
         w.state = 'run';
@@ -4451,7 +4451,7 @@ function animateFrame(now) {
 
       w.visual.root.position.set(w.x, 0, w.z);
       w.visual.root.rotation.y = Math.atan2(dx, moveSpeed * 0.45) * 0.45;
-      w.visual.update(dt, 'run', { speed: 10 + moveSpeed * 0.55 });
+      w.visual.update(dt, 'run', { speed: gaitSpeed(moveSpeed) });
 
       // 尖刺拒马拦停聚怪
       if(w.type==='howler' && !w.specialUsed && w.z>=-18.5) {
@@ -4570,7 +4570,10 @@ function animateFrame(now) {
       const faceLift = t > 0.52 ? THREE.MathUtils.smoothstep(t, 0.52, 1) * 1.4 : 0;
       w.visual.root.position.set(w.x, faceLift, w.z);
       w.visual.root.rotation.y = Math.atan2(w.pounceTargetX - w.pounceStartX, POUNCE_HIT_Z - w.pounceZ);
-      w.visual.update(dt, 'pounce', { progress: t });
+      // 先照常奔跑，临起跳才压低身体，避免趴着往前滑
+      const pose = pouncePose(t);
+      if (pose === null) w.visual.update(dt, 'run', { speed: gaitSpeed(w.speed * slowMul) });
+      else w.visual.update(dt, 'pounce', { progress: pose });
 
       if (t >= 1 && gameState === 'playing') {
         damageFence(i);

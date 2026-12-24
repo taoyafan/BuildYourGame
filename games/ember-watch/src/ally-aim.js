@@ -2,6 +2,11 @@
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 export const POUNCE_HIT_Z=4.2;
 export const pounceRate=progress=>progress<.28?.92:1.48;
+// The wolf keeps running through the first stretch, gathers for a tenth of a second and springs.
+// Returns null while it should still run. From .52 on the pose matches the flight one to one.
+export const pouncePose=progress=>progress<.26?null:progress<.38?(progress-.26)/.12*.3:progress<.52?.3+(progress-.38)/.14*.22:progress;
+// Leg cadence follows ground speed, so a slowed wolf also steps slower.
+export const gaitSpeed=speed=>4+speed*1.15;
 export const isFastWolf=wolf=>wolf.type==='strafe'||(wolf.type==='straight'&&wolf.speed>=8.3);
 
 export function wolfLaneX(w,z,at,bypassing=false){

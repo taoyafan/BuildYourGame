@@ -119,6 +119,7 @@
   <script type="module">
     import * as THREE from './node_modules/three/build/three.module.min.js';
     import { createProceduralWolf } from './src/wolf.js';
+    import { gaitSpeed, pouncePose } from './src/ally-aim.js';
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -412,9 +413,11 @@
 
         if (chargeZ >= pounceStart) {
           const p = Math.min(1, (chargeZ - pounceStart) / (pounceEnd - pounceStart));
-          wolf.update(dt, 'pounce', { progress: p });
+          const pose = pouncePose(p);
+          if (pose === null) wolf.update(dt, 'run', { speed: gaitSpeed(7) });
+          else wolf.update(dt, 'pounce', { progress: pose });
         } else {
-          wolf.update(dt, 'run', { speed: 12.5 });
+          wolf.update(dt, 'run', { speed: gaitSpeed(7) });
         }
         camera.position.set(0, 2.25, 4.8);
         camera.lookAt(0, 1.05, Math.min(chargeZ, 2.6));

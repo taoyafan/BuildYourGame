@@ -1,11 +1,12 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { keep } from './soft-mesh.js';
 
-// Sheet 03, +Z forward. Coordinates are in the standing bind pose. All the
-// plates, paws and tufts share one skin, including the flexible brush.
+// The pack wolf of the cover art, +Z forward: slit eyes under a heavy brow, bared teeth and
+// raised hackles. Coordinates are in the standing bind pose, and everything shares one skin.
 const ink = 0x161933, shade = 0x232947, coat = 0x303858;
 const violet = 0x5565b0, iris = 0x7989df, dusk = 0x384681;
-let sharedSkin,sharedEyes;
+const gum = 0x6d2038, fang = 0xf4f7ff, claw = 0x0a0c16, frost = 0x4fd8f5;
+let sharedSkin,sharedEyes,sharedGlow;
 const tailRoot = -.47;
 
 function sculpt(bones) {
@@ -68,54 +69,85 @@ function sculpt(bones) {
   return {point,face,loft,finish};
 }
 
-function head({point,face},skull,ears) {
+function head({point,face},skull,jaw,ears) {
   for(const s of [-1,1]) {
     const p = (x,y,z,tone = 1)=>point(skull,s*x,y,z,skull,0,tone);
-    const peak = p(0,1.417,.63), crown = p(.16,1.315,.807), brow = p(0,1.12,1.046);
-    const temple = p(.331,1.195,.745), side = p(.269,1.02,.756,.79), cheek = p(.186,.933,.89,.74);
-    const back = p(.232,1.16,.573), nape = p(0,1.24,.548), throat = p(0,.879,.806);
-    const bridge = p(0,1.006,1.108), lip = p(.094,.916,1.083);
-    const a = p(.065,.993,1.092,.89), b = p(.105,1.094,1.018);
-    const c = p(.237,1.156,.87,.76), d = p(.185,1.037,.933,.85);
-    // Continuous brow and cheek planes meet at the rim of the inset eye.
-    const mid = p(0,1.332,.86);
-    face(iris,peak,crown,mid);
-    face(s>0 ? 0x7886d5 : 0x6e7fce,mid,crown,brow);
-    face(violet,peak,nape,back,crown);
-    face(0x374061,crown,temple,c,b,brow);
-    face(coat,brow,b,a,bridge);
-    face(shade,temple,side,d,c);
-    face(0x292f50,d,side,cheek,lip,a);
+    const peak = p(0,1.352,.6), mid = p(0,1.27,.86), brow = p(0,1.112,1.062), crown = p(.148,1.27,.79);
+    const temple = p(.322,1.182,.735), side = p(.262,1.02,.756,.79), cheek = p(.186,.94,.885,.74);
+    const back = p(.232,1.16,.573), nape = p(0,1.24,.548), throat = p(0,.872,.806);
+    const bridge = p(0,1.022,1.112);
+    // The brow juts forward and shades a narrow eye that slants up to the temple.
+    const inner = p(.043,1.056,1.122), ridge = p(.137,1.113,1.062), outer = p(.27,1.196,.872);
+    const a = p(.068,1.006,1.092,.89), b = p(.098,1.047,1.064), c = p(.238,1.143,.878,.76), d = p(.168,1.046,.972,.85);
+    face(violet,peak,crown,mid);
+    face(s>0 ? 0x4d5ca6 : 0x455398,mid,crown,brow);
+    face(0x455398,peak,nape,back,crown);
+    face(coat,crown,temple,outer,ridge);
+    face(0x3b4570,crown,ridge,inner,brow);
+    face(0x3b4570,brow,inner,bridge);
+    face(ink,inner,ridge,b);
+    face(ink,ridge,outer,c,b);
+    face(ink,inner,b,a,bridge);
+    face(coat,outer,temple,c);
     face(0x11162e,a,b,d);
     face(0x10152c,d,b,c);
-    face(shade,cheek,throat,lip);
+    face(shade,temple,side,d,c);
     face(coat,crown,back,temple);
     face(shade,back,side,temple);
+    // Upper muzzle. The lip curls over the teeth and leaves the gum showing.
+    const nose = p(0,.99,1.262), wing = p(.056,.972,1.254), curl = p(.098,.962,1.118);
+    const lip = p(.066,.93,1.216), corner = p(.132,.925,.985), front = p(0,.932,1.24);
+    face(0x39446c,bridge,a,curl,wing,nose);
+    face(0x2b6d92,a,d,curl);
+    face(0x292f50,d,side,cheek,corner,curl);
+    face(coat,curl,lip,wing);
+    face(shade,wing,lip,front);
+    face(gum,curl,corner,p(.108,.914,.985),p(.082,.918,1.118));
+    face(gum,curl,p(.082,.918,1.118),p(.056,.912,1.2),lip);
+    face(0x2a0d1c,front,lip,corner,p(0,.93,.9));
+    face(shade,cheek,throat,corner);
     face(ink,back,nape,throat,cheek,side);
-    const tuft = p(.346,1.179,.545), lower = p(.28,1.057,.634);
-    face(coat,temple,back,tuft);
-    face(0x30395a,temple,tuft,side);
-    face(shade,side,tuft,back,lower);
-    face(0x292e50,side,lower,cheek);
-    face(shade,back,lower,cheek);
-    // Wedge muzzle, recessed mouth line and a small triangular nose.
-    const nose = p(0,.972,1.217), wing = p(.056,.964,1.215), jaw = p(.058,.873,1.16);
-    const chin = p(0,.853,1.139), mouth = p(.072,.907,1.174);
-    face(0x374261,bridge,a,wing,nose);
-    face(coat,a,lip,mouth,wing);
-    face(ink,mouth,lip,p(.096,.921,1.083),p(.074,.915,1.174));
-    face(shade,mouth,lip,jaw);
-    face(shade,jaw,lip,throat,chin);
-    face(coat,nose,wing,mouth,jaw,chin,p(0,.897,1.208));
-    const tip = p(0,.945,1.247), bottom = p(0,.897,1.208);
+    const tip = p(0,.958,1.284), bottom = p(0,.925,1.25);
     face(0x444961,nose,wing,tip);
-    face(0x13162a,tip,wing,bottom);
-    face(ink,wing,mouth,bottom);
-    // Folded pinna, with the rear ridge swept back from the brow.
+    face(0x0d1020,tip,wing,bottom);
+    face(0x0d1020,wing,lip,bottom);
+    // One long canine, then a row of shorter teeth back along the gum.
+    const tooth = (x,z,w,h,lean = 0)=>{
+      const t = p(x-.006,.92-h,z+lean), u = p(x,.93,z+w), v = p(x+.006,.93,z-w), q = p(x-.03,.93,z);
+      face(fang,u,v,t);face(0xb9c6e6,v,q,t);face(fang,q,u,t);
+    };
+    tooth(.062,1.196,.022,.084,.01);
+    tooth(.026,1.226,.013,.036);
+    tooth(.084,1.132,.018,.05);
+    tooth(.096,1.082,.017,.043);
+    tooth(.107,1.034,.016,.034);
+    // Hinged jaw: tongue, lower canines and a tufted chin.
+    const m = (x,y,z,tone = 1)=>point(jaw,s*x,y,z,jaw,0,tone);
+    const jl = m(.053,.905,1.184), jb = m(.118,.918,.965), chin = m(0,.842,1.176), jt = m(0,.9,1.2);
+    const jaw0 = m(.1,.86,.93), under = m(0,.828,.93), beard = m(0,.79,1.075);
+    face(coat,jt,jl,chin);
+    face(coat,jl,jb,jaw0,chin);
+    face(shade,chin,jaw0,beard);
+    face(ink,beard,jaw0,under);
+    face(gum,jt,jl,jb,m(0,.9,.93));
+    face(0xc4506c,m(0,.924,1.15),m(.036,.914,1.13),m(.044,.912,.98),m(0,.924,.97));
+    for(const [x,z,w,h] of [[.045,1.166,.018,.068],[.072,1.1,.014,.034],[.088,1.045,.013,.03]]) {
+      const t = m(x,.905+h,z), u = m(x+.008,.898,z+w), v = m(x+.008,.898,z-w), q = m(x-.02,.898,z);
+      face(fang,u,v,t);face(0xb9c6e6,v,q,t);face(fang,q,u,t);
+    }
+    // Ragged cheek ruff.
+    const ruff = (root,low,tipAt,color)=>{
+      const [r,l,t] = [root,low,tipAt].map(v=>p(...v)), k = p(root[0]*.3+low[0]*.3+tipAt[0]*.4,root[1]*.3+low[1]*.3+tipAt[1]*.4,root[2]*.3+low[2]*.3+tipAt[2]*.4+.05);
+      face(color,r,k,t);face(shade,k,l,t);face(coat,r,l,k);
+    };
+    ruff([.3,1.2,.7],[.285,1.075,.74],[.445,1.14,.5],0x3d4a80);
+    ruff([.275,1.09,.74],[.235,.965,.79],[.415,.985,.56],0x36416f);
+    ruff([.225,.985,.8],[.15,.88,.84],[.31,.835,.66],coat);
+    // Short ears, spread and swept back.
     const e = (x,y,z)=>point(ears[s>0 ? 1 : 0],s*x,y,z);
-    const apex = e(.261,1.604,.377), rim = e(.329,1.337,.536);
-    const root = e(.153,1.193,.795), inside = e(.092,1.285,.675), rear = e(.205,1.198,.49);
-    const fold = e(.201,1.306,.617);
+    const apex = e(.337,1.492,.4), rim = e(.352,1.262,.55);
+    const root = e(.165,1.187,.79), inside = e(.1,1.262,.67), rear = e(.21,1.19,.49);
+    const fold = e(.226,1.275,.625);
     face(0x161a33,apex,rim,fold);
     face(0x212748,fold,rim,root);
     face(0x2c345a,inside,apex,fold,root);
@@ -129,15 +161,61 @@ function eyeGeometry() {
   const pos = [];
   for(const s of [-1,1]) {
     const v = (x,y,z)=>[s*x,y-1.14,z-.92];
-    const a = v(.074,1.004,1.092), b = v(.108,1.084,1.036);
-    const c = v(.224,1.147,.897), d = v(.166,1.041,.976);
-    const high = v(.126,1.099,1.019), low = v(.185,1.061,.945);
+    const a = v(.07,1.007,1.094), b = v(.1,1.046,1.066);
+    const c = v(.24,1.145,.882), d = v(.169,1.047,.976);
+    const high = v(.148,1.078,1.012), low = v(.205,1.09,.932);
     pos.push(...a,...b,...d,...d,...b,...high,...d,...high,...low,...low,...high,...c);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.computeVertexNormals();
   return keep(g);
+}
+
+// A soft bloom over each eye, fading to black for additive blending.
+function glowGeometry() {
+  const pos = [], colors = [], n = 10;
+  for(const s of [-1,1]) {
+    const at = (k,a)=>{
+      const u = k*.17*Math.cos(a), v = k*.085*Math.sin(a);
+      return [s*(.155+u*.72-v*.3),1.075+u*.5+v*.9-1.14,1.03-u*.8+v*.1-.92];
+    };
+    for(let i = 0;i<n;i++) {
+      const u = i*2*Math.PI/n, v = (i+1)*2*Math.PI/n;
+      pos.push(...at(0,0),...at(.5,u),...at(.5,v), ...at(.5,u),...at(1,u),...at(1,v), ...at(.5,u),...at(1,v),...at(.5,v));
+      const hot = [.05,.27,.33], soft = [.012,.075,.095], none = [0,0,0];
+      colors.push(...hot,...soft,...soft, ...soft,...none,...none, ...soft,...none,...soft);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  return {geometry:keep(g),material:keep(new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false,fog:false}))};
+}
+
+// Raised fur along the neck and spine. Each spike is a four-sided blade with a frost-lit point.
+function hackles({face,point},spine,chest,neck) {
+  function ring(bone,next,mix,y,z,from,to,back,wide,angles) {
+    for(const [deg,long = 1] of angles) {
+      const a = deg*Math.PI/180, sx = Math.sin(a), cy = Math.cos(a);
+      const at = (r,d,off,rise = 0)=>point(bone,sx*r+cy*off,y+cy*r-sx*off,z+d+rise,next,mix);
+      const reach = from+(to-from)*long, sweep = -back*long, k = .52;
+      const base = [at(from,0,-wide),at(from+.02,.07,0),at(from,0,wide),at(from-.03,-.09,0)];
+      const neckR = from+(reach-from)*k, neckZ = sweep*k*.8;
+      const collar = [at(neckR,neckZ,-wide*.6),at(neckR+.015,neckZ+.045,0),at(neckR,neckZ,wide*.6),at(neckR-.02,neckZ-.05,0)];
+      const tip = at(reach,sweep,0);
+      for(let i = 0;i<4;i++) {
+        const j = (i+1)%4;
+        face([0x5262b4,violet,dusk,0x303972][i],base[i],base[j],collar[j],collar[i]);
+        face([frost,0x8beeff,0x2fa9d6,0x2a86b8][i],collar[i],collar[j],tip);
+      }
+    }
+  }
+  ring(neck,chest,.25,1.08,.6,.17,.44,.24,.1,[[0,1.06],[-27,.86],[31,.9],[-55,1],[59,.95],[-84,.84],[80,.88],[-112,.74],[108,.72]]);
+  ring(chest,neck,.2,1.0,.42,.19,.45,.3,.105,[[-13,.94],[16,1.04],[-42,1],[45,.9],[-72,.84],[75,.92]]);
+  ring(chest,spine,.25,.94,.2,.17,.4,.3,.095,[[3,1],[-29,.86],[33,.92],[-60,.78],[62,.72]]);
+  ring(chest,spine,.5,.88,.0,.12,.31,.27,.075,[[-3,1],[-34,.76],[30,.8]]);
+  ring(spine,chest,.1,.87,-.2,.08,.21,.22,.055,[[2,1]]);
 }
 
 // A broad root, a raised spine and a short hooked end. The underside is
@@ -159,40 +237,22 @@ function mantle({face,point},chest,neck,skull) {
       face(0x303972,c,f,d,fold);
       face(dusk,f,a,d);
     }
-    // Hood across the nape and two descending tiers over the shoulders.
-    function cape(height,depth,width,drop,top) {
-      const root = p(0,height+.071,depth+.448,.58), crest = p(0,height,depth+.139,1.1);
-      const ridge = p(width*.64,height-.045,depth+.235);
-      const tip = p(width,height-drop,depth-.027), edge = p(width*.88,height-drop*.57,depth+.378,.61);
-      const under = p(0,height-.062,depth+.172,.6);
-      face(top,root,ridge,crest);
-      face(violet,root,edge,ridge);
-      face(top,crest,ridge,tip);
-      face(violet,tip,ridge,edge);
-      face(0x313869,crest,tip,under);
-      face(dusk,under,tip,edge,root);
-    }
-    cape(1.068,.008,.349,.118,0x6174c5);
-    cape(1.157,.057,.367,.138,0x5d6cbb);
-    cape(1.244,.181,.239,.087,iris);
-    lock([.136,1.296,.625],[.219,1.219,.682],[.281,1.123,.502],[.366,1.196,.156],
-      [.299,1.245,.453],[.145,1.123,.425],iris,0x4b5aa5);
     lock([.187,1.205,.617],[.248,1.177,.772],[.31,1.01,.63],[.454,1.094,.272],
-      [.372,1.131,.541],[.196,.971,.397],0x7586df,0x505fab);
+      [.372,1.131,.541],[.196,.971,.397],0x4f5fae,0x3b4887);
     lock([.136,1.185,.634],[.271,1.114,.79],[.268,.856,.556],[.348,.92,.133],
-      [.375,1.074,.385],[.221,.938,.386],0x7184db,0x4e60b1);
+      [.375,1.074,.385],[.221,.938,.386],0x4b5aa8,0x37447f);
     lock([.115,1.088,.741],[.231,1.031,.807],[.251,.807,.644],[.471,.775,.214],
-      [.403,.924,.523],[.215,.804,.399],0x6476c8,0x4758a6);
+      [.403,.924,.523],[.215,.804,.399],0x45549d,0x333f77);
     lock([.088,1.031,.761],[.201,.964,.827],[.224,.676,.651],[.397,.562,.257],
-      [.388,.79,.473],[.187,.685,.385],violet,0x4756a0);
+      [.388,.79,.473],[.187,.685,.385],0x3f4d92,0x303b70);
     lock([.085,.998,.73],[.173,.944,.818],[.121,.635,.719],[.194,.541,.557],
       [.246,.788,.742],[.164,.65,.52],0x4c5ca4,dusk);
-    // Dark throat framing a single ice-blue chevron.
+    // Dark throat with a small, muted frost mark.
     const chin = point(skull,0,.933,.954,skull,0,.48), collar = p(.249,.957,.701,.5);
-    const v = p(0,.606,.829), wing = p(.149,.753,.8);
-    const end = p(0,.47,.755), corner = p(.061,.534,.747), tip = p(0,.344,.639);
+    const v = p(0,.655,.838), wing = p(.105,.745,.815);
+    const end = p(0,.56,.79), corner = p(.043,.6,.785), tip = p(0,.344,.639);
     face(0x1d2341,chin,collar,wing,v);
-    face(0x9fdaff,v,wing,corner,end);
+    face(0x5a93c4,v,wing,corner,end);
     face(0x252c50,wing,collar,corner);
     face(shade,end,corner,tip);
     face(ink,corner,collar,p(.193,.578,.415),tip);
@@ -271,15 +331,20 @@ function leg({point,loft,face},{hip,knee,paw,side,front}) {
   }
   pad(0,.024,[[0,.113,.116],[.087,.115,.12],[.156,.078,.083]]);
   for(const i of [-1,0,1]) {
-    pad(i*.076,.115-.014*Math.abs(i),[[0,.047,.087],[.069,.05,.084],[.138,.037,.047]]);
+    const reach = .115-.014*Math.abs(i);
+    pad(i*.076,reach,[[0,.045,.08],[.06,.047,.078],[.12,.032,.042]]);
+    const at = (u,y,v)=>point(paw,x+i*.08+u,y,z+reach+v);
+    const l = at(-.021,.03,.066), r = at(.021,.03,.066), top = at(0,.074,.06), hook = at(i*.006,.006,.158);
+    face(0x2b3047,top,l,hook);face(claw,top,hook,r);face(claw,l,r,hook);
   }
 }
 
 function buildGeometry(bones,parts) {
-  const {bHead,bChest,bNeck,bPelvis,bSpine,ears,limbs,brush} = parts;
+  const {bHead,bChest,bNeck,bPelvis,bSpine,jaw,ears,limbs,brush} = parts;
   const clay = sculpt(bones);
-  head(clay,bHead,ears);
+  head(clay,bHead,jaw,ears);
   mantle(clay,bChest,bNeck,bHead);
+  hackles(clay,bSpine,bChest,bNeck);
   torso(clay,bPelvis,bSpine,bChest,bNeck,bHead);
   tail(clay,brush);
   for(const limb of limbs)leg(clay,limb);
@@ -297,6 +362,7 @@ export function buildShadowWolf(rig,bones,eyeMat) {
     return b;
   }
   const ears = [joint(bHead,-.19,.154,-.237),joint(bHead,.19,.154,-.237)];
+  const jaw = joint(bHead,0,-.215,-.02);
   const limbs = [];
   for(const front of [true,false])for(const side of [-1,1]) {
     const hip = front ? joint(bChest,side*.207,-.113,.027) : joint(bPelvis,side*.19,-.04,.179);
@@ -314,7 +380,7 @@ export function buildShadowWolf(rig,bones,eyeMat) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
       'outgoingLight += diffuseColor.rgb * 0.34;\n#include <opaque_fragment>');
   };
-  if(!sharedSkin)sharedSkin = buildGeometry(joints,{bHead,bChest,bNeck,bPelvis,bSpine,ears,limbs,brush});
+  if(!sharedSkin)sharedSkin = buildGeometry(joints,{bHead,bChest,bNeck,bPelvis,bSpine,jaw,ears,limbs,brush});
   const mesh = new THREE.SkinnedMesh(sharedSkin,paint);
   mesh.name = 'ShadowWolf';
   mesh.bind(new THREE.Skeleton(joints));
@@ -329,20 +395,24 @@ export function buildShadowWolf(rig,bones,eyeMat) {
   eyeMat.toneMapped = false;
   eyeMat.side = THREE.DoubleSide;
   headGroup.add(new THREE.Mesh(sharedEyes ??= eyeGeometry(),eyeMat));
-  const animate = motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,limbs,brush,ears});
+  sharedGlow ??= glowGeometry();
+  headGroup.add(new THREE.Mesh(sharedGlow.geometry,sharedGlow.material));
+  // A slightly smaller skull keeps the wolf from looking like a pup.
+  bHead.scale.setScalar(.94);
+  const animate = motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,jaw,limbs,brush,ears});
   animate(0,'idle',{});
   return {headGroup,paint,animate};
 }
 
 // Offsets are relative to the standing pose. Counter-rotate the paws so
 // extending the leg doesn't turn the toes up toward the camera.
-function motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,limbs,brush,ears}) {
+function motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,jaw,limbs,brush,ears}) {
   // Work in rig space so that a lane's position, heading and scale never
   // enter the foot contact calculation.
   const chest = new THREE.Matrix4(), lower = new THREE.Matrix4();
   const rotation = new THREE.Quaternion(), axis = new THREE.Vector3(1,0,0);
   const sole = new THREE.Vector3();
-  let phase = 0;
+  let phase = 0, gait = 0;
   return (dt,mode,extra)=>{
     const run = mode==='run', attack = mode==='leap'||mode==='pounce';
     const preview = mode==='leap'||(mode==='pounce' && extra.progress==null);
@@ -351,29 +421,34 @@ function motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,limbs,brush,ears}) {
     const launch = attack ? THREE.MathUtils.clamp((t-.30)/.22,0,1) : 0;
     const crouch = attack ? Math.sin(Math.min(1,t/.30)*Math.PI/2)*(1-launch) : 0;
     const flight = attack ? Math.max(0,(t-.52)/.48) : 0;
-    const stretch = run ? Math.sin(phase) : launch;
-    const breath = run||attack ? 0 : Math.sin(phase);
-    const bob = run ? .045*Math.sin(phase*2-1.7) : .008*breath;
+    // Ease between running and the other poses instead of snapping.
+    gait = THREE.MathUtils.clamp(gait+(run ? dt : -dt)/.09,0,1);
+    const beat = gait*Math.sin(phase), roll = gait*Math.cos(phase);
+    const breath = attack ? 0 : (1-gait)*Math.sin(phase);
+    // The body rises and falls once per stride; twice reads as frantic.
+    const bob = .05*beat+.008*breath;
     rig.position.y = .42*(launch-flight)+1.15*Math.sin(flight*Math.PI);
     rig.rotation.x = -.32*launch+.48*flight;
     bPelvis.position.y = .84-.16*crouch+bob;
-    bPelvis.rotation.x = run ? .071*Math.cos(phase) : .135*crouch;
-    bSpine.rotation.x = run ? -.08*Math.cos(phase) : .039*crouch;
-    bChest.rotation.x = run ? .05*Math.cos(phase) : -.12*crouch;
-    bNeck.rotation.x = .46*Math.abs(stretch)+.11*crouch+.018*breath;
-    bHead.rotation.x = -.323*Math.abs(stretch)-.16*crouch;
+    bPelvis.rotation.x = .071*roll+.135*crouch;
+    bSpine.rotation.x = -.08*roll+.039*crouch;
+    bChest.rotation.x = .05*roll-.12*crouch;
+    bNeck.rotation.x = .24*gait+.12*beat+.46*launch+.11*crouch+.018*breath;
+    bHead.rotation.x = -.17*gait-.085*beat-.323*launch-.16*crouch;
     bHead.rotation.y = breath*.068;
+    // Teeth show at a run; the jaw drops wide for the leap.
+    jaw.rotation.x = .1+.025*breath+gait*(.16+.07*beat)+.2*crouch+.6*launch;
     bPelvis.updateMatrix();
     bSpine.updateMatrix();
     bChest.updateMatrix();
     chest.multiplyMatrices(bPelvis.matrix,bSpine.matrix).multiply(bChest.matrix);
     for(const limb of limbs) {
       const {hip,knee,paw,front,side} = limb;
-      const stride = phase+side*.34+(front ? .13 : -.29);
-      const swing = run ? Math.sin(stride) : launch;
-      const tuck = run ? Math.max(0,-Math.cos(stride)) : 0;
+      const stride = phase+side*.42+(front ? .13 : -.29);
+      const swing = .8*gait*Math.sin(stride)+launch;
+      const tuck = gait*Math.max(0,-Math.cos(stride));
       hip.position.z = (front ? .027 : .179)+side*(front ? .059 : .088)*(1-launch);
-      hip.rotation.z = side*(crouch*(front ? .65 : .405)+.21*launch);
+      hip.rotation.z = side*(crouch*(front ? .3 : .2)+.21*launch);
       hip.rotation.x = front ? -1.13*swing+.25*tuck-.22*crouch : 1.19*swing-.12*tuck+.29*crouch;
       knee.rotation.x = front ? -.084*swing+.58*tuck-.25*crouch : .132*swing-.54*tuck-.65*crouch;
       hip.updateMatrix();
@@ -387,19 +462,20 @@ function motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,limbs,brush,ears}) {
       // Support switches from the sole to the curved toe during push-off.
       const c = Math.cos(toe), s = Math.sin(toe);
       const contact = Math.max(ankle*c+.202*s,(ankle-.069)*c+.199*s,(ankle-.138)*c+.162*s);
-      if((!run && launch===0) || sole.y<contact) {
+      if((!run && launch===0 && gait===0) || sole.y<contact) {
         sole.y = contact;
         paw.position.copy(sole.applyMatrix4(lower.invert()));
       }
     }
     // The tail hangs close to the hocks when alert and lifts as a whole in flight.
-    const lift = run ? .92+.08*Math.sin(phase) : launch;
+    const lift = .92*gait+.08*beat+launch;
     brush[0].rotation.x = -.717+lift*.932+.045*breath+.24*crouch;
-    brush[0].rotation.y = (run ? .105*Math.cos(phase) : .09*breath)-crouch*1.16;
+    brush[0].rotation.y = (.105*roll+.09*breath)-crouch*.4;
     for(let i = 1;i<brush.length;i++) {
-      brush[i].rotation.x = -.13+.036*crouch+(run ? .075*Math.sin(phase-i*.55) : 0);
+      brush[i].rotation.x = -.13+.036*crouch+gait*.075*Math.sin(phase-i*.55);
       brush[i].rotation.y = -crouch*.26;
     }
+    ears[0].rotation.x = ears[1].rotation.x = -.16*gait-.3*Math.max(crouch,launch);
     ears[0].rotation.z = .042*breath;
     ears[1].rotation.z = -.035*breath;
   };
