@@ -31,7 +31,7 @@ const ENABLE_FOLLOW_GATE = false; // 试玩调手感期关闭关注门禁，正�
 // 结算页 4 个高共鸣脑洞梗选项
 const COMMENT_TEMPLATES = [
   (info) => '假如我有翅膀：每天多睡1小时直接飞去上班！结果刚飞了' + info.dist + 'm就坠机，还是乖乖挤地铁吧😭',
-  (info) => '假如我有翅膀：第一件事先去医院挂号，顺便藏好怕被抓去切片🏥（试飞成绩：' + info.resultText + '）',
+  (info) => '假如我有翅膀：长了翅膀肯定是病啊，第一件事赶紧去医院挂号治好它🏥（试飞成绩：' + info.resultText + '）',
   (info) => '假如我有翅膀：直接开直播原地起飞，明天就辞职！但看我' + info.resultText + '的水平，老板让我继续加班😅',
   (info) => '假如我有翅膀：别做梦了，我两只手根本不听使唤，' + info.resultText + '直接一头拍墙上了🫠',
 ];
@@ -396,6 +396,7 @@ els.btnReviveNote.addEventListener('click', async () => {
   els.btnReviveNote.disabled = true;
   const res = await triggerNoteRevive({
     videoBase64: lastVideoBase64,
+    videoExt: recorder.ext,
     posterDataUrl: lastPosterDataUrl,
     title: '飞了' + dist + '米两只手打架翻车了😭',
     content: '假如你长了一对翅膀但没给说明书……左手控左翅右手控右翅，看着超简单结果飞了' +

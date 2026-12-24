@@ -188,8 +188,8 @@ async function writeTempBase64(base64Data, ext) {
   }
 }
 
-// 发笔记复活：优先尝试短视频，失败或不支持时无缝回退为 9:16 高光翻车海报
-export async function triggerNoteRevive({ videoBase64, posterDataUrl, title, content }) {
+// 发笔记复活：优先尝试短视频（自动适配 mp4 / webm），失败或不支持时无缝回退为 9:16 高光翻车海报
+export async function triggerNoteRevive({ videoBase64, videoExt, posterDataUrl, title, content }) {
   const mt = getMiniTool();
   if (!mt || typeof mt.postNote !== 'function') {
     return { ok: true, preview: true };
@@ -199,7 +199,7 @@ export async function triggerNoteRevive({ videoBase64, posterDataUrl, title, con
 
   const posterPath = posterDataUrl ? await writeTempBase64(posterDataUrl, 'jpg') : null;
   if (videoBase64) {
-    const videoPath = await writeTempBase64(videoBase64, 'mp4');
+    const videoPath = await writeTempBase64(videoBase64, videoExt || 'mp4');
     if (videoPath) {
       try {
         await mt.postNote({

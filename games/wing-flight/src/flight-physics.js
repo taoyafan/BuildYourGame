@@ -47,37 +47,7 @@ export function ensureCourseAhead(course, playerZ) {
     }
     course.rings.push({ id: idx, z, x: rx, y: ry, r: radius, passed: false });
 
-    // 在两个环中间放一个障碍
-    if (idx > 0) {
-      const obsZ = z - 18;
-      const oIdx = course.nextObsIndex++;
-      const pick = oIdx % 3;
-      if (pick === 0) {
-        const side = oIdx % 2 === 0 ? -1 : 1;
-        course.obstacles.push({
-          id: oIdx, type: 'ac', z: obsZ,
-          x: side * 6.8, y: 12.5 + seededRand(oIdx * 4.3) * 4.5,
-          w: 3.5, h: 2.3, d: 2.4,
-        });
-      } else if (pick === 1) {
-        course.obstacles.push({
-          id: oIdx, type: 'gondola', z: obsZ,
-          x: (seededRand(oIdx * 6.1) - 0.5) * 4.0,
-          y: 13.5 + seededRand(oIdx * 2.9) * 3.8,
-          w: 4.4, h: 1.8, d: 2.0,
-          swayAmp: 1.8 + diff * 1.2, swaySpeed: 1.25 + diff * 0.4, phase: oIdx * 1.1,
-        });
-      } else {
-        course.obstacles.push({
-          id: oIdx, type: 'pigeon', z: obsZ,
-          x: 0, y: 12.0 + seededRand(oIdx * 8.3) * 5.5,
-          w: 2.2, h: 1.6, d: 2.0,
-          swayAmp: 4.8 + diff * 1.2, swaySpeed: 1.55 + diff * 0.45, phase: oIdx * 0.7,
-        });
-      }
-    }
-
-    // 每隔 2 个环插一段可视化楼宇横风
+    // 每隔 2 个环插一段可视化楼宇横风（已移除硬堵路障碍，专注钻环、俯冲与抗风技巧）
     if (idx >= 2 && idx % 2 === 0) {
       const wIdx = course.nextWindIndex++;
       const dir = wIdx % 2 === 0 ? 1 : -1;

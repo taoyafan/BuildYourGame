@@ -58,31 +58,40 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
   }
 }
 
-// 轻量合画录屏器：仅当容器支持 MP4 编码时启用，录制最近 ~5 秒（含 3D + 左右圆形把手）
+// 轻量合画录屏器：优先 MP4，安卓 WebView 自动尝试 WebM，录制最近 ~5 秒（含 3D + 左右圆形把手）
 export function createHighlightRecorder(webglCanvas, uiCanvas) {
-  const mimeCandidates = ['video/mp4;codecs=avc1', 'video/mp4'];
-  let mimeType = '';
+  const mimeCandidates = [
+    { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+    { mime: 'video/mp4', ext: 'mp4' },
+    { mime: 'video/webm;codecs=vp8', ext: 'webm' },
+    { mime: 'video/webm', ext: 'webm' },
+  ];
+  let chosen = null;
   if (typeof window.MediaRecorder === 'function' &&
       typeof HTMLCanvasElement.prototype.captureStream === 'function') {
     for (let i = 0; i < mimeCandidates.length; i++) {
       try {
         if (typeof window.MediaRecorder.isTypeSupported === 'function' &&
-            window.MediaRecorder.isTypeSupported(mimeCandidates[i])) {
-          mimeType = mimeCandidates[i];
+            window.MediaRecorder.isTypeSupported(mimeCandidates[i].mime)) {
+          chosen = mimeCandidates[i];
           break;
         }
       } catch (e) {}
     }
   }
 
-  if (!mimeType) {
+  if (!chosen) {
     return {
       supported: false,
+      ext: null,
       start() {},
       tick() {},
       async stopAndExportBase64() { return null; },
     };
   }
+
+  const mimeType = chosen.mime;
+  const fileExt = chosen.ext;
 
   const rw = 360;
   const rh = 640;
@@ -176,6 +185,7 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
 
   return {
     supported: true,
+    ext: fileExt,
     start,
     tick,
     stopAndExportBase64,
