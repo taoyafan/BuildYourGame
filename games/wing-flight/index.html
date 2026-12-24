@@ -10,57 +10,7 @@
 <body>
   <div id="app" class="app">
     <canvas id="stage" class="stage" aria-label="3D 飞行画面"></canvas>
-
-    <!-- 顶部 HUD（自动避让小红书右上角胶囊，只留大字距离与单条体力条） -->
-    <header id="hud" class="hud hidden">
-      <div class="hud-top">
-        <div class="hud-pill hud-dist">
-          <span class="hud-label">已飞行</span>
-          <strong id="hud-dist-now">0m</strong>
-        </div>
-        <div class="hud-pill hud-rings">
-          <span class="hud-label">续命环</span>
-          <strong id="hud-rings">0</strong>
-        </div>
-        <button id="btn-rank-hud" class="hud-icon-btn" type="button" aria-label="排行榜">🏆</button>
-      </div>
-      <div class="stamina-card">
-        <span class="stamina-ico">⚡</span>
-        <div class="stamina-track">
-          <div id="stamina-fill" class="stamina-fill"></div>
-        </div>
-        <span id="hud-wind" class="wind-badge hidden">💨 侧风</span>
-      </div>
-      <div id="hud-toast" class="hud-toast hidden"></div>
-    </header>
-
-    <!-- 底部双指圆形把手（左右半屏大热区 + 视觉轨道） -->
-    <div id="controls" class="controls hidden">
-      <div id="zone-left" class="control-zone control-zone-left" data-side="left">
-        <div class="track">
-          <div class="track-label-top">抬</div>
-          <div class="track-line"></div>
-          <div class="track-mid"></div>
-          <div id="knob-left" class="knob" style="top: 50%">
-            <span class="knob-wing">🪽</span>
-            <span class="knob-tag">左翅</span>
-          </div>
-          <div class="track-label-bot">扇</div>
-        </div>
-      </div>
-      <div id="zone-right" class="control-zone control-zone-right" data-side="right">
-        <div class="track">
-          <div class="track-label-top">抬</div>
-          <div class="track-line"></div>
-          <div class="track-mid"></div>
-          <div id="knob-right" class="knob" style="top: 50%">
-            <span class="knob-wing knob-wing-r">🪽</span>
-            <span class="knob-tag">右翅</span>
-          </div>
-          <div class="track-label-bot">扇</div>
-        </div>
-      </div>
-    </div>
+    <canvas id="ui-layer" class="ui-layer" aria-label="局内 HUD 与双翅操作"></canvas>
 
     <!-- 静态首屏（极简无遮罩，直接露出 3D 画面） -->
     <section id="screen-title" class="overlay screen-title">

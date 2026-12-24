@@ -1,0 +1,278 @@
+// 纯 2D Canvas 局内 HUD 与左右圆形把手层（兼容未来微信小游戏无 DOM 迁移 + 天然合画进录屏与海报）
+
+function drawRoundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+export function createCanvasUI(canvas) {
+  const ctx = canvas.getContext('2d');
+  let cssW = window.innerWidth;
+  let cssH = window.innerHeight;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let safeTop = 56;
+  let safeBottom = 16;
+
+  // 供触控命中和轨道映射共享的布局矩形
+  const layout = {
+    rankBtn: { x: 0, y: 0, w: 42, h: 42 },
+    leftTrack: { x: 18, y: 0, w: 74, h: 196, pad: 28 },
+    rightTrack: { x: 0, y: 0, w: 74, h: 196, pad: 28 },
+  };
+
+  function recomputeLayout() {
+    const topY = safeTop + 8;
+    layout.rankBtn.x = cssW - 14 - 42;
+    layout.rankBtn.y = topY;
+
+    const trackH = Math.min(200, Math.max(156, Math.round(cssH * 0.25)));
+    const trackW = 74;
+    const trackY = cssH - safeBottom - 26 - trackH;
+    layout.leftTrack = { x: 18, y: trackY, w: trackW, h: trackH, pad: 28 };
+    layout.rightTrack = { x: cssW - 18 - trackW, y: trackY, w: trackW, h: trackH, pad: 28 };
+  }
+
+  function resize() {
+    cssW = window.innerWidth;
+    cssH = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    recomputeLayout();
+  }
+
+  function setSafeInsets(top, bottom) {
+    if (typeof top === 'number' && top > 0) safeTop = top;
+    if (typeof bottom === 'number' && bottom >= 0) safeBottom = bottom;
+    recomputeLayout();
+  }
+
+  function yToTarget(side, clientY) {
+    const tr = side === 'left' ? layout.leftTrack : layout.rightTrack;
+    const topY = tr.y + tr.pad;
+    const botY = tr.y + tr.h - tr.pad;
+    const ratio = (clientY - topY) / Math.max(1, botY - topY);
+    const clamped = Math.max(0, Math.min(1, ratio));
+    return 1 - clamped * 2;
+  }
+
+  function hitRankButton(clientX, clientY) {
+    const b = layout.rankBtn;
+    return clientX >= b.x - 6 && clientX <= b.x + b.w + 6 &&
+      clientY >= b.y - 6 && clientY <= b.y + b.h + 6;
+  }
+
+  function drawTrackAndKnob(tr, targetVal, active, boostFlash, dragFlash, isDiving, label) {
+    // 轨道外框
+    drawRoundRect(ctx, tr.x, tr.y, tr.w, tr.h, tr.w * 0.5);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.stroke();
+
+    const cx = tr.x + tr.w * 0.5;
+    const topY = tr.y + tr.pad;
+    const botY = tr.y + tr.h - tr.pad;
+    const midY = (topY + botY) * 0.5;
+
+    // 中心竖线 + 水平中线
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx, topY);
+    ctx.lineTo(cx, botY);
+    ctx.stroke();
+
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tr.x + 16, midY);
+    ctx.lineTo(tr.x + tr.w - 16, midY);
+    ctx.stroke();
+
+    // 顶/底小标识
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('抬', cx, tr.y + 13);
+    ctx.fillText('扇', cx, tr.y + tr.h - 13);
+
+    // 圆形把手位置
+    const ratio = (1 - targetVal) * 0.5;
+    const ky = topY + ratio * (botY - topY);
+    const radius = active ? 34 : 31;
+
+    // 操作状态光晕（录屏极度醒目）
+    if (boostFlash > 0 || dragFlash > 0 || isDiving || active) {
+      ctx.beginPath();
+      ctx.arc(cx, ky, radius + 7, 0, Math.PI * 2);
+      if (isDiving) ctx.fillStyle = 'rgba(30, 144, 255, 0.36)';
+      else if (dragFlash > 0) ctx.fillStyle = 'rgba(255, 107, 129, 0.35)';
+      else if (boostFlash > 0) ctx.fillStyle = 'rgba(46, 213, 115, 0.38)';
+      else ctx.fillStyle = 'rgba(255, 211, 42, 0.32)';
+      ctx.fill();
+    }
+
+    // 圆形把手本体
+    const grad = ctx.createRadialGradient(cx - 8, ky - 8, 4, cx, ky, radius);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.75, '#e8f5ff');
+    grad.addColorStop(1, '#cbe7ff');
+    ctx.beginPath();
+    ctx.arc(cx, ky, radius, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.lineWidth = 3;
+    if (isDiving) ctx.strokeStyle = '#1e90ff';
+    else if (dragFlash > 0) ctx.strokeStyle = '#ff6b81';
+    else if (boostFlash > 0) ctx.strokeStyle = '#2ed573';
+    else if (active) ctx.strokeStyle = '#ffd32a';
+    else ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    // 把手内图标与字
+    ctx.fillStyle = '#254066';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(label, cx, ky + 1);
+  }
+
+  function render(state, activeSides, toastText, nowMs) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    if (state.phase !== 'flying' && state.phase !== 'crashed') return;
+
+    const topY = safeTop + 8;
+    const dist = Math.floor(state.maxDist);
+
+    // 1. 顶部左胶囊：已飞行距离
+    drawRoundRect(ctx, 14, topY, 108, 42, 14);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.fill();
+    ctx.fillStyle = '#5b6b82';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('已飞行', 26, topY + 6);
+    ctx.fillStyle = '#ff2e4c';
+    ctx.font = '900 18px sans-serif';
+    ctx.fillText(dist + 'm', 26, topY + 19);
+
+    // 2. 顶部中胶囊：续命环数
+    const midW = 86;
+    const midX = Math.round((cssW - midW) * 0.5) - 10;
+    drawRoundRect(ctx, midX, topY, midW, 42, 14);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.fill();
+    ctx.fillStyle = '#5b6b82';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('续命环', midX + 12, topY + 6);
+    ctx.fillStyle = '#172338';
+    ctx.font = '900 18px sans-serif';
+    ctx.fillText(String(state.ringsPassed), midX + 12, topY + 19);
+
+    // 3. 顶部右图标按钮：排行榜
+    const rb = layout.rankBtn;
+    drawRoundRect(ctx, rb.x, rb.y, rb.w, rb.h, 14);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.fill();
+    ctx.font = '20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🏆', rb.x + rb.w * 0.5, rb.y + rb.h * 0.5 + 1);
+
+    // 4. 单一醒目体力条
+    const barY = topY + 50;
+    const barW = cssW - 28;
+    drawRoundRect(ctx, 14, barY, barW, 28, 12);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.fill();
+
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚡', 29, barY + 14);
+
+    const windExtra = state.windLabel ? 84 : 0;
+    const trackX = 42;
+    const trackW = Math.max(60, barW - 40 - windExtra);
+    drawRoundRect(ctx, trackX, barY + 8, trackW, 12, 6);
+    ctx.fillStyle = '#dce9f5';
+    ctx.fill();
+
+    const stam = Math.max(0, Math.min(100, state.stamina));
+    if (stam > 0.5) {
+      const fillW = Math.max(10, trackW * (stam / 100));
+      drawRoundRect(ctx, trackX, barY + 8, fillW, 12, 6);
+      if (stam <= 25) {
+        const blink = 0.45 + 0.55 * Math.abs(Math.sin(nowMs * 0.01));
+        ctx.fillStyle = 'rgba(255, 46, 76, ' + blink.toFixed(2) + ')';
+      } else if (stam <= 55) {
+        ctx.fillStyle = '#ffa502';
+      } else {
+        ctx.fillStyle = '#2ed573';
+      }
+      ctx.fill();
+    }
+
+    if (state.windLabel) {
+      const wx = cssW - 14 - 82;
+      drawRoundRect(ctx, wx, barY + 4, 76, 20, 10);
+      ctx.fillStyle = '#1e90ff';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(state.windLabel, wx + 38, barY + 14);
+    }
+
+    // 5. 轻提示 Toast
+    if (toastText) {
+      ctx.font = 'bold 13px sans-serif';
+      const tw = Math.min(cssW - 36, ctx.measureText(toastText).width + 28);
+      const tx = (cssW - tw) * 0.5;
+      const ty = barY + 38;
+      drawRoundRect(ctx, tx, ty, tw, 30, 15);
+      ctx.fillStyle = 'rgba(23, 35, 56, 0.84)';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(toastText, cssW * 0.5, ty + 15);
+    }
+
+    // 6. 底部左右圆形把手（仅飞行态绘制）
+    if (state.phase === 'flying') {
+      drawTrackAndKnob(
+        layout.leftTrack, state.leftTarget, activeSides.left,
+        state.leftBoostFlash, state.leftDragFlash, state.isDiving, '左翅'
+      );
+      drawTrackAndKnob(
+        layout.rightTrack, state.rightTarget, activeSides.right,
+        state.rightBoostFlash, state.rightDragFlash, state.isDiving, '右翅'
+      );
+    }
+  }
+
+  resize();
+
+  return {
+    resize,
+    setSafeInsets,
+    yToTarget,
+    hitRankButton,
+    render,
+  };
+}

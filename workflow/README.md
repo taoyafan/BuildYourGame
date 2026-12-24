@@ -25,8 +25,9 @@
   - **关注引导**：容器未提供拉起关注或查询关注状态的接口，采用软引导提示右上角「···」关注入口，避免硬阻塞和违规利诱文案。
 - **视觉与出片优先**：小红书强依赖封面、截图与短视频观感。题材适合 3D 表现时，在满足小工具离线包体与移动端 WebGL 性能预算的前提下，优先采用程序化 3D（如 Three.js Low-Poly 管线）提升视觉冲击力与分享意愿，不默认降级为 2D。
 
-## 移动端 H5 / WebView 通用避坑
+## 移动端 H5 / WebView 与跨平台通用避坑
 
+- **跨平台（微信小游戏）优先 Canvas-First UI**：微信小游戏运行环境没有浏览器 HTML/CSS/DOM（仅提供 WebGL/2D Canvas 与原生键盘接口）。凡是未来有上微信可能的小游戏，**局内 HUD、虚拟操控把手/摇杆与核心界面应从首版就采用 Canvas 渲染**（或在架构上与玩法逻辑完全解耦），避免后期从 DOM 大规模重写迁移；同时，3D WebGL Canvas + 2D UI Canvas 的双层方案在小红书端也天然利于将“实机画面 + 操作控件”直接合画成高光海报或短视频。
 - **禁止 iOS 长按选区与放大镜**：所有触屏/长按/拖拽类 H5 游戏（小红书、微信、TapTap 移动端 WebView 均适用），首版必须同时做好三层防护，避免 iOS 长按弹出文字选区、放大镜或拷贝菜单：
   1. CSS 全局添加 `-webkit-touch-callout: none; -webkit-user-select: none; user-select: none;`，触控区域内的装饰文字设 `pointer-events: none`（仅对真实 `<input>` / `<textarea>` 放行 `user-select: text`）。
   2. `document` 全局拦截非输入控件的 `selectstart`、`contextmenu`、`gesturestart` 并调用 `preventDefault()`。

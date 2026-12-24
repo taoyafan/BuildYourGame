@@ -14,7 +14,9 @@ export function getFollowAnchor() {
 // 读取小红书顶部胶囊与安全区（参考 ember-watch 实机方案），写入 --content-top 与 --content-bottom
 export async function applySafeAreaLayout() {
   const mt = getMiniTool();
-  if (!mt || typeof mt.getWindowInfo !== 'function') return detectedFollowMode;
+  if (!mt || typeof mt.getWindowInfo !== 'function') {
+    return { mode: detectedFollowMode, top: 56, bottom: 12 };
+  }
   try {
     const info = await mt.getWindowInfo();
     const safeArea = (info && info.safeArea) || {};
@@ -48,10 +50,13 @@ export async function applySafeAreaLayout() {
       if (rects[i].bottom > top) top = rects[i].bottom;
     }
     const bottom = Math.max(0, winH - (Number(safeArea.bottom) || winH));
-    document.documentElement.style.setProperty('--content-top', Math.ceil(top) + 'px');
-    document.documentElement.style.setProperty('--content-bottom', Math.ceil(bottom) + 'px');
+    const topPx = Math.ceil(top);
+    const botPx = Math.ceil(bottom);
+    document.documentElement.style.setProperty('--content-top', topPx + 'px');
+    document.documentElement.style.setProperty('--content-bottom', botPx + 'px');
+    return { mode: detectedFollowMode, top: topPx, bottom: botPx };
   } catch (e) {}
-  return detectedFollowMode;
+  return { mode: detectedFollowMode, top: 56, bottom: 12 };
 }
 
 function getMiniTool() {

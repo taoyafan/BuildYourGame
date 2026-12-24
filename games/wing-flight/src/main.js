@@ -6,6 +6,8 @@ import {
   stepFlight,
 } from './flight-physics.js';
 import { createScene3D } from './scene3d.js';
+import { createCanvasUI } from './canvas-ui.js';
+import { captureCompositePoster, createHighlightRecorder } from './recorder.js';
 import { unlockAudio, playFlap, playDragWarn, playRingBoost, playCrash } from './audio.js';
 import {
   readStorage,
@@ -38,21 +40,10 @@ const $ = (id) => document.getElementById(id);
 
 const els = {
   canvas: $('stage'),
-  hud: $('hud'),
-  hudDistNow: $('hud-dist-now'),
-  hudRings: $('hud-rings'),
-  staminaFill: $('stamina-fill'),
-  hudWind: $('hud-wind'),
-  hudToast: $('hud-toast'),
-  controls: $('controls'),
-  zoneLeft: $('zone-left'),
-  zoneRight: $('zone-right'),
-  knobLeft: $('knob-left'),
-  knobRight: $('knob-right'),
+  uiCanvas: $('ui-layer'),
   screenTitle: $('screen-title'),
   btnStart: $('btn-start'),
   btnRankTitle: $('btn-rank-title'),
-  btnRankHud: $('btn-rank-hud'),
   btnRankResult: $('btn-rank-result'),
   titleBest: $('title-best'),
   modalFollow: $('modal-follow'),
@@ -85,6 +76,8 @@ const els = {
 
 const state = createFlightState();
 const scene3d = createScene3D(els.canvas);
+const canvasUI = createCanvasUI(els.uiCanvas);
+const recorder = createHighlightRecorder(els.canvas, els.uiCanvas);
 scene3d.rebuildCourseMeshes(state.course);
 
 const profile = {
@@ -96,6 +89,8 @@ const profile = {
 };
 
 let lastPosterDataUrl = '';
+let lastVideoBase64 = null;
+let toastText = '';
 let toastTimer = 0;
 let flapSoundCooldown = 0;
 let dragSoundCooldown = 0;
@@ -124,8 +119,7 @@ function positionFollowArrow() {
 }
 
 function showToast(msg, duration) {
-  els.hudToast.textContent = msg;
-  els.hudToast.classList.remove('hidden');
+  toastText = msg || '';
   toastTimer = duration || 1.6;
 }
 
@@ -157,88 +151,90 @@ async function saveProfile() {
   els.titleBest.textContent = '最佳：' + formatBestText();
 }
 
-// --- 左右半屏大热区 原生多点 TouchEvent + 桌面鼠标 绝对位置圆形把手 ---
+// --- 纯 Canvas 原生多点 TouchEvent + 桌面鼠标（左右半屏绝对位置映射 + 顶部奖杯命中） ---
 const activeTouchId = { left: null, right: null };
 const mouseDownSide = { left: false, right: false };
 
-function updateTargetFromY(side, clientY) {
-  const zone = side === 'left' ? els.zoneLeft : els.zoneRight;
-  const track = zone.querySelector('.track');
-  const rect = track.getBoundingClientRect();
-  // 把手指 Y 坐标 1:1 映射到轨道 [-1, +1]（顶 = +1 抬翅，底 = -1 压翅）
-  const pad = 26;
-  const topY = rect.top + pad;
-  const botY = rect.bottom - pad;
-  const ratio = (clientY - topY) / Math.max(1, botY - topY);
-  const clamped = Math.max(0, Math.min(1, ratio));
-  const value = 1 - clamped * 2;
-  if (side === 'left') state.leftTarget = value;
-  else state.rightTarget = value;
+function setTarget(side, val) {
+  if (side === 'left') state.leftTarget = val;
+  else state.rightTarget = val;
 }
 
-function bindControlZone(zone, side) {
-  const knob = side === 'left' ? els.knobLeft : els.knobRight;
-
-  // 移动端原生多点触控（Android Chrome 61 & iOS WKWebView 100% 稳定，且阻止长按选区）
-  zone.addEventListener('touchstart', (e) => {
-    if (state.phase !== 'flying') return;
-    e.preventDefault();
-    unlockAudio();
-    if (activeTouchId[side] === null && e.changedTouches.length > 0) {
-      const t = e.changedTouches[0];
+els.uiCanvas.addEventListener('touchstart', (e) => {
+  if (state.phase !== 'flying') return;
+  e.preventDefault();
+  unlockAudio();
+  const halfW = window.innerWidth * 0.5;
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    if (canvasUI.hitRankButton(t.clientX, t.clientY)) {
+      openRankModal();
+      continue;
+    }
+    const side = t.clientX < halfW ? 'left' : 'right';
+    if (activeTouchId[side] === null) {
       activeTouchId[side] = t.identifier;
-      knob.classList.add('active');
-      updateTargetFromY(side, t.clientY);
+      setTarget(side, canvasUI.yToTarget(side, t.clientY));
     }
-  }, { passive: false });
+  }
+}, { passive: false });
 
-  zone.addEventListener('touchmove', (e) => {
-    if (state.phase !== 'flying') return;
-    e.preventDefault();
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      if (t.identifier === activeTouchId[side]) {
-        updateTargetFromY(side, t.clientY);
-        break;
-      }
+els.uiCanvas.addEventListener('touchmove', (e) => {
+  if (state.phase !== 'flying') return;
+  e.preventDefault();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    if (t.identifier === activeTouchId.left) {
+      setTarget('left', canvasUI.yToTarget('left', t.clientY));
+    } else if (t.identifier === activeTouchId.right) {
+      setTarget('right', canvasUI.yToTarget('right', t.clientY));
     }
-  }, { passive: false });
+  }
+}, { passive: false });
 
-  const endTouch = (e) => {
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === activeTouchId[side]) {
-        activeTouchId[side] = null;
-        knob.classList.remove('active');
-        if (side === 'left') state.leftTarget = 0;
-        else state.rightTarget = 0;
-        break;
-      }
+function handleTouchEnd(e) {
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const id = e.changedTouches[i].identifier;
+    if (id === activeTouchId.left) {
+      activeTouchId.left = null;
+      state.leftTarget = 0;
+    } else if (id === activeTouchId.right) {
+      activeTouchId.right = null;
+      state.rightTarget = 0;
     }
-  };
-  zone.addEventListener('touchend', endTouch);
-  zone.addEventListener('touchcancel', endTouch);
-
-  // 桌面端鼠标拖动调试
-  zone.addEventListener('mousedown', (e) => {
-    if (state.phase !== 'flying') return;
-    e.preventDefault();
-    unlockAudio();
-    mouseDownSide[side] = true;
-    knob.classList.add('active');
-    updateTargetFromY(side, e.clientY);
-  });
-  window.addEventListener('mousemove', (e) => {
-    if (!mouseDownSide[side]) return;
-    updateTargetFromY(side, e.clientY);
-  });
-  window.addEventListener('mouseup', () => {
-    if (!mouseDownSide[side]) return;
-    mouseDownSide[side] = false;
-    knob.classList.remove('active');
-    if (side === 'left') state.leftTarget = 0;
-    else state.rightTarget = 0;
-  });
+  }
 }
+els.uiCanvas.addEventListener('touchend', handleTouchEnd);
+els.uiCanvas.addEventListener('touchcancel', handleTouchEnd);
+
+els.uiCanvas.addEventListener('mousedown', (e) => {
+  if (state.phase !== 'flying') return;
+  e.preventDefault();
+  unlockAudio();
+  if (canvasUI.hitRankButton(e.clientX, e.clientY)) {
+    openRankModal();
+    return;
+  }
+  const side = e.clientX < window.innerWidth * 0.5 ? 'left' : 'right';
+  mouseDownSide[side] = true;
+  setTarget(side, canvasUI.yToTarget(side, e.clientY));
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (mouseDownSide.left) setTarget('left', canvasUI.yToTarget('left', e.clientY));
+  if (mouseDownSide.right) setTarget('right', canvasUI.yToTarget('right', e.clientY));
+});
+
+window.addEventListener('mouseup', () => {
+  if (mouseDownSide.left) {
+    mouseDownSide.left = false;
+    state.leftTarget = 0;
+  }
+  if (mouseDownSide.right) {
+    mouseDownSide.right = false;
+    state.rightTarget = 0;
+  }
+});
 
 // 全局禁止非输入框的 iOS 长按选中、上下文菜单与双指缩放
 function preventNonInputSelect(e) {
@@ -249,9 +245,6 @@ function preventNonInputSelect(e) {
 document.addEventListener('selectstart', preventNonInputSelect);
 document.addEventListener('contextmenu', preventNonInputSelect);
 document.addEventListener('gesturestart', preventNonInputSelect);
-
-bindControlZone(els.zoneLeft, 'left');
-bindControlZone(els.zoneRight, 'right');
 
 // 桌面端键盘调试支持（W/S 控左翅，↑/↓ 控右翅）
 const keys = {};
@@ -301,11 +294,15 @@ async function tryStartNewRun() {
   }
 
   hideAllModals();
-  els.hud.classList.remove('hidden');
-  els.controls.classList.remove('hidden');
+  activeTouchId.left = null;
+  activeTouchId.right = null;
+  mouseDownSide.left = false;
+  mouseDownSide.right = false;
+  lastVideoBase64 = null;
   resetRun(state);
   scene3d.rebuildCourseMeshes(state.course);
   keepScreenOn(true);
+  recorder.start();
 }
 
 async function finalizeRun() {
@@ -325,7 +322,6 @@ async function finalizeRun() {
 
 function showResultModal() {
   hideAllModals();
-  els.controls.classList.add('hidden');
   const dist = Math.floor(state.maxDist);
 
   els.resultBadge.textContent = '💥 坠机了';
@@ -348,26 +344,29 @@ function onRunCrashed(reason) {
 
   const dist = Math.floor(state.maxDist);
 
-  // 延迟 0.55 秒看清爆羽毛定格后弹复活/结算
-  window.setTimeout(() => {
-    lastPosterDataUrl = scene3d.capturePoster({
+  // 延迟 0.55 秒看清爆羽毛定格后截取合画海报与末尾视频
+  window.setTimeout(async () => {
+    lastPosterDataUrl = captureCompositePoster(els.canvas, els.uiCanvas, {
       dist,
       rings: state.ringsPassed,
       reason,
     });
+    lastVideoBase64 = await recorder.stopAndExportBase64();
 
     const canRevive = profile.runs >= 2 &&
       !state.revivedThisRun &&
       (dist >= REVIVE_MIN_DIST || state.ringsPassed >= 1);
 
     if (canRevive) {
-      els.controls.classList.add('hidden');
       els.reviveTitle.textContent = '飞了 ' + dist + 'm，差半个翅膀就进环了！';
-      els.reviveDesc.textContent = '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
+      els.reviveDesc.textContent = lastVideoBase64
+        ? '发段翻车高光视频笔记，立即从前方安全高空续飞一次！'
+        : '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
       els.revivePoster.src = lastPosterDataUrl;
       els.modalRevive.classList.remove('hidden');
     } else {
-      finalizeRun().then(() => showResultModal());
+      await finalizeRun();
+      showResultModal();
     }
   }, 550);
 }
@@ -396,7 +395,7 @@ els.btnReviveNote.addEventListener('click', async () => {
   const dist = Math.floor(state.maxDist);
   els.btnReviveNote.disabled = true;
   const res = await triggerNoteRevive({
-    videoBase64: null,
+    videoBase64: lastVideoBase64,
     posterDataUrl: lastPosterDataUrl,
     title: '飞了' + dist + '米两只手打架翻车了😭',
     content: '假如你长了一对翅膀但没给说明书……左手控左翅右手控右翅，看着超简单结果飞了' +
@@ -406,8 +405,8 @@ els.btnReviveNote.addEventListener('click', async () => {
 
   if (res.ok) {
     hideAllModals();
-    els.controls.classList.remove('hidden');
     reviveRun(state);
+    recorder.start();
     showToast('🪽 续飞成功！稳住双手！', 1.5);
   } else {
     showToast('未完成发笔记，可再试一次或直接看结算', 1.8);
@@ -491,14 +490,16 @@ function escapeHtml(s) {
 }
 
 els.btnRankTitle.addEventListener('click', openRankModal);
-els.btnRankHud.addEventListener('click', openRankModal);
 els.btnRankResult.addEventListener('click', openRankModal);
 els.btnRankClose.addEventListener('click', () => {
   els.modalRank.classList.add('hidden');
 });
 
 // --- 主循环 ---
-window.addEventListener('resize', () => scene3d.resize());
+window.addEventListener('resize', () => {
+  scene3d.resize();
+  canvasUI.resize();
+});
 
 const physicsEvents = {
   onFlap(side, strength) {
@@ -530,57 +531,38 @@ const physicsEvents = {
   },
 };
 
-function syncHudAndKnobs(dt) {
-  if (toastTimer > 0) {
-    toastTimer -= dt;
-    if (toastTimer <= 0) els.hudToast.classList.add('hidden');
-  }
-  if (flapSoundCooldown > 0) flapSoundCooldown -= dt;
-  if (dragSoundCooldown > 0) dragSoundCooldown -= dt;
-
-  // 把手位置 1:1 跟随目标角度
-  const lp = (1 - state.leftTarget) * 0.5;
-  const rp = (1 - state.rightTarget) * 0.5;
-  els.knobLeft.style.top = (14 + lp * 72) + '%';
-  els.knobRight.style.top = (14 + rp * 72) + '%';
-
-  els.knobLeft.classList.toggle('boost', state.leftBoostFlash > 0);
-  els.knobRight.classList.toggle('boost', state.rightBoostFlash > 0);
-  els.knobLeft.classList.toggle('drag-warn', state.leftDragFlash > 0);
-  els.knobRight.classList.toggle('drag-warn', state.rightDragFlash > 0);
-
-  if (state.phase === 'flying' || state.phase === 'crashed') {
-    const dist = Math.floor(state.maxDist);
-    els.hudDistNow.textContent = dist + 'm';
-    els.hudRings.textContent = String(state.ringsPassed);
-
-    const stam = Math.max(0, Math.min(100, state.stamina));
-    els.staminaFill.style.width = stam + '%';
-    els.staminaFill.classList.toggle('mid', stam > 25 && stam <= 55);
-    els.staminaFill.classList.toggle('low', stam <= 25);
-
-    if (state.windLabel) {
-      els.hudWind.textContent = state.windLabel;
-      els.hudWind.classList.remove('hidden');
-    } else {
-      els.hudWind.classList.add('hidden');
-    }
-  }
-}
-
 let lastTime = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
 
+  if (toastTimer > 0) {
+    toastTimer -= dt;
+    if (toastTimer <= 0) toastText = '';
+  }
+  if (flapSoundCooldown > 0) flapSoundCooldown -= dt;
+  if (dragSoundCooldown > 0) dragSoundCooldown -= dt;
+
   applyKeyboardInput(dt);
   stepFlight(state, dt, physicsEvents);
-  syncHudAndKnobs(dt);
   scene3d.updateVisuals(state, dt);
+  canvasUI.render(
+    state,
+    {
+      left: activeTouchId.left !== null || mouseDownSide.left,
+      right: activeTouchId.right !== null || mouseDownSide.right,
+    },
+    toastText,
+    now
+  );
+  recorder.tick(now);
 
   window.requestAnimationFrame(loop);
 }
 
-applySafeAreaLayout().then(() => positionFollowArrow());
+applySafeAreaLayout().then((insets) => {
+  canvasUI.setSafeInsets(insets.top, insets.bottom);
+  positionFollowArrow();
+});
 loadProfile();
 window.requestAnimationFrame(loop);
