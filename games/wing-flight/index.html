@@ -62,6 +62,7 @@
         <h2 id="revive-title" class="modal-title">就差 18m 逃离写字楼！</h2>
         <p id="revive-desc" class="modal-desc">发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！</p>
         <div class="poster-preview-wrap">
+          <video id="revive-video" class="poster-preview hidden" autoplay loop muted playsinline></video>
           <img id="revive-poster" class="poster-preview" alt="翻车高光预览">
         </div>
         <button id="btn-revive-note" class="btn btn-primary btn-lg" type="button">
@@ -117,7 +118,23 @@
       </div>
     </section>
 
-    <!-- 排行榜弹窗（单主榜：通关按用时排前段，未通关按距离排后段） -->
+    <!-- 首次进入轻量 3 选 1 脑洞投票评论卡（点空白立关，2 秒后出 ✕，仅首次出现） -->
+    <section id="modal-intro-vote" class="overlay overlay-soft hidden">
+      <div class="card modal-card vote-card">
+        <button id="btn-vote-close" class="close-btn vote-close hidden" type="button" aria-label="关闭">✕</button>
+        <div class="modal-emoji">🪽</div>
+        <h2 class="modal-title">起飞前投一票：假如你真长了翅膀？</h2>
+        <p class="modal-desc">选一个你的第一反应（将带入评论区参与投票）</p>
+        <div id="intro-vote-choices" class="choice-list">
+          <button class="choice-btn vote-choice" type="button" data-vote="0">💬 ⏰ 每天多睡 1 小时飞去上班</button>
+          <button class="choice-btn vote-choice" type="button" data-vote="1">💬 🏥 赶紧去医院挂号把翅膀治好</button>
+          <button class="choice-btn vote-choice" type="button" data-vote="2">💬 💸 直播原地起飞，明天就辞职</button>
+        </div>
+        <p class="modal-note">点击空白处可直接开始游戏</p>
+      </div>
+    </section>
+
+    <!-- 排行榜弹窗（单主榜） -->
     <section id="modal-rank" class="overlay hidden">
       <div class="card modal-card rank-card">
         <div class="rank-head">

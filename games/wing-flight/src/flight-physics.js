@@ -34,41 +34,61 @@ export function ensureCourseAhead(course, playerZ) {
   while (course.nextRingZ < horizon) {
     const idx = course.nextRingIndex++;
     const z = course.nextRingZ;
-    // 严格控制相邻环横向与高度跨度，保证 100% 可达且越来越有挑战
-    const diff = Math.min(1, idx / 16);
-    const radius = Math.max(2.25, 3.4 - diff * 1.15);
     let rx = 0;
     let ry = 13.8;
+    let radius = 3.4;
+
     if (idx > 0) {
-      const maxDx = idx <= 2 ? 3.2 : (3.8 + diff * 1.4);
-      const maxDy = idx <= 2 ? 2.0 : (2.6 + diff * 1.0);
-      const dirX = idx % 2 === 1 ? 1 : -1;
-      const stepX = (1.6 + seededRand(idx * 3.1) * (maxDx - 1.6)) * dirX;
-      rx = Math.max(-5.6, Math.min(5.6, course.lastRingX * 0.35 + stepX));
-      const wantLow = idx >= 3 && idx % 3 === 0;
-      const targetY = wantLow
-        ? 10.2 + seededRand(idx * 5.7) * 1.6
-        : 13.2 + seededRand(idx * 7.3) * 3.2;
-      ry = Math.max(course.lastRingY - maxDy, Math.min(course.lastRingY + maxDy, targetY));
-      ry = Math.max(9.5, Math.min(17.5, ry));
+      // 阶梯/波浪式难度：每 4 个环为一波（0,1 铺垫 -> 2 招牌险环+强侧风 -> 3 喘气奖励环），每波整体难度再抬一阶
+      const wave = Math.floor((idx - 1) / 4);
+      const posInWave = (idx - 1) % 4;
+      const tier = Math.min(1, wave / 4);
+      const isHard = posInWave === 2;
+      const isRelief = posInWave === 3;
+
+      if (isHard) {
+        radius = Math.max(2.05, 2.55 - tier * 0.45);
+        const dirX = idx % 2 === 1 ? 1 : -1;
+        const stepX = (3.4 + seededRand(idx * 3.1) * (1.4 + tier * 0.8)) * dirX;
+        rx = Math.max(-5.8, Math.min(5.8, course.lastRingX * 0.25 + stepX));
+        // 险环制造明显俯冲低环或急升挑高
+        ry = wave % 2 === 0
+          ? Math.max(9.2, course.lastRingY - (2.8 + tier * 0.8))
+          : Math.min(17.6, course.lastRingY + (2.6 + tier * 0.8));
+      } else if (isRelief) {
+        // 喘气奖励环：更大、居中、平稳高度、无风
+        radius = Math.max(2.75, 3.25 - tier * 0.35);
+        rx = (seededRand(idx * 4.7) - 0.5) * 2.2;
+        ry = 13.4 + (seededRand(idx * 6.3) - 0.5) * 1.4;
+      } else {
+        // 常规铺垫环
+        radius = Math.max(2.3, 3.05 - tier * 0.55);
+        const dirX = idx % 2 === 1 ? 1 : -1;
+        const maxDx = 2.8 + tier * 1.2;
+        const stepX = (1.5 + seededRand(idx * 3.1) * (maxDx - 1.5)) * dirX;
+        rx = Math.max(-5.2, Math.min(5.2, course.lastRingX * 0.35 + stepX));
+        const targetY = 12.6 + seededRand(idx * 7.3) * 3.4;
+        ry = Math.max(course.lastRingY - 2.2, Math.min(course.lastRingY + 2.2, targetY));
+      }
+
+      // 招牌险环必配强侧风；后续波次铺垫环偶现轻侧风
+      if (isHard) {
+        const wIdx = course.nextWindIndex++;
+        const dir = wIdx % 2 === 0 ? 1 : -1;
+        const strength = (3.0 + Math.min(1.8, wave * 0.45)) * dir;
+        course.winds.push({
+          id: wIdx,
+          zStart: z - 18,
+          zEnd: z + 12,
+          force: strength,
+          label: dir > 0 ? '💨 强右侧风' : '💨 强左侧风',
+        });
+      }
     }
+
     course.lastRingX = rx;
     course.lastRingY = ry;
     course.rings.push({ id: idx, z, x: rx, y: ry, r: radius, passed: false });
-
-    // 每隔 2 个环插一段可视化楼宇横风（强度温和递增）
-    if (idx >= 3 && idx % 2 === 1) {
-      const wIdx = course.nextWindIndex++;
-      const dir = wIdx % 2 === 0 ? 1 : -1;
-      const strength = (2.4 + Math.min(1.8, wIdx * 0.3)) * dir;
-      course.winds.push({
-        id: wIdx,
-        zStart: z - 16,
-        zEnd: z + 16,
-        force: strength,
-        label: dir > 0 ? '💨 右侧横风' : '💨 左侧横风',
-      });
-    }
 
     course.nextRingZ += 44;
     course.generatedUntilZ = z;

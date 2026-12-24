@@ -36,6 +36,12 @@ const COMMENT_TEMPLATES = [
   (info) => '假如我有翅膀：别做梦了，我两只手根本不听使唤，' + info.resultText + '直接一头拍墙上了🫠',
 ];
 
+const INTRO_VOTE_TEXTS = [
+  '假如我有翅膀：每天多睡1小时直接飞去上班！再也不挤地铁了⏰',
+  '假如我有翅膀：长了翅膀肯定是病啊，第一件事赶紧去医院挂号治好它🏥',
+  '假如我有翅膀：直接开直播原地起飞，明天就辞职💸',
+];
+
 const $ = (id) => document.getElementById(id);
 
 const els = {
@@ -55,9 +61,13 @@ const els = {
   modalRevive: $('modal-revive'),
   reviveTitle: $('revive-title'),
   reviveDesc: $('revive-desc'),
+  reviveVideo: $('revive-video'),
   revivePoster: $('revive-poster'),
   btnReviveNote: $('btn-revive-note'),
   btnReviveSkip: $('btn-revive-skip'),
+  modalIntroVote: $('modal-intro-vote'),
+  introVoteChoices: $('intro-vote-choices'),
+  btnVoteClose: $('btn-vote-close'),
   modalResult: $('modal-result'),
   resultBadge: $('result-badge'),
   resultHeadline: $('result-headline'),
@@ -86,10 +96,13 @@ const profile = {
   bestTime: null,
   totalFlightSec: 0,
   followUnlocked: false,
+  introVoteShown: false,
 };
 
 let lastPosterDataUrl = '';
 let lastVideoBase64 = null;
+let lastVideoExt = null;
+let lastVideoBlobUrl = null;
 let toastText = '';
 let toastTimer = 0;
 let flapSoundCooldown = 0;
@@ -134,6 +147,7 @@ async function loadProfile() {
         profile.bestTime = typeof parsed.bestTime === 'number' ? parsed.bestTime : null;
         profile.totalFlightSec = Number(parsed.totalFlightSec) || 0;
         profile.followUnlocked = !!parsed.followUnlocked;
+        profile.introVoteShown = !!parsed.introVoteShown;
       }
     } catch (e) {}
   }
@@ -144,6 +158,19 @@ async function loadProfile() {
     await saveProfile();
   }
   els.titleBest.textContent = '最佳：' + formatBestText();
+
+  // 仅首次进入弹出 3 选 1 脑洞投票评论卡（点空白立关，2 秒后出右上角 ✕，第二次进入不再弹出）
+  if (!profile.introVoteShown && state.phase === 'title') {
+    profile.introVoteShown = true;
+    await saveProfile();
+    els.btnVoteClose.classList.add('hidden');
+    els.modalIntroVote.classList.remove('hidden');
+    window.setTimeout(() => {
+      if (!els.modalIntroVote.classList.contains('hidden')) {
+        els.btnVoteClose.classList.remove('hidden');
+      }
+    }, 2000);
+  }
 }
 
 async function saveProfile() {
@@ -268,12 +295,28 @@ function applyKeyboardInput(dt) {
   }
 }
 
+function clearVideoPreview() {
+  try {
+    els.reviveVideo.pause();
+    els.reviveVideo.removeAttribute('src');
+    els.reviveVideo.load();
+  } catch (e) {}
+  els.reviveVideo.classList.add('hidden');
+  els.revivePoster.classList.remove('hidden');
+  if (lastVideoBlobUrl) {
+    try { URL.revokeObjectURL(lastVideoBlobUrl); } catch (e) {}
+    lastVideoBlobUrl = null;
+  }
+}
+
 function hideAllModals() {
   els.screenTitle.classList.add('hidden');
   els.modalFollow.classList.add('hidden');
   els.modalRevive.classList.add('hidden');
+  els.modalIntroVote.classList.add('hidden');
   els.modalResult.classList.add('hidden');
   els.modalRank.classList.add('hidden');
+  clearVideoPreview();
 }
 
 async function tryStartNewRun() {
@@ -351,17 +394,28 @@ function onRunCrashed(reason) {
       rings: state.ringsPassed,
       reason,
     });
-    lastVideoBase64 = await recorder.stopAndExportBase64();
+    const vid = await recorder.stopAndExport();
+    lastVideoBase64 = vid ? vid.base64 : null;
+    lastVideoExt = vid ? vid.ext : null;
+    lastVideoBlobUrl = vid ? vid.blobUrl : null;
 
     const canRevive = !state.revivedThisRun &&
       (dist >= REVIVE_MIN_DIST || state.ringsPassed >= 1);
 
     if (canRevive) {
       els.reviveTitle.textContent = '飞了 ' + dist + 'm，差半个翅膀就进环了！';
-      els.reviveDesc.textContent = lastVideoBase64
-        ? '发段翻车高光视频笔记，立即从前方安全高空续飞一次！'
-        : '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
-      els.revivePoster.src = lastPosterDataUrl;
+      if (lastVideoBlobUrl) {
+        els.reviveDesc.textContent = '发段翻车高光视频笔记，立即从前方安全高空续飞一次！';
+        els.revivePoster.classList.add('hidden');
+        els.reviveVideo.src = lastVideoBlobUrl;
+        els.reviveVideo.classList.remove('hidden');
+        try { els.reviveVideo.play(); } catch (e) {}
+      } else {
+        els.reviveDesc.textContent = '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
+        els.reviveVideo.classList.add('hidden');
+        els.revivePoster.src = lastPosterDataUrl;
+        els.revivePoster.classList.remove('hidden');
+      }
       els.modalRevive.classList.remove('hidden');
     } else {
       await finalizeRun();
@@ -395,7 +449,7 @@ els.btnReviveNote.addEventListener('click', async () => {
   els.btnReviveNote.disabled = true;
   const res = await triggerNoteRevive({
     videoBase64: lastVideoBase64,
-    videoExt: recorder.ext,
+    videoExt: lastVideoExt || recorder.ext,
     posterDataUrl: lastPosterDataUrl,
     title: '飞了' + dist + '米两只手打架翻车了😭',
     content: '我要飞着下班！结果左手控左翅右手控右翅，看着超简单飞了' +
@@ -415,6 +469,28 @@ els.btnReviveNote.addEventListener('click', async () => {
 
 els.btnReviveSkip.addEventListener('click', () => {
   finalizeRun().then(() => showResultModal());
+});
+
+// 首次进入投票卡：点空白处立刻关闭、点 ✕ 关闭、点选项带入评论区
+els.modalIntroVote.addEventListener('click', (e) => {
+  if (e.target === els.modalIntroVote) {
+    els.modalIntroVote.classList.add('hidden');
+  }
+});
+els.btnVoteClose.addEventListener('click', () => {
+  els.modalIntroVote.classList.add('hidden');
+});
+els.introVoteChoices.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.choice-btn');
+  if (!btn) return;
+  const idx = Number(btn.getAttribute('data-vote'));
+  const content = INTRO_VOTE_TEXTS[idx];
+  if (!content) return;
+  els.modalIntroVote.classList.add('hidden');
+  const res = await triggerCommentChoice({ content, posterDataUrl: '' });
+  if (res.preview) {
+    showToast('浏览器预览投票评论：' + content.slice(0, 24) + '…', 2.2);
+  }
 });
 
 function buildResultInfo() {

@@ -325,6 +325,26 @@ html, body {
   z-index: 30;
 }
 
+.overlay-soft {
+  background: rgba(16, 33, 58, 0.36);
+}
+
+.vote-card {
+  position: relative;
+  padding-top: 22px;
+}
+
+.vote-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.vote-choice {
+  padding: 11px 12px;
+  font-size: 14px;
+}
+
 .screen-title {
   background: linear-gradient(180deg, rgba(16, 44, 82, 0.28) 0%, rgba(16, 44, 82, 0) 36%, rgba(16, 44, 82, 0) 64%, rgba(16, 44, 82, 0.36) 100%);
   flex-direction: column;

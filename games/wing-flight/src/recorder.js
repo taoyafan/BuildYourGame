@@ -86,7 +86,7 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
       ext: null,
       start() {},
       tick() {},
-      async stopAndExportBase64() { return null; },
+      async stopAndExport() { return null; },
     };
   }
 
@@ -144,7 +144,7 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
     recorder = null;
   }
 
-  function stopAndExportBase64() {
+  function stopAndExport() {
     return new Promise((resolve) => {
       if (!running || !recorder) {
         resolve(null);
@@ -165,9 +165,21 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
             resolve(null);
             return;
           }
+          const blobUrl = URL.createObjectURL(blob);
           const reader = new FileReader();
-          reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-          reader.onerror = () => resolve(null);
+          reader.onloadend = () => {
+            const base64 = typeof reader.result === 'string' ? reader.result : null;
+            if (!base64) {
+              try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+              resolve(null);
+              return;
+            }
+            resolve({ base64, blobUrl, ext: fileExt });
+          };
+          reader.onerror = () => {
+            try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+            resolve(null);
+          };
           reader.readAsDataURL(blob);
         } catch (e) {
           resolve(null);
@@ -188,6 +200,6 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
     ext: fileExt,
     start,
     tick,
-    stopAndExportBase64,
+    stopAndExport,
   };
 }
