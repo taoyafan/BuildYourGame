@@ -407,9 +407,16 @@ function onRunCrashed(reason) {
       if (lastVideoBlobUrl) {
         els.reviveDesc.textContent = '发段翻车高光视频笔记，立即从前方安全高空续飞一次！';
         els.revivePoster.classList.add('hidden');
+        els.reviveVideo.muted = true;
+        els.reviveVideo.loop = true;
+        els.reviveVideo.playsInline = true;
+        els.reviveVideo.setAttribute('webkit-playsinline', '');
         els.reviveVideo.src = lastVideoBlobUrl;
         els.reviveVideo.classList.remove('hidden');
-        try { els.reviveVideo.play(); } catch (e) {}
+        try {
+          const p = els.reviveVideo.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (e) {}
       } else {
         els.reviveDesc.textContent = '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
         els.reviveVideo.classList.add('hidden');

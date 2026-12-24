@@ -100,97 +100,161 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
   recCanvas.height = rh;
   const recCtx = recCanvas.getContext('2d');
 
+  let stream = null;
   let recorder = null;
   let chunks = [];
+  let prevCompletedBlob = null;
+  let segmentStartMs = 0;
   let running = false;
+  let rotating = false;
   let lastDraw = 0;
+
+  function startNewSegment() {
+    if (!stream) return;
+    chunks = [];
+    segmentStartMs = performance.now();
+    try {
+      const rec = new window.MediaRecorder(stream, { mimeType, videoBitsPerSecond: 700000 });
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+      rec.start(); // 不切片丢头，保证每一段都带完整文件头
+      recorder = rec;
+    } catch (e) {
+      recorder = null;
+      running = false;
+    }
+  }
+
+  function rotateSegment() {
+    if (!running || rotating || !recorder || recorder.state === 'inactive') return;
+    rotating = true;
+    const oldRec = recorder;
+    const oldChunks = chunks;
+    recorder = null;
+    oldRec.onstop = () => {
+      if (oldChunks.length > 0) {
+        prevCompletedBlob = new Blob(oldChunks, { type: mimeType });
+      }
+      rotating = false;
+      if (running) startNewSegment();
+    };
+    try {
+      oldRec.stop();
+    } catch (e) {
+      rotating = false;
+    }
+  }
 
   function start() {
     stopSilent();
+    prevCompletedBlob = null;
     chunks = [];
     try {
-      const stream = recCanvas.captureStream(18);
-      recorder = new window.MediaRecorder(stream, { mimeType, videoBitsPerSecond: 900000 });
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) {
-          chunks.push(e.data);
-          // 只保留最近 3 个 2 秒切片（约 4~6 秒），控制内存与体积
-          if (chunks.length > 3) chunks.shift();
-        }
-      };
-      recorder.start(2000);
+      // 先画一帧保证流初始化时有内容
+      drawCover(recCtx, webglCanvas, rw, rh);
+      drawCover(recCtx, uiCanvas, rw, rh);
+      stream = recCanvas.captureStream(16);
       running = true;
+      rotating = false;
+      startNewSegment();
     } catch (e) {
       running = false;
       recorder = null;
+      stream = null;
     }
   }
 
   function tick(nowMs) {
     if (!running) return;
-    if (nowMs - lastDraw < 55) return; // ~18fps 省电省 GPU
+    if (nowMs - lastDraw < 62) return; // ~16fps
     lastDraw = nowMs;
     try {
       drawCover(recCtx, webglCanvas, rw, rh);
       drawCover(recCtx, uiCanvas, rw, rh);
     } catch (e) {}
+    // 每 8 秒轮换一段全新带完整文件头的视频，控制单段体积在 ~700KB
+    if (!rotating && nowMs - segmentStartMs >= 8000) {
+      rotateSegment();
+    }
   }
 
   function stopSilent() {
     running = false;
+    rotating = false;
     if (recorder && recorder.state !== 'inactive') {
-      try { recorder.stop(); } catch (e) {}
+      try { recorder.onstop = null; recorder.stop(); } catch (e) {}
     }
     recorder = null;
+    if (stream) {
+      try {
+        const tracks = stream.getTracks();
+        for (let i = 0; i < tracks.length; i++) tracks[i].stop();
+      } catch (e) {}
+      stream = null;
+    }
+  }
+
+  function exportBlob(blob, resolve) {
+    if (!blob || blob.size < 1024 || blob.size > 4 * 1024 * 1024) {
+      resolve(null);
+      return;
+    }
+    try {
+      const blobUrl = URL.createObjectURL(blob);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64 = typeof reader.result === 'string' ? reader.result : null;
+        if (!base64) {
+          try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+          resolve(null);
+          return;
+        }
+        resolve({ base64, blobUrl, ext: fileExt });
+      };
+      reader.onerror = () => {
+        try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+        resolve(null);
+      };
+      reader.readAsDataURL(blob);
+    } catch (e) {
+      resolve(null);
+    }
   }
 
   function stopAndExport() {
     return new Promise((resolve) => {
-      if (!running || !recorder) {
-        resolve(null);
+      const cur = recorder;
+      const curChunks = chunks;
+      const segDur = performance.now() - segmentStartMs;
+      running = false;
+      rotating = false;
+      recorder = null;
+
+      const finish = () => {
+        if (stream) {
+          try {
+            const tracks = stream.getTracks();
+            for (let i = 0; i < tracks.length; i++) tracks[i].stop();
+          } catch (e) {}
+          stream = null;
+        }
+        const curBlob = curChunks.length > 0 ? new Blob(curChunks, { type: mimeType }) : null;
+        // 如果当前段太短（<1.8s）且有上一段完整视频，则用上一段；否则用包含翻车瞬间的当前段
+        const chosenBlob = (curBlob && (segDur >= 1800 || !prevCompletedBlob)) ? curBlob : prevCompletedBlob;
+        prevCompletedBlob = null;
+        exportBlob(chosenBlob, resolve);
+      };
+
+      if (!cur || cur.state === 'inactive') {
+        finish();
         return;
       }
-      running = false;
-      const cur = recorder;
-      recorder = null;
-      const finalize = () => {
-        if (!chunks.length) {
-          resolve(null);
-          return;
-        }
-        try {
-          const blob = new Blob(chunks, { type: mimeType });
-          chunks = [];
-          if (blob.size > 4 * 1024 * 1024) {
-            resolve(null);
-            return;
-          }
-          const blobUrl = URL.createObjectURL(blob);
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const base64 = typeof reader.result === 'string' ? reader.result : null;
-            if (!base64) {
-              try { URL.revokeObjectURL(blobUrl); } catch (e) {}
-              resolve(null);
-              return;
-            }
-            resolve({ base64, blobUrl, ext: fileExt });
-          };
-          reader.onerror = () => {
-            try { URL.revokeObjectURL(blobUrl); } catch (e) {}
-            resolve(null);
-          };
-          reader.readAsDataURL(blob);
-        } catch (e) {
-          resolve(null);
-        }
-      };
-      cur.onstop = finalize;
+      cur.onstop = finish;
       try {
-        if (cur.state !== 'inactive') cur.stop();
-        else finalize();
+        cur.stop();
       } catch (e) {
-        resolve(null);
+        finish();
       }
     });
   }
