@@ -145,8 +145,9 @@ async function saveProfile() {
   els.titleBest.textContent = '最佳：' + formatBestText();
 }
 
-// --- 左右半屏大热区 Pointer Capture 绝对位置圆形把手 ---
-const activePointers = { left: null, right: null };
+// --- 左右半屏大热区 原生多点 TouchEvent + 桌面鼠标 绝对位置圆形把手 ---
+const activeTouchId = { left: null, right: null };
+const mouseDownSide = { left: false, right: false };
 
 function updateTargetFromY(side, clientY) {
   const zone = side === 'left' ? els.zoneLeft : els.zoneRight;
@@ -166,39 +167,65 @@ function updateTargetFromY(side, clientY) {
 function bindControlZone(zone, side) {
   const knob = side === 'left' ? els.knobLeft : els.knobRight;
 
-  zone.addEventListener('pointerdown', (e) => {
+  // 移动端原生多点触控（Android Chrome 61 & iOS WKWebView 100% 稳定，且阻止长按选区）
+  zone.addEventListener('touchstart', (e) => {
     if (state.phase !== 'flying') return;
     e.preventDefault();
     unlockAudio();
-    activePointers[side] = e.pointerId;
-    try { zone.setPointerCapture(e.pointerId); } catch (err) {}
+    if (activeTouchId[side] === null && e.changedTouches.length > 0) {
+      const t = e.changedTouches[0];
+      activeTouchId[side] = t.identifier;
+      knob.classList.add('active');
+      updateTargetFromY(side, t.clientY);
+    }
+  }, { passive: false });
+
+  zone.addEventListener('touchmove', (e) => {
+    if (state.phase !== 'flying') return;
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === activeTouchId[side]) {
+        updateTargetFromY(side, t.clientY);
+        break;
+      }
+    }
+  }, { passive: false });
+
+  const endTouch = (e) => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === activeTouchId[side]) {
+        activeTouchId[side] = null;
+        knob.classList.remove('active');
+        if (side === 'left') state.leftTarget = 0;
+        else state.rightTarget = 0;
+        break;
+      }
+    }
+  };
+  zone.addEventListener('touchend', endTouch);
+  zone.addEventListener('touchcancel', endTouch);
+
+  // 桌面端鼠标拖动调试
+  zone.addEventListener('mousedown', (e) => {
+    if (state.phase !== 'flying') return;
+    e.preventDefault();
+    unlockAudio();
+    mouseDownSide[side] = true;
     knob.classList.add('active');
     updateTargetFromY(side, e.clientY);
   });
-
-  zone.addEventListener('pointermove', (e) => {
-    if (activePointers[side] !== e.pointerId) return;
-    e.preventDefault();
+  window.addEventListener('mousemove', (e) => {
+    if (!mouseDownSide[side]) return;
     updateTargetFromY(side, e.clientY);
   });
-
-  const endHandler = (e) => {
-    if (activePointers[side] !== e.pointerId) return;
-    activePointers[side] = null;
+  window.addEventListener('mouseup', () => {
+    if (!mouseDownSide[side]) return;
+    mouseDownSide[side] = false;
     knob.classList.remove('active');
-    // 松手自动回到中间水平滑翔位
     if (side === 'left') state.leftTarget = 0;
     else state.rightTarget = 0;
-  };
-  zone.addEventListener('pointerup', endHandler);
-  zone.addEventListener('pointercancel', endHandler);
-  // 封死 iOS WKWebView 长按放大镜/文字选中与双指滚动
-  zone.addEventListener('touchstart', (e) => {
-    if (state.phase === 'flying') e.preventDefault();
-  }, { passive: false });
-  zone.addEventListener('touchmove', (e) => {
-    if (state.phase === 'flying') e.preventDefault();
-  }, { passive: false });
+  });
 }
 
 // 全局禁止非输入框的 iOS 长按选中、上下文菜单与双指缩放
@@ -226,11 +253,11 @@ window.addEventListener('keyup', (e) => {
 function applyKeyboardInput(dt) {
   if (state.phase !== 'flying') return;
   const speed = 5.2 * dt;
-  if (activePointers.left === null) {
+  if (activeTouchId.left === null && !mouseDownSide.left) {
     if (keys.KeyW) state.leftTarget = Math.min(1, state.leftTarget + speed);
     else if (keys.KeyS) state.leftTarget = Math.max(-1, state.leftTarget - speed);
   }
-  if (activePointers.right === null) {
+  if (activeTouchId.right === null && !mouseDownSide.right) {
     if (keys.ArrowUp) state.rightTarget = Math.min(1, state.rightTarget + speed);
     else if (keys.ArrowDown) state.rightTarget = Math.max(-1, state.rightTarget - speed);
   }

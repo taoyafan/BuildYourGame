@@ -7,16 +7,16 @@ export const MAX_ALTITUDE = 29;
 export const REVIVE_MIN_DIST = 30;
 
 export function createCourse() {
-  // 8 个亮金色加速环：第 1 个在 32m（起跳约 2.8 秒到达），后续逐步收窄并左右错开略偏高
+  // 8 个亮金色加速环：第 1 个在 30m 顺手高度（轻扇两下就能钻进），后续逐步收窄并左右错开
   const rings = [
-    { id: 0, z: 32,  x: 0.0,  y: 13.5, r: 3.1, passed: false },
-    { id: 1, z: 68,  x: 2.8,  y: 15.2, r: 2.8, passed: false },
-    { id: 2, z: 106, x: -3.2, y: 16.4, r: 2.6, passed: false },
-    { id: 3, z: 144, x: 3.6,  y: 15.6, r: 2.45, passed: false },
-    { id: 4, z: 182, x: -3.8, y: 17.5, r: 2.35, passed: false },
-    { id: 5, z: 220, x: 3.2,  y: 16.8, r: 2.25, passed: false },
-    { id: 6, z: 256, x: -2.8, y: 18.2, r: 2.15, passed: false },
-    { id: 7, z: 286, x: 0.8,  y: 17.2, r: 2.05, passed: false },
+    { id: 0, z: 30,  x: 0.0,  y: 13.8, r: 3.2, passed: false },
+    { id: 1, z: 68,  x: 3.0,  y: 14.0, r: 2.9, passed: false },
+    { id: 2, z: 106, x: -3.2, y: 15.2, r: 2.65, passed: false },
+    { id: 3, z: 144, x: 3.6,  y: 14.6, r: 2.5, passed: false },
+    { id: 4, z: 182, x: -3.8, y: 16.2, r: 2.4, passed: false },
+    { id: 5, z: 220, x: 3.2,  y: 15.6, r: 2.3, passed: false },
+    { id: 6, z: 256, x: -2.8, y: 16.8, r: 2.2, passed: false },
+    { id: 7, z: 286, x: 0.6,  y: 16.0, r: 2.1, passed: false },
   ];
 
   // 障碍：空调外机(ac)、亮橙色擦窗吊篮(gondola)、呆萌大鸽子(pigeon)
@@ -187,57 +187,55 @@ export function stepFlight(state, dt, events) {
   state.leftVel = (state.leftAngle - prevL) * invDt;
   state.rightVel = (state.rightAngle - prevR) * invDt;
 
-  // 2. 慢抬快压气动不对称：下压(vel<0)产生升力+前推；上抬过猛(vel>2.3)产生负升力阻力
+  // 2. 慢抬快压气动不对称：下压(vel<0)产生明显向上的爬升冲量+前推；仅疯狂过猛上抬(vel>3.8)才扣轻微阻力
   const leftDown = Math.max(0, -state.leftVel);
   const rightDown = Math.max(0, -state.rightVel);
-  const leftUpExcess = Math.max(0, state.leftVel - 2.35);
-  const rightUpExcess = Math.max(0, state.rightVel - 2.35);
+  const leftUpExcess = Math.max(0, state.leftVel - 3.8);
+  const rightUpExcess = Math.max(0, state.rightVel - 3.8);
 
-  const leftLift = Math.min(11.5, leftDown * 2.55);
-  const rightLift = Math.min(11.5, rightDown * 2.55);
-  const leftPenalty = Math.min(5.5, leftUpExcess * 0.95);
-  const rightPenalty = Math.min(5.5, rightUpExcess * 0.95);
+  const leftLift = Math.min(14.5, leftDown * 3.45);
+  const rightLift = Math.min(14.5, rightDown * 3.45);
+  const leftPenalty = Math.min(3.5, leftUpExcess * 0.48);
+  const rightPenalty = Math.min(3.5, rightUpExcess * 0.48);
 
-  if (leftDown > 1.8) {
-    state.leftBoostFlash = 0.16;
-    if (events.onFlap) events.onFlap('left', Math.min(1, leftDown / 6));
+  if (leftDown > 1.2) {
+    state.leftBoostFlash = 0.18;
+    if (events.onFlap) events.onFlap('left', Math.min(1, leftDown / 5));
   }
-  if (rightDown > 1.8) {
-    state.rightBoostFlash = 0.16;
-    if (events.onFlap) events.onFlap('right', Math.min(1, rightDown / 6));
+  if (rightDown > 1.2) {
+    state.rightBoostFlash = 0.18;
+    if (events.onFlap) events.onFlap('right', Math.min(1, rightDown / 5));
   }
-  if (leftUpExcess > 1.3) {
+  if (leftUpExcess > 1.2) {
     state.leftDragFlash = 0.18;
     if (events.onDragWarn) events.onDragWarn('left');
   }
-  if (rightUpExcess > 1.3) {
+  if (rightUpExcess > 1.2) {
     state.rightDragFlash = 0.18;
     if (events.onDragWarn) events.onDragWarn('right');
   }
 
-  // 3. 滚转角动量惯性：左右升力差 + 展翅静态倾斜差，不做自动回正保姆
+  // 3. 滚转角动量惯性：左右升力差 + 展翅静态倾斜差
   const liftDiff = leftLift - rightLift;
   const poseDiff = state.leftAngle - state.rightAngle;
-  const rollTorque = liftDiff * 0.36 + poseDiff * 1.65;
+  const rollTorque = liftDiff * 0.19 + poseDiff * 1.45;
   state.rollVel += rollTorque * dt;
-  // 适度空气阻尼，保留惯性振荡手感
-  state.rollVel *= Math.pow(0.16, dt);
+  state.rollVel *= Math.pow(0.18, dt);
   state.roll += state.rollVel * dt;
 
-  // 4. 滑翔阻尼 vs 扇翅升力
-  const isGliding = Math.abs(state.leftAngle) < 0.32 && Math.abs(state.rightAngle) < 0.32 &&
-    leftDown < 0.6 && rightDown < 0.6;
-  const gravity = isGliding ? 4.4 : 7.8;
+  // 4. 滑翔缓降 vs 扇翅明显上窜
+  const isGliding = Math.abs(state.leftAngle) < 0.35 && Math.abs(state.rightAngle) < 0.35 &&
+    leftDown < 0.5 && rightDown < 0.5;
+  const gravity = isGliding ? 4.2 : 6.8;
 
-  // 倾角越大，垂直有效升力越小（超过 75° 开始失速下坠）
   const cosRoll = Math.max(-0.2, Math.cos(state.roll));
-  const netLift = (leftLift + rightLift) * 0.82 * Math.max(0.15, cosRoll) - (leftPenalty + rightPenalty) * 0.72;
-  const boostLift = state.boostTimer > 0 ? 5.2 : 0;
+  const netLift = (leftLift + rightLift) * 0.85 * Math.max(0.22, cosRoll) - (leftPenalty + rightPenalty) * 0.65;
+  const boostLift = state.boostTimer > 0 ? 5.0 : 0;
 
   state.vy += (netLift + boostLift - gravity) * dt;
-  // 垂直空气阻力
-  state.vy *= Math.pow(0.32, dt);
-  state.vy = Math.max(-14, Math.min(13, state.vy));
+  // 适度垂直阻尼，保留“拍一下就明显往上窜”的直观反馈
+  state.vy *= Math.pow(0.42, dt);
+  state.vy = Math.max(-12, Math.min(14, state.vy));
 
   // 5. 前进速度：同步拍翅加速，平时维持基础滑翔前飞
   const syncFactor = 1 - Math.min(1, Math.abs(leftDown - rightDown) / 4.5);
