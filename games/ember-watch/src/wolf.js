@@ -1,4 +1,5 @@
 import { buildShadowWolf } from './shadow-wolf.js';
+import { breeds } from './wolf-breeds.js';
 import { batch } from './facets.js';
 import { textureCanvas } from './viewport.js';
 import * as THREE from '../node_modules/three/build/three.module.min.js';
@@ -425,7 +426,7 @@ function buildStandardRig(rig,bones,eyeMat,isRealistic,isElite,isKing) {
 
 /**
  * 创建程序化骨骼蒙皮狼
- * @param {{ style?: 'shadow' | 'realistic', variant?: 'normal' | 'elite' | 'boss', enableEyeLight?: boolean }} options
+ * @param {{ style?: 'shadow' | 'realistic', variant?: 'normal' | 'elite' | 'boss', breed?: string, enableEyeLight?: boolean }} options
  */
 export function createProceduralWolf(options = {}) {
   const style = options.style || 'shadow';
@@ -492,9 +493,11 @@ export function createProceduralWolf(options = {}) {
   bTail2.add(bTail3);
 
   const bones = [bPelvis, bSpine, bChest, bNeck, bHead, bTail0, bTail1, bTail2, bTail3];
-  const shadow=flat && !isElite;
+  // 普通影狼与三种职业狼共用一套骨架与步态，赤眸、头狼和狼王使用标准骨架
+  const breed=breeds[options.breed];
+  const shadow=flat && (!isElite || Boolean(breed));
   const {headGroup,jawPivot,ears,limbs,paint,animate,bodyMat,maneMat}=shadow
-    ? buildShadowWolf(rig,bones,eyeMat)
+    ? buildShadowWolf(rig,bones,eyeMat,breed ? options.breed : '')
     : buildStandardRig(rig,bones,eyeMat,isRealistic,isElite,isKing);
 
   // 暗影风格的额前眼部微弱点光源（预览开启；多狼同屏可关闭以节省着色器开销）
@@ -517,7 +520,7 @@ export function createProceduralWolf(options = {}) {
   }
   wispGeo.setAttribute('position', new THREE.BufferAttribute(wispPos, 3));
   const wispMat = new THREE.PointsMaterial({
-    color: isElite ? 0xff784f : 0x5cecff,
+    color: breed?.wisp ?? (isElite ? 0xff784f : 0x5cecff),
     size: isElite ? .067 : .051,
     transparent: true,
     opacity: isRealistic ? 0 : .41,
@@ -783,6 +786,7 @@ export function createProceduralWolf(options = {}) {
       fractureMesh.castShadow=false;
     },
     attachNode: bChest,
+    flankNode: bSpine,
     scaleFactor: isElite ? 1.22 : 1.0,
     update,
     setFlash,
@@ -790,27 +794,4 @@ export function createProceduralWolf(options = {}) {
     getHitCenters,
     getBodyChain,
   };
-}
-
-export function addArmorVisual(visual) {
-    // 披甲兽：保持原有的正面 3 块银色肩/前甲，侧腹与背部裸露以呼应“侧身打侧腹”机制
-    const flank=new THREE.Group();
-    const rune=new THREE.MeshBasicMaterial({color:0xffbf47,toneMapped:false});
-    for(const side of [-1,1]) for(let i=0;i<3;i++){
-      const mark=new THREE.Mesh(new THREE.OctahedronGeometry(.18),rune);
-      mark.position.set(.34*side,.01,-.24-.17*i);
-      mark.rotation.x=.4;
-      mark.scale.set(.41,i===1?1.52:1,.42);
-      flank.add(mark);
-    }
-    visual.attachNode.add(flank); flank.visible=false; visual.flank=flank;
-    const material = new THREE.MeshStandardMaterial({ color: 0x91a2a7, flatShading: true, roughness: 0.65 });
-    for (let i = 0; i < 3; i++) {
-      const plate = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), material);
-      const angle = (i * Math.PI * 2) / 3;
-      plate.position.set(Math.sin(angle) * 0.26, 0.15 + Math.cos(angle) * 0.18, 0.17);
-      plate.scale.set(1.25, 0.85, 0.75);
-      visual.attachNode.add(plate);
-    }
-  return visual;
 }

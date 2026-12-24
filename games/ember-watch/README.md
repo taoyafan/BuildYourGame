@@ -83,9 +83,9 @@ TapTap 正式包在本机保存主线进度、成就和营地断点，自动通�
   - [src/battle.js](src/battle.js)：战斗规则的唯一来源，不依赖画面和声音，Node 可直接运行。发生的事通过事件通知外部。[src/camp.js](src/camp.js) 是营地收入、货架、购买与断点规则。
   - [src/battle-view.js](src/battle-view.js)：把战斗事件变成特效、声音和手感，不改变战斗结果。[src/first-person.js](src/first-person.js) 是镜头、手持矛、瞄准光锥，并规定一帧的先后顺序。
   - [src/main.js](src/main.js)：界面、输入、存档、结算与平台接线。
-- [src/enemies.js](src/enemies.js)：各类狼的外形。
+- [src/enemies.js](src/enemies.js)：各类狼的外形。披甲兽、啃障狼、嚎叫狼的体型、配色和特征见 [src/wolf-breeds.js](src/wolf-breeds.js)。
 - [src/wolf.js](src/wolf.js)：程序化骨骼蒙皮影狼，普通影狼造型与步态见 [src/shadow-wolf.js](src/shadow-wolf.js)（直冲 / 三段式扑击 / 受击闪白），统一输出 `{ root, attachNode, scaleFactor, update, setFlash, getHitCenters }`。
-- [src/scene.js](src/scene.js)：雪夜哨站、灯光、飘雪与站位。各据点景物见 [src/battle-landscape.js](src/battle-landscape.js)，同伴和两侧错层哨台见 [src/watchers.js](src/watchers.js)，火把掷手见 [src/torchbearer.js](src/torchbearer.js)，霜晶猎手见 [src/frost-hunter.js](src/frost-hunter.js)，两人共用 [src/night-watch.js](src/night-watch.js) 的身体、布料和动作（含供视频使用的 `cheer()` 欢呼与 `startle()` 受惊）。
+- [src/scene.js](src/scene.js)：雪夜哨站、灯光、飘雪与站位。各据点景物见 [src/battle-landscape.js](src/battle-landscape.js)，同伴和两侧错层哨台见 [src/watchers.js](src/watchers.js)，火把掷手见 [src/torchbearer.js](src/torchbearer.js)，霜晶猎手见 [src/frost-hunter.js](src/frost-hunter.js)，重弩手、采集员、战鼓手见 [src/arbalester.js](src/arbalester.js)、[src/collector.js](src/collector.js)、[src/drummer.js](src/drummer.js)，拾晶鸦见 [src/raven.js](src/raven.js)。人形同伴共用 [src/night-watch.js](src/night-watch.js) 的身体、布料和动作（含供视频使用的 `cheer()` 欢呼与 `startle()` 受惊）。
 - [src/spear.js](src/spear.js)：微光标枪（统一 `+Z` 朝前）、3D 弧形柔光锥（末端落地/被物体截断）、烈焰附魔与飞行拖尾。第一人称的手套与袖口见 [src/spear-grip.js](src/spear-grip.js)。
 - [src/roguelike.js](src/roguelike.js)：9 张肉鸽机制卡池（霜晶猎手 / 附魔烈焰门 / 尖刺拒马 / 极速蓄力 / 三连齐射 / 疾风连掷 / 矛袋 / 火把掷手 / 捕兽夹）及对应 3D 可见同伴/防线实体。
 - [src/campaign.js](src/campaign.js)：大关「雪原前哨」10 个小关、敌人属性与晶石 / 商店经济参数。

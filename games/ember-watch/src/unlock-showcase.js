@@ -1,5 +1,5 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
-import { addArmorVisual, createProceduralWolf } from './wolf.js';
+import { createEnemyBody } from './enemies.js';
 import { createWatcher } from './watchers.js';
 import { createSpearMesh, igniteSpearMesh } from './spear.js';
 import {
@@ -71,7 +71,6 @@ function pedestal(group,x,z,accent){
 function gearProp(id) {
   const root=new THREE.Group();
   const pale=material(0xe1ebf8,{metalness:.44});
-  const dark=material(0x3b3346), brass=material(0xc08143);
   if(id==='magnet'){
     const arc=mesh(root,new THREE.TorusGeometry(.48,.145,5,15,Math.PI),material(0xdb553b));
     arc.rotation.z=Math.PI;
@@ -79,12 +78,6 @@ function gearProp(id) {
       block(root,pale,x,.165,0,.28,.33,.29);
       block(root,pale,x,.39,0,.28,.15,.29);
     }
-  } else if(id==='arbalest'){
-    block(root,dark,0,0,0,.11,.14,.86);
-    const arc=mesh(root,new THREE.TorusGeometry(.46,.038,5,12,Math.PI),brass,0,0,.12);
-    arc.rotation.x=Math.PI/2;
-    block(root,pale,0,.075,.08,.028,.028,.65);
-    block(root,pale,0,.04,.12,.8,.025,.025);
   }
   return root;
 }
@@ -156,7 +149,7 @@ export function createUnlockShowcase(id) {
   let actor, product, prop, barrier, field, age=0, cast=false, hits=0, effectTime=-4, disposed=false;
   const wolves=[],volley=[],gems=[],waves=[];
   if(['torch_thrower','frost_hunter','arbalest','drummer'].includes(id)){
-    actor=createWatcher(id,id==='arbalest'?gearProp('arbalest'):undefined);
+    actor=createWatcher(id);
     actor.root.position.copy(left);
     actor.root.scale.setScalar(1.17);
     // Give the coat and throwing arm a side/front outline, rather than hiding both behind the rig.
@@ -178,8 +171,6 @@ export function createUnlockShowcase(id) {
     prop.scale.setScalar(1.25);stage.add(prop);
   }
   if(id==='drummer'){
-    const drum=mesh(stage,new THREE.CylinderGeometry(.36,.36,.42,10),material(0x995951),-1.88,.82,.91);
-    mesh(stage,new THREE.CylinderGeometry(.36,.36,.045,10),material(0xe9cf95),drum.position.x,1.04,drum.position.z);
     for(const [i,x,z] of [[0,-1.1,-1.27],[1,-.05,1.16]]){
       const unit=createWatcher(i?'frost_hunter':'torch_thrower');
       unit.root.position.set(x,.04,z);unit.root.scale.setScalar(.8);unit.root.rotation.y=-1.18;
@@ -211,10 +202,9 @@ export function createUnlockShowcase(id) {
     const count=armorDemo?1:kind==='field'||id==='frost_hunter'||id==='arbalest'?2:3;
     const armored=id==='lance'||id==='arbalest';
     for(let i=0;i<count;i++){
-      const visual=createProceduralWolf({style:'shadow',variant:armored&&i===0?'elite':'normal',enableEyeLight:false});
+      const visual=createEnemyBody(armored&&i===0?'armor':'straight');
       visual.root.rotation.y=-1.36;
       stage.add(visual.root);
-      if(armored&&i===0)addArmorVisual(visual);
       wolves.push({visual,x:frostDemo?(i?1.13:1.55):.68+.67*i,z:frostDemo?(i?.98:-.88):i%2?.69:-.45-i*.18,dead:null});
     }
   }

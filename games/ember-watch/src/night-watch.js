@@ -65,7 +65,8 @@ function buildEyes({sheet}) {
 }
 
 // Everything cut from cloth, in the colors of one look.
-function tailor({coat,under,trim,scarf,stitch,lining,glove},gear) {
+// `wrap` is the main color of the scarf, `tail` the cut of the hood and `snow` a drift on its crown.
+function tailor({coat,under,trim,scarf,wrap=trim,stitch,lining,glove,tail='long',snow:drift=true},gear) {
   // Fleece roll around a closed loop. `at(a)` gives the centre and the outward direction; `across` is the other axis.
   function fleece(sheet,at,across,wide,deep,seed=0,U=32) {
     sheet(U,6,(u,v)=>{
@@ -109,11 +110,11 @@ function tailor({coat,under,trim,scarf,stitch,lining,glove},gear) {
         const r=R+thick*(Math.sign(c)*Math.abs(c)**.6*(1-(c>0?crease:0))+.12*Math.sin(a*5+phase))+.03*f*f;
         return [[r*Math.cos(a),y+.02*Math.sin(a*2+phase)-.015*f*f+tall*n,-.045+r*Math.sin(a)],1-.75*crease];
       };
-      for(const [from,to,U,tone] of [[seam[0],seam[1],14,scarf],[seam[1],seam[0]+TAU,24,trim]])
+      for(const [from,to,U,tone] of [[seam[0],seam[1],14,scarf],[seam[1],seam[0]+TAU,24,wrap]])
         sheet(U,12,(u,v)=>at(from+(to-from)*u,v)[0],(u,v)=>[tone,at(from+(to-from)*u,v)[1]*(.88+.12*Math.sin((v-.5)*TAU))],{closed:false});
     }
     limb([[-.16,1.04,.3,.075,.055],[-.29,.98,.46,.1,.048],[-.38,.8,.58,.115,.034],[-.44,.6,.65,.12,.03],[-.52,.42,.73,.13,.028],[-.53,.4,.735,.1,.01]],8,12,
-      (u,v)=>[v>.55&&v<.7||v>.8&&v<.93?scarf:trim,.9+.14*Math.sin(u*TAU)],{wind:(u,v)=>v*v,across:[1,.1,-.25]});
+      (u,v)=>[v>.55&&v<.7||v>.8&&v<.93?scarf:wrap,.9+.14*Math.sin(u*TAU)],{wind:(u,v)=>v*v,across:[1,.1,-.25]});
   }
 
   function buildHood({sheet}) {
@@ -123,6 +124,9 @@ function tailor({coat,under,trim,scarf,stitch,lining,glove},gear) {
       [0,.35,.425,.385,.05,0],[.15,.365,.385,.355,.2,.005],[.27,.375,.29,.275,.4,.02],[.37,.36,.195,.185,.8,.05],[.44,.29,.125,.115,1.2,.085],
       [.475,.19,.083,.078,1.45,.115],[.48,.09,.055,.053,1.6,.135],[.475,.03,.03,.03,1.65,.14],
     ];
+    // The short cut closes into a blunt point at the back of the head.
+    if(tail==='short') rows.splice(6,7,[.15,.365,.395,.37,.08,0],[.27,.355,.33,.315,.14,0],[.37,.33,.235,.235,.22,0],
+      [.44,.295,.145,.15,.35,0],[.49,.255,.075,.08,.5,0],[.52,.22,.035,.037,.6,0],[.53,.205,.012,.012,.6,0]);
     const ease=(a,rim)=>rim*(.17*Math.cos(a)**2+.17*Math.max(0,-Math.sin(a)));
     sheet(26,rows.length-1,(u,v)=>{
       const j=Math.round(v*(rows.length-1)), [z,y,rx,ry,tilt,x]=rows[j], a=u*TAU+Math.PI/2;
@@ -137,7 +141,7 @@ function tailor({coat,under,trim,scarf,stitch,lining,glove},gear) {
     });
     fleece(sheet,a=>[[.345*Math.cos(a),.25+.318*Math.sin(a),-.3+ease(a,1)],[Math.cos(a),Math.sin(a),.3]],[0,0,1],.066,.085,1,34);
     // Snow settles on the crown in one soft, uneven drift.
-    sheet(20,4,(u,v)=>{
+    if(drift) sheet(20,4,(u,v)=>{
       const a=u*TAU, t=(1-v)*(.72+.12*Math.sin(3*a+.6)+.09*Math.sin(5*a+2)), lift=1+.085*smooth(0,.5,v)-.03;
       return [.425*lift*Math.sin(t)*Math.cos(a),.35+.39*lift*Math.cos(t),.03+.33*lift*Math.sin(t)*Math.sin(a)];
     },(u,v)=>[snow,.86+.14*v]);
@@ -172,7 +176,7 @@ function shapesOf(look) {
   look.charm(charm.face);
   return look.shapes={
     body:look.costume?shape(look.costume):shape(look.coat??buildBody,buildScarf),
-    head:shape(look.hood??buildHood,buildFace), eyes:shape(buildEyes), sleeve:shape(buildSleeve),
+    head:shape(look.hood??buildHood,buildFace,look.hat??(()=>{})), eyes:shape(buildEyes), sleeve:shape(look.sleeve??buildSleeve),
     charm:keep(charm.finish().geometry),
   };
 }
@@ -194,7 +198,8 @@ const glowMat=keep(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.Dou
 /*
  * look.light tints the cloth near the weapon and look.shade fills its dark side. look.hold describes the weapon: `at`/`lean`/`reach` place its +Z axis in the hand, `glow` names the part that
  * lights the cloth, `light` is the lamp position inside it, `loose` names the part that leaves on a throw
- * (the whole weapon when absent), and `stir(part,t)` animates the glow and returns its brightness.
+ * (the whole weapon when absent, nothing when `fixed`), `worn` straps it to the body instead of the hand, and `stir(part,t)` animates the glow and returns its brightness.
+ * look.hat adds to the hood, look.sleeve replaces the raised arm, and look.twin gives the other hand the same sleeve and weapon.
  */
 export function createNightWatch(look,weapon) {
   const {hold,phase=0}=look, shapes=shapesOf(look), {uniforms,material}=takeCloth();
@@ -226,10 +231,16 @@ export function createNightWatch(look,weapon) {
     weapon.position.fromArray(hold.at);
     weapon.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(...hold.lean).normalize());
     weapon.scale.setScalar(hold.reach);
-    arm.add(weapon);
+    (hold.worn?torso:arm).add(weapon);
+  }
+  let other=null;
+  if(look.twin) {
+    other=arm.clone();
+    other.position.x*=-1;other.scale.x=-1;
+    torso.add(other);
   }
   const glow=weapon?.getObjectByName(hold.glow), at=new THREE.Vector3();
-  const loose=hold.loose?weapon?.getObjectByName(hold.loose):weapon, size=loose?.scale.x;
+  const loose=hold.fixed?null:hold.loose?weapon?.getObjectByName(hold.loose):weapon, size=loose?.scale.x;
   const headAt=head.position.y;
   let swing=0, mood=null, age=0;
   const feel=name=>()=>{mood=name;age=0;torso.position.set(0,0,0);head.position.y=headAt;eyes.scale.x=1;};
@@ -271,7 +282,7 @@ export function createNightWatch(look,weapon) {
     eyes.scale.y=blink<.14?Math.max(.08,Math.abs(blink-.07)/.07):1;
     arm.rotation.x=.03*Math.sin(t*2.3)-1.15*follow;
     arm.rotation.z=0;
-    look.pose?.(torso,head,arm,follow,late);
+    look.pose?.(torso,head,arm,follow,late,other,t);
     if(mood) act(dt);
     const held=Math.max(0,1-swing/.35);
     if(loose) {
@@ -282,7 +293,7 @@ export function createNightWatch(look,weapon) {
       const bright=hold.stir(glow,t);
       glow.updateWorldMatrix(true,false);
       glow.localToWorld(at.fromArray(hold.light));
-      uniforms.weaponLight.value.set(at.x,at.y,at.z,held*bright);
+      uniforms.weaponLight.value.set(at.x,at.y,at.z,(loose?held:1)*bright);
     }
   }};
 }

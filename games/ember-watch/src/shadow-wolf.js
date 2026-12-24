@@ -1,25 +1,29 @@
 import * as THREE from '../node_modules/three/build/three.module.min.js';
 import { keep } from './soft-mesh.js';
+import { breeds, collarbone, throat } from './wolf-breeds.js';
 
-// The common pack wolf, +Z forward. It should read as a wolf first and a threat second: the menace is in
+// The common pack wolf and the skeleton of its specialists (wolf-breeds.js), +Z forward. It should read as a wolf first and a threat second: the menace is in
 // the low head and hard stare, never in gore. Coordinates are the standing bind pose; everything shares one skin.
 const ink = 0x161933, shade = 0x232947, coat = 0x303858;
 const violet = 0x5565b0, iris = 0x7989df, dusk = 0x384681;
 const maw = 0x1f1d42, fang = 0xe6ecff, claw = 0x141830, frost = 0x66c4ea, chill = 0x4b9fd0;
-let sharedSkin,sharedEyes;
+const sharedSkins = new Map();
+let sharedEyes;
 const tailRoot = -.47;
 
-function sculpt(bones) {
+function sculpt(bones,breed) {
+  let part = '', side = 1, dye = breed?.dye;
   const pos = [], colors = [], joints = [], weights = [];
   const seams = new Map();
   const tint = new THREE.Color();
   // A patch can cross a joint. Assign weights to the shared edge itself so
   // that the silhouette stays closed when the two bones move apart.
   function point(bone,x,y,z,next = bone,t = 0,light = 1) {
+    if(dye)[x,y,z] = breed.mold(part,x,y,z,side);
     return [x,y,z,bones.indexOf(bone),bones.indexOf(next),t,light];
   }
   function face(color,...polygon) {
-    tint.setHex(color);
+    tint.setHex(dye ? dye(color) : color);
     for(let i = 2;i<polygon.length;i++) {
       for(const vertex of [polygon[0],polygon[i-1],polygon[i]]) {
         const [x,y,z,a,b,t,light] = vertex;
@@ -66,7 +70,10 @@ function sculpt(bones) {
     }
     return keep(g);
   }
-  return {point,face,loft,finish};
+  return {point,face,loft,finish,
+    begin(name,facing = 1) {part = name;side = facing;},
+    // The feature of a breed is built at its final shape and color.
+    plain() {dye = null;}};
 }
 
 function head({point,face},skull,jaw,fangs,ears) {
@@ -231,7 +238,7 @@ function mantle({face,point},chest,neck,skull) {
     const chin = point(skull,0,.933,.954,skull,0,.48), collar = p(.249,.957,.701,.5);
     const v = p(0,.64,.835), wing = p(.117,.748,.81);
     const end = p(0,.525,.778), corner = p(.049,.575,.772), tip = p(0,.344,.639);
-    face(0x1d2341,chin,collar,wing,v);
+    face(collarbone,chin,collar,wing,v);
     face(0x78b4e2,v,wing,corner,end);
     face(0x252c50,wing,collar,corner);
     face(shade,end,corner,tip);
@@ -259,7 +266,7 @@ function torso({point,loft,face},pelvis,spine,chest,neck,skull) {
   });
   face(shade,...rings[0]);
   face(ink,...rings[rings.length-1]);
-  loft(rings,(_,j)=>[violet,0x455398,coat,shade,ink,ink,shade,coat,0x455398,violet][j]);
+  loft(rings,(i,j)=>i>3&&(j===4||j===5) ? throat : [violet,0x455398,coat,shade,ink,ink,shade,coat,0x455398,violet][j]);
 }
 
 function tail({point,loft},bones) {
@@ -319,18 +326,30 @@ function leg({point,loft,face},{hip,knee,paw,side,front}) {
   }
 }
 
-function buildGeometry(bones,parts) {
+function buildGeometry(bones,parts,breed) {
   const {bHead,bChest,bNeck,bPelvis,bSpine,jaw,fangs,ears,limbs,brush} = parts;
-  const clay = sculpt(bones);
+  const clay = sculpt(bones,breed);
+  clay.begin('head');
   head(clay,bHead,jaw,fangs,ears);
+  clay.begin('mantle');
   mantle(clay,bChest,bNeck,bHead);
+  clay.begin('torso');
   torso(clay,bPelvis,bSpine,bChest,bNeck,bHead);
+  clay.begin('tail');
   tail(clay,brush);
-  for(const limb of limbs)leg(clay,limb);
+  for(const limb of limbs) {
+    clay.begin(limb.front ? 'foreleg' : 'hindleg',limb.side);
+    leg(clay,limb);
+  }
+  if(breed) {
+    clay.plain();
+    breed.extras(clay,parts);
+  }
   return clay.finish();
 }
 
-export function buildShadowWolf(rig,bones,eyeMat) {
+export function buildShadowWolf(rig,bones,eyeMat,name) {
+  const breed = breeds[name];
   const [bPelvis,bSpine,bChest,bNeck,bHead,...brush] = bones;
   const joints = bones.slice();
   function joint(parent,x,y,z) {
@@ -352,6 +371,9 @@ export function buildShadowWolf(rig,bones,eyeMat) {
   brush[0].position.z = tailRoot-bPelvis.position.z;
   for(const b of brush.slice(1))b.position.set(0,0,-.22);
   rig.add(bPelvis);
+  // Bind at natural size; the larger breeds scale the whole rig afterwards.
+  const size = rig.scale.x;
+  rig.scale.setScalar(1);
   rig.updateMatrixWorld(true);
   const paint = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
   // Keep the local indigo visible on the unlit side of the moonlit battlefield.
@@ -359,37 +381,45 @@ export function buildShadowWolf(rig,bones,eyeMat) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
       'outgoingLight += diffuseColor.rgb * 0.34;\n#include <opaque_fragment>');
   };
-  if(!sharedSkin)sharedSkin = buildGeometry(joints,{bHead,bChest,bNeck,bPelvis,bSpine,jaw,fangs,ears,limbs,brush});
-  const mesh = new THREE.SkinnedMesh(sharedSkin,paint);
+  // Every wolf of a breed shares one skin; the joints always come in the same order.
+  if(!sharedSkins.has(name))sharedSkins.set(name,buildGeometry(joints,{bHead,bChest,bNeck,bPelvis,bSpine,jaw,fangs,ears,limbs,brush},breed));
+  const mesh = new THREE.SkinnedMesh(sharedSkins.get(name),paint);
   mesh.name = 'ShadowWolf';
   mesh.bind(new THREE.Skeleton(joints));
   mesh.castShadow = true;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,.8,0),2.25);
   rig.add(mesh);
+  rig.scale.setScalar(size);
 
   const headGroup = new THREE.Group();
   bHead.add(headGroup);
-  eyeMat.color.setHex(0x88dfff);
-  eyeMat.emissive.setHex(0x40919f);
+  eyeMat.color.setHex(breed?.eye[0]??0x88dfff);
+  eyeMat.emissive.setHex(breed?.eye[1]??0x40919f);
   eyeMat.toneMapped = false;
   eyeMat.side = THREE.DoubleSide;
-  headGroup.add(new THREE.Mesh(sharedEyes ??= eyeGeometry(),eyeMat));
+  const eyes = new THREE.Mesh(sharedEyes ??= eyeGeometry(),eyeMat);
+  if(breed) {
+    const [x,y,z] = breed.mold('head',1,1.14,.92);
+    eyes.scale.x = x;
+    eyes.position.set(0,y-1.14,z-.92+.012);
+  }
+  headGroup.add(eyes);
   // A slightly smaller skull keeps the wolf from looking like a pup.
   bHead.scale.setScalar(.94);
-  const animate = motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,jaw,fangs,limbs,brush,ears});
+  const animate = motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,jaw,fangs,limbs,brush,ears},breed?.stoop??0);
   animate(0,'idle',{});
   return {headGroup,paint,animate};
 }
 
 // Offsets are relative to the standing pose. Counter-rotate the paws so
 // extending the leg doesn't turn the toes up toward the camera.
-function motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,jaw,fangs,limbs,brush,ears}) {
+function motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,jaw,fangs,limbs,brush,ears},stoop) {
   // Work in rig space so that a lane's position, heading and scale never
   // enter the foot contact calculation.
   const chest = new THREE.Matrix4(), lower = new THREE.Matrix4();
   const rotation = new THREE.Quaternion(), axis = new THREE.Vector3(1,0,0);
   const sole = new THREE.Vector3();
-  let phase = 0, gait = 0;
+  let phase = 0, gait = 0, cry = 0;
   return (dt,mode,extra)=>{
     const run = mode==='run', attack = mode==='leap'||mode==='pounce';
     const preview = mode==='leap'||(mode==='pounce' && extra.progress==null);
@@ -400,6 +430,9 @@ function motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,jaw,fangs,limbs,brush,ear
     const flight = attack ? Math.max(0,(t-.52)/.48) : 0;
     // Ease between running and the other poses instead of snapping.
     gait = THREE.MathUtils.clamp(gait+(run ? dt : -dt)/.09,0,1);
+    // The howl lifts the throat first and holds it there with a slight tremor.
+    cry = THREE.MathUtils.clamp(cry+(mode==='howl' ? dt : -dt)/.28,0,1);
+    const call = cry*cry*(3-2*cry), quaver = call*.02*Math.sin(phase*9);
     const beat = gait*Math.sin(phase), roll = gait*Math.cos(phase);
     const breath = attack ? 0 : (1-gait)*Math.sin(phase);
     // The body rises and falls once per stride; twice reads as frantic.
@@ -409,13 +442,14 @@ function motion({rig,bPelvis,bSpine,bChest,bNeck,bHead,jaw,fangs,limbs,brush,ear
     bPelvis.position.y = .84-.16*crouch+bob;
     bPelvis.rotation.x = .071*roll+.135*crouch;
     bSpine.rotation.x = -.08*roll+.039*crouch;
-    bChest.rotation.x = .05*roll-.12*crouch;
-    bNeck.rotation.x = .1+.24*gait+.12*beat+.46*launch+.11*crouch+.018*breath;
-    bHead.rotation.x = -.04-.17*gait-.085*beat-.4*launch-.3*crouch;
+    bChest.rotation.x = .05*roll-.12*crouch-.1*call;
+    bNeck.rotation.x = .1+stoop+.24*gait+.12*beat+.46*launch+.11*crouch+.018*breath-.86*call;
+    bHead.rotation.x = -.04-stoop*.8-.17*gait-.085*beat-.4*launch-.3*crouch-.5*call+quaver;
     bHead.rotation.y = breath*.068;
     // The mouth stays shut until the leap.
-    jaw.rotation.x = .42*launch;
-    fangs.scale.y = Math.max(.01,launch);
+    const gape = Math.max(launch,call);
+    jaw.rotation.x = .42*gape+.2*call+quaver;
+    fangs.scale.y = Math.max(.01,gape);
     bPelvis.updateMatrix();
     bSpine.updateMatrix();
     bChest.updateMatrix();

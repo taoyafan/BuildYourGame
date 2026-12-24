@@ -448,9 +448,8 @@ export function createBattle({ createBody, loot, emit = () => {}, random = Math.
         if (w.actionTime === 0) w.state = 'run';
       } else if (w.state === 'howl') {
         w.actionTime -= dt;
-        root.rotation.x = -0.27;
         root.rotation.y = 0;
-        w.body.update(dt, 'idle');
+        w.body.update(dt, 'howl');
         if (w.actionTime <= 0) {
           for (const x of [-2.8, 2.8]) spawnWolf({ type: 'straight', x, speed: 7, isReinforcement: true, summonedByHowler: true });
           emit('howlAnswered', w);

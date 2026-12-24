@@ -27,44 +27,27 @@ function flame(x,y,z,r){
   gem(gold,x,y,z+r*.53,r*.71);
   gem(cream,x,y-.22*r,z+r*.92,r*.42);
 }
-// These two already carry a finished face and weapon. The lamp repeats the weapon light on their cloth.
-for(const [id,at,hue] of [['torch_thrower',[.55,1.62,.75],[1,.56,.2]],['frost_hunter',[.55,1.8,.6],[.34,.78,1]]]) {
-  item(id,-.5,.14);
+// The figures carry a finished face and gear. The lamp repeats the light of the gear on their cloth.
+for(const [id,yaw,crop,at,hue] of [
+  ['torch_thrower',-.5,.36,[.55,1.62,.75],[1,.56,.2]],['frost_hunter',-.5,.36,[.55,1.8,.6],[.34,.78,1]],
+  ['arbalest',-.42,.3,[0,1,1.2],[.62,.95,.8]],['collector',-.62,.3,[-.3,1.5,-.2],[.36,.86,1]],['drummer',-.36,.3,[.5,1.2,.8],[1,.72,.34]],
+]) {
+  item(id,yaw,.14);
   const watcher=createWatcher(id);
-  watcher.update(0,.6);
+  watcher.update(0,crop===.3?1:.6);
   watcher.root.rotation.y=Math.PI;
   root.add(watcher.root);
-  Object.assign(items.at(-1),{crop:.36,lamp:{at,hue}});
+  Object.assign(items.at(-1),{crop,lamp:{at,hue}});
 }
-for(const id of ['arbalest','collector','drummer']){
-  item(id,-.44,.19);
-  const model=createWatcher(id).root;
-  if(id==='arbalest')model.children[0].children.at(-1).visible=false;
-  model.rotation.y=Math.PI;
-  root.add(model);
-  // Hood lining and glowing eyes read even at 32 pixels.
-  const mask=mesh(new T.IcosahedronGeometry(.205,1),0x17223c,0,1.429,.203);
-  mask.scale.set(.93,.87,.57);
-  for(const s of [-1,1]) box(cream,s*.083,1.439,.31,.061,.062,.028);
-  pole(gold,0,1.2,.275,.065,.11);
-  if(id==='arbalest'){
-    box(wood,-.22,.86,.43,.205,.18,.68);box(gold,-.22,.89,.71,.91,.083,.1);gem(white,-.22,.94,.82,.128);
-  }
-  if(id==='collector'){
-    for(let j=-1;j<=1;j++) gem(ice,j*.17-.15,.92,.45,j===0 ? .21 : .155);
-    box(wood,-.15,.7,.38,.68,.24,.39);box(gold,-.15,.8,.39,.72,.065,.41);
-  }
-  if(id==='drummer'){
-    pole(red,0,.83,.49,.374,.42);pole(cream,0,1.06,.49,.38,.057);
-    for(const y of [.64,1])pole(gold,0,y,.49,.39,.054);
-  }
-  items.at(-1).crop=.36;
-}
-item('crow_scout',-.74,.32);
-const bird=createWatcher('crow_scout').root;
-bird.rotation.y=Math.PI;
-bird.children[0].children.slice(0,2).forEach((wing,i)=>wing.rotation.z=i===0?-.72:.72);
-root.add(bird);gem(ice,0,1.27,.53,.123);
+item('crow_scout',-.5,.16);
+const raven=createWatcher('crow_scout');
+raven.update(0,0);
+raven.root.rotation.y=Math.PI;
+raven.root.children[1].visible=false;
+// Wings raised, so the teal tips frame the bird at icon size.
+for(const wing of raven.root.children[0].children[0].children.filter(part=>part.userData.side)) wing.rotation.set(-.5,0,wing.userData.side*.42);
+root.add(raven.root);
+Object.assign(items.at(-1),{crop:.2,lamp:{at:[0,1.1,.8],hue:[.36,.86,1]}});
 item('spike_barricade',-.54,.4);
 const fence=createSpikeBarricadeVisual().root;fence.position.z=0;fence.scale.set(.62,1,.93);root.add(fence);
 item('flame_gate',-.32,.15);
