@@ -58,11 +58,16 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
   }
 }
 
-// 轻量合画录屏器：优先 MP4，安卓 WebView 自动尝试 WebM，录制最近 ~5 秒（含 3D + 左右圆形把手）
+// 轻量合画录屏器：
+// 1) 环形帧缓存（32 帧 @ 8fps = 最近 4 秒）供复活弹窗 <canvas> 100% 必播动态回放（不受 WebView <video> 自动播放/CSP 限制）
+// 2) 双路交错 MediaRecorder（优先 H.264 MP4）供 postNote(video_publish) 导出最后 4~8 秒真实视频
 export function createHighlightRecorder(webglCanvas, uiCanvas) {
   const mimeCandidates = [
+    { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
     { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+    { mime: 'video/mp4;codecs=h264', ext: 'mp4' },
     { mime: 'video/mp4', ext: 'mp4' },
+    { mime: 'video/webm;codecs=h264', ext: 'webm' },
     { mime: 'video/webm;codecs=vp8', ext: 'webm' },
     { mime: 'video/webm', ext: 'webm' },
   ];
@@ -80,18 +85,8 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
     }
   }
 
-  if (!chosen) {
-    return {
-      supported: false,
-      ext: null,
-      start() {},
-      tick() {},
-      async stopAndExport() { return null; },
-    };
-  }
-
-  const mimeType = chosen.mime;
-  const fileExt = chosen.ext;
+  const mimeType = chosen ? chosen.mime : '';
+  const fileExt = chosen ? chosen.ext : null;
 
   const rw = 360;
   const rh = 640;
@@ -100,7 +95,13 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
   recCanvas.height = rh;
   const recCtx = recCanvas.getContext('2d');
 
-  // 双路交错录制（A/B 错开 4 秒重启，任何时刻翻车都保证导出 4~8 秒带完整文件头且含撞击瞬间的视频）
+  // 环形预览帧缓存（180x320，最多 32 帧 ≈ 4 秒）
+  const pw = 180;
+  const ph = 320;
+  const MAX_FRAMES = 32;
+  let frameRing = [];
+  let lastFrameMs = 0;
+
   const HALF_PERIOD = 4000;
   const FULL_PERIOD = 8000;
   let stream = null;
@@ -109,8 +110,18 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
   let runStartMs = 0;
   let lastDraw = 0;
 
+  function capturePreviewFrame() {
+    const fc = document.createElement('canvas');
+    fc.width = pw;
+    fc.height = ph;
+    const fctx = fc.getContext('2d');
+    fctx.drawImage(recCanvas, 0, 0, pw, ph);
+    frameRing.push(fc);
+    if (frameRing.length > MAX_FRAMES) frameRing.shift();
+  }
+
   function startSlot(idx) {
-    if (!stream || !running) return;
+    if (!stream || !running || !mimeType) return;
     stopSlotSilent(idx);
     const chunks = [];
     const startedAt = performance.now();
@@ -136,15 +147,19 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
 
   function start() {
     stopSilent();
+    frameRing = [];
+    lastFrameMs = 0;
+    running = true;
+    runStartMs = performance.now();
     try {
       drawCover(recCtx, webglCanvas, rw, rh);
       drawCover(recCtx, uiCanvas, rw, rh);
-      stream = recCanvas.captureStream(16);
-      running = true;
-      runStartMs = performance.now();
-      startSlot(0); // t=0s 启动 A 路
+      capturePreviewFrame();
+      if (mimeType) {
+        stream = recCanvas.captureStream(16);
+        startSlot(0);
+      }
     } catch (e) {
-      running = false;
       stream = null;
     }
   }
@@ -156,15 +171,20 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
     try {
       drawCover(recCtx, webglCanvas, rw, rh);
       drawCover(recCtx, uiCanvas, rw, rh);
+      if (nowMs - lastFrameMs >= 125) { // 8fps 环形预览帧
+        lastFrameMs = nowMs;
+        capturePreviewFrame();
+      }
     } catch (e) {}
 
-    // t=4s 启动 B 路；之后每路满 8s 自动重启，两路始终错开 4s
-    if (!slots[1] && nowMs - runStartMs >= HALF_PERIOD) {
-      startSlot(1);
-    }
-    for (let i = 0; i < 2; i++) {
-      if (slots[i] && nowMs - slots[i].startedAt >= FULL_PERIOD) {
-        startSlot(i);
+    if (stream) {
+      if (!slots[1] && nowMs - runStartMs >= HALF_PERIOD) {
+        startSlot(1);
+      }
+      for (let i = 0; i < 2; i++) {
+        if (slots[i] && nowMs - slots[i].startedAt >= FULL_PERIOD) {
+          startSlot(i);
+        }
       }
     }
   }
@@ -182,38 +202,30 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
     }
   }
 
-  function exportBlob(blob, resolve) {
+  function exportBlob(blob, frames, resolve) {
     if (!blob || blob.size < 1024 || blob.size > 4 * 1024 * 1024) {
-      resolve(null);
+      resolve({ base64: null, ext: fileExt, frames });
       return;
     }
     try {
-      const blobUrl = URL.createObjectURL(blob);
       const reader = new FileReader();
       reader.onloadend = () => {
         const base64 = typeof reader.result === 'string' ? reader.result : null;
-        if (!base64) {
-          try { URL.revokeObjectURL(blobUrl); } catch (e) {}
-          resolve(null);
-          return;
-        }
-        resolve({ base64, blobUrl, ext: fileExt });
+        resolve({ base64, ext: fileExt, frames });
       };
-      reader.onerror = () => {
-        try { URL.revokeObjectURL(blobUrl); } catch (e) {}
-        resolve(null);
-      };
+      reader.onerror = () => resolve({ base64: null, ext: fileExt, frames });
       reader.readAsDataURL(blob);
     } catch (e) {
-      resolve(null);
+      resolve({ base64: null, ext: fileExt, frames });
     }
   }
 
   function stopAndExport() {
     return new Promise((resolve) => {
       running = false;
+      const frames = frameRing.slice();
+      frameRing = [];
       const now = performance.now();
-      // 选录得更久的那一路（单局 >=4s 时必在 4~8s 区间，且 100% 含最后一帧撞击）
       let pickIdx = -1;
       let bestDur = -1;
       for (let i = 0; i < 2; i++) {
@@ -228,7 +240,7 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
       const otherIdx = pickIdx === 0 ? 1 : 0;
       stopSlotSilent(otherIdx);
 
-      const chosen = pickIdx >= 0 ? slots[pickIdx] : null;
+      const chosenSlot = pickIdx >= 0 ? slots[pickIdx] : null;
       slots[0] = null;
       slots[1] = null;
 
@@ -242,25 +254,25 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
         }
       };
 
-      if (!chosen || !chosen.rec) {
+      if (!chosenSlot || !chosenSlot.rec) {
         cleanupStream();
-        resolve(null);
+        resolve({ base64: null, ext: fileExt, frames });
         return;
       }
 
       const finish = () => {
         cleanupStream();
-        const blob = chosen.chunks.length > 0 ? new Blob(chosen.chunks, { type: mimeType }) : null;
-        exportBlob(blob, resolve);
+        const blob = chosenSlot.chunks.length > 0 ? new Blob(chosenSlot.chunks, { type: mimeType }) : null;
+        exportBlob(blob, frames, resolve);
       };
 
-      if (chosen.rec.state === 'inactive') {
+      if (chosenSlot.rec.state === 'inactive') {
         finish();
         return;
       }
-      chosen.rec.onstop = finish;
+      chosenSlot.rec.onstop = finish;
       try {
-        chosen.rec.stop();
+        chosenSlot.rec.stop();
       } catch (e) {
         finish();
       }
@@ -268,7 +280,7 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
   }
 
   return {
-    supported: true,
+    supported: !!mimeType,
     ext: fileExt,
     start,
     tick,

@@ -47,28 +47,27 @@ export function ensureCourseAhead(course, playerZ) {
       const isRelief = posInWave === 3;
 
       if (isHard) {
-        radius = Math.max(2.05, 2.55 - tier * 0.45);
+        radius = Math.max(2.05, 2.5 - tier * 0.4);
         const dirX = idx % 2 === 1 ? 1 : -1;
-        const stepX = (3.4 + seededRand(idx * 3.1) * (1.4 + tier * 0.8)) * dirX;
-        rx = Math.max(-5.8, Math.min(5.8, course.lastRingX * 0.25 + stepX));
-        // 险环制造明显俯冲低环或急升挑高
+        const minOff = radius + 0.7;
+        rx = dirX * Math.min(5.2, minOff + seededRand(idx * 3.1) * (0.9 + tier * 0.6));
         ry = wave % 2 === 0
-          ? Math.max(9.2, course.lastRingY - (2.8 + tier * 0.8))
-          : Math.min(17.6, course.lastRingY + (2.6 + tier * 0.8));
+          ? Math.max(9.6, course.lastRingY - (2.4 + tier * 0.7))
+          : Math.min(17.2, course.lastRingY + (2.4 + tier * 0.7));
       } else if (isRelief) {
-        // 喘气奖励环：更大、居中、平稳高度、无风
-        radius = Math.max(2.75, 3.25 - tier * 0.35);
-        rx = (seededRand(idx * 4.7) - 0.5) * 2.2;
+        // 喘气奖励环：更大但仍需小幅微调
+        radius = Math.max(2.65, 3.0 - tier * 0.3);
+        const dirX = idx % 2 === 1 ? 1 : -1;
+        rx = dirX * (2.2 + seededRand(idx * 4.7) * 1.0);
         ry = 13.4 + (seededRand(idx * 6.3) - 0.5) * 1.4;
       } else {
-        // 常规铺垫环
-        radius = Math.max(2.3, 3.05 - tier * 0.55);
+        // 常规铺垫环：|x| >= radius + 0.35，直飞不拐弯必漏第 2 环，且左右切换顺手
+        radius = Math.max(2.25, 2.8 - tier * 0.4);
         const dirX = idx % 2 === 1 ? 1 : -1;
-        const maxDx = 2.8 + tier * 1.2;
-        const stepX = (1.5 + seededRand(idx * 3.1) * (maxDx - 1.5)) * dirX;
-        rx = Math.max(-5.2, Math.min(5.2, course.lastRingX * 0.35 + stepX));
-        const targetY = 12.6 + seededRand(idx * 7.3) * 3.4;
-        ry = Math.max(course.lastRingY - 2.2, Math.min(course.lastRingY + 2.2, targetY));
+        const minOff = radius + 0.35;
+        rx = dirX * Math.min(4.6, minOff + seededRand(idx * 3.1) * (0.65 + tier * 0.5));
+        const targetY = 12.8 + seededRand(idx * 7.3) * 2.8;
+        ry = Math.max(course.lastRingY - 2.0, Math.min(course.lastRingY + 2.0, targetY));
       }
 
       // 招牌险环必配强侧风；后续波次铺垫环偶现轻侧风

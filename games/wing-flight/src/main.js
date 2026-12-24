@@ -61,7 +61,7 @@ const els = {
   modalRevive: $('modal-revive'),
   reviveTitle: $('revive-title'),
   reviveDesc: $('revive-desc'),
-  reviveVideo: $('revive-video'),
+  reviveCanvas: $('revive-preview-canvas'),
   revivePoster: $('revive-poster'),
   btnReviveNote: $('btn-revive-note'),
   btnReviveSkip: $('btn-revive-skip'),
@@ -102,7 +102,9 @@ const profile = {
 let lastPosterDataUrl = '';
 let lastVideoBase64 = null;
 let lastVideoExt = null;
-let lastVideoBlobUrl = null;
+let previewFrames = [];
+let previewFrameIdx = 0;
+let previewTimerId = null;
 let toastText = '';
 let toastTimer = 0;
 let flapSoundCooldown = 0;
@@ -296,17 +298,33 @@ function applyKeyboardInput(dt) {
 }
 
 function clearVideoPreview() {
-  try {
-    els.reviveVideo.pause();
-    els.reviveVideo.removeAttribute('src');
-    els.reviveVideo.load();
-  } catch (e) {}
-  els.reviveVideo.classList.add('hidden');
-  els.revivePoster.classList.remove('hidden');
-  if (lastVideoBlobUrl) {
-    try { URL.revokeObjectURL(lastVideoBlobUrl); } catch (e) {}
-    lastVideoBlobUrl = null;
+  if (previewTimerId !== null) {
+    window.clearInterval(previewTimerId);
+    previewTimerId = null;
   }
+  previewFrames = [];
+  previewFrameIdx = 0;
+  els.reviveCanvas.classList.add('hidden');
+  els.revivePoster.classList.remove('hidden');
+}
+
+function startCanvasReplay(frames) {
+  clearVideoPreview();
+  if (!frames || frames.length < 2) return false;
+  previewFrames = frames;
+  previewFrameIdx = 0;
+  const ctx = els.reviveCanvas.getContext('2d');
+  const drawNext = () => {
+    if (!previewFrames.length) return;
+    const f = previewFrames[previewFrameIdx];
+    previewFrameIdx = (previewFrameIdx + 1) % previewFrames.length;
+    ctx.drawImage(f, 0, 0, els.reviveCanvas.width, els.reviveCanvas.height);
+  };
+  drawNext();
+  previewTimerId = window.setInterval(drawNext, 125); // 8fps 必播循环回放
+  els.revivePoster.classList.add('hidden');
+  els.reviveCanvas.classList.remove('hidden');
+  return true;
 }
 
 function hideAllModals() {
@@ -397,31 +415,20 @@ function onRunCrashed(reason) {
     const vid = await recorder.stopAndExport();
     lastVideoBase64 = vid ? vid.base64 : null;
     lastVideoExt = vid ? vid.ext : null;
-    lastVideoBlobUrl = vid ? vid.blobUrl : null;
+    const frames = vid && vid.frames ? vid.frames : [];
 
     const canRevive = !state.revivedThisRun &&
       (dist >= REVIVE_MIN_DIST || state.ringsPassed >= 1);
 
     if (canRevive) {
       els.reviveTitle.textContent = '飞了 ' + dist + 'm，差半个翅膀就进环了！';
-      if (lastVideoBlobUrl) {
-        els.reviveDesc.textContent = '发段翻车高光视频笔记，立即从前方安全高空续飞一次！';
-        els.revivePoster.classList.add('hidden');
-        els.reviveVideo.muted = true;
-        els.reviveVideo.loop = true;
-        els.reviveVideo.playsInline = true;
-        els.reviveVideo.setAttribute('webkit-playsinline', '');
-        els.reviveVideo.src = lastVideoBlobUrl;
-        els.reviveVideo.classList.remove('hidden');
-        try {
-          const p = els.reviveVideo.play();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        } catch (e) {}
+      if (startCanvasReplay(frames)) {
+        els.reviveDesc.textContent = lastVideoBase64
+          ? '发段翻车高光视频笔记，立即从前方安全高空续飞一次！'
+          : '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
       } else {
         els.reviveDesc.textContent = '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
-        els.reviveVideo.classList.add('hidden');
         els.revivePoster.src = lastPosterDataUrl;
-        els.revivePoster.classList.remove('hidden');
       }
       els.modalRevive.classList.remove('hidden');
     } else {
