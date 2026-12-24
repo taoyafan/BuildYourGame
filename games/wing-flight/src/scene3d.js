@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURSE_LENGTH, CANYON_HALF_WIDTH, getObstaclePos } from './flight-physics.js';
+import { CANYON_HALF_WIDTH, getObstaclePos } from './flight-physics.js';
 
 export function createScene3D(canvas) {
   const renderer = new THREE.WebGLRenderer({
@@ -141,46 +141,52 @@ export function createScene3D(canvas) {
   player.add(leftWing.root);
   player.add(rightWing.root);
 
-  // --- 静态世界：晴朗地面、写字楼峡谷、起点 18F 窗口+老板彩蛋、终点「下班自由！」平台 ---
+  // --- 无尽循环世界：晴朗地面、写字楼峡谷（随玩家 z 循环前移）、起点 18F 窗口+老板彩蛋 ---
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(260, COURSE_LENGTH + 200),
+    new THREE.PlaneGeometry(260, 520),
     new THREE.MeshLambertMaterial({ color: 0x9be28d })
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, 0, COURSE_LENGTH * 0.5);
+  ground.position.set(0, 0, 140);
   scene.add(ground);
 
-  // 写字楼下方城市大道
   const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(CANYON_HALF_WIDTH * 2.1, COURSE_LENGTH + 120),
+    new THREE.PlaneGeometry(CANYON_HALF_WIDTH * 2.1, 520),
     new THREE.MeshLambertMaterial({ color: 0x62738c })
   );
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, 0.08, COURSE_LENGTH * 0.5);
+  road.position.set(0, 0.08, 140);
   scene.add(road);
 
-  // 左右两排干净浅色 Low-Poly 写字楼
+  // 左右两排可循环复用的干净浅色 Low-Poly 写字楼（共 16 对，跨度 288m 无限循环）
+  const BLDG_STEP = 18;
+  const BLDG_PAIRS = 16;
+  const BLDG_SPAN = BLDG_STEP * BLDG_PAIRS;
+  const bldgPairs = [];
   const bldgColors = [0xdbe9f6, 0xeef5fc, 0xfff5e4, 0xd4e6f5, 0xe7eff8];
   const winMat = new THREE.MeshLambertMaterial({ color: 0x5ca4e6 });
-  for (let z = -10; z < COURSE_LENGTH - 12; z += 18) {
+  for (let i = 0; i < BLDG_PAIRS; i++) {
+    const z = -10 + i * BLDG_STEP;
+    const pair = new THREE.Group();
+    pair.position.z = z;
     for (let side = -1; side <= 1; side += 2) {
-      const h = 34 + ((Math.abs(z * 13 + side * 7)) % 22);
-      const w = 10 + ((Math.abs(z * 5)) % 5);
+      const h = 34 + ((Math.abs(i * 13 + side * 7)) % 22);
+      const w = 10 + ((Math.abs(i * 5)) % 5);
       const d = 14;
-      const color = bldgColors[Math.abs(Math.floor(z / 18) + (side > 0 ? 2 : 0)) % bldgColors.length];
+      const color = bldgColors[Math.abs(i + (side > 0 ? 2 : 0)) % bldgColors.length];
       const bldg = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
         new THREE.MeshLambertMaterial({ color })
       );
-      const bx = side * (CANYON_HALF_WIDTH + w * 0.5 + 0.6);
-      bldg.position.set(bx, h * 0.5, z);
-      scene.add(bldg);
+      bldg.position.set(side * (CANYON_HALF_WIDTH + w * 0.5 + 0.6), h * 0.5, 0);
+      pair.add(bldg);
 
-      // 朝向峡谷一侧的简洁蓝色大玻璃条
       const strip = new THREE.Mesh(new THREE.BoxGeometry(0.18, h - 6, d - 2.4), winMat);
-      strip.position.set(side * (CANYON_HALF_WIDTH + 0.55), h * 0.5 + 1, z);
-      scene.add(strip);
+      strip.position.set(side * (CANYON_HALF_WIDTH + 0.55), h * 0.5 + 1, 0);
+      pair.add(strip);
     }
+    scene.add(pair);
+    bldgPairs.push(pair);
   }
 
   // 起点 18F 写字楼跳台窗口 + 低模老板彩蛋
@@ -202,9 +208,11 @@ export function createScene3D(canvas) {
   boss.add(bossBody, bossHead, bossArm);
   scene.add(boss);
 
-  // 低模圆润白云
+  // 低模圆润白云（随玩家 z 无限循环）
   const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  for (let i = 0; i < 18; i++) {
+  const clouds = [];
+  const CLOUD_SPAN = 360;
+  for (let i = 0; i < 16; i++) {
     const cg = new THREE.Group();
     const s = 1.2 + (i % 3) * 0.55;
     const c1 = new THREE.Mesh(new THREE.SphereGeometry(2.2 * s, 10, 8), cloudMat);
@@ -213,30 +221,10 @@ export function createScene3D(canvas) {
     const c3 = new THREE.Mesh(new THREE.SphereGeometry(1.5 * s, 10, 8), cloudMat);
     c3.position.set(-1.8 * s, -0.4, -0.2);
     cg.add(c1, c2, c3);
-    cg.position.set((i % 2 === 0 ? -1 : 1) * (12 + (i * 7) % 24), 26 + (i * 5) % 14, i * 20);
+    cg.position.set((i % 2 === 0 ? -1 : 1) * (12 + (i * 7) % 24), 25 + (i * 5) % 12, i * 22);
     scene.add(cg);
+    clouds.push(cg);
   }
-
-  // 300m 终点：「下班自由！」海蓝草绿平台 + 醒目彩虹拱门
-  const finishGroup = new THREE.Group();
-  finishGroup.position.set(0, 12.5, COURSE_LENGTH + 4);
-  const deck = new THREE.Mesh(
-    new THREE.BoxGeometry(20, 1.4, 18),
-    new THREE.MeshLambertMaterial({ color: 0x2ed573 })
-  );
-  finishGroup.add(deck);
-  const archMat = new THREE.MeshLambertMaterial({ color: 0xff4757 });
-  const pillarL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 10, 1.2), archMat);
-  pillarL.position.set(-7.5, 5.5, -4);
-  const pillarR = new THREE.Mesh(new THREE.BoxGeometry(1.2, 10, 1.2), archMat);
-  pillarR.position.set(7.5, 5.5, -4);
-  const beam = new THREE.Mesh(
-    new THREE.BoxGeometry(16.8, 2.2, 1.4),
-    new THREE.MeshLambertMaterial({ color: 0xffd32a })
-  );
-  beam.position.set(0, 10.6, -4);
-  finishGroup.add(pillarL, pillarR, beam);
-  scene.add(finishGroup);
 
   // --- 动态元素：加速环、障碍、可视化白色横风丝、羽毛粒子 ---
   const ringMeshes = [];
@@ -371,19 +359,33 @@ export function createScene3D(canvas) {
   }
 
   function updateVisuals(state, dt) {
-    // 更新主角位姿（屏幕左=+X，屏幕右=-X；roll>0 表示屏幕顺时针向右倾）
-    player.position.set(-state.x, state.y, state.z);
-    player.rotation.set(state.pitch, 0, state.roll);
+    // 无尽世界循环推进地面、道路、写字楼与云朵
+    ground.position.z = state.z + 140;
+    road.position.z = state.z + 140;
+    for (let i = 0; i < bldgPairs.length; i++) {
+      if (bldgPairs[i].position.z < state.z - 28) {
+        bldgPairs[i].position.z += BLDG_SPAN;
+      }
+    }
+    for (let i = 0; i < clouds.length; i++) {
+      if (clouds[i].position.z < state.z - 40) {
+        clouds[i].position.z += CLOUD_SPAN;
+      }
+    }
 
-    // 左右翅膀 1:1 绝对角度映射（+1 抬翅 +52°，-1 压翅 -52°）
+    // 更新主角位姿（屏幕左=+X，屏幕右=-X；roll>0 表示屏幕顺时针向右倾；俯冲时明显低头）
+    player.position.set(-state.x, state.y, state.z);
+    const visualPitch = state.isDiving ? -0.48 : state.pitch;
+    player.rotation.set(visualPitch, 0, state.roll);
+
+    // 左右翅膀 1:1 绝对角度映射（+1 抬翅 +52°，-1 压翅 -52°；收翅俯冲时贴身紧收）
     const lRad = state.leftAngle * 0.92;
     const rRad = state.rightAngle * 0.92;
     leftWing.root.rotation.z = lRad;
     rightWing.root.rotation.z = -rRad;
 
-    // 下压张开兜风、上抬略收拢
-    const lSpread = state.leftVel < -0.5 ? 1.08 : 0.92;
-    const rSpread = state.rightVel < -0.5 ? 1.08 : 0.92;
+    const lSpread = state.isDiving ? 0.65 : (state.leftVel < -0.5 ? 1.08 : 0.92);
+    const rSpread = state.isDiving ? 0.65 : (state.rightVel < -0.5 ? 1.08 : 0.92);
     leftWing.root.scale.set(lSpread, 1, 1);
     rightWing.root.scale.set(rSpread, 1, 1);
 
@@ -475,7 +477,7 @@ export function createScene3D(canvas) {
   }
 
   // 合成 9:16 竖版翻车高光海报（小红书发笔记 / 评论配图）
-  function capturePoster({ dist, remain, cleared, elapsed, reason }) {
+  function capturePoster({ dist, rings, reason }) {
     const pw = 540;
     const ph = 960;
     const off = document.createElement('canvas');
@@ -483,7 +485,6 @@ export function createScene3D(canvas) {
     off.height = ph;
     const g = off.getContext('2d');
 
-    // 绘制当前 3D 实机画面（居中裁切铺满 9:16）
     const sw = canvas.width;
     const sh = canvas.height;
     const scale = Math.max(pw / sw, ph / sh);
@@ -491,7 +492,6 @@ export function createScene3D(canvas) {
     const dh = sh * scale;
     g.drawImage(canvas, (pw - dw) * 0.5, (ph - dh) * 0.5, dw, dh);
 
-    // 顶部暗角 + 标题条
     const topGrad = g.createLinearGradient(0, 0, 0, 210);
     topGrad.addColorStop(0, 'rgba(15, 32, 60, 0.78)');
     topGrad.addColorStop(1, 'rgba(15, 32, 60, 0)');
@@ -507,21 +507,17 @@ export function createScene3D(canvas) {
     g.font = '900 34px sans-serif';
     g.fillText('假如长了翅膀，但没给说明书', pw * 0.5, 108);
 
-    // 底部战绩印章卡片
     const botGrad = g.createLinearGradient(0, ph - 260, 0, ph);
     botGrad.addColorStop(0, 'rgba(15, 32, 60, 0)');
     botGrad.addColorStop(1, 'rgba(15, 32, 60, 0.88)');
     g.fillStyle = botGrad;
     g.fillRect(0, ph - 260, pw, 260);
 
-    g.fillStyle = cleared ? '#2ed573' : '#ff2e4c';
+    g.fillStyle = '#ff2e4c';
     g.fillRect(42, ph - 168, pw - 84, 72);
     g.fillStyle = '#ffffff';
     g.font = '900 30px sans-serif';
-    const stamp = cleared
-      ? '🏁 ' + elapsed.toFixed(2) + ' 秒逃离写字楼！'
-      : '💥 飞出 ' + dist + 'm · 差 ' + remain + 'm 下班';
-    g.fillText(stamp, pw * 0.5, ph - 122);
+    g.fillText('💥 飞出 ' + dist + 'm · 连钻 ' + rings + ' 个续命环', pw * 0.5, ph - 122);
 
     g.fillStyle = 'rgba(255,255,255,0.92)';
     g.font = 'bold 20px sans-serif';

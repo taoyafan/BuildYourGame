@@ -1,6 +1,58 @@
 // 小红书小工具端能力桥接（兼容普通浏览器预览）
 
-const MAIN_BOARD_CLEAR_BASE = 900000;
+let detectedFollowMode = 'capsule'; // 'capsule' | 'profile'
+let detectedFollowRect = null;
+
+function isVisibleRect(r) {
+  return !!(r && typeof r.width === 'number' && typeof r.height === 'number' && r.width > 0 && r.height > 0);
+}
+
+export function getFollowAnchor() {
+  return { mode: detectedFollowMode, rect: detectedFollowRect ? Object.assign({}, detectedFollowRect) : null };
+}
+
+// 读取小红书顶部胶囊与安全区（参考 ember-watch 实机方案），写入 --content-top 与 --content-bottom
+export async function applySafeAreaLayout() {
+  const mt = getMiniTool();
+  if (!mt || typeof mt.getWindowInfo !== 'function') return detectedFollowMode;
+  try {
+    const info = await mt.getWindowInfo();
+    const safeArea = (info && info.safeArea) || {};
+    const statusBar = Number(info && info.statusBarHeight) || 0;
+    const winH = Number(info && info.windowHeight) || window.innerHeight || 0;
+    const menuButtons = (info && info.menuButtons) || {};
+    const capsule = menuButtons.capsule;
+    const hasCapsule = isVisibleRect(capsule);
+    detectedFollowMode = hasCapsule ? 'capsule' : 'profile';
+
+    if (hasCapsule) {
+      detectedFollowRect = {
+        left: capsule.left, top: capsule.top, right: capsule.right,
+        bottom: capsule.bottom, width: capsule.width, height: capsule.height,
+      };
+    } else if (isVisibleRect(menuButtons.me)) {
+      const me = menuButtons.me;
+      detectedFollowRect = {
+        left: me.left, top: me.top, right: me.right,
+        bottom: me.bottom, width: me.width, height: me.height,
+      };
+    } else {
+      detectedFollowRect = null;
+    }
+
+    const rects = hasCapsule
+      ? [capsule]
+      : [menuButtons.back, menuButtons.me, menuButtons.share].filter(isVisibleRect);
+    let top = Math.max(statusBar, Number(safeArea.top) || 0, 44);
+    for (let i = 0; i < rects.length; i++) {
+      if (rects[i].bottom > top) top = rects[i].bottom;
+    }
+    const bottom = Math.max(0, winH - (Number(safeArea.bottom) || winH));
+    document.documentElement.style.setProperty('--content-top', Math.ceil(top) + 'px');
+    document.documentElement.style.setProperty('--content-bottom', Math.ceil(bottom) + 'px');
+  } catch (e) {}
+  return detectedFollowMode;
+}
 
 function getMiniTool() {
   return window.xhs && window.xhs.miniTool ? window.xhs.miniTool : null;
@@ -206,21 +258,13 @@ export async function triggerCommentChoice({ content, posterDataUrl }) {
   }
 }
 
-// 主榜编解码：通关玩家用 900000 - 用时百分秒 排前段，未通关按米数（0~299）排后段
-export function encodeMainBoardScore({ cleared, elapsedSec, distance }) {
-  if (cleared) {
-    const centi = Math.max(1, Math.min(890000, Math.round(elapsedSec * 100)));
-    return MAIN_BOARD_CLEAR_BASE - centi;
-  }
-  return Math.max(0, Math.min(299, Math.floor(distance)));
+// 主榜编解码：无尽模式直接按最远飞行米数降序排名
+export function encodeMainBoardScore({ distance }) {
+  return Math.max(0, Math.min(999999, Math.floor(distance)));
 }
 
 export function formatMainBoardScore(score) {
   if (typeof score !== 'number' || !isFinite(score)) return '--';
-  if (score > 1000) {
-    const sec = (MAIN_BOARD_CLEAR_BASE - score) / 100;
-    return '🏁 ' + sec.toFixed(2) + ' 秒通关';
-  }
   return '🪽 ' + Math.floor(score) + 'm';
 }
 

@@ -1,5 +1,4 @@
 import {
-  COURSE_LENGTH,
   REVIVE_MIN_DIST,
   createFlightState,
   resetRun,
@@ -7,10 +6,12 @@ import {
   stepFlight,
 } from './flight-physics.js';
 import { createScene3D } from './scene3d.js';
-import { unlockAudio, playFlap, playDragWarn, playRingBoost, playCrash, playWin } from './audio.js';
+import { unlockAudio, playFlap, playDragWarn, playRingBoost, playCrash } from './audio.js';
 import {
   readStorage,
   writeStorage,
+  applySafeAreaLayout,
+  getFollowAnchor,
   keepScreenOn,
   vibrate,
   checkAuthorFollowed,
@@ -38,13 +39,11 @@ const $ = (id) => document.getElementById(id);
 const els = {
   canvas: $('stage'),
   hud: $('hud'),
-  hudTime: $('hud-time'),
-  hudRemain: $('hud-remain'),
+  hudDistNow: $('hud-dist-now'),
+  hudRings: $('hud-rings'),
   staminaFill: $('stamina-fill'),
   hudWind: $('hud-wind'),
   hudToast: $('hud-toast'),
-  progressFill: $('progress-fill'),
-  progressMarker: $('progress-marker'),
   controls: $('controls'),
   zoneLeft: $('zone-left'),
   zoneRight: $('zone-right'),
@@ -57,6 +56,8 @@ const els = {
   btnRankResult: $('btn-rank-result'),
   titleBest: $('title-best'),
   modalFollow: $('modal-follow'),
+  followArrow: $('follow-arrow'),
+  followArrowTxt: $('follow-arrow-txt'),
   followDesc: $('follow-desc'),
   followHint: $('follow-hint'),
   btnFollowCheck: $('btn-follow-check'),
@@ -107,8 +108,19 @@ function formatTimer(sec) {
 }
 
 function formatBestText() {
-  if (profile.bestTime !== null) return '🏁 ' + profile.bestTime.toFixed(2) + ' 秒通关';
   return Math.floor(profile.bestDist) + 'm';
+}
+
+function positionFollowArrow() {
+  const anchor = getFollowAnchor();
+  if (anchor.rect) {
+    const r = anchor.rect;
+    const centerX = anchor.mode === 'capsule' ? r.left + r.width * 0.25 : r.left + r.width * 0.5;
+    els.followArrow.style.top = Math.ceil(r.bottom + 8) + 'px';
+    els.followArrow.style.right = 'auto';
+    els.followArrow.style.left = Math.max(12, Math.min(window.innerWidth - 150, Math.round(centerX - 65))) + 'px';
+    els.followArrowTxt.textContent = anchor.mode === 'capsule' ? '点这里「···」关注作者' : '点这里关注作者';
+  }
 }
 
 function showToast(msg, duration) {
@@ -273,12 +285,13 @@ function hideAllModals() {
 
 async function tryStartNewRun() {
   unlockAudio();
-  // 第 3 局起检查作者关注状态（前 2 局免费试飞）
+  // 第 3 局起检查作者关注状态（前 2 局免费试飞；runs 已持久化，未关注退出重进不会重置）
   if (ENABLE_FOLLOW_GATE && profile.runs >= 2 && !profile.followUnlocked) {
     const check = await checkAuthorFollowed();
     if (check.supported && !check.followed) {
       hideAllModals();
-      els.followDesc.textContent = '最好成绩 ' + formatBestText() + '，差一点就飞出写字楼了！';
+      positionFollowArrow();
+      els.followDesc.textContent = '最好成绩 ' + formatBestText() + '，差一点就能飞更远！';
       els.followHint.textContent = '提示：关注后请关闭退出小工具，重新点开即可无限次继续飞。';
       els.modalFollow.classList.remove('hidden');
       return;
@@ -295,21 +308,14 @@ async function tryStartNewRun() {
   keepScreenOn(true);
 }
 
-async function finalizeRun(cleared) {
+async function finalizeRun() {
   profile.runs += 1;
   profile.totalFlightSec += state.elapsed;
   const dist = Math.floor(state.maxDist);
   if (dist > profile.bestDist) profile.bestDist = dist;
-  if (cleared && (profile.bestTime === null || state.elapsed < profile.bestTime)) {
-    profile.bestTime = state.elapsed;
-  }
   await saveProfile();
 
-  const mainScore = encodeMainBoardScore({
-    cleared: profile.bestTime !== null,
-    elapsedSec: profile.bestTime || state.elapsed,
-    distance: profile.bestDist,
-  });
+  const mainScore = encodeMainBoardScore({ distance: profile.bestDist });
   submitBoards({
     mainScore,
     totalRuns: profile.runs,
@@ -317,24 +323,17 @@ async function finalizeRun(cleared) {
   });
 }
 
-function showResultModal(cleared) {
+function showResultModal() {
   hideAllModals();
   els.controls.classList.add('hidden');
   const dist = Math.floor(state.maxDist);
-  const remain = Math.max(0, COURSE_LENGTH - dist);
 
-  if (cleared) {
-    els.resultBadge.textContent = '🏁 下班自由成功！';
-    els.resultBadge.classList.add('win');
-    els.resultHeadline.textContent = '用时 ' + state.elapsed.toFixed(2) + ' 秒逃离写字楼！';
-  } else {
-    els.resultBadge.textContent = '💥 坠机了';
-    els.resultBadge.classList.remove('win');
-    els.resultHeadline.textContent = '飞出 ' + dist + 'm · 距下班还差 ' + remain + 'm';
-  }
+  els.resultBadge.textContent = '💥 坠机了';
+  els.resultBadge.classList.remove('win');
+  els.resultHeadline.textContent = '本局飞出 ' + dist + 'm';
 
   els.statTime.textContent = formatTimer(state.elapsed);
-  els.statRings.textContent = state.ringsPassed + ' / ' + state.course.rings.length;
+  els.statRings.textContent = String(state.ringsPassed);
   els.statBest.textContent = formatBestText();
   els.customInput.value = '';
   els.modalResult.classList.remove('hidden');
@@ -343,54 +342,34 @@ function showResultModal(cleared) {
 function onRunCrashed(reason) {
   playCrash();
   vibrate('heavy');
-  scene3d.triggerShake(0.35);
+  scene3d.triggerShake(0.32);
   scene3d.spawnFeathers(state.x, state.y, state.z, 20, 7.5);
-  showToast(reason, 1.5);
+  showToast(reason, 1.3);
 
   const dist = Math.floor(state.maxDist);
-  const remain = Math.max(0, COURSE_LENGTH - dist);
 
-  // 延迟 0.65 秒让玩家看清爆羽毛滑落动画再弹结算/复活
+  // 延迟 0.55 秒看清爆羽毛定格后弹复活/结算
   window.setTimeout(() => {
     lastPosterDataUrl = scene3d.capturePoster({
       dist,
-      remain,
-      cleared: false,
-      elapsed: state.elapsed,
+      rings: state.ringsPassed,
       reason,
     });
 
-    // 第 3 局起且飞出 >= 30m（或钻过至少 1 个加速环）且本局未复活过 -> 弹出「发笔记原地续飞」
     const canRevive = profile.runs >= 2 &&
       !state.revivedThisRun &&
       (dist >= REVIVE_MIN_DIST || state.ringsPassed >= 1);
 
     if (canRevive) {
       els.controls.classList.add('hidden');
-      els.reviveTitle.textContent = remain <= 90
-        ? '就差 ' + remain + 'm 逃离写字楼！'
-        : '飞了 ' + dist + 'm，差半个翅膀就进环了！';
+      els.reviveTitle.textContent = '飞了 ' + dist + 'm，差半个翅膀就进环了！';
       els.reviveDesc.textContent = '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
       els.revivePoster.src = lastPosterDataUrl;
       els.modalRevive.classList.remove('hidden');
     } else {
-      finalizeRun(false).then(() => showResultModal(false));
+      finalizeRun().then(() => showResultModal());
     }
-  }, 650);
-}
-
-function onRunCleared() {
-  playWin();
-  vibrate('medium');
-  scene3d.spawnFeathers(state.x, state.y, state.z, 26, 8);
-  lastPosterDataUrl = scene3d.capturePoster({
-    dist: COURSE_LENGTH,
-    remain: 0,
-    cleared: true,
-    elapsed: state.elapsed,
-    reason: '成功冲出写字楼，下班自由！',
-  });
-  finalizeRun(true).then(() => showResultModal(true));
+  }, 550);
 }
 
 // --- 按钮事件 ---
@@ -415,12 +394,11 @@ els.btnFollowCheck.addEventListener('click', async () => {
 
 els.btnReviveNote.addEventListener('click', async () => {
   const dist = Math.floor(state.maxDist);
-  const remain = Math.max(0, COURSE_LENGTH - dist);
   els.btnReviveNote.disabled = true;
   const res = await triggerNoteRevive({
-    videoBase64: null, // 先以 100% 稳定的 9:16 翻车海报兜底，真机视频录制后续专项灰度
+    videoBase64: null,
     posterDataUrl: lastPosterDataUrl,
-    title: '差' + remain + '米下班，两只手打架翻车了😭',
+    title: '飞了' + dist + '米两只手打架翻车了😭',
     content: '假如你长了一对翅膀但没给说明书……左手控左翅右手控右翅，看着超简单结果飞了' +
       dist + 'm直接一头栽下去了🫠 你们能飞多远？ #假如你有一个翅膀 #小红书小游戏 #打工人摸鱼',
   });
@@ -430,22 +408,21 @@ els.btnReviveNote.addEventListener('click', async () => {
     hideAllModals();
     els.controls.classList.remove('hidden');
     reviveRun(state);
-    showToast('🪽 续飞成功！稳住双手冲终点！', 1.8);
+    showToast('🪽 续飞成功！稳住双手！', 1.5);
   } else {
     showToast('未完成发笔记，可再试一次或直接看结算', 1.8);
   }
 });
 
 els.btnReviveSkip.addEventListener('click', () => {
-  finalizeRun(false).then(() => showResultModal(false));
+  finalizeRun().then(() => showResultModal());
 });
 
 function buildResultInfo() {
-  const cleared = state.phase === 'cleared';
   const dist = Math.floor(state.maxDist);
   return {
     dist,
-    resultText: cleared ? state.elapsed.toFixed(2) + '秒通关' : '飞了' + dist + 'm',
+    resultText: '飞了' + dist + 'm',
   };
 }
 
@@ -545,11 +522,11 @@ const physicsEvents = {
     scene3d.spawnFeathers(state.x, state.y, state.z, 10, 5.2);
     showToast('⚡ 体力回满 · 加速冲刺！', 1.0);
   },
+  onCourseExtended() {
+    scene3d.rebuildCourseMeshes(state.course);
+  },
   onCrash(reason) {
     onRunCrashed(reason);
-  },
-  onClear() {
-    onRunCleared();
   },
 };
 
@@ -574,12 +551,8 @@ function syncHudAndKnobs(dt) {
 
   if (state.phase === 'flying' || state.phase === 'crashed') {
     const dist = Math.floor(state.maxDist);
-    const remain = Math.max(0, COURSE_LENGTH - dist);
-    const pct = Math.max(0, Math.min(100, (state.z / COURSE_LENGTH) * 100));
-    els.hudTime.textContent = formatTimer(state.elapsed);
-    els.hudRemain.textContent = remain + 'm';
-    els.progressFill.style.width = pct + '%';
-    els.progressMarker.style.left = pct + '%';
+    els.hudDistNow.textContent = dist + 'm';
+    els.hudRings.textContent = String(state.ringsPassed);
 
     const stam = Math.max(0, Math.min(100, state.stamina));
     els.staminaFill.style.width = stam + '%';
@@ -608,5 +581,6 @@ function loop(now) {
   window.requestAnimationFrame(loop);
 }
 
+applySafeAreaLayout().then(() => positionFollowArrow());
 loadProfile();
 window.requestAnimationFrame(loop);

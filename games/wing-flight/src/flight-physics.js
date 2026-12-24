@@ -1,43 +1,102 @@
-// 双指绝对位置控翅物理引擎 + 300m 固定终点写字楼峡谷赛道
+// 双指绝对位置控翅物理引擎 + 无尽写字楼峡谷赛道（体力续命环 + 双顶/双底收翅俯冲）
 
-export const COURSE_LENGTH = 300;
 export const CANYON_HALF_WIDTH = 9.4;
 export const MIN_ALTITUDE = 1.6;
 export const MAX_ALTITUDE = 21.5;
 export const REVIVE_MIN_DIST = 30;
 
+function seededRand(seed) {
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
 export function createCourse() {
-  // 8 个亮金色加速环：第 1 个在 30m 顺手高度（轻扇两下就能钻进），后续逐步收窄并左右错开
-  const rings = [
-    { id: 0, z: 30,  x: 0.0,  y: 13.8, r: 3.2, passed: false },
-    { id: 1, z: 68,  x: 3.0,  y: 14.0, r: 2.9, passed: false },
-    { id: 2, z: 106, x: -3.2, y: 15.2, r: 2.65, passed: false },
-    { id: 3, z: 144, x: 3.6,  y: 14.6, r: 2.5, passed: false },
-    { id: 4, z: 182, x: -3.8, y: 16.2, r: 2.4, passed: false },
-    { id: 5, z: 220, x: 3.2,  y: 15.6, r: 2.3, passed: false },
-    { id: 6, z: 256, x: -2.8, y: 16.8, r: 2.2, passed: false },
-    { id: 7, z: 286, x: 0.6,  y: 16.0, r: 2.1, passed: false },
-  ];
+  const course = {
+    rings: [],
+    obstacles: [],
+    winds: [],
+    nextRingIndex: 0,
+    nextRingZ: 30,
+    nextObsIndex: 0,
+    nextWindIndex: 0,
+    generatedUntilZ: 0,
+  };
+  ensureCourseAhead(course, 0);
+  return course;
+}
 
-  // 障碍：空调外机(ac)、亮橙色擦窗吊篮(gondola)、呆萌大鸽子(pigeon)
-  const obstacles = [
-    { id: 0, type: 'ac',      z: 50,  x: -6.8, y: 13.8, w: 3.4, h: 2.2, d: 2.4 },
-    { id: 1, type: 'gondola', z: 86,  x: 1.5,  y: 15.8, w: 4.4, h: 1.8, d: 2.0, swayAmp: 1.6, swaySpeed: 1.2, phase: 0.2 },
-    { id: 2, type: 'ac',      z: 124, x: 6.8,  y: 15.0, w: 3.5, h: 2.2, d: 2.4 },
-    { id: 3, type: 'pigeon',  z: 162, x: 0.0,  y: 16.5, w: 2.2, h: 1.6, d: 2.0, swayAmp: 4.8, swaySpeed: 1.5, phase: 1.1 },
-    { id: 4, type: 'gondola', z: 200, x: -1.8, y: 17.2, w: 4.5, h: 1.8, d: 2.0, swayAmp: 1.9, swaySpeed: 1.35, phase: 2.3 },
-    { id: 5, type: 'ac',      z: 238, x: -6.7, y: 17.5, w: 3.6, h: 2.4, d: 2.4 },
-    { id: 6, type: 'pigeon',  z: 270, x: 0.5,  y: 17.8, w: 2.2, h: 1.6, d: 2.0, swayAmp: 5.0, swaySpeed: 1.7, phase: 0.6 },
-  ];
+export function ensureCourseAhead(course, playerZ) {
+  const horizon = playerZ + 220;
+  let added = false;
 
-  // 可视化楼宇横风区（force > 0 向右吹，force < 0 向左吹）
-  const winds = [
-    { zStart: 88,  zEnd: 118, force: 3.2,  label: '💨 右侧横风' },
-    { zStart: 166, zEnd: 196, force: -3.8, label: '💨 左侧横风' },
-    { zStart: 242, zEnd: 280, force: 4.4,  label: '💨 强右侧风' },
-  ];
+  while (course.nextRingZ < horizon) {
+    const idx = course.nextRingIndex++;
+    const z = course.nextRingZ;
+    // 前 1 个环居中顺手，后续逐步收窄、左右错开并出现高低落差（鼓励使用收翅俯冲！）
+    const diff = Math.min(1, idx / 14);
+    const radius = Math.max(1.95, 3.25 - diff * 1.25);
+    let rx = 0;
+    let ry = 13.8;
+    if (idx > 0) {
+      const sign = idx % 2 === 1 ? 1 : -1;
+      rx = sign * (2.6 + seededRand(idx * 3.1) * (2.2 + diff * 1.8));
+      // 交替出现高环和低环，低环鼓励双指收翅俯冲
+      ry = idx % 3 === 0
+        ? 8.8 + seededRand(idx * 5.7) * 2.4
+        : 13.2 + seededRand(idx * 7.3) * 4.2;
+    }
+    course.rings.push({ id: idx, z, x: rx, y: ry, r: radius, passed: false });
 
-  return { rings, obstacles, winds };
+    // 在两个环中间放一个障碍
+    if (idx > 0) {
+      const obsZ = z - 18;
+      const oIdx = course.nextObsIndex++;
+      const pick = oIdx % 3;
+      if (pick === 0) {
+        const side = oIdx % 2 === 0 ? -1 : 1;
+        course.obstacles.push({
+          id: oIdx, type: 'ac', z: obsZ,
+          x: side * 6.8, y: 12.5 + seededRand(oIdx * 4.3) * 4.5,
+          w: 3.5, h: 2.3, d: 2.4,
+        });
+      } else if (pick === 1) {
+        course.obstacles.push({
+          id: oIdx, type: 'gondola', z: obsZ,
+          x: (seededRand(oIdx * 6.1) - 0.5) * 4.0,
+          y: 13.5 + seededRand(oIdx * 2.9) * 3.8,
+          w: 4.4, h: 1.8, d: 2.0,
+          swayAmp: 1.8 + diff * 1.2, swaySpeed: 1.25 + diff * 0.4, phase: oIdx * 1.1,
+        });
+      } else {
+        course.obstacles.push({
+          id: oIdx, type: 'pigeon', z: obsZ,
+          x: 0, y: 12.0 + seededRand(oIdx * 8.3) * 5.5,
+          w: 2.2, h: 1.6, d: 2.0,
+          swayAmp: 4.8 + diff * 1.2, swaySpeed: 1.55 + diff * 0.45, phase: oIdx * 0.7,
+        });
+      }
+    }
+
+    // 每隔 2 个环插一段可视化楼宇横风
+    if (idx >= 2 && idx % 2 === 0) {
+      const wIdx = course.nextWindIndex++;
+      const dir = wIdx % 2 === 0 ? 1 : -1;
+      const strength = (3.2 + Math.min(2.2, wIdx * 0.35)) * dir;
+      course.winds.push({
+        id: wIdx,
+        zStart: z - 16,
+        zEnd: z + 16,
+        force: strength,
+        label: dir > 0 ? '💨 右侧横风' : '💨 左侧横风',
+      });
+    }
+
+    course.nextRingZ += Math.max(32, 38 - diff * 4);
+    course.generatedUntilZ = z;
+    added = true;
+  }
+
+  return added;
 }
 
 export function createFlightState() {
@@ -63,6 +122,8 @@ export function createFlightState() {
     maxDist: 0,
     ringsPassed: 0,
     stamina: 100, // 翅膀体力 0~100：扇翅消耗体力，钻进金色加速环瞬间回满
+    emptyStaminaTimer: 0,
+    isDiving: false,
     boostTimer: 0,
     invulnTimer: 0,
     windForce: 0,
@@ -104,6 +165,8 @@ export function resetRun(state) {
   state.maxDist = 0;
   state.ringsPassed = 0;
   state.stamina = 100;
+  state.emptyStaminaTimer = 0;
+  state.isDiving = false;
   state.boostTimer = 0;
   state.invulnTimer = 0.6;
   state.windForce = 0;
@@ -144,6 +207,8 @@ export function reviveRun(state) {
   state.rightVel = 0;
   state.invulnTimer = 1.2;
   state.stamina = 100;
+  state.emptyStaminaTimer = 0;
+  state.isDiving = false;
   state.boostTimer = 0.45;
   state.crashReason = '';
   state.crashTimer = 0;
@@ -190,15 +255,33 @@ export function stepFlight(state, dt, events) {
   state.leftVel = (state.leftAngle - prevL) * invDt;
   state.rightVel = (state.rightAngle - prevR) * invDt;
 
-  // 2. 体力消耗与慢抬快压气动不对称：扇翅消耗体力，不钻环约 50m 力竭坠机
+  // 2. 收翅俯冲检测（双指同拉最顶 >0.72 或同压最底 <-0.72）+ 体力消耗
   const leftDown = Math.max(0, -state.leftVel);
   const rightDown = Math.max(0, -state.rightVel);
   const leftUpExcess = Math.max(0, state.leftVel - 3.8);
   const rightUpExcess = Math.max(0, state.rightVel - 3.8);
 
-  const staminaDrain = (11.5 + (leftDown + rightDown) * 2.15) * dt;
+  const bothTop = state.leftAngle > 0.72 && state.rightAngle > 0.72 && leftDown < 0.6 && rightDown < 0.6;
+  const bothBot = state.leftAngle < -0.72 && state.rightAngle < -0.72 && leftDown < 0.6 && rightDown < 0.6;
+  state.isDiving = bothTop || bothBot;
+
+  // 俯冲几乎不耗体力；普通扇翅消耗体力
+  const baseDrain = state.isDiving ? 4.0 : 12.2;
+  const staminaDrain = (baseDrain + (leftDown + rightDown) * 2.15) * dt;
   state.stamina = Math.max(0, state.stamina - staminaDrain);
-  const powerScale = state.stamina > 0 ? (state.stamina < 15 ? 0.45 + (state.stamina / 15) * 0.55 : 1) : 0.08;
+
+  // 体力归零：0.45 秒急坠立刻死亡，不磨叽拖到底部
+  if (state.stamina <= 0) {
+    state.emptyStaminaTimer += dt;
+    if (state.emptyStaminaTimer >= 0.45) {
+      triggerCrash(state, '没力气了！漏掉加速环体力耗尽坠机！', events);
+      return;
+    }
+  } else {
+    state.emptyStaminaTimer = 0;
+  }
+
+  const powerScale = state.stamina > 0 ? (state.stamina < 15 ? 0.45 + (state.stamina / 15) * 0.55 : 1) : 0.0;
 
   const leftLift = Math.min(14.5, leftDown * 3.45) * powerScale;
   const rightLift = Math.min(14.5, rightDown * 3.45) * powerScale;
@@ -230,26 +313,26 @@ export function stepFlight(state, dt, events) {
   state.rollVel *= Math.pow(0.18, dt);
   state.roll += state.rollVel * dt;
 
-  // 4. 滑翔缓降 vs 扇翅明显上窜
-  const isGliding = Math.abs(state.leftAngle) < 0.35 && Math.abs(state.rightAngle) < 0.35 &&
+  // 4. 滑翔缓降 vs 普通下落 vs 收翅快速俯冲
+  const isGliding = !state.isDiving && Math.abs(state.leftAngle) < 0.35 && Math.abs(state.rightAngle) < 0.35 &&
     leftDown < 0.5 && rightDown < 0.5;
-  const gravity = isGliding ? 4.2 : 6.8;
+  const gravity = state.isDiving ? 15.5 : (isGliding ? 4.2 : 6.8);
 
   const cosRoll = Math.max(-0.2, Math.cos(state.roll));
   const netLift = (leftLift + rightLift) * 0.85 * Math.max(0.22, cosRoll) - (leftPenalty + rightPenalty) * 0.65;
   const boostLift = state.boostTimer > 0 ? 5.0 : 0;
 
   state.vy += (netLift + boostLift - gravity) * dt;
-  // 适度垂直阻尼，保留“拍一下就明显往上窜”的直观反馈
-  state.vy *= Math.pow(0.42, dt);
-  state.vy = Math.max(-12, Math.min(14, state.vy));
+  // 俯冲时减少垂直阻力，快速扎下去
+  state.vy *= Math.pow(state.isDiving ? 0.72 : 0.42, dt);
+  state.vy = Math.max(-18, Math.min(14, state.vy));
 
-  // 5. 前进速度：有体力时同步拍翅加速，力竭后速度衰减
+  // 5. 前进速度：同步拍翅或收翅俯冲小幅提速
   const syncFactor = 1 - Math.min(1, Math.abs(leftDown - rightDown) / 4.5);
   const flapThrust = (leftDown + rightDown) * 0.42 * (0.45 + 0.55 * syncFactor) * powerScale;
-  const targetCruise = state.boostTimer > 0 ? 22.5 : (state.stamina > 0 ? 10.6 : 6.5);
-  state.vz += (flapThrust + (targetCruise - state.vz) * 1.45) * dt;
-  state.vz = Math.max(5.5, Math.min(25, state.vz));
+  const targetCruise = state.boostTimer > 0 ? 22.5 : (state.isDiving ? 15.2 : (state.stamina > 0 ? 10.8 : 6.5));
+  state.vz += (flapThrust + (targetCruise - state.vz) * 1.6) * dt;
+  state.vz = Math.max(5.5, Math.min(26, state.vz));
 
   // 6. 滚转拐弯 + 可视化楼宇横风
   state.windForce = 0;
@@ -279,7 +362,12 @@ export function stepFlight(state, dt, events) {
   }
 
   if (state.z > state.maxDist) {
-    state.maxDist = Math.min(COURSE_LENGTH, state.z);
+    state.maxDist = state.z;
+  }
+
+  // 无尽模式向前增量生成赛道
+  if (ensureCourseAhead(state.course, state.z) && events.onCourseExtended) {
+    events.onCourseExtended();
   }
 
   // 记录安全点（每过 12m 且姿态较稳时更新）
@@ -312,16 +400,7 @@ export function stepFlight(state, dt, events) {
     }
   }
 
-  // 9. 判定到达 300m 终点
-  if (state.z >= COURSE_LENGTH) {
-    state.z = COURSE_LENGTH;
-    state.maxDist = COURSE_LENGTH;
-    state.phase = 'cleared';
-    if (events.onClear) events.onClear();
-    return;
-  }
-
-  // 10. 翻车/碰撞判定
+  // 9. 翻车/碰撞判定（无尽模式）
   if (state.invulnTimer <= 0) {
     if (Math.abs(state.roll) > 1.72) {
       triggerCrash(state, '两只手打架翻了个底朝天！', events);
