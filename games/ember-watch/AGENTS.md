@@ -6,8 +6,9 @@
 
 3D 风格化 Low-Poly 守营原型（Three.js，依赖 WebGL 2），同一套源码构建小红书小工具、TapTap H5 与微信小游戏三端产物。
 
+- 战斗规则：[src/battle.js](src/battle.js)、[src/camp.js](src/camp.js)；画面与手感：[src/battle-view.js](src/battle-view.js)、[src/first-person.js](src/first-person.js)。规则只写在前两个文件，工具和预览直接调用，不另抄公式
 - 入口与流程：[src/main.js](src/main.js)、[src/campaign.js](src/campaign.js)、[src/roguelike.js](src/roguelike.js)
-- 场景与实体：[src/scene.js](src/scene.js)、[src/battle-landscape.js](src/battle-landscape.js)、[src/wolf.js](src/wolf.js)、[src/spear.js](src/spear.js)、[src/watchers.js](src/watchers.js)、[src/night-watch.js](src/night-watch.js)、[src/torchbearer.js](src/torchbearer.js)、[src/frost-hunter.js](src/frost-hunter.js)、[src/loot.js](src/loot.js)
+- 场景与实体：[src/scene.js](src/scene.js)、[src/battle-landscape.js](src/battle-landscape.js)、[src/wolf.js](src/wolf.js)、[src/enemies.js](src/enemies.js)、[src/spear.js](src/spear.js)、[src/watchers.js](src/watchers.js)、[src/night-watch.js](src/night-watch.js)、[src/torchbearer.js](src/torchbearer.js)、[src/frost-hunter.js](src/frost-hunter.js)、[src/loot.js](src/loot.js)
 - 三端共用 UI：[src/game-ui.js](src/game-ui.js)、[src/canvas-panel.js](src/canvas-panel.js)、[src/canvas-menus.js](src/canvas-menus.js)、[src/item-icons.js](src/item-icons.js)、[src/composite.js](src/composite.js)
 - 平台适配：统一入口 [src/platform.js](src/platform.js)（构建时按目标平台替换为 [platforms/xiaohongshu/adapter.js](platforms/xiaohongshu/adapter.js)、[platforms/taptap/adapter.js](platforms/taptap/adapter.js) 或 [platforms/wechat/adapter.js](platforms/wechat/adapter.js)，共享 `src/` 不直接引入平台专属实现）；界面宿主见 [src/web-panels.js](src/web-panels.js)、[src/share-actions.js](src/share-actions.js)。
 
@@ -22,7 +23,7 @@ npm --prefix games/ember-watch run build:taptap   # 产物：dist/taptap/pkg
 npm --prefix games/ember-watch run build:wechat   # 产物：dist/wechat（正式项目设置 WECHAT_APP_ID）
 ```
 
-- 专项与本地工具（3D 模型对照与截图台、数值仿真、物品图集、无头运行烟测）：见 [tools/README.md](tools/README.md) 或对应脚本 `--help`。
+- 专项与本地工具（3D 模型对照与截图台、数值体检、自动试玩、物品图集、无头运行烟测）：见 [tools/README.md](tools/README.md) 或对应脚本 `--help`。
 - 本地预览：用静态服务器托管 `games/ember-watch/`（或对应 `dist/*/pkg`）后打开 `index.html`。
 
 ## 改动与联调注意点

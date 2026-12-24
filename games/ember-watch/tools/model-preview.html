@@ -134,7 +134,7 @@ const CATALOG = {
       { id: 'barricade', name: '尖刺拒马', tag: '防线', dist: 6.2, targetY: 0.7, build: () => { const v = createSpikeBarricadeVisual(); return { root: fromBattleline(v.root, BARRICADE_CONFIG.z), trigger: () => v.triggerRattle?.(), break: () => v.bites < 3 && v.bite(), update: (dt) => v.update(dt) }; } },
       { id: 'flame_gate', name: '附魔烈焰门', tag: '防线', dist: 10.5, targetY: 2.2, build: () => { const v = createFlameGateVisual(); v.root.position.set(0, 0, 0); return { root: v.root, trigger() {}, update: (_dt, t) => v.update(t) }; } },
       { id: 'frost_pool', name: '霜池', tag: '防线', dist: 8.5, targetY: 0.3, build: () => { const v = createFrostPoolVisual(); v.position.set(0, 0.05, 0); return { root: v, trigger() {}, update() {} }; } },
-      { id: 'snare', name: '5 列捕兽夹', tag: '防线', dist: 8.0, targetY: 0.3, build: () => { const v = createSnareTrapsVisual(); return { root: fromBattleline(v.root, SNARE_CONFIG.z), trigger: () => v.tryTrigger(0), update: (dt) => v.update(dt) }; } },
+      { id: 'snare', name: '5 列捕兽夹', tag: '防线', dist: 8.0, targetY: 0.3, build: () => { const v = createSnareTrapsVisual(); let shut = 0; return { root: fromBattleline(v.root, SNARE_CONFIG.z), trigger: () => { shut = 0.8; v.snap(2); }, update: (dt) => { shut -= dt; v.update(dt, SNARE_CONFIG.xs.map((_, i) => ({ ready: i !== 2 || shut <= 0 }))); } }; } },
       {
         id: 'spear', name: '微光标枪（满蓄）', tag: '武器', dist: 3.4, targetY: 0.8,
         build() {

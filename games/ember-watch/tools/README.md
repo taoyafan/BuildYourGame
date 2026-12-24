@@ -5,9 +5,10 @@
 | 工具 | 用途 | 入口命令 |
 | --- | --- | --- |
 | 3D 模型对照与截图台 | 360° 检视全部同伴/影狼/防线模型、切换动作、对照宣传图、一键导出 PNG 到 `workspace/` | `node games/ember-watch/tools/model-preview-server.mjs --help` |
-| 数值与蒙特卡洛仿真 | 校验 U 值标尺、主线/挑战难度曲线、双峰单调性与 120 局胜率 | `node games/ember-watch/tools/balance-check.mjs` |
+| 数值体检 | 用真实战斗核心自动对局，输出主线与挑战通关率、每夜掉心、营地账目、单卡与进阶价值 | `node games/ember-watch/tools/balance-check.mjs [main] [challenge] [cards] [curve] [--runs 24]` |
+| 自动试玩 | 随机搭配打完主线与挑战，检查报错、卡关、坏数值和营地断点读写 | `node games/ember-watch/tools/playtest.mjs [--runs 120]` |
 | 物品图集生成 | 重新生成 [assets/items.png](../assets/items.png)（与 [src/item-icons.js](../src/item-icons.js) 格位对应） | `node tools/render-items.mjs`（在 `games/ember-watch/` 执行） |
-| 高价值运行烟测 | 无头 Chromium 走 Dev H5 核心路径，拦截运行时异常与着色器错误 | `npm --prefix games/ember-watch run smoke:taptap` |
+| 高价值运行烟测 | 无头 Chromium 走 Dev H5 核心路径，拦截运行时异常与着色器错误，并核对火把命中、扑中扣心、末击特写和跳夜收晶 | `npm --prefix games/ember-watch run smoke:taptap` |
 
 ## 3D 模型预览与 AI 截图接口
 
@@ -25,8 +26,16 @@ node games/ember-watch/tools/model-preview-server.mjs --port 18766
   - `captureDataUrl()`：同步渲染一帧并返回 PNG DataURL
   - `await saveShot(filename?)`：将当前 3D 画布直接保存至 `games/ember-watch/workspace/<filename>.png`
 
+## 数值体检与自动试玩
+
+- 两者都由 [autoplay.js](autoplay.js) 里的程序玩家操作，规则来自 [src/battle.js](../src/battle.js) 与 [src/camp.js](../src/camp.js)。改数值后不需要改工具。
+- 体检全套约 2 分钟，只看一块时带上名称。同一随机种子的结果可重复。
+- 程序玩家分挂机、新手、普通、熟练四档，参数未经真人数据校准，只用来比较改动前后和方案之间的差异。
+- 自动试玩发现问题时会打印该局设定，可直接复现。
+
 ## 高价值运行烟测细则
 
+- 遍历 Dev 面板当前的全部预设，两个会重载页面的读档预设除外。脚本通过开发包提供的 `window.__emberDev` 读取真实战斗状态。
 - 按需运行，不加入每次编辑的默认流程；不代替 TapTap 宿主真机或精确玩法断言。
 - 要求 Node 22+ 与 Chrome/Chromium（必要时 `CHROMIUM` 指定路径，隔离容器内可设 `CHROMIUM_NO_SANDBOX=1`）。
 - 可用 `node tools/runtime-smoke.mjs --prove-detector` 在已构建 Dev 包上验证异常捕捉器有效。

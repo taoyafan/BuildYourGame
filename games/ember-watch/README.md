@@ -31,7 +31,7 @@ npm --prefix games/ember-watch run build:wechat
 
 在配队页轻点「图解」可查看单位的两条进阶与适用联动。营地顶部显示下一夜特殊狼群和数量，点问号看威胁说明。货架支持锁货、按权重刷新和进阶二选一；已买生效的联动可点开看。结算展示战报、实际伤害构成和两种奖励。前四据点先教投矛与配队，基础教学后的据点重玩可使用完整营地系统。
 
-金币用于「补给站 → 操练」逐件培养武器、同伴与防线蓝图；5／10／20 级对应专属强化、机制强化和终阶质变。招募券用于军需与招募。操练在主线和星辉岛都生效。数值近似与营地预算可用 [专项体检](tools/balance-check.mjs) 复核。
+金币用于「补给站 → 操练」逐件培养武器、同伴与防线蓝图；5／10／20 级对应专属强化、机制强化和终阶质变。招募券用于军需与招募。操练在主线和星辉岛都生效。难度、经济与单卡价值可用 [数值体检](tools/balance-check.mjs) 复核。
 
 开发自测包的「DEV」角标直接显示运行中的构建版本，点击角标或「设置 → 开发工具」打开沙盒。沙盒中的预设、演练和切换不改真实存档。
 
@@ -79,6 +79,11 @@ TapTap 正式包在本机保存主线进度、成就和营地断点，自动通�
 
 ## 架构与后续扩展预留
 
+- 战斗分三层，正式游戏、数值体检和自动试玩共用同一份规则，改数值或机制只改这里：
+  - [src/battle.js](src/battle.js)：战斗规则的唯一来源，不依赖画面和声音，Node 可直接运行。发生的事通过事件通知外部。[src/camp.js](src/camp.js) 是营地收入、货架、购买与断点规则。
+  - [src/battle-view.js](src/battle-view.js)：把战斗事件变成特效、声音和手感，不改变战斗结果。[src/first-person.js](src/first-person.js) 是镜头、手持矛、瞄准光锥，并规定一帧的先后顺序。
+  - [src/main.js](src/main.js)：界面、输入、存档、结算与平台接线。
+- [src/enemies.js](src/enemies.js)：各类狼的外形。
 - [src/wolf.js](src/wolf.js)：程序化骨骼蒙皮影狼，普通影狼造型与步态见 [src/shadow-wolf.js](src/shadow-wolf.js)（直冲 / 三段式扑击 / 受击闪白），统一输出 `{ root, attachNode, scaleFactor, update, setFlash, getHitCenters }`。
 - [src/scene.js](src/scene.js)：雪夜哨站、灯光、飘雪与站位。各据点景物见 [src/battle-landscape.js](src/battle-landscape.js)，同伴和两侧错层哨台见 [src/watchers.js](src/watchers.js)，火把掷手见 [src/torchbearer.js](src/torchbearer.js)，霜晶猎手见 [src/frost-hunter.js](src/frost-hunter.js)，两人共用 [src/night-watch.js](src/night-watch.js) 的身体、布料和动作（含供视频使用的 `cheer()` 欢呼与 `startle()` 受惊）。
 - [src/spear.js](src/spear.js)：微光标枪（统一 `+Z` 朝前）、3D 弧形柔光锥（末端落地/被物体截断）、烈焰附魔与飞行拖尾。第一人称的手套与袖口见 [src/spear-grip.js](src/spear-grip.js)。

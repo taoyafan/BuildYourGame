@@ -21,9 +21,9 @@ export function captureFinisher(root,axis,first) {
 }
 const right=new THREE.Vector3(),up=new THREE.Vector3(),worldUp=new THREE.Vector3(0,1,0);
 const offset=new THREE.Vector3(),center=new THREE.Vector3(),delta=new THREE.Vector3();
-const projected=new THREE.Vector3(),position=new THREE.Vector3(), q=new THREE.Quaternion();
+const position=new THREE.Vector3(), q=new THREE.Quaternion();
 
-export function frameFinisher(camera,lens,fraction,observe) {
+export function frameFinisher(camera,lens,fraction) {
  const {root,points,box,back,cached}=lens;
  root.updateWorldMatrix(true,false);
  box.getCenter(center).applyMatrix4(root.matrixWorld);
@@ -63,13 +63,4 @@ export function frameFinisher(camera,lens,fraction,observe) {
  camera.quaternion.slerp(q,1-weight);camera.position.lerp(position,1-weight);
  camera.fov=THREE.MathUtils.lerp(camera.fov,fov,weight);
  camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
- if(observe&&weight>.995){
-   let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
-   for(const p of cached){
-     projected.copy(p).project(camera);
-     minX=Math.min(minX,projected.x);maxX=Math.max(maxX,projected.x);
-     minY=Math.min(minY,projected.y);maxY=Math.max(maxY,projected.y);
-   }
-   observe({width:(maxX-minX)/2,height:(maxY-minY)/2,maxEdge:Math.max(-minX,maxX,-minY,maxY),aspect:camera.aspect});
- }
 }

@@ -536,35 +536,25 @@ export function createSnareTrapsVisual() {
     }
     g.add(jaws);
     root.add(g);
-    return { g, jaws, ready: true, cooldown: 0, snap: 0 };
+    return { g, jaws, open: true, snap: 0 };
   });
 
-  // 返回能夹住该位置的已张开夹子；夹中后进入冷却
-  function tryTrigger(x) {
-    for (const t of traps) {
-      if (t.ready && Math.abs(t.g.position.x - x) <= SNARE_CONFIG.radius) {
-        t.ready = false;
-        t.cooldown = SNARE_CONFIG.rearm;
-        t.snap = 1;
-        return true;
-      }
-    }
-    return false;
+  // 夹子何时合上、何时复位由战斗规则决定，这里只负责张合动画
+  function snap(index) {
+    traps[index].open = false;
+    traps[index].snap = 1;
   }
 
-  function update(dt, rearmRate = 1) {
-    for (const t of traps) {
-      if (!t.ready) {
-        t.cooldown -= dt * rearmRate;
-        if (t.cooldown <= 0) t.ready = true;
-      }
+  function update(dt, state) {
+    for (const [i, t] of traps.entries()) {
+      if (state) t.open = state[i].ready;
       if (t.snap > 0) t.snap = Math.max(0, t.snap - dt * 3);
-      t.jaws.scale.setScalar(t.ready ? 1 : 0.55);
+      t.jaws.scale.setScalar(t.open ? 1 : 0.55);
       t.g.position.y = 0.04 + t.snap * 0.12;
     }
   }
 
-  return { root, tryTrigger, update };
+  return { root, snap, update };
 }
 
 /**

@@ -355,5 +355,5 @@ export function createLootSystem(scene) {
     hookLine.visible = false;
   }
 
-  return { available:c=>crystals.includes(c) && !c.hooked && !c.flying && !c.crow, preserveCrystal, startAutoCollect, magnet, magnetTarget, gatherForCrow, collectForCrow, protectLoose, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
+  return { available:c=>crystals.includes(c) && !c.hooked && !c.flying && !c.crow, loose, preserveCrystal, startAutoCollect, magnet, magnetTarget, gatherForCrow, collectForCrow, protectLoose, spawnCrystal, findTapTarget, startHook, update, count, tutorialCrystal, hookBusy, setOnExpire, clear };
 }

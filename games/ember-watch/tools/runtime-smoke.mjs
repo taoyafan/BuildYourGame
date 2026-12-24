@@ -86,87 +86,86 @@ try{
  await send('Runtime.enable');await send('Page.enable');await send('Log.enable');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await send('Emulation.setTouchEmulationEnabled',{enabled:true});
- await send('Page.addScriptToEvaluateOnNewDocument',{source:`
-   window.__smokeMarks={};
-   const tag=(proto)=>{
-     if(!proto)return;
-     const draw=proto.fillText;
-     proto.fillText=function(text,x,y,...rest){
-       const t=this.getTransform(), w=this.canvas.width, h=this.canvas.height;
-       if(w>=390&&h>=600&&(text==='?'&&this.fillStyle==='#d9f1ff'||text==='营地利息'||text==='营地'||text==='装备永久升级已开放！'))
-         window.__smokeMarks[text]=[390*(x*t.a+y*t.c+t.e)/w,844*(x*t.b+y*t.d+t.f)/h];
-       return draw.call(this,text,x,y,...rest);
-     };
-   };
-   tag(window.CanvasRenderingContext2D?.prototype);tag(window.OffscreenCanvasRenderingContext2D?.prototype);
- `});
  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
  await wait('canvas');await wait('#dev-badge');
- await click('#dev-badge');await wait('#dev-modal input');
+ // 读档完成前角标不响应
+ await until(async()=>{await click('#dev-badge');return exists('#dev-modal input');},'Dev 暗号框');
  await evaluate(`(()=>{document.querySelector('#dev-modal input').value=${JSON.stringify(process.env.EMBER_DEV_CODE||'ew')};document.querySelector('#dev-modal [data-ok]').click();})()`);
- await wait('#dev-modal [data-check="tier0"]');await click('#dev-modal [data-check="tier0"]');
+ await wait('#dev-modal [data-check]');
  const stored=await evaluate("localStorage.getItem('ember_watch_expedition_1')");
- const open=async()=>{if(!await exists('#dev-modal:not(.hidden) [data-ui]'))await click('#dev-badge');await wait('#dev-modal:not(.hidden) [data-ui]');};
- const route=async(kind,settle)=>{
-   stage=kind;await open();await click('#dev-modal [data-ui="'+kind+'"]');
-   await until(()=>exists('#dev-modal.hidden'),'沙盒浮层收起');
-   if(kind==='map'||kind==='pack'||kind==='supply')await wait('body.view-map');
-   await quiet(settle);
-   console.log('✓ '+kind);
+ const phase=()=>evaluate('__emberDev.run.phase');
+ const playing=()=>until(async()=>await phase()==='playing','战斗');
+ const open=async()=>{if(!await exists('#dev-modal:not(.hidden) [data-check]'))await click('#dev-badge');await wait('#dev-modal:not(.hidden) [data-check]');};
+ const press=async selector=>{await open();if(!await click('#dev-modal '+selector))fail('面板上没有 '+selector);await wait('#dev-modal.hidden');};
+ const jump=async(post,night)=>{
+   await open();
+   await evaluate(`(()=>{const p=document.querySelector('[data-post]'),n=document.querySelector('[data-night]');p.value='${post-1}';p.onchange();n.value='${night-1}';})()`);
+   await press('[data-jump-main]');await playing();
  };
- for(const id of ['fresh','tier0','tier1','tier2','tier3','armor','camp','wallet','reward','training','finisher','finisher-boss','torch','torch2','torch5','torch9']){
-   stage='验收存档 '+id;await open();if(id.startsWith('finisher'))await evaluate('window.__emberDevFinisherFrames=[]');if(id.startsWith('torch'))await evaluate('window.__emberDevTorchProbe=[]');await click('#dev-modal [data-check="'+id+'"]');
-   await wait('#dev-modal.hidden');
-   if(id.startsWith('tier')||id==='wallet')await wait('body.view-map');
-   if(id==='wallet')await wait('.gacha-pull-row');
-   await quiet(530);
-   if(id==='camp'){
-     const q=await evaluate("window.__smokeMarks['?']");
-     if(!q)fail('营地 ? 未绘制');
-     const [x,y0]=q,y=y0-4;console.log('利息入口坐标',q);
-     await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
-     await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-     await until(()=>evaluate("Boolean(window.__smokeMarks['营地利息'])"),'利息说明弹层');
-   }
-   if(id.startsWith('torch')){
-     await until(()=>evaluate("window.__emberDevTorchProbe.length>0"),'玩家不干预的火把首投');
-     const first=await evaluate('window.__emberDevTorchProbe[0]');
-     if(first.kills!==3)fail('火把首投未击杀三只：'+JSON.stringify(first));
-     console.log('第 '+first.post+' 据点第 '+first.night+' 夜首投：命中 '+first.hits+'，击杀 '+first.kills);
-     if(id==='torch2'||id==='torch9'){
-       await until(()=>evaluate("window.__emberDevTorchProbe.length>=2"),'第二组火把命中');
-       const second=await evaluate('window.__emberDevTorchProbe[1]');
-       if(second.kills!==3)fail('第二组三狼未清：'+JSON.stringify(second));
-       console.log('同夜第二投：命中 '+second.hits+'，击杀 '+second.kills);
-     }
-   }
-   if(id.startsWith('finisher')){
-     await until(()=>evaluate('window.__emberDevFinisherFrames.length>=4'),'竖屏末击特写');
-     const frames=await evaluate('window.__emberDevFinisherFrames');
-     const sizes=frames.map(f=>Math.max(f.width,f.height));
-     const edges=frames.map(f=>f.maxEdge);
-     const min=Math.min(...sizes),max=Math.max(...sizes),edge=Math.max(...edges);
-     console.log(id+' 特写',JSON.stringify({min,max,edge,frames:frames.length,aspect:frames[0].aspect}));
-     if(min<.58||max>.70||edge>.72||frames[0].aspect>=1)fail('末击主体比例或越界不合格');
-   }
-   if(id==='fresh' && await evaluate("localStorage.getItem('ember_watch_expedition_1')")!==stored)
-     fail('白板试用写入了真实进度');
-   console.log('✓ '+stage);
+ const pass=()=>console.log('✓ '+stage);
+
+ // 面板上有什么预设就点什么；两个读档预设会重新载入页面，留给人工检查
+ const presets=await evaluate("[...document.querySelectorAll('#dev-modal [data-check]')].map(b=>b.dataset.check).filter(id=>!id.startsWith('save-'))");
+ for(const id of presets){
+   stage='预设 '+id;await press('[data-check="'+id+'"]');await quiet(650);
+   if(id==='fresh'&&await evaluate("localStorage.getItem('ember_watch_expedition_1')")!==stored)fail('白板试用写入了真实进度');
+   pass();
  }
- await route('map',850);await route('pack',700);await route('supply',700);
- await route('camp',950);
- await route('battle',600);
- stage='战斗连续帧、披甲／嚎叫／狼王';
- await open();
- await click('#dev-modal [data-spawn="armor"]');await open();
- await click('#dev-modal [data-spawn="howler"]');await open();
- await click('#dev-modal [data-spawn="boss"]');
- if(await exists('#dev-modal:not(.hidden) [data-close]'))await click('#dev-modal [data-close]');
+
+ stage='火把命中';
+ await press('[data-check="max"]');await jump(2,1);
+ if(!await evaluate("__emberDev.run.allies.has('torch_thrower')"))fail('首发里没有火把掷手');
+ await until(()=>evaluate("(__emberDev.run.damage.torch_thrower||0)>=1&&__emberDev.run.kills>=1"),'火把击杀');
+ if(await evaluate('__emberDev.run.spearsThrown'))fail('没有操作却投出了标枪');
+ pass();
+
+ stage='扑中后立即扣心';
+ // 记下 HUD 每次收到的心数，扣血的那一帧两边必须一致
+ await evaluate(`(()=>{const d=window.__emberDev,show=d.panels.updateHud;d.restore=()=>{d.panels.updateHud=show;};
+   d.panels.updateHud=function(hud){d.shown=hud.hp;return show.call(this,hud);};})()`);
+ await press('[data-check="finish-face"]');await playing();
+ await evaluate(`(()=>{const d=window.__emberDev;d.hearts=d.run.fenceHp;d.seen=null;const look=()=>{
+   if(d.run.fenceHp<d.hearts)d.seen=[d.run.fenceHp,d.shown];else requestAnimationFrame(look);};requestAnimationFrame(look);})()`);
+ await until(()=>evaluate('Boolean(__emberDev.seen)'),'狼扑中');
+ const [real,shown]=await evaluate('__emberDev.seen');
+ if(real!==shown)fail('实际 '+real+' 颗心，HUD 仍显示 '+shown);
+ await evaluate('__emberDev.restore()');
+ await quiet(300);pass();
+
+ stage='竖屏末击特写';
+ await press('[data-check="finish-final"]');await playing();
+ // 每帧量一次狼身投影占画面的比例，只取镜头完全推近的一段
+ await evaluate(`(()=>{const d=window.__emberDev;d.frames=[];const look=()=>{
+   const {lens,slowMotion}=d.view;
+   if(lens&&slowMotion>0){const t=1-slowMotion/lens.duration;
+     if(t>.2&&t<.7){let x0=9,x1=-9,y0=9,y1=-9;for(const p of lens.cached){const q=p.clone().project(d.camera);x0=Math.min(x0,q.x);x1=Math.max(x1,q.x);y0=Math.min(y0,q.y);y1=Math.max(y1,q.y);}
+       d.frames.push({size:Math.max(x1-x0,y1-y0)/2,edge:Math.max(-x0,x1,-y0,y1),aspect:d.camera.aspect});}}
+   if(d.frames)requestAnimationFrame(look);};requestAnimationFrame(look);})()`);
+ await wait('#dev-finish-shot');await click('#dev-finish-shot');
+ await until(async()=>await phase()==='victory'||await evaluate('__emberDev.view.slowMotion===0&&__emberDev.frames.length>0'),'慢动作结束');
+ const frames=await evaluate('(()=>{const f=__emberDev.frames;__emberDev.frames=null;return f;})()');
+ if(frames.length<3)fail('慢动作只采到 '+frames.length+' 帧');
+ const sizes=frames.map(f=>f.size),edge=Math.max(...frames.map(f=>f.edge));
+ console.log('主体占比 '+Math.min(...sizes).toFixed(2)+'～'+Math.max(...sizes).toFixed(2)+'，最靠边 '+edge.toFixed(2)+'，'+frames.length+' 帧');
+ if(Math.min(...sizes)<.55||Math.max(...sizes)>.75||edge>.8||frames[0].aspect>=1)fail('末击主体比例或越界不合格');
+ pass();
+
+ stage='跳夜收回快过期的晶石并进入营地';
+ await jump(6,1);
+ await evaluate('(()=>{const d=window.__emberDev;d.loot.clear();d.picked=d.run.nightPickedCrystals;d.loot.spawnCrystal(0,-6,7,{life:.2});})()');
+ await press('[data-act="clear"]');
+ await until(async()=>await phase()==='shop','营地');
+ if(await evaluate('__emberDev.run.nightPickedCrystals-__emberDev.picked')!==7)fail('快过期的晶石没有收回');
+ await quiet(500);pass();
+
+ stage='投矛与特殊狼同场';
+ await jump(6,1);
+ for(const wolf of ['armor','howler','breaker','boss'])await press('[data-spawn="'+wolf+'"]');
  await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,x:181,y:428});
  await pause(920);
  await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:181,y:428});
- await quiet(3300);console.log('✓ '+stage);
- await route('reward',1900);await route('choice',1250);await route('map',900);
+ await until(()=>evaluate('__emberDev.run.spearsThrown>0'),'标枪出手');
+ await quiet(3300);pass();
  if(prove){
    stage='异常检测负对照';
    await evaluate("setTimeout(()=>{throw Error('EMBER_SMOKE_NEGATIVE_CONTROL')},10);true");

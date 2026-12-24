@@ -316,16 +316,16 @@ export function getHealPrice(healBuys = 0, defenseLevel = 0) {
   const discount=healBuys===0?(defenseLevel>=4?4:defenseLevel>=2?2:0):0;
   return HEAL_ITEM.cost + Math.max(0, healBuys) * HEAL_PRICE_STEP - discount;
 }
-export function rollCrystalValue(bonus = 0) {
-  const r = Math.random();
+export function rollCrystalValue(bonus = 0, random = Math.random) {
+  const r = random();
   return (r < 0.25 ? 2 : r < 0.60 ? 3 : r < 0.85 ? 4 : 5) + bonus;
 }
 
-export function rollChallengeCrystalValue(meanValue) {
+export function rollChallengeCrystalValue(meanValue, random = Math.random) {
   const spread = Math.min(1.5, Math.max(0, meanValue - 1));
-  const value = Math.max(1, meanValue + (2 * Math.random() - 1) * spread);
+  const value = Math.max(1, meanValue + (2 * random() - 1) * spread);
   const lower = Math.floor(value);
-  return lower + Number(Math.random() < value - lower);
+  return lower + Number(random() < value - lower);
 }
 export const HEAL_ITEM = { id: 'campfire_heal', icon: '❤️', name: '篝火疗伤', tag: '恢复', cost: 10, desc: '恢复 1 颗心（上限 3）。' };
 
