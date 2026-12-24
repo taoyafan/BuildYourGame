@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>假如你有一个翅膀</title>
+  <link rel="stylesheet" href="./ui.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div id="app" class="app">
+    <canvas id="stage" class="stage" aria-label="3D 飞行画面"></canvas>
+
+    <!-- 顶部 HUD -->
+    <header id="hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="hud-pill hud-timer">
+          <span class="hud-label">用时</span>
+          <strong id="hud-time">00:00.0</strong>
+        </div>
+        <div class="hud-pill hud-dist">
+          <span class="hud-label">距下班自由</span>
+          <strong id="hud-remain">300m</strong>
+        </div>
+        <button id="btn-rank-hud" class="hud-icon-btn" type="button" aria-label="排行榜">🏆</button>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill"></div>
+          <div id="progress-marker" class="progress-marker">🪽</div>
+        </div>
+        <div class="progress-meta">
+          <span id="hud-dist-now">0m</span>
+          <span id="hud-wind" class="wind-badge hidden">💨 侧风</span>
+          <span>300m 自由终点</span>
+        </div>
+      </div>
+      <div id="hud-toast" class="hud-toast hidden"></div>
+    </header>
+
+    <!-- 底部双指圆形把手（左右半屏大热区 + 视觉轨道） -->
+    <div id="controls" class="controls hidden">
+      <div id="zone-left" class="control-zone control-zone-left" data-side="left">
+        <div class="track">
+          <div class="track-label-top">抬</div>
+          <div class="track-line"></div>
+          <div class="track-mid"></div>
+          <div id="knob-left" class="knob" style="top: 50%">
+            <span class="knob-wing">🪽</span>
+            <span class="knob-tag">左翅</span>
+          </div>
+          <div class="track-label-bot">扇</div>
+        </div>
+      </div>
+      <div id="zone-right" class="control-zone control-zone-right" data-side="right">
+        <div class="track">
+          <div class="track-label-top">抬</div>
+          <div class="track-line"></div>
+          <div class="track-mid"></div>
+          <div id="knob-right" class="knob" style="top: 50%">
+            <span class="knob-wing knob-wing-r">🪽</span>
+            <span class="knob-tag">右翅</span>
+          </div>
+          <div class="track-label-bot">扇</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 静态首屏（JS 执行前立即可见） -->
+    <section id="screen-title" class="overlay screen-title">
+      <div class="title-card">
+        <div class="badge-tag">3D 物理飞行 · 18F 逃班挑战</div>
+        <h1 class="game-title">假如你有一个翅膀</h1>
+        <p class="game-sub">左手搓左翅，右手搓右翅<br>慢抬快压起飞，你能活过 3 秒吗？</p>
+
+        <div class="how-grid">
+          <div class="how-item">
+            <span class="how-ico">👆👆</span>
+            <span class="how-txt"><strong>同步慢抬快压</strong><br>向上爬升加速</span>
+          </div>
+          <div class="how-item">
+            <span class="how-ico">⚖️</span>
+            <span class="how-txt"><strong>一高一低</strong><br>倾斜自动拐弯</span>
+          </div>
+          <div class="how-item">
+            <span class="how-ico">⭕</span>
+            <span class="how-txt"><strong>钻金色加速环</strong><br>冲向 300m 自由终点</span>
+          </div>
+        </div>
+
+        <button id="btn-start" class="btn btn-primary btn-lg" type="button">
+          🪟 纵身一跃 · 开始逃班
+        </button>
+
+        <div class="title-actions">
+          <button id="btn-rank-title" class="btn btn-ghost" type="button">🏆 逃班排行榜</button>
+          <span id="title-best" class="best-text">最好成绩：0m</span>
+        </div>
+        <p class="desktop-hint">电脑调试：W/S 控左翅 · ↑/↓ 控右翅，或直接拖拽左右圆钮</p>
+      </div>
+    </section>
+
+    <!-- 2 局后关注作者解锁弹窗 -->
+    <section id="modal-follow" class="overlay hidden">
+      <div class="follow-arrow">
+        <span class="arrow-txt">点这里「···」关注作者</span>
+        <span class="arrow-ico">↗</span>
+      </div>
+      <div class="card modal-card">
+        <div class="modal-emoji">🪪</div>
+        <h2 class="modal-title">2 次试飞结束 · 领取正式飞行执照</h2>
+        <p id="follow-desc" class="modal-desc">最好成绩 0m，差一点就飞出写字楼了！</p>
+        <div class="follow-steps">
+          <div class="step-row">
+            <span class="step-num">1</span>
+            <span>点击屏幕右上角 <strong>「···」</strong> → 点击 <strong>关注作者</strong></span>
+          </div>
+          <div class="step-row step-row-strong">
+            <span class="step-num">2</span>
+            <span><strong>关闭退出游戏，重新点开</strong>即可无限次继续飞！</span>
+          </div>
+        </div>
+        <button id="btn-follow-check" class="btn btn-primary btn-lg" type="button">
+          我已关注，点此检查
+        </button>
+        <p id="follow-hint" class="modal-note">提示：若点击后仍未解锁，请关闭小工具后重新进入即可生效。</p>
+      </div>
+    </section>
+
+    <!-- 第 3 局起 ≥30m 翻车：发笔记复活弹窗 -->
+    <section id="modal-revive" class="overlay hidden">
+      <div class="card modal-card">
+        <div class="modal-emoji">💥🪽</div>
+        <h2 id="revive-title" class="modal-title">就差 18m 逃离写字楼！</h2>
+        <p id="revive-desc" class="modal-desc">发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！</p>
+        <div class="poster-preview-wrap">
+          <img id="revive-poster" class="poster-preview" alt="翻车高光预览">
+        </div>
+        <button id="btn-revive-note" class="btn btn-primary btn-lg" type="button">
+          🪽 发笔记晒翻车 · 原地续飞
+        </button>
+        <button id="btn-revive-skip" class="btn btn-link" type="button">
+          不救了，直接看结算
+        </button>
+      </div>
+    </section>
+
+    <!-- 真正结算页（含 4+1 脑洞梗评论引导） -->
+    <section id="modal-result" class="overlay hidden">
+      <div class="card modal-card result-card">
+        <div class="result-head">
+          <div id="result-badge" class="result-badge">💥 坠机了</div>
+          <h2 id="result-headline" class="result-headline">飞出 42m · 距下班还差 258m</h2>
+          <div class="result-stats">
+            <div class="stat-box">
+              <span class="stat-k">本局用时</span>
+              <strong id="stat-time">00:08.4</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-k">钻过加速环</span>
+              <strong id="stat-rings">2 / 8</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-k">历史最佳</span>
+              <strong id="stat-best">42m</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="comment-panel">
+          <div class="comment-q">💬 假如你真长了一对翅膀，第一件事干嘛？</div>
+          <div class="comment-sub">点一个选项直接带战绩去评论区整活：</div>
+          <div id="comment-choices" class="choice-list">
+            <button class="choice-btn" type="button" data-choice="0">⏰ 多睡 1 小时飞去上班</button>
+            <button class="choice-btn" type="button" data-choice="1">🏥 去医院，怕被抓去切片</button>
+            <button class="choice-btn" type="button" data-choice="2">💸 直播起飞，明天就辞职</button>
+            <button class="choice-btn" type="button" data-choice="3">🫠 算了，我根本飞不起来</button>
+          </div>
+          <div class="custom-comment-row">
+            <input id="custom-comment-input" class="custom-input" type="text" maxlength="60" placeholder="✍️ 或者写个更离谱的想法…">
+            <button id="btn-custom-comment" class="btn btn-accent" type="button">去评论</button>
+          </div>
+        </div>
+
+        <div class="result-actions">
+          <button id="btn-retry" class="btn btn-primary btn-lg" type="button">🔄 1 秒重开 · 再飞一次</button>
+          <button id="btn-rank-result" class="btn btn-ghost" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 排行榜弹窗（单主榜：通关按用时排前段，未通关按距离排后段） -->
+    <section id="modal-rank" class="overlay hidden">
+      <div class="card modal-card rank-card">
+        <div class="rank-head">
+          <h2 class="modal-title">🏆 逃班飞行榜</h2>
+          <button id="btn-rank-close" class="close-btn" type="button" aria-label="关闭">✕</button>
+        </div>
+        <p id="rank-my" class="rank-my">我的最好成绩：--</p>
+        <div id="rank-list" class="rank-list">
+          <div class="rank-empty">加载中…</div>
+        </div>
+        <p class="modal-note">通关玩家按最快用时排前段，未通关按最远飞行距离排后段</p>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
