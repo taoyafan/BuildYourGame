@@ -29,7 +29,7 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
   g.fillStyle = '#ffd32a';
   g.font = 'bold 21px sans-serif';
   g.textAlign = 'center';
-  g.fillText('假如你有一个翅膀 · 实机挑战', pw * 0.5, 48);
+  g.fillText('我要飞着下班 · 实机挑战', pw * 0.5, 48);
 
   g.fillStyle = '#ffffff';
   g.font = '900 32px sans-serif';

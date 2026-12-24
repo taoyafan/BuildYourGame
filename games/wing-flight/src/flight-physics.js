@@ -3,7 +3,7 @@
 export const CANYON_HALF_WIDTH = 9.4;
 export const MIN_ALTITUDE = 1.6;
 export const MAX_ALTITUDE = 21.5;
-export const REVIVE_MIN_DIST = 30;
+export const REVIVE_MIN_DIST = 25;
 
 function seededRand(seed) {
   const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
@@ -17,6 +17,8 @@ export function createCourse() {
     winds: [],
     nextRingIndex: 0,
     nextRingZ: 30,
+    lastRingX: 0,
+    lastRingY: 13.8,
     nextObsIndex: 0,
     nextWindIndex: 0,
     generatedUntilZ: 0,
@@ -26,32 +28,39 @@ export function createCourse() {
 }
 
 export function ensureCourseAhead(course, playerZ) {
-  const horizon = playerZ + 220;
+  const horizon = playerZ + 260;
   let added = false;
 
   while (course.nextRingZ < horizon) {
     const idx = course.nextRingIndex++;
     const z = course.nextRingZ;
-    // 前 1 个环居中顺手，后续逐步收窄、左右错开并出现高低落差（鼓励使用收翅俯冲！）
-    const diff = Math.min(1, idx / 14);
-    const radius = Math.max(1.95, 3.25 - diff * 1.25);
+    // 严格控制相邻环横向与高度跨度，保证 100% 可达且越来越有挑战
+    const diff = Math.min(1, idx / 16);
+    const radius = Math.max(2.25, 3.4 - diff * 1.15);
     let rx = 0;
     let ry = 13.8;
     if (idx > 0) {
-      const sign = idx % 2 === 1 ? 1 : -1;
-      rx = sign * (2.6 + seededRand(idx * 3.1) * (2.2 + diff * 1.8));
-      // 交替出现高环和低环，低环鼓励双指收翅俯冲
-      ry = idx % 3 === 0
-        ? 8.8 + seededRand(idx * 5.7) * 2.4
-        : 13.2 + seededRand(idx * 7.3) * 4.2;
+      const maxDx = idx <= 2 ? 3.2 : (3.8 + diff * 1.4);
+      const maxDy = idx <= 2 ? 2.0 : (2.6 + diff * 1.0);
+      const dirX = idx % 2 === 1 ? 1 : -1;
+      const stepX = (1.6 + seededRand(idx * 3.1) * (maxDx - 1.6)) * dirX;
+      rx = Math.max(-5.6, Math.min(5.6, course.lastRingX * 0.35 + stepX));
+      const wantLow = idx >= 3 && idx % 3 === 0;
+      const targetY = wantLow
+        ? 10.2 + seededRand(idx * 5.7) * 1.6
+        : 13.2 + seededRand(idx * 7.3) * 3.2;
+      ry = Math.max(course.lastRingY - maxDy, Math.min(course.lastRingY + maxDy, targetY));
+      ry = Math.max(9.5, Math.min(17.5, ry));
     }
+    course.lastRingX = rx;
+    course.lastRingY = ry;
     course.rings.push({ id: idx, z, x: rx, y: ry, r: radius, passed: false });
 
-    // 每隔 2 个环插一段可视化楼宇横风（已移除硬堵路障碍，专注钻环、俯冲与抗风技巧）
-    if (idx >= 2 && idx % 2 === 0) {
+    // 每隔 2 个环插一段可视化楼宇横风（强度温和递增）
+    if (idx >= 3 && idx % 2 === 1) {
       const wIdx = course.nextWindIndex++;
       const dir = wIdx % 2 === 0 ? 1 : -1;
-      const strength = (3.2 + Math.min(2.2, wIdx * 0.35)) * dir;
+      const strength = (2.4 + Math.min(1.8, wIdx * 0.3)) * dir;
       course.winds.push({
         id: wIdx,
         zStart: z - 16,
@@ -61,7 +70,7 @@ export function ensureCourseAhead(course, playerZ) {
       });
     }
 
-    course.nextRingZ += Math.max(32, 38 - diff * 4);
+    course.nextRingZ += 44;
     course.generatedUntilZ = z;
     added = true;
   }
@@ -235,9 +244,9 @@ export function stepFlight(state, dt, events) {
   const bothBot = state.leftAngle < -0.72 && state.rightAngle < -0.72 && leftDown < 0.6 && rightDown < 0.6;
   state.isDiving = bothTop || bothBot;
 
-  // 俯冲几乎不耗体力；普通扇翅消耗体力
-  const baseDrain = state.isDiving ? 4.0 : 12.2;
-  const staminaDrain = (baseDrain + (leftDown + rightDown) * 2.15) * dt;
+  // 俯冲几乎不耗体力；普通扇翅消耗体力（满体力可飞约 65m，漏环必坠机但追环够用）
+  const baseDrain = state.isDiving ? 3.5 : 10.2;
+  const staminaDrain = (baseDrain + (leftDown + rightDown) * 1.75) * dt;
   state.stamina = Math.max(0, state.stamina - staminaDrain);
 
   // 体力归零：0.45 秒急坠立刻死亡，不磨叽拖到底部

@@ -353,8 +353,7 @@ function onRunCrashed(reason) {
     });
     lastVideoBase64 = await recorder.stopAndExportBase64();
 
-    const canRevive = profile.runs >= 2 &&
-      !state.revivedThisRun &&
+    const canRevive = !state.revivedThisRun &&
       (dist >= REVIVE_MIN_DIST || state.ringsPassed >= 1);
 
     if (canRevive) {
@@ -399,8 +398,8 @@ els.btnReviveNote.addEventListener('click', async () => {
     videoExt: recorder.ext,
     posterDataUrl: lastPosterDataUrl,
     title: '飞了' + dist + '米两只手打架翻车了😭',
-    content: '假如你长了一对翅膀但没给说明书……左手控左翅右手控右翅，看着超简单结果飞了' +
-      dist + 'm直接一头栽下去了🫠 你们能飞多远？ #假如你有一个翅膀 #小红书小游戏 #打工人摸鱼',
+    content: '我要飞着下班！结果左手控左翅右手控右翅，看着超简单飞了' +
+      dist + 'm直接一头栽下去了🫠 你们能飞多远？ #我要飞着下班 #小红书小游戏 #打工人摸鱼',
   });
   els.btnReviveNote.disabled = false;
 

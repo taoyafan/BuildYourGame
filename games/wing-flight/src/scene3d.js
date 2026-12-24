@@ -354,20 +354,17 @@ export function createScene3D(canvas) {
     bldgPairs.push(pair);
   }
 
-  // 起点：公司 18F 开放式办公落地窗阳台（办公桌 + 亮屏电脑 + 举手喊你的老板）
+  // 起点：公司 18F 开放式办公阳台（去掉会挡住镜头的顶梁，保留脚下地板、两侧立柱、工位与老板）
   const officeGroup = new THREE.Group();
   officeGroup.position.set(0, 12.2, -3.5);
   const floorDeck = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.7, 5.2), new THREE.MeshLambertMaterial({ color: 0xe8eef5 }));
   officeGroup.add(floorDeck);
-  // 落地窗金属框
   const frameMat = new THREE.MeshLambertMaterial({ color: 0x3b4a5e });
-  const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.4, 0.35), frameMat);
-  frameL.position.set(-3.9, 2.4, 2.3);
-  const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.4, 0.35), frameMat);
-  frameR.position.set(3.9, 2.4, 2.3);
-  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.4, 0.4), frameMat);
-  frameTop.position.set(0, 4.5, 2.3);
-  officeGroup.add(frameL, frameR, frameTop);
+  const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.2, 0.35), frameMat);
+  frameL.position.set(-3.9, 2.8, 2.3);
+  const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.2, 0.35), frameMat);
+  frameR.position.set(3.9, 2.8, 2.3);
+  officeGroup.add(frameL, frameR);
   // 工位办公桌 + 电脑显示器
   const desk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 1.2), new THREE.MeshLambertMaterial({ color: 0xd9a97c }));
   desk.position.set(-1.8, 0.85, -0.4);
@@ -498,25 +495,23 @@ export function createScene3D(canvas) {
   }
 
   function updateVisuals(state, dt) {
-    // 无尽城市循环推进
+    // 无尽城市双向循环推进（重开或复活回到低 z 时也会立刻拉回玩家身边，不会跑远）
     cityGround.position.z = state.z + 140;
     road.position.z = state.z + 140;
     roadTex.offset.y = -state.z * 0.04;
     for (let i = 0; i < bldgPairs.length; i++) {
-      if (bldgPairs[i].position.z < state.z - 28) {
-        bldgPairs[i].position.z += BLDG_SPAN;
-      }
+      while (bldgPairs[i].position.z < state.z - 28) bldgPairs[i].position.z += BLDG_SPAN;
+      while (bldgPairs[i].position.z > state.z + BLDG_SPAN - 28) bldgPairs[i].position.z -= BLDG_SPAN;
     }
     for (let i = 0; i < clouds.length; i++) {
-      if (clouds[i].position.z < state.z - 40) {
-        clouds[i].position.z += CLOUD_SPAN;
-      }
+      while (clouds[i].position.z < state.z - 40) clouds[i].position.z += CLOUD_SPAN;
+      while (clouds[i].position.z > state.z + CLOUD_SPAN - 40) clouds[i].position.z -= CLOUD_SPAN;
     }
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       c.group.position.z += c.speed * dt;
-      if (c.group.position.z < state.z - 35) c.group.position.z += CAR_SPAN;
-      if (c.group.position.z > state.z + CAR_SPAN - 35) c.group.position.z -= CAR_SPAN;
+      while (c.group.position.z < state.z - 35) c.group.position.z += CAR_SPAN;
+      while (c.group.position.z > state.z + CAR_SPAN - 35) c.group.position.z -= CAR_SPAN;
     }
 
     // 主角位姿
