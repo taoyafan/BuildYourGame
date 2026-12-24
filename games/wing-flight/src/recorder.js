@@ -1,4 +1,5 @@
-// 3D WebGL + 2D UI 合画高光海报与尾部短视频录制器（自动检测 MP4 编码，不支持时零开销回退海报）
+import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
+import { encodePortableAvc } from './portable-avc.js';
 
 function drawCover(ctx, src, pw, ph) {
   if (!src || !src.width || !src.height) return;
@@ -16,6 +17,7 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
   off.width = pw;
   off.height = ph;
   const g = off.getContext('2d');
+  if (!g) return '';
 
   drawCover(g, webglCanvas, pw, ph);
   drawCover(g, uiCanvas, pw, ph);
@@ -58,232 +60,168 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
   }
 }
 
-// 轻量合画录屏器：
-// 1) 环形帧缓存（32 帧 @ 8fps = 最近 4 秒）供复活弹窗 <canvas> 100% 必播动态回放（不受 WebView <video> 自动播放/CSP 限制）
-// 2) 双路交错 MediaRecorder（优先 H.264 MP4）供 postNote(video_publish) 导出最后 4~8 秒真实视频
+const FPS = 24;
+const WIDTH = 270;
+const HEIGHT = 480;
+const CAPACITY = FPS * 4;
+
+function surface(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas.getContext('2d', { alpha: false });
+}
+
+// 每秒一张 6×4 的帧表。只在飞行中合画，翻车后由同一组帧驱动预览与导出。
 export function createHighlightRecorder(webglCanvas, uiCanvas) {
-  const mimeCandidates = [
-    { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
-    { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
-    { mime: 'video/mp4;codecs=h264', ext: 'mp4' },
-    { mime: 'video/mp4', ext: 'mp4' },
-    { mime: 'video/webm;codecs=h264', ext: 'webm' },
-    { mime: 'video/webm;codecs=vp8', ext: 'webm' },
-    { mime: 'video/webm', ext: 'webm' },
-  ];
-  let chosen = null;
-  if (typeof window.MediaRecorder === 'function' &&
-      typeof HTMLCanvasElement.prototype.captureStream === 'function') {
-    for (let i = 0; i < mimeCandidates.length; i++) {
-      try {
-        if (typeof window.MediaRecorder.isTypeSupported === 'function' &&
-            window.MediaRecorder.isTypeSupported(mimeCandidates[i].mime)) {
-          chosen = mimeCandidates[i];
-          break;
-        }
-      } catch (e) {}
-    }
-  }
-
-  const mimeType = chosen ? chosen.mime : '';
-  const fileExt = chosen ? chosen.ext : null;
-
-  const rw = 360;
-  const rh = 640;
-  const recCanvas = document.createElement('canvas');
-  recCanvas.width = rw;
-  recCanvas.height = rh;
-  const recCtx = recCanvas.getContext('2d');
-
-  // 环形预览帧缓存（180x320，最多 32 帧 ≈ 4 秒）
-  const pw = 180;
-  const ph = 320;
-  const MAX_FRAMES = 32;
-  let frameRing = [];
-  let lastFrameMs = 0;
-
-  const HALF_PERIOD = 4000;
-  const FULL_PERIOD = 8000;
-  let stream = null;
-  let slots = [null, null];
-  let running = false;
-  let runStartMs = 0;
-  let lastDraw = 0;
-
-  function capturePreviewFrame() {
-    const fc = document.createElement('canvas');
-    fc.width = pw;
-    fc.height = ph;
-    const fctx = fc.getContext('2d');
-    fctx.drawImage(recCanvas, 0, 0, pw, ph);
-    frameRing.push(fc);
-    if (frameRing.length > MAX_FRAMES) frameRing.shift();
-  }
-
-  function startSlot(idx) {
-    if (!stream || !running || !mimeType) return;
-    stopSlotSilent(idx);
-    const chunks = [];
-    const startedAt = performance.now();
-    try {
-      const rec = new window.MediaRecorder(stream, { mimeType, videoBitsPerSecond: 680000 });
-      rec.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunks.push(e.data);
-      };
-      rec.start();
-      slots[idx] = { rec, chunks, startedAt };
-    } catch (e) {
-      slots[idx] = null;
-    }
-  }
-
-  function stopSlotSilent(idx) {
-    const s = slots[idx];
-    slots[idx] = null;
-    if (s && s.rec && s.rec.state !== 'inactive') {
-      try { s.rec.onstop = null; s.rec.stop(); } catch (e) {}
-    }
-  }
+  const sheets = [];
+  const frames = new Uint8Array(CAPACITY);
+  let next = 0;
+  let recording = false;
+  let elapsed = 0;
+  let last = -1;
+  let previousTime = 0;
 
   function start() {
-    stopSilent();
-    frameRing = [];
-    lastFrameMs = 0;
-    running = true;
-    runStartMs = performance.now();
+    recording = true;
+    next = 0;
+    elapsed = 0;
+    last = -1;
+  }
+
+  function tick(now) {
+    if (!recording) return;
+    if (last >= 0) elapsed += Math.min(50, Math.max(0, now - previousTime));
+    previousTime = now;
+    const slot = Math.floor(elapsed * FPS / 1000);
+    if (last === slot) return;
+    const index = next;
+    next = (next + 1) % CAPACITY;
+    const sheet = Math.floor(index / FPS);
+    const x = (index % 6) * WIDTH;
+    const y = Math.floor((index % FPS) / 6) * HEIGHT;
     try {
-      drawCover(recCtx, webglCanvas, rw, rh);
-      drawCover(recCtx, uiCanvas, rw, rh);
-      capturePreviewFrame();
-      if (mimeType) {
-        stream = recCanvas.captureStream(16);
-        startSlot(0);
-      }
+      if (!sheets[sheet]) sheets[sheet] = surface(WIDTH * 6, HEIGHT * 4);
+      const ctx = sheets[sheet];
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.beginPath();
+      ctx.rect(0, 0, WIDTH, HEIGHT);
+      ctx.clip();
+      drawCover(ctx, webglCanvas, WIDTH, HEIGHT);
+      // 长屏手机上下会被裁切，单独等比缩放 HUD，保留里程和两侧把手。
+      const scale = Math.min(WIDTH / uiCanvas.width, HEIGHT / uiCanvas.height);
+      const w = uiCanvas.width * scale, h = uiCanvas.height * scale;
+      ctx.drawImage(uiCanvas, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h);
+      ctx.restore();
+      // 漏采的时间点沿用上一帧，只存索引，避免在帧表之间反复复制。
+      for (let i = last + 1; i < slot; i++) frames[i % CAPACITY] = frames[last % CAPACITY];
+      frames[slot % CAPACITY] = index;
+      last = slot;
     } catch (e) {
-      stream = null;
+      sheets[sheet] = null;
+      recording = false;
+      last = -1;
     }
   }
 
-  function tick(nowMs) {
-    if (!running) return;
-    if (nowMs - lastDraw < 62) return;
-    lastDraw = nowMs;
-    try {
-      drawCover(recCtx, webglCanvas, rw, rh);
-      drawCover(recCtx, uiCanvas, rw, rh);
-      if (nowMs - lastFrameMs >= 125) { // 8fps 环形预览帧
-        lastFrameMs = nowMs;
-        capturePreviewFrame();
-      }
-    } catch (e) {}
-
-    if (stream) {
-      if (!slots[1] && nowMs - runStartMs >= HALF_PERIOD) {
-        startSlot(1);
-      }
-      for (let i = 0; i < 2; i++) {
-        if (slots[i] && nowMs - slots[i].startedAt >= FULL_PERIOD) {
-          startSlot(i);
-        }
-      }
-    }
+  function stop() {
+    recording = false;
+    if (last < 1) return null;
+    const count = Math.min(CAPACITY, last + 1);
+    const first = last + 1 - count;
+    return {
+      count, fps: FPS, cancelled: false,
+      draw(ctx, frame) {
+        const index = frames[(first + frame) % CAPACITY];
+        ctx.drawImage(sheets[Math.floor(index / FPS)].canvas,
+          (index % 6) * WIDTH, Math.floor((index % FPS) / 6) * HEIGHT,
+          WIDTH, HEIGHT, 0, 0, ctx.canvas.width, ctx.canvas.height);
+      },
+    };
   }
 
-  function stopSilent() {
-    running = false;
-    stopSlotSilent(0);
-    stopSlotSilent(1);
-    if (stream) {
+  return { start, tick, stop };
+}
+
+function createMuxer(width, height) {
+  return new Muxer({
+    target: new ArrayBufferTarget(),
+    video: { codec: 'avc', width, height, frameRate: FPS },
+    fastStart: 'in-memory',
+  });
+}
+
+async function encodeFrames(clip) {
+  const ctx = surface(WIDTH, HEIGHT);
+  const muxer = createMuxer(WIDTH, HEIGHT);
+  let written = 0;
+  let failure;
+  const encoder = new VideoEncoder({
+    output(chunk, meta) {
       try {
-        const tracks = stream.getTracks();
-        for (let i = 0; i < tracks.length; i++) tracks[i].stop();
-      } catch (e) {}
-      stream = null;
-    }
-  }
-
-  function exportBlob(blob, frames, resolve) {
-    if (!blob || blob.size < 1024 || blob.size > 4 * 1024 * 1024) {
-      resolve({ base64: null, ext: fileExt, frames });
-      return;
-    }
-    try {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = typeof reader.result === 'string' ? reader.result : null;
-        resolve({ base64, ext: fileExt, frames });
-      };
-      reader.onerror = () => resolve({ base64: null, ext: fileExt, frames });
-      reader.readAsDataURL(blob);
-    } catch (e) {
-      resolve({ base64: null, ext: fileExt, frames });
-    }
-  }
-
-  function stopAndExport() {
-    return new Promise((resolve) => {
-      running = false;
-      const frames = frameRing.slice();
-      frameRing = [];
-      const now = performance.now();
-      let pickIdx = -1;
-      let bestDur = -1;
-      for (let i = 0; i < 2; i++) {
-        if (slots[i]) {
-          const dur = now - slots[i].startedAt;
-          if (dur > bestDur) {
-            bestDur = dur;
-            pickIdx = i;
-          }
-        }
-      }
-      const otherIdx = pickIdx === 0 ? 1 : 0;
-      stopSlotSilent(otherIdx);
-
-      const chosenSlot = pickIdx >= 0 ? slots[pickIdx] : null;
-      slots[0] = null;
-      slots[1] = null;
-
-      const cleanupStream = () => {
-        if (stream) {
-          try {
-            const tracks = stream.getTracks();
-            for (let i = 0; i < tracks.length; i++) tracks[i].stop();
-          } catch (e) {}
-          stream = null;
-        }
-      };
-
-      if (!chosenSlot || !chosenSlot.rec) {
-        cleanupStream();
-        resolve({ base64: null, ext: fileExt, frames });
-        return;
-      }
-
-      const finish = () => {
-        cleanupStream();
-        const blob = chosenSlot.chunks.length > 0 ? new Blob(chosenSlot.chunks, { type: mimeType }) : null;
-        exportBlob(blob, frames, resolve);
-      };
-
-      if (chosenSlot.rec.state === 'inactive') {
-        finish();
-        return;
-      }
-      chosenSlot.rec.onstop = finish;
-      try {
-        chosenSlot.rec.stop();
-      } catch (e) {
-        finish();
-      }
+        muxer.addVideoChunk(chunk, meta);
+        written++;
+      } catch (e) { failure = e; }
+    },
+    error(e) { failure = e; },
+  });
+  const timeout = setTimeout(() => {
+    if (encoder.state !== 'closed') encoder.close();
+  }, 6000);
+  try {
+    encoder.configure({
+      codec: 'avc1.42001f', width: WIDTH, height: HEIGHT, bitrate: 1200000,
+      framerate: FPS, avc: { format: 'avc' },
     });
+    for (let i = 0; i < clip.count; i++) {
+      if (clip.cancelled || failure) throw failure || new Error('cancelled');
+      clip.draw(ctx, i);
+      const frame = new VideoFrame(ctx.canvas, {
+        timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS),
+      });
+      try {
+        encoder.encode(frame, { keyFrame: i % FPS === 0 });
+      } finally {
+        frame.close();
+      }
+      if (i % 12 === 11) await encoder.flush();
+    }
+    await encoder.flush();
+    if (failure || written !== clip.count) throw new Error('Incomplete AVC');
+    muxer.finalize();
+    return new Blob([muxer.target.buffer], { type: 'video/mp4' });
+  } finally {
+    clearTimeout(timeout);
+    if (encoder.state !== 'closed') encoder.close();
   }
+}
 
-  return {
-    supported: !!mimeType,
-    ext: fileExt,
-    start,
-    tick,
-    stopAndExport,
-  };
+function readMp4(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const data = reader.result;
+      const header = atob(data.slice(data.indexOf(',') + 1, data.indexOf(',') + 17));
+      if (blob.size < 1024 || header.slice(4, 8) !== 'ftyp') reject(new Error('Invalid MP4'));
+      else resolve(data);
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function exportHighlight(clip) {
+  const encoders = typeof VideoEncoder === 'function' && typeof VideoFrame === 'function'
+    ? [encodeFrames, encodePortableAvc] : [encodePortableAvc];
+  for (const encode of encoders) {
+    if (clip.cancelled) return null;
+    try {
+      const blob = await encode(clip, createMuxer);
+      if (!clip.cancelled) return await readMp4(blob);
+    } catch (e) {
+      // 容器的编码能力因设备而异，继续尝试下一种 MP4 编码方式。
+    }
+  }
+  return null;
 }

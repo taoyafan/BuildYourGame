@@ -182,9 +182,20 @@ export function createCommuter(scene) {
     arms.push(arm);
   }
 
-  function pose(state, time, opening) {
-    const panic = Math.min(1, Math.abs(state.roll) + (state.phase === 'crashed' ? 1 : 0));
-    const stride = Math.sin(time * (9 + panic * 12));
+  // 累加步态相位。转弯只影响下一步的速度，不会重算此前整段飞行的摆腿。
+  let phase = Math.PI / 2;
+  let bank = 0;
+  let run = 1;
+  function pose(state, time, opening, dt) {
+    const blend = 1 - Math.exp(-9 * dt);
+    bank += (Math.min(1, Math.abs(state.roll)) - bank) * blend;
+    const running = opening ? 1 - THREE.MathUtils.smoothstep(state.launchProgress || 0, 0.35, 0.9) : 0;
+    run += (running - run) * blend;
+    if (state.phase !== 'title') {
+      phase = (phase + dt * (3.5 + bank * 2.5 + run * 7)) % (2 * Math.PI);
+    }
+    const stride = Math.sin(phase);
+    const kick = stride * (0.12 + bank * 0.11 + run * 0.30);
     head.rotation.y = opening ? 0.16 : 0.05 * Math.sin(time * 4);
     tie.rotation.set(0, opening ? 2.92 : 0.57, (opening ? -0.05 : 0.18) + 0.135 * Math.sin(time * 12));
     for (let i = 0; i < wings.length; i++) {
@@ -204,7 +215,7 @@ export function createCommuter(scene) {
         joint.rotation.z = (flex + Math.sin(time * 5 - j * 0.5) * 0.034) * (1 - 0.13 * j);
       });
       legs[i].rotation.set(
-        (opening ? 0.19 : 0.49) + sign * (state.phase === 'title' ? 0.42 : stride * (0.51 + panic * 0.59)),
+        0.49 - run * 0.30 + sign * kick,
         0,
         sign * 0.32,
       );

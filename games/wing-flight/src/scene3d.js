@@ -156,7 +156,7 @@ export function createScene3D(canvas) {
     const opening = state.phase === 'title' || state.phase === 'launch';
     office.root.visible = opening;
     city.root.visible = courseRoot.visible = !opening;
-    pose(state, time, opening);
+    pose(state, time, opening, dt);
     if (opening) {
       camera.fov = 56;
       camera.updateProjectionMatrix();

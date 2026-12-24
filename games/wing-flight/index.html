@@ -56,18 +56,17 @@
       </div>
     </section>
 
-    <!-- 第 3 局起 ≥30m 翻车：发笔记复活弹窗 -->
+    <!-- 翻车录像与续飞 -->
     <section id="modal-revive" class="overlay hidden">
       <div class="card modal-card">
         <div class="modal-emoji">💥</div>
         <h2 id="revive-title" class="modal-title">继续飞行</h2>
-        <p id="revive-desc" class="modal-desc">发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！</p>
+        <p id="revive-desc" class="modal-desc">发视频笔记，可从安全高度续飞一次。</p>
         <div class="poster-preview-wrap">
-          <canvas id="revive-preview-canvas" class="poster-preview hidden" width="216" height="384"></canvas>
-          <img id="revive-poster" class="poster-preview" alt="翻车高光预览">
+          <canvas id="revive-preview-canvas" class="poster-preview" width="270" height="480" aria-label="翻车回放"></canvas>
         </div>
         <button id="btn-revive-note" class="btn btn-primary btn-lg" type="button">
-          发笔记晒翻车 · 原地续飞
+          发视频笔记 · 继续飞
         </button>
         <button id="btn-revive-skip" class="btn btn-link" type="button">
           不救了，直接看结算

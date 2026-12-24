@@ -7,7 +7,7 @@ import {
 } from './flight-physics.js';
 import { createScene3D } from './scene3d.js';
 import { createCanvasUI } from './canvas-ui.js';
-import { captureCompositePoster, createHighlightRecorder } from './recorder.js';
+import { captureCompositePoster, createHighlightRecorder, exportHighlight } from './recorder.js';
 import { unlockAudio, playFlap, playDragWarn, playRingBoost, playCrash } from './audio.js';
 import {
   readStorage,
@@ -57,7 +57,6 @@ const els = {
   reviveTitle: $('revive-title'),
   reviveDesc: $('revive-desc'),
   reviveCanvas: $('revive-preview-canvas'),
-  revivePoster: $('revive-poster'),
   btnReviveNote: $('btn-revive-note'),
   btnReviveSkip: $('btn-revive-skip'),
   modalIntroVote: $('modal-intro-vote'),
@@ -98,11 +97,10 @@ const profile = {
 };
 
 let lastPosterDataUrl = '';
-let lastVideoBase64 = null;
-let lastVideoExt = null;
-let previewFrames = [];
-let previewFrameIdx = 0;
-let previewTimerId = null;
+let previewClip = null;
+let previewStart = 0;
+let previewFrame = -1;
+let videoData = null;
 let toastText = '';
 let toastTimer = 0;
 let flapSoundCooldown = 0;
@@ -290,33 +288,29 @@ function applyKeyboardInput(dt) {
 }
 
 function clearVideoPreview() {
-  if (previewTimerId !== null) {
-    window.clearInterval(previewTimerId);
-    previewTimerId = null;
-  }
-  previewFrames = [];
-  previewFrameIdx = 0;
-  els.reviveCanvas.classList.add('hidden');
-  els.revivePoster.classList.remove('hidden');
+  if (previewClip) previewClip.cancelled = true;
+  previewClip = null;
+  videoData = null;
 }
 
-function startCanvasReplay(frames) {
-  clearVideoPreview();
-  if (!frames || frames.length < 2) return false;
-  previewFrames = frames;
-  previewFrameIdx = 0;
-  const ctx = els.reviveCanvas.getContext('2d');
-  const drawNext = () => {
-    if (!previewFrames.length) return;
-    const f = previewFrames[previewFrameIdx];
-    previewFrameIdx = (previewFrameIdx + 1) % previewFrames.length;
-    ctx.drawImage(f, 0, 0, els.reviveCanvas.width, els.reviveCanvas.height);
-  };
-  drawNext();
-  previewTimerId = window.setInterval(drawNext, 125); // 8fps 必播循环回放
-  els.revivePoster.classList.add('hidden');
-  els.reviveCanvas.classList.remove('hidden');
-  return true;
+function drawReplay(now) {
+  const elapsed = Math.max(0, now - previewStart);
+  const index = Math.floor(elapsed * previewClip.fps / 1000) % previewClip.count;
+  if (index === previewFrame) return;
+  previewClip.draw(els.reviveCanvas.getContext('2d'), index);
+  previewFrame = index;
+}
+
+async function prepareReplay(clip) {
+  els.btnReviveNote.disabled = true;
+  els.btnReviveNote.textContent = '正在生成视频…';
+  els.reviveDesc.textContent = '发视频笔记，可从安全高度续飞一次。';
+  const data = await exportHighlight(clip);
+  if (clip !== previewClip) return;
+  videoData = data;
+  els.btnReviveNote.disabled = false;
+  els.btnReviveNote.textContent = data ? '发视频笔记 · 继续飞' : '重新生成视频';
+  if (!data) els.reviveDesc.textContent = '视频生成失败，可以重试或直接看结算。';
 }
 
 function hideAllModals() {
@@ -351,7 +345,6 @@ async function tryStartNewRun() {
   activeTouchId.right = null;
   mouseDownSide.left = false;
   mouseDownSide.right = false;
-  lastVideoBase64 = null;
   toastTimer = 0;
   toastText = '';
   const firstLaunch = state.phase === 'title';
@@ -412,25 +405,19 @@ function onRunCrashed(reason) {
       rings: state.ringsPassed,
       reason,
     });
-    const vid = await recorder.stopAndExport();
-    lastVideoBase64 = vid ? vid.base64 : null;
-    lastVideoExt = vid ? vid.ext : null;
-    const frames = vid && vid.frames ? vid.frames : [];
-
+    const clip = recorder.stop();
     const canRevive = !state.revivedThisRun &&
       (dist >= REVIVE_MIN_DIST || state.ringsPassed >= 1);
 
-    if (canRevive) {
-      els.reviveTitle.textContent = '飞了 ' + dist + 'm，差半个翅膀就进环了！';
-      if (startCanvasReplay(frames)) {
-        els.reviveDesc.textContent = lastVideoBase64
-          ? '发段翻车高光视频笔记，立即从前方安全高空续飞一次！'
-          : '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
-      } else {
-        els.reviveDesc.textContent = '发篇笔记晒出你的翻车瞬间，立即从前方安全高空续飞一次！';
-        els.revivePoster.src = lastPosterDataUrl;
-      }
+    if (canRevive && clip) {
+      previewClip = clip;
+      previewStart = performance.now();
+      previewFrame = -1;
+      drawReplay(previewStart);
+      els.reviveTitle.textContent = '飞了 ' + dist + 'm，还能再飞一次！';
+      els.btnReviveSkip.disabled = false;
       els.modalRevive.classList.remove('hidden');
+      prepareReplay(clip);
     } else {
       await finalizeRun();
       showResultModal();
@@ -459,29 +446,36 @@ els.btnFollowCheck.addEventListener('click', async () => {
 });
 
 els.btnReviveNote.addEventListener('click', async () => {
+  if (!previewClip) return;
+  if (!videoData) return prepareReplay(previewClip);
   const dist = Math.floor(state.maxDist);
   els.btnReviveNote.disabled = true;
+  els.btnReviveSkip.disabled = true;
+  els.btnReviveNote.textContent = '正在打开视频编辑页…';
   const res = await triggerNoteRevive({
-    videoBase64: lastVideoBase64,
-    videoExt: lastVideoExt || recorder.ext,
-    posterDataUrl: lastPosterDataUrl,
+    videoBase64: videoData,
     title: '飞了' + dist + '米两只手打架翻车了😭',
     content: '我要飞着下班！结果左手控左翅右手控右翅，看着超简单飞了' +
       dist + 'm直接一头栽下去了🫠 你们能飞多远？ #我要飞着下班 #小红书小游戏 #打工人摸鱼',
   });
-  els.btnReviveNote.disabled = false;
-
+  els.btnReviveSkip.disabled = false;
   if (res.ok) {
     hideAllModals();
     reviveRun(state);
-    recorder.start();
     showToast('🪽 续飞成功！稳住双手！', 1.5);
   } else {
-    showToast('未完成发笔记，可再试一次或直接看结算', 1.8);
+    els.btnReviveNote.disabled = false;
+    els.btnReviveNote.textContent = '发视频笔记 · 继续飞';
+    els.reviveDesc.textContent = res.unsupported ? '请在支持发视频笔记的小红书客户端打开。'
+      : res.cancelled ? '已取消，视频还在，可以重新打开。'
+      : '视频编辑页未打开，可以重试或直接看结算。';
   }
 });
 
 els.btnReviveSkip.addEventListener('click', () => {
+  els.btnReviveSkip.disabled = true;
+  els.btnReviveNote.disabled = true;
+  clearVideoPreview();
   finalizeRun().then(() => showResultModal());
 });
 
@@ -642,6 +636,12 @@ let lastTime = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
+
+  if (previewClip) {
+    drawReplay(now);
+    window.requestAnimationFrame(loop);
+    return;
+  }
 
   if (toastTimer > 0) {
     toastTimer -= dt;

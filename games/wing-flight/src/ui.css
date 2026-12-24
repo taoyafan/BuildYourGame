@@ -604,11 +604,20 @@ html, body {
   line-height: 1.4;
 }
 
-/* 复活海报预览 */
+/* 续飞回放 */
+#modal-revive .card {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+#btn-revive-note:disabled {
+  opacity: 0.65;
+}
 .poster-preview-wrap {
   margin: 0 auto 14px auto;
-  width: 138px;
-  height: 210px;
+  width: min(135px, 16.875vh);
+  height: min(240px, 30vh);
+  box-sizing: content-box;
   border-radius: 12px;
   overflow: hidden;
   background: #e9f2fa;

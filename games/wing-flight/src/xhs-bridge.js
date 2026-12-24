@@ -172,70 +172,33 @@ export async function checkAuthorFollowed() {
   }
 }
 
-async function writeTempBase64(base64Data, ext) {
+async function writeTempBase64(data) {
   const mt = getMiniTool();
   if (!mt || typeof mt.writeTempFile !== 'function') return null;
   try {
-    const pure = base64Data.indexOf(',') >= 0 ? base64Data.split(',')[1] : base64Data;
-    const res = await mt.writeTempFile({
-      data: pure,
-      encoding: 'base64',
-      fileExtension: ext,
-    });
+    const res = await mt.writeTempFile({ data });
     return res && res.filePath ? res.filePath : null;
   } catch (e) {
     return null;
   }
 }
 
-// 发笔记复活：优先尝试短视频（自动适配 mp4 / webm），失败或不支持时无缝回退为 9:16 高光翻车海报
-export async function triggerNoteRevive({ videoBase64, videoExt, posterDataUrl, title, content }) {
+// 视频笔记只传一个 MP4。端上没有临时文件能力时，接口也接受完整 data URI。
+export async function triggerNoteRevive({ videoBase64, title, content }) {
   const mt = getMiniTool();
-  if (!mt || typeof mt.postNote !== 'function') {
-    return { ok: true, preview: true };
-  }
-  const safeTitle = String(title || '假如你有一个翅膀').slice(0, 20);
-  const safeContent = String(content || '').slice(0, 1000);
-
-  const posterPath = posterDataUrl ? await writeTempBase64(posterDataUrl, 'jpg') : null;
-  if (videoBase64) {
-    const videoPath = await writeTempBase64(videoBase64, videoExt || 'mp4');
-    if (videoPath) {
-      try {
-        await mt.postNote({
-          title: safeTitle,
-          content: safeContent,
-          pageType: 'video_publish',
-          mediaInfo: {
-            video_resources: posterPath
-              ? { video_url: videoPath, cover_url: posterPath }
-              : { video_url: videoPath },
-          },
-        });
-        return { ok: true, mode: 'video' };
-      } catch (e) {
-        // 视频发布失败或取消，若为用户取消直接返回；否则尝试图文回退
-        const msg = e && e.errMsg ? String(e.errMsg) : '';
-        if (msg.indexOf('取消') >= 0 || msg.indexOf('cancel') >= 0) {
-          return { ok: false, cancelled: true };
-        }
-      }
-    }
-  }
-
+  if (!mt || typeof mt.postNote !== 'function') return { ok: false, unsupported: true };
+  if (!videoBase64 || !videoBase64.startsWith('data:video/mp4;base64,')) return { ok: false };
+  const videoPath = await writeTempBase64(videoBase64);
   try {
-    const imageUrl = posterPath || posterDataUrl;
     await mt.postNote({
-      title: safeTitle,
-      content: safeContent,
-      pageType: 'photo_publish',
-      mediaInfo: {
-        image_resources: [{ url: imageUrl }],
-      },
+      title: String(title).slice(0, 20),
+      content: String(content).slice(0, 1000),
+      pageType: 'video_publish',
+      mediaInfo: { video_resources: { video_url: videoPath || videoBase64 } },
     });
-    return { ok: true, mode: 'photo' };
+    return { ok: true };
   } catch (e) {
-    return { ok: false, error: e };
+    return { ok: false, cancelled: /取消|cancel/i.test(e && (e.errMsg || e.message || e)) };
   }
 }
 
@@ -251,7 +214,7 @@ export async function triggerCommentChoice({ content, posterDataUrl }) {
       content: String(content || ''),
     };
     if (posterDataUrl) {
-      const filePath = await writeTempBase64(posterDataUrl, 'jpg');
+      const filePath = await writeTempBase64(posterDataUrl);
       if (filePath) {
         payload.media_bean = [{ media_type: 'image', cover_image_url: filePath }];
       }

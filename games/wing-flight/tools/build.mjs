@@ -19,6 +19,7 @@ await build({
   target: ['es2017'],
   minify: true,
   legalComments: 'inline',
+  banner: { js: '/*! mp4-muxer\n' + await readText('node_modules/mp4-muxer/LICENSE') + '*/' },
   define: {
     __WING_FLIGHT_VERSION__: JSON.stringify(version),
   },
