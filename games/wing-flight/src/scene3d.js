@@ -481,6 +481,9 @@ export function createScene3D(canvas) {
   }
 
   let shakeTime = 0;
+  let smoothPitch = 0.05;
+  let smoothSpreadL = 0.96;
+  let smoothSpreadR = 0.96;
   function triggerShake(duration) {
     shakeTime = Math.max(shakeTime, duration);
   }
@@ -514,10 +517,11 @@ export function createScene3D(canvas) {
       while (c.group.position.z > state.z + CAR_SPAN - 35) c.group.position.z -= CAR_SPAN;
     }
 
-    // 主角位姿
+    // 主角位姿（俯仰角平滑插值，彻底消除硬跳抖动）
     player.position.set(-state.x, state.y, state.z);
-    const visualPitch = state.isDiving ? -0.48 : state.pitch;
-    player.rotation.set(visualPitch, 0, state.roll);
+    const targetPitch = state.isDiving ? -0.45 : state.pitch;
+    smoothPitch += (targetPitch - smoothPitch) * Math.min(1, dt * 10);
+    player.rotation.set(smoothPitch, 0, state.roll);
 
     // 左右翅膀 1:1 绝对角度 + 外侧主羽波浪弹性延迟
     const lRad = state.leftAngle * 0.92;
@@ -525,17 +529,19 @@ export function createScene3D(canvas) {
     leftWing.root.rotation.z = lRad;
     rightWing.root.rotation.z = -rRad;
 
-    const lFlex = Math.max(-0.35, Math.min(0.35, -state.leftVel * 0.06));
-    const rFlex = Math.max(-0.35, Math.min(0.35, -state.rightVel * 0.06));
+    const lFlex = Math.max(-0.32, Math.min(0.32, -state.leftVel * 0.055));
+    const rFlex = Math.max(-0.32, Math.min(0.32, -state.rightVel * 0.055));
     for (let i = 0; i < leftWing.feathers.length; i++) {
       leftWing.feathers[i].group.rotation.z = lFlex * (i * 0.25);
       rightWing.feathers[i].group.rotation.z = -rFlex * (i * 0.25);
     }
 
-    const lSpread = state.isDiving ? 0.62 : (state.leftVel < -0.5 ? 1.08 : 0.94);
-    const rSpread = state.isDiving ? 0.62 : (state.rightVel < -0.5 ? 1.08 : 0.94);
-    leftWing.root.scale.set(lSpread, 1, 1);
-    rightWing.root.scale.set(rSpread, 1, 1);
+    const targetSpreadL = state.isDiving ? 0.64 : (state.leftVel < -0.6 ? 1.06 : 0.96);
+    const targetSpreadR = state.isDiving ? 0.64 : (state.rightVel < -0.6 ? 1.06 : 0.96);
+    smoothSpreadL += (targetSpreadL - smoothSpreadL) * Math.min(1, dt * 12);
+    smoothSpreadR += (targetSpreadR - smoothSpreadR) * Math.min(1, dt * 12);
+    leftWing.root.scale.set(smoothSpreadL, 1, 1);
+    rightWing.root.scale.set(smoothSpreadR, 1, 1);
 
     leftWing.gust.material.opacity = state.leftBoostFlash > 0 ? state.leftBoostFlash * 4.5 : 0;
     rightWing.gust.material.opacity = state.rightBoostFlash > 0 ? state.rightBoostFlash * 4.5 : 0;

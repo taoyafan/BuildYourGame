@@ -100,92 +100,79 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
   recCanvas.height = rh;
   const recCtx = recCanvas.getContext('2d');
 
+  // 双路交错录制（A/B 错开 4 秒重启，任何时刻翻车都保证导出 4~8 秒带完整文件头且含撞击瞬间的视频）
+  const HALF_PERIOD = 4000;
+  const FULL_PERIOD = 8000;
   let stream = null;
-  let recorder = null;
-  let chunks = [];
-  let prevCompletedBlob = null;
-  let segmentStartMs = 0;
+  let slots = [null, null];
   let running = false;
-  let rotating = false;
+  let runStartMs = 0;
   let lastDraw = 0;
 
-  function startNewSegment() {
-    if (!stream) return;
-    chunks = [];
-    segmentStartMs = performance.now();
+  function startSlot(idx) {
+    if (!stream || !running) return;
+    stopSlotSilent(idx);
+    const chunks = [];
+    const startedAt = performance.now();
     try {
-      const rec = new window.MediaRecorder(stream, { mimeType, videoBitsPerSecond: 700000 });
+      const rec = new window.MediaRecorder(stream, { mimeType, videoBitsPerSecond: 680000 });
       rec.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) chunks.push(e.data);
       };
-      rec.start(); // 不切片丢头，保证每一段都带完整文件头
-      recorder = rec;
+      rec.start();
+      slots[idx] = { rec, chunks, startedAt };
     } catch (e) {
-      recorder = null;
-      running = false;
+      slots[idx] = null;
     }
   }
 
-  function rotateSegment() {
-    if (!running || rotating || !recorder || recorder.state === 'inactive') return;
-    rotating = true;
-    const oldRec = recorder;
-    const oldChunks = chunks;
-    recorder = null;
-    oldRec.onstop = () => {
-      if (oldChunks.length > 0) {
-        prevCompletedBlob = new Blob(oldChunks, { type: mimeType });
-      }
-      rotating = false;
-      if (running) startNewSegment();
-    };
-    try {
-      oldRec.stop();
-    } catch (e) {
-      rotating = false;
+  function stopSlotSilent(idx) {
+    const s = slots[idx];
+    slots[idx] = null;
+    if (s && s.rec && s.rec.state !== 'inactive') {
+      try { s.rec.onstop = null; s.rec.stop(); } catch (e) {}
     }
   }
 
   function start() {
     stopSilent();
-    prevCompletedBlob = null;
-    chunks = [];
     try {
-      // 先画一帧保证流初始化时有内容
       drawCover(recCtx, webglCanvas, rw, rh);
       drawCover(recCtx, uiCanvas, rw, rh);
       stream = recCanvas.captureStream(16);
       running = true;
-      rotating = false;
-      startNewSegment();
+      runStartMs = performance.now();
+      startSlot(0); // t=0s 启动 A 路
     } catch (e) {
       running = false;
-      recorder = null;
       stream = null;
     }
   }
 
   function tick(nowMs) {
     if (!running) return;
-    if (nowMs - lastDraw < 62) return; // ~16fps
+    if (nowMs - lastDraw < 62) return;
     lastDraw = nowMs;
     try {
       drawCover(recCtx, webglCanvas, rw, rh);
       drawCover(recCtx, uiCanvas, rw, rh);
     } catch (e) {}
-    // 每 8 秒轮换一段全新带完整文件头的视频，控制单段体积在 ~700KB
-    if (!rotating && nowMs - segmentStartMs >= 8000) {
-      rotateSegment();
+
+    // t=4s 启动 B 路；之后每路满 8s 自动重启，两路始终错开 4s
+    if (!slots[1] && nowMs - runStartMs >= HALF_PERIOD) {
+      startSlot(1);
+    }
+    for (let i = 0; i < 2; i++) {
+      if (slots[i] && nowMs - slots[i].startedAt >= FULL_PERIOD) {
+        startSlot(i);
+      }
     }
   }
 
   function stopSilent() {
     running = false;
-    rotating = false;
-    if (recorder && recorder.state !== 'inactive') {
-      try { recorder.onstop = null; recorder.stop(); } catch (e) {}
-    }
-    recorder = null;
+    stopSlotSilent(0);
+    stopSlotSilent(1);
     if (stream) {
       try {
         const tracks = stream.getTracks();
@@ -224,14 +211,28 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
 
   function stopAndExport() {
     return new Promise((resolve) => {
-      const cur = recorder;
-      const curChunks = chunks;
-      const segDur = performance.now() - segmentStartMs;
       running = false;
-      rotating = false;
-      recorder = null;
+      const now = performance.now();
+      // 选录得更久的那一路（单局 >=4s 时必在 4~8s 区间，且 100% 含最后一帧撞击）
+      let pickIdx = -1;
+      let bestDur = -1;
+      for (let i = 0; i < 2; i++) {
+        if (slots[i]) {
+          const dur = now - slots[i].startedAt;
+          if (dur > bestDur) {
+            bestDur = dur;
+            pickIdx = i;
+          }
+        }
+      }
+      const otherIdx = pickIdx === 0 ? 1 : 0;
+      stopSlotSilent(otherIdx);
 
-      const finish = () => {
+      const chosen = pickIdx >= 0 ? slots[pickIdx] : null;
+      slots[0] = null;
+      slots[1] = null;
+
+      const cleanupStream = () => {
         if (stream) {
           try {
             const tracks = stream.getTracks();
@@ -239,20 +240,27 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
           } catch (e) {}
           stream = null;
         }
-        const curBlob = curChunks.length > 0 ? new Blob(curChunks, { type: mimeType }) : null;
-        // 如果当前段太短（<1.8s）且有上一段完整视频，则用上一段；否则用包含翻车瞬间的当前段
-        const chosenBlob = (curBlob && (segDur >= 1800 || !prevCompletedBlob)) ? curBlob : prevCompletedBlob;
-        prevCompletedBlob = null;
-        exportBlob(chosenBlob, resolve);
       };
 
-      if (!cur || cur.state === 'inactive') {
+      if (!chosen || !chosen.rec) {
+        cleanupStream();
+        resolve(null);
+        return;
+      }
+
+      const finish = () => {
+        cleanupStream();
+        const blob = chosen.chunks.length > 0 ? new Blob(chosen.chunks, { type: mimeType }) : null;
+        exportBlob(blob, resolve);
+      };
+
+      if (chosen.rec.state === 'inactive') {
         finish();
         return;
       }
-      cur.onstop = finish;
+      chosen.rec.onstop = finish;
       try {
-        cur.stop();
+        chosen.rec.stop();
       } catch (e) {
         finish();
       }

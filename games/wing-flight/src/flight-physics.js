@@ -122,6 +122,7 @@ export function createFlightState() {
     ringsPassed: 0,
     stamina: 100, // 翅膀体力 0~100：扇翅消耗体力，钻进金色加速环瞬间回满
     emptyStaminaTimer: 0,
+    diveHoldTimer: 0,
     isDiving: false,
     boostTimer: 0,
     invulnTimer: 0,
@@ -165,6 +166,7 @@ export function resetRun(state) {
   state.ringsPassed = 0;
   state.stamina = 100;
   state.emptyStaminaTimer = 0;
+  state.diveHoldTimer = 0;
   state.isDiving = false;
   state.boostTimer = 0;
   state.invulnTimer = 0.6;
@@ -207,6 +209,7 @@ export function reviveRun(state) {
   state.invulnTimer = 1.2;
   state.stamina = 100;
   state.emptyStaminaTimer = 0;
+  state.diveHoldTimer = 0;
   state.isDiving = false;
   state.boostTimer = 0.45;
   state.crashReason = '';
@@ -260,9 +263,15 @@ export function stepFlight(state, dt, events) {
   const leftUpExcess = Math.max(0, state.leftVel - 3.8);
   const rightUpExcess = Math.max(0, state.rightVel - 3.8);
 
-  const bothTop = state.leftAngle > 0.72 && state.rightAngle > 0.72 && leftDown < 0.6 && rightDown < 0.6;
-  const bothBot = state.leftAngle < -0.72 && state.rightAngle < -0.72 && leftDown < 0.6 && rightDown < 0.6;
-  state.isDiving = bothTop || bothBot;
+  const bothTop = state.leftAngle > 0.78 && state.rightAngle > 0.78 && Math.abs(state.leftVel) < 0.8 && Math.abs(state.rightVel) < 0.8;
+  const bothBot = state.leftAngle < -0.78 && state.rightAngle < -0.78 && Math.abs(state.leftVel) < 0.8 && Math.abs(state.rightVel) < 0.8;
+  // 必须持续在顶点或底点停住 >= 0.22s 才进入收翅俯冲，正常上下扇翅经过顶点绝不误触抖动
+  if (bothTop || bothBot) {
+    state.diveHoldTimer += dt;
+  } else {
+    state.diveHoldTimer = 0;
+  }
+  state.isDiving = state.diveHoldTimer >= 0.22;
 
   // 俯冲几乎不耗体力；普通扇翅消耗体力（满体力可飞约 65m，漏环必坠机但追环够用）
   const baseDrain = state.isDiving ? 3.5 : 10.2;
