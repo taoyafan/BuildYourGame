@@ -103,7 +103,9 @@ function makeZip(entries) {
   return Buffer.concat([...localParts, ...centralParts, eocd]);
 }
 
-const fileList = ['index.html', 'ui.css', 'app.js'];
+// 录屏合成与回放使用离屏画布，随小工具包声明高消耗场景。
+await writeFile(new URL('mini_tool.json', pkgDir), JSON.stringify({ is_high_consumption_scene: true }));
+const fileList = ['index.html', 'ui.css', 'app.js', 'mini_tool.json'];
 const zipEntries = await Promise.all(
   fileList.map(async (name) => ({ name, data: await readFile(new URL(name, pkgDir)) }))
 );

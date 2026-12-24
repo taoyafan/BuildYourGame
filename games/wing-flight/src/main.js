@@ -36,12 +36,7 @@ const COMMENT_TEMPLATES = [
   (info) => '假如我有翅膀：别做梦了，我两只手根本不听使唤，' + info.resultText + '直接一头拍墙上了🫠',
 ];
 
-const INTRO_VOTE_TEXTS = [
-  '假如我有翅膀：每天多睡1小时直接飞去上班！再也不挤地铁了⏰',
-  '假如我有翅膀：长了翅膀肯定是病啊，第一件事赶紧去医院挂号治好它🏥',
-  '假如我有翅膀：直接开直播原地起飞，明天就辞职💸',
-];
-
+const INTRO_POLL = 'fly-to-work';
 const $ = (id) => document.getElementById(id);
 
 const els = {
@@ -68,6 +63,9 @@ const els = {
   modalIntroVote: $('modal-intro-vote'),
   introVoteChoices: $('intro-vote-choices'),
   btnVoteClose: $('btn-vote-close'),
+  voteForm: $('vote-custom'),
+  voteAnswer: $('vote-answer'),
+  voteHint: $('vote-hint'),
   modalResult: $('modal-result'),
   resultBadge: $('result-badge'),
   resultHeadline: $('result-headline'),
@@ -96,7 +94,7 @@ const profile = {
   bestTime: null,
   totalFlightSec: 0,
   followUnlocked: false,
-  introVoteShown: false,
+  seenPoll: '',
 };
 
 let lastPosterDataUrl = '';
@@ -149,7 +147,7 @@ async function loadProfile() {
         profile.bestTime = typeof parsed.bestTime === 'number' ? parsed.bestTime : null;
         profile.totalFlightSec = Number(parsed.totalFlightSec) || 0;
         profile.followUnlocked = !!parsed.followUnlocked;
-        profile.introVoteShown = !!parsed.introVoteShown;
+        profile.seenPoll = parsed.seenPoll || '';
       }
     } catch (e) {}
   }
@@ -161,17 +159,11 @@ async function loadProfile() {
   }
   els.titleBest.textContent = '最佳：' + formatBestText();
 
-  // 仅首次进入弹出 3 选 1 脑洞投票评论卡（点空白立关，2 秒后出右上角 ✕，第二次进入不再弹出）
-  if (!profile.introVoteShown && state.phase === 'title') {
-    profile.introVoteShown = true;
-    await saveProfile();
-    els.btnVoteClose.classList.add('hidden');
+  if (profile.seenPoll !== INTRO_POLL && state.phase === 'title') {
+    profile.seenPoll = INTRO_POLL;
     els.modalIntroVote.classList.remove('hidden');
-    window.setTimeout(() => {
-      if (!els.modalIntroVote.classList.contains('hidden')) {
-        els.btnVoteClose.classList.remove('hidden');
-      }
-    }, 2000);
+    window.setTimeout(() => els.btnVoteClose.classList.remove('hidden'), 5000);
+    await saveProfile();
   }
 }
 
@@ -493,26 +485,43 @@ els.btnReviveSkip.addEventListener('click', () => {
   finalizeRun().then(() => showResultModal());
 });
 
-// 首次进入投票卡：点空白处立刻关闭、点 ✕ 关闭、点选项带入评论区
-els.modalIntroVote.addEventListener('click', (e) => {
-  if (e.target === els.modalIntroVote) {
-    els.modalIntroVote.classList.add('hidden');
-  }
-});
-els.btnVoteClose.addEventListener('click', () => {
+// 选项只打开草稿。评论区是否成功跳转与用户是否发送分开处理。
+let openingComment = false;
+function closeIntroVote() {
+  els.voteAnswer.blur();
   els.modalIntroVote.classList.add('hidden');
-});
-els.introVoteChoices.addEventListener('click', async (e) => {
-  const btn = e.target.closest('.choice-btn');
-  if (!btn) return;
-  const idx = Number(btn.getAttribute('data-vote'));
-  const content = INTRO_VOTE_TEXTS[idx];
-  if (!content) return;
-  els.modalIntroVote.classList.add('hidden');
-  const res = await triggerCommentChoice({ content, posterDataUrl: '' });
+}
+
+async function openIntroComment(answer) {
+  if (!answer || openingComment) return;
+  openingComment = true;
+  const res = await triggerCommentChoice({ content: answer, posterDataUrl: '' });
+  openingComment = false;
   if (res.preview) {
-    showToast('浏览器预览投票评论：' + content.slice(0, 24) + '…', 2.2);
+    els.voteHint.textContent = '浏览器预览 · 评论草稿 “' + answer + '”';
+    els.btnVoteClose.classList.remove('hidden');
+  } else if (res.ok) {
+    closeIntroVote();
+  } else {
+    els.voteHint.textContent = '评论区未打开，请重试或关闭投票';
+    els.btnVoteClose.classList.remove('hidden');
   }
+}
+
+els.modalIntroVote.addEventListener('click', (e) => {
+  if (e.target === els.modalIntroVote) closeIntroVote();
+});
+els.btnVoteClose.addEventListener('click', closeIntroVote);
+els.introVoteChoices.addEventListener('click', (e) => {
+  const btn = e.target.closest('.vote-choice');
+  if (btn) openIntroComment(btn.textContent.trim());
+});
+els.voteAnswer.addEventListener('input', () => {
+  els.voteForm.querySelector('button').disabled = !els.voteAnswer.value.trim();
+});
+els.voteForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  openIntroComment(els.voteAnswer.value.trim());
 });
 
 function buildResultInfo() {

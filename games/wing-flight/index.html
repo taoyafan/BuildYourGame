@@ -119,19 +119,22 @@
       </div>
     </section>
 
-    <!-- 首次进入轻量 3 选 1 脑洞投票评论卡（点空白立关，2 秒后出 ✕，仅首次出现） -->
-    <section id="modal-intro-vote" class="overlay overlay-soft hidden">
-      <div class="card modal-card vote-card">
+    <!-- 首次进入时展示，题目和选项与评论草稿共用文案。 -->
+    <section id="modal-intro-vote" class="overlay overlay-soft hidden" role="dialog" aria-modal="true" aria-labelledby="vote-question">
+      <div class="card vote-card">
         <button id="btn-vote-close" class="close-btn vote-close hidden" type="button" aria-label="关闭">✕</button>
-        <div class="modal-emoji"><svg width="44" height="36" viewBox="0 0 30 24" aria-hidden="true"><path fill="#ff4054" d="M2 20C5 5 13 11 28 1Q27 8 18 11L25 9Q23 15 14 16L20 16Q16 22 6 20L2 23Z"/></svg></div>
-        <h2 class="modal-title">起飞前投一票：假如你真长了翅膀？</h2>
-        <p class="modal-desc">选一个你的第一反应（将带入评论区参与投票）</p>
+        <h2 id="vote-question">如果你会飞了，<br><strong>你还会继续上班吗？</strong></h2>
         <div id="intro-vote-choices" class="choice-list">
-          <button class="choice-btn vote-choice" type="button" data-vote="0">💬 ⏰ 每天多睡 1 小时飞去上班</button>
-          <button class="choice-btn vote-choice" type="button" data-vote="1">💬 🏥 赶紧去医院挂号把翅膀治好</button>
-          <button class="choice-btn vote-choice" type="button" data-vote="2">💬 💸 直播原地起飞，明天就辞职</button>
+          <button class="vote-choice" type="button"><span aria-hidden="true">😭</span>会啊，会飞又不会变有钱</button>
+          <button class="vote-choice" type="button"><span aria-hidden="true">😎</span>不上了，辞职环游世界</button>
+          <button class="vote-choice" type="button"><span aria-hidden="true">💰</span>不上了，我去送外卖，单王非我莫属</button>
+          <button class="vote-choice" type="button"><span aria-hidden="true">🤔</span>先上几天，看看会飞能不能赚钱</button>
         </div>
-        <p class="modal-note">点击空白处可直接开始游戏</p>
+        <form id="vote-custom" autocomplete="off">
+          <input id="vote-answer" type="text" maxlength="60" placeholder="我有更离谱的想法…" aria-label="自定义回答" enterkeyhint="go">
+          <button type="submit" disabled>去评论</button>
+        </form>
+        <p id="vote-hint" role="status">点击选项去评论区投票</p>
       </div>
     </section>
 
