@@ -23,6 +23,7 @@ import {
 } from './xhs-bridge.js';
 
 const STATS_KEY = 'wing-flight.stats.v1';
+const ENABLE_FOLLOW_GATE = false; // 试玩调手感期关闭关注门禁，正式送审前改为 true
 
 // 结算页 4 个高共鸣脑洞梗选项
 const COMMENT_TEMPLATES = [
@@ -246,7 +247,7 @@ function hideAllModals() {
 async function tryStartNewRun() {
   unlockAudio();
   // 第 3 局起检查作者关注状态（前 2 局免费试飞）
-  if (profile.runs >= 2 && !profile.followUnlocked) {
+  if (ENABLE_FOLLOW_GATE && profile.runs >= 2 && !profile.followUnlocked) {
     const check = await checkAuthorFollowed();
     if (check.supported && !check.followed) {
       hideAllModals();

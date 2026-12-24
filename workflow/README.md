@@ -24,3 +24,10 @@
   - **发评论（`interactionOpenApi`）**：调用会关闭小工具并切至评论区；用于局内复活时必须通过 `miniToolSnapshotInfo` 与本地存储保存当前局面，并明确提示用户从评论区卡片返回即可原位续玩。
   - **关注引导**：容器未提供拉起关注或查询关注状态的接口，采用软引导提示右上角「···」关注入口，避免硬阻塞和违规利诱文案。
 - **视觉与出片优先**：小红书强依赖封面、截图与短视频观感。题材适合 3D 表现时，在满足小工具离线包体与移动端 WebGL 性能预算的前提下，优先采用程序化 3D（如 Three.js Low-Poly 管线）提升视觉冲击力与分享意愿，不默认降级为 2D。
+
+## 移动端 H5 / WebView 通用避坑
+
+- **禁止 iOS 长按选区与放大镜**：所有触屏/长按/拖拽类 H5 游戏（小红书、微信、TapTap 移动端 WebView 均适用），首版必须同时做好三层防护，避免 iOS 长按弹出文字选区、放大镜或拷贝菜单：
+  1. CSS 全局添加 `-webkit-touch-callout: none; -webkit-user-select: none; user-select: none;`，触控区域内的装饰文字设 `pointer-events: none`（仅对真实 `<input>` / `<textarea>` 放行 `user-select: text`）。
+  2. `document` 全局拦截非输入控件的 `selectstart`、`contextmenu`、`gesturestart` 并调用 `preventDefault()`。
+  3. 游戏核心触控热区额外监听 `touchstart` 与 `touchmove`（`{ passive: false }`）并在游玩态调用 `preventDefault()`，不要只依赖 `pointerdown`。
