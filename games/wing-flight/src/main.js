@@ -360,10 +360,18 @@ async function tryStartNewRun() {
   mouseDownSide.left = false;
   mouseDownSide.right = false;
   lastVideoBase64 = null;
+  toastTimer = 0;
+  toastText = '';
+  const firstLaunch = state.phase === 'title';
   resetRun(state);
   scene3d.rebuildCourseMeshes(state.course);
   keepScreenOn(true);
-  recorder.start();
+  if (firstLaunch) {
+    state.phase = 'launch';
+    state.launchProgress = 0;
+  } else {
+    recorder.start();
+  }
 }
 
 async function finalizeRun() {
@@ -633,6 +641,14 @@ function loop(now) {
   if (flapSoundCooldown > 0) flapSoundCooldown -= dt;
   if (dragSoundCooldown > 0) dragSoundCooldown -= dt;
 
+  // 追赶镜头期间不消耗体力、计时或推进赛道。重试和复活直接进入追尾镜头。
+  if (state.phase === 'launch') {
+    state.launchProgress = Math.min(1, state.launchProgress + dt / 1.08);
+    if (state.launchProgress >= 1) {
+      state.phase = 'flying';
+      recorder.start();
+    }
+  }
   applyKeyboardInput(dt);
   stepFlight(state, dt, physicsEvents);
   scene3d.updateVisuals(state, dt);

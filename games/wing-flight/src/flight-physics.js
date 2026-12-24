@@ -1,6 +1,6 @@
 // 双指绝对位置控翅物理引擎 + 无尽写字楼峡谷赛道（体力续命环 + 双顶/双底收翅俯冲）
 
-export const CANYON_HALF_WIDTH = 9.4;
+import { BLOCK_LENGTH, inBuilding, planBlock } from './blocks.js';
 export const MIN_ALTITUDE = 1.6;
 export const MAX_ALTITUDE = 21.5;
 export const REVIVE_MIN_DIST = 25;
@@ -12,6 +12,7 @@ function seededRand(seed) {
 
 export function createCourse() {
   const course = {
+    block: planBlock(0),
     rings: [],
     obstacles: [],
     winds: [],
@@ -94,12 +95,18 @@ export function ensureCourseAhead(course, playerZ) {
     added = true;
   }
 
+  if (added) {
+    // 保留复活回退距离及相机后方的物件，限制长局内存和每帧遍历量。
+    course.rings = course.rings.filter(r => r.z >= playerZ - 50);
+    course.winds = course.winds.filter(w => w.zEnd >= playerZ - 50);
+  }
   return added;
 }
 
 export function createFlightState() {
   return {
-    phase: 'title', // title | flying | crashed | cleared
+    phase: 'title', // title | launch | flying | crashed
+    launchProgress: 0,
     x: 0,
     y: 14.2,
     z: 0,
@@ -407,6 +414,11 @@ export function stepFlight(state, dt, events) {
     }
   }
 
+  const blockIndex = Math.floor(state.z / BLOCK_LENGTH);
+  if (state.course.block.start !== blockIndex * BLOCK_LENGTH) {
+    state.course.block = planBlock(blockIndex);
+  }
+
   // 9. 翻车/碰撞判定（无尽模式）
   if (state.invulnTimer <= 0) {
     if (Math.abs(state.roll) > 1.72) {
@@ -416,11 +428,11 @@ export function stepFlight(state, dt, events) {
     if (state.y <= MIN_ALTITUDE) {
       const msg = state.stamina <= 0
         ? '没力气了！漏掉加速环体力耗尽坠机！'
-        : '一头栽进写字楼楼下花坛！';
+        : '一头栽到街上了！';
       triggerCrash(state, msg, events);
       return;
     }
-    if (Math.abs(state.x) >= CANYON_HALF_WIDTH) {
+    if (inBuilding(state.course.block, state.x, state.y, state.z)) {
       triggerCrash(state, '啪叽！整张脸贴在了写字楼玻璃上！', events);
       return;
     }

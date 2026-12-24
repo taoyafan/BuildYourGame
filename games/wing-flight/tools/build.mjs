@@ -25,7 +25,7 @@ await build({
 });
 
 await Promise.all([
-  copyFile(new URL('index.html', root), new URL('index.html', pkgDir)),
+  writeFile(new URL('index.html', pkgDir), (await readText('index.html')).replace('__WING_FLIGHT_VERSION__', version)),
   copyFile(new URL('src/ui.css', root), new URL('ui.css', pkgDir)),
 ]);
 
@@ -121,12 +121,13 @@ console.log(
 );
 
 const [doc, css, app] = await Promise.all([
-  readText('index.html'),
+  readText('dist/pkg/index.html'),
   readText('src/ui.css'),
   readText('dist/pkg/app.js'),
 ]);
 const preview = doc
   .replace('<link rel="stylesheet" href="./ui.css">', () => '<style>' + css + '</style>')
-  .replace('<script src="./app.js" defer></script>', () => '<script>' + app.replace(/<\/script/gi, '<\\/script') + '</script>');
+  .replace('<script src="./app.js" defer></script>', '')
+  .replace('</body>', () => '<script>' + app.replace(/<\/script/gi, '<\\/script') + '</script></body>');
 await writeFile(new URL('dist/wing-flight-preview.html', root), preview);
 console.log('Standalone H5: ' + (Buffer.byteLength(preview) / 1024).toFixed(1) + ' KiB');

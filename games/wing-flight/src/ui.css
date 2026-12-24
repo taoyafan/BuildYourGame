@@ -364,15 +364,19 @@ html, body {
 }
 
 .screen-title .game-title {
+  transform: rotate(-4deg);
   margin: 0;
-  font-size: 34px;
+  font-size: clamp(32px, 9vw, 44px);
   font-weight: 900;
   color: #ffffff;
   letter-spacing: 1px;
-  text-shadow: 0 4px 16px rgba(13, 39, 74, 0.45);
+  text-shadow: 0 3px 0 #303567, 0 6px 12px rgba(21, 25, 73, 0.46);
 }
 
-.btn-start-hero {
+.screen-title .btn-start-hero {
+  gap: 8px;
+  border: 2px solid #fff3de;
+  box-shadow: 0 5px 0 #b42b4f, 0 9px 18px rgba(37,29,71,.32);
   height: 54px;
   font-size: 19px;
   border-radius: 999px;
@@ -386,7 +390,7 @@ html, body {
   font-size: 13px;
 }
 
-.best-text-light {
+.screen-title .best-text-light {
   color: #ffffff;
   text-shadow: 0 2px 6px rgba(13, 39, 74, 0.5);
 }
