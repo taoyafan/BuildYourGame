@@ -135,8 +135,9 @@ export function createScene3D(canvas) {
     return { root, feathers, gust, dragWarn };
   }
 
-  const leftWing = buildWing(-1);
-  const rightWing = buildWing(1);
+  // 相机从 -Z 朝 +Z 看：屏幕左 = +X，屏幕右 = -X
+  const leftWing = buildWing(1);
+  const rightWing = buildWing(-1);
   player.add(leftWing.root);
   player.add(rightWing.root);
 
@@ -256,11 +257,12 @@ export function createScene3D(canvas) {
   let featherCursor = 0;
 
   function spawnFeathers(x, y, z, count, spread) {
+    const sx = -x;
     for (let i = 0; i < count; i++) {
       const f = feathersPool[featherCursor];
       featherCursor = (featherCursor + 1) % feathersPool.length;
       f.mesh.position.set(
-        x + (Math.random() - 0.5) * 1.4,
+        sx + (Math.random() - 0.5) * 1.4,
         y + (Math.random() - 0.5) * 0.8,
         z + (Math.random() - 0.5) * 0.8
       );
@@ -287,7 +289,7 @@ export function createScene3D(canvas) {
       const r = course.rings[i];
       const mat = new THREE.MeshLambertMaterial({ color: 0xffd32a, emissive: 0x6b4700 });
       const torus = new THREE.Mesh(new THREE.TorusGeometry(r.r, 0.26, 10, 26), mat);
-      torus.position.set(r.x, r.y, r.z);
+      torus.position.set(-r.x, r.y, r.z);
       dynamicGroup.add(torus);
       ringMeshes.push({ data: r, mesh: torus, mat });
     }
@@ -305,7 +307,7 @@ export function createScene3D(canvas) {
           new THREE.BoxGeometry(0.18, 1.4, 0.28),
           new THREE.MeshLambertMaterial({ color: 0x2f3542 })
         );
-        fan.position.set(o.x < 0 ? o.w * 0.52 : -o.w * 0.52, 0, 0);
+        fan.position.set(o.x < 0 ? -o.w * 0.52 : o.w * 0.52, 0, 0);
         g.add(box, fan);
         g.userData.fan = fan;
       } else if (o.type === 'gondola') {
@@ -333,7 +335,7 @@ export function createScene3D(canvas) {
         beak.position.set(0, 0.1, -1.1);
         g.add(body, beak);
       }
-      g.position.set(o.x, o.y, o.z);
+      g.position.set(-o.x, o.y, o.z);
       dynamicGroup.add(g);
       obsMeshes.push({ data: o, group: g });
     }
@@ -349,7 +351,7 @@ export function createScene3D(canvas) {
         const lx = ((k * 3.7) % 16) - 8;
         line.position.set(lx, ly, lz);
         dynamicGroup.add(line);
-        windLines.push({ mesh: line, dir: w.force >= 0 ? 1 : -1 });
+        windLines.push({ mesh: line, dir: w.force >= 0 ? -1 : 1 });
       }
     }
   }
@@ -369,16 +371,15 @@ export function createScene3D(canvas) {
   }
 
   function updateVisuals(state, dt) {
-    // 更新主角位姿
-    player.position.set(state.x, state.y, state.z);
-    // roll > 0 表示向右倾（从正后方看绕 +Z 顺时针 = -roll）
-    player.rotation.set(state.pitch, 0, -state.roll);
+    // 更新主角位姿（屏幕左=+X，屏幕右=-X；roll>0 表示屏幕顺时针向右倾）
+    player.position.set(-state.x, state.y, state.z);
+    player.rotation.set(state.pitch, 0, state.roll);
 
     // 左右翅膀 1:1 绝对角度映射（+1 抬翅 +52°，-1 压翅 -52°）
     const lRad = state.leftAngle * 0.92;
     const rRad = state.rightAngle * 0.92;
-    leftWing.root.rotation.z = -lRad;
-    rightWing.root.rotation.z = rRad;
+    leftWing.root.rotation.z = lRad;
+    rightWing.root.rotation.z = -rRad;
 
     // 下压张开兜风、上抬略收拢
     const lSpread = state.leftVel < -0.5 ? 1.08 : 0.92;
@@ -415,7 +416,7 @@ export function createScene3D(canvas) {
     for (let i = 0; i < obsMeshes.length; i++) {
       const om = obsMeshes[i];
       const pos = getObstaclePos(om.data, state.elapsed);
-      om.group.position.set(pos.x, pos.y, pos.z);
+      om.group.position.set(-pos.x, pos.y, pos.z);
       if (om.group.userData.fan) {
         om.group.userData.fan.rotation.x += dt * 11;
       }
@@ -451,7 +452,7 @@ export function createScene3D(canvas) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
     camera.updateProjectionMatrix();
 
-    let camX = state.x * 0.72;
+    let camX = -state.x * 0.72;
     let camY = state.y + 2.35;
     let camZ = state.z - 8.6;
     if (state.phase === 'title') {
@@ -468,7 +469,7 @@ export function createScene3D(canvas) {
     camera.position.x += (camX - camera.position.x) * Math.min(1, dt * 9);
     camera.position.y += (camY - camera.position.y) * Math.min(1, dt * 9);
     camera.position.z += (camZ - camera.position.z) * Math.min(1, dt * 12);
-    camera.lookAt(state.x * 0.65, state.y + 0.6, state.z + 12);
+    camera.lookAt(-state.x * 0.65, state.y + 0.6, state.z + 12);
 
     renderer.render(scene, camera);
   }

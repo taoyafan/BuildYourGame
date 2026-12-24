@@ -66,37 +66,19 @@
       </div>
     </div>
 
-    <!-- 静态首屏（JS 执行前立即可见） -->
+    <!-- 静态首屏（极简无遮罩，直接露出 3D 画面） -->
     <section id="screen-title" class="overlay screen-title">
-      <div class="title-card">
-        <div class="badge-tag">3D 物理飞行 · 18F 逃班挑战</div>
+      <div class="title-top">
         <h1 class="game-title">假如你有一个翅膀</h1>
-        <p class="game-sub">左手搓左翅，右手搓右翅<br>慢抬快压起飞，你能活过 3 秒吗？</p>
-
-        <div class="how-grid">
-          <div class="how-item">
-            <span class="how-ico">👆👆</span>
-            <span class="how-txt"><strong>同步慢抬快压</strong><br>向上爬升加速</span>
-          </div>
-          <div class="how-item">
-            <span class="how-ico">⚖️</span>
-            <span class="how-txt"><strong>一高一低</strong><br>倾斜自动拐弯</span>
-          </div>
-          <div class="how-item">
-            <span class="how-ico">⭕</span>
-            <span class="how-txt"><strong>钻金色加速环</strong><br>冲向 300m 自由终点</span>
-          </div>
-        </div>
-
-        <button id="btn-start" class="btn btn-primary btn-lg" type="button">
-          🪟 纵身一跃 · 开始逃班
+      </div>
+      <div class="title-bottom">
+        <button id="btn-start" class="btn btn-primary btn-lg btn-start-hero" type="button">
+          🪽 开始起飞
         </button>
-
         <div class="title-actions">
-          <button id="btn-rank-title" class="btn btn-ghost" type="button">🏆 逃班排行榜</button>
-          <span id="title-best" class="best-text">最好成绩：0m</span>
+          <button id="btn-rank-title" class="btn btn-pill-light" type="button">🏆 排行榜</button>
+          <span id="title-best" class="best-text best-text-light">最佳：0m</span>
         </div>
-        <p class="desktop-hint">电脑调试：W/S 控左翅 · ↑/↓ 控右翅，或直接拖拽左右圆钮</p>
       </div>
     </section>
 

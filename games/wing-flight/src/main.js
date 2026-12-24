@@ -137,12 +137,12 @@ async function loadProfile() {
     profile.followUnlocked = true;
     await saveProfile();
   }
-  els.titleBest.textContent = '最好成绩：' + formatBestText();
+  els.titleBest.textContent = '最佳：' + formatBestText();
 }
 
 async function saveProfile() {
   await writeStorage(STATS_KEY, profile);
-  els.titleBest.textContent = '最好成绩：' + formatBestText();
+  els.titleBest.textContent = '最佳：' + formatBestText();
 }
 
 // --- 左右半屏大热区 Pointer Capture 绝对位置圆形把手 ---
@@ -266,7 +266,6 @@ async function tryStartNewRun() {
   resetRun(state);
   scene3d.rebuildCourseMeshes(state.course);
   keepScreenOn(true);
-  showToast('慢抬快压扇翅 · 钻过前方金色加速环！', 2.2);
 }
 
 async function finalizeRun(cleared) {
