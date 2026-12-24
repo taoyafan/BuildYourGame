@@ -167,7 +167,7 @@ export function createScene3D(canvas) {
     city.update(state.z, state.elapsed);
     player.position.set(-state.x, state.y, state.z);
     const pitch = state.isDiving ? -0.45 : state.pitch;
-    if (state.elapsed <= dt) smoothPitch = pitch;
+    if (state.elapsed <= dt || state.phase === 'ready') smoothPitch = pitch;
     smoothPitch += (pitch - smoothPitch) * Math.min(1, dt * 10);
     player.rotation.set(0.27 - smoothPitch, 0, state.roll);
     for (const ring of ringMeshes) {

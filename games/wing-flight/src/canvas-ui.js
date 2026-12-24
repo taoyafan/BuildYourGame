@@ -153,7 +153,8 @@ export function createCanvasUI(canvas) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    if (state.phase !== 'flying' && state.phase !== 'crashed') return;
+    const ready = state.phase === 'ready';
+    if (!ready && state.phase !== 'flying' && state.phase !== 'crashed') return;
 
     const topY = safeTop + 8;
     const dist = Math.floor(state.maxDist);
@@ -166,7 +167,7 @@ export function createCanvasUI(canvas) {
     ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText('已飞行', 26, topY + 6);
+    ctx.fillText(state.revivedThisRun ? '本局最远' : '已飞行', 26, topY + 6);
     ctx.fillStyle = '#ff2e4c';
     ctx.font = '900 18px sans-serif';
     ctx.fillText(dist + 'm', 26, topY + 19);
@@ -253,8 +254,22 @@ export function createCanvasUI(canvas) {
       ctx.fillText(toastText, cssW * 0.5, ty + 15);
     }
 
-    // 6. 底部左右圆形把手（仅飞行态绘制）
-    if (state.phase === 'flying') {
+    // 悬停时露出环心和两个把手，提示贴近操作区。
+    if (ready) {
+      const y = layout.leftTrack.y + layout.leftTrack.h * 0.5;
+      const width = Math.max(92, Math.min(148, cssW - 196));
+      drawRoundRect(ctx, (cssW - width) / 2, y - 29, width, 58, 18);
+      ctx.fillStyle = 'rgba(23, 35, 56, 0.90)';
+      ctx.fill();
+      ctx.fillStyle = '#ffdc67';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('已悬停', cssW / 2, y - 11);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('轻触屏幕续飞', cssW / 2, y + 10, width - 12);
+    }
+
+    if (ready || state.phase === 'flying') {
       drawTrackAndKnob(
         layout.leftTrack, state.leftTarget, activeSides.left,
         state.leftBoostFlash, state.leftDragFlash, state.isDiving, '左翅'

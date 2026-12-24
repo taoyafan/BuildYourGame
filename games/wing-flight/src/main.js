@@ -173,6 +173,24 @@ async function saveProfile() {
 // --- 纯 Canvas 原生多点 TouchEvent + 桌面鼠标（左右半屏绝对位置映射 + 顶部奖杯命中） ---
 const activeTouchId = { left: null, right: null };
 const mouseDownSide = { left: false, right: false };
+const keys = {};
+
+function clearFlightInput() {
+  activeTouchId.left = null;
+  activeTouchId.right = null;
+  mouseDownSide.left = false;
+  mouseDownSide.right = false;
+  toastTimer = 0;
+  toastText = '';
+  for (const key of Object.keys(keys)) keys[key] = false;
+}
+
+// 只响应回到游戏后的新按下动作。旧触点、松手和排行榜点击都不会解除悬停。
+function resumeIfReady() {
+  if (state.phase !== 'ready') return;
+  state.phase = 'flying';
+  showToast('稳住双翅，穿过金环！', 1.1);
+}
 
 function setTarget(side, val) {
   if (side === 'left') state.leftTarget = val;
@@ -180,7 +198,7 @@ function setTarget(side, val) {
 }
 
 els.uiCanvas.addEventListener('touchstart', (e) => {
-  if (state.phase !== 'flying') return;
+  if (state.phase !== 'flying' && state.phase !== 'ready') return;
   e.preventDefault();
   unlockAudio();
   const halfW = window.innerWidth * 0.5;
@@ -192,6 +210,7 @@ els.uiCanvas.addEventListener('touchstart', (e) => {
     }
     const side = t.clientX < halfW ? 'left' : 'right';
     if (activeTouchId[side] === null) {
+      resumeIfReady();
       activeTouchId[side] = t.identifier;
       setTarget(side, canvasUI.yToTarget(side, t.clientY));
     }
@@ -227,7 +246,7 @@ els.uiCanvas.addEventListener('touchend', handleTouchEnd);
 els.uiCanvas.addEventListener('touchcancel', handleTouchEnd);
 
 els.uiCanvas.addEventListener('mousedown', (e) => {
-  if (state.phase !== 'flying') return;
+  if (state.phase !== 'flying' && state.phase !== 'ready') return;
   e.preventDefault();
   unlockAudio();
   if (canvasUI.hitRankButton(e.clientX, e.clientY)) {
@@ -235,6 +254,7 @@ els.uiCanvas.addEventListener('mousedown', (e) => {
     return;
   }
   const side = e.clientX < window.innerWidth * 0.5 ? 'left' : 'right';
+  resumeIfReady();
   mouseDownSide[side] = true;
   setTarget(side, canvasUI.yToTarget(side, e.clientY));
 });
@@ -266,8 +286,11 @@ document.addEventListener('contextmenu', preventNonInputSelect);
 document.addEventListener('gesturestart', preventNonInputSelect);
 
 // 桌面端键盘调试支持（W/S 控左翅，↑/↓ 控右翅）
-const keys = {};
 window.addEventListener('keydown', (e) => {
+  if (state.phase === 'ready') {
+    if (e.repeat || !els.modalRank.classList.contains('hidden')) return;
+    if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(e.code)) resumeIfReady();
+  }
   keys[e.code] = true;
 });
 window.addEventListener('keyup', (e) => {
@@ -304,7 +327,7 @@ function drawReplay(now) {
 async function prepareReplay(clip) {
   els.btnReviveNote.disabled = true;
   els.btnReviveNote.textContent = '正在生成视频…';
-  els.reviveDesc.textContent = '发视频笔记，可从安全高度续飞一次。';
+  els.reviveDesc.textContent = '发视频笔记，回到金环前，准备好再飞。';
   const data = await exportHighlight(clip);
   if (clip !== previewClip) return;
   videoData = data;
@@ -341,12 +364,7 @@ async function tryStartNewRun() {
   }
 
   hideAllModals();
-  activeTouchId.left = null;
-  activeTouchId.right = null;
-  mouseDownSide.left = false;
-  mouseDownSide.right = false;
-  toastTimer = 0;
-  toastText = '';
+  clearFlightInput();
   const firstLaunch = state.phase === 'title';
   resetRun(state);
   scene3d.rebuildCourseMeshes(state.course);
@@ -461,8 +479,8 @@ els.btnReviveNote.addEventListener('click', async () => {
   els.btnReviveSkip.disabled = false;
   if (res.ok) {
     hideAllModals();
+    clearFlightInput();
     reviveRun(state);
-    showToast('🪽 续飞成功！稳住双手！', 1.5);
   } else {
     els.btnReviveNote.disabled = false;
     els.btnReviveNote.textContent = '发视频笔记 · 继续飞';

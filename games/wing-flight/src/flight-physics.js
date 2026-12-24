@@ -4,6 +4,8 @@ import { BLOCK_LENGTH, inBuilding, planBlock } from './blocks.js';
 export const MIN_ALTITUDE = 1.6;
 export const MAX_ALTITUDE = 21.5;
 export const REVIVE_MIN_DIST = 25;
+const REVIVE_GUARD = 1.5;
+const REVIVE_APPROACH = 16;
 
 function seededRand(seed) {
   const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
@@ -105,7 +107,7 @@ export function ensureCourseAhead(course, playerZ) {
 
 export function createFlightState() {
   return {
-    phase: 'title', // title | launch | flying | crashed
+    phase: 'title', // title | launch | flying | crashed | ready
     launchProgress: 0,
     x: 0,
     y: 14.2,
@@ -143,18 +145,11 @@ export function createFlightState() {
     rightBoostFlash: 0,
     leftDragFlash: 0,
     rightDragFlash: 0,
-    lastSafeZ: 0,
-    lastSafeX: 0,
-    lastSafeY: 14.2,
     course: createCourse(),
   };
 }
 
-export function resetRun(state) {
-  state.phase = 'flying';
-  state.x = 0;
-  state.y = 14.2;
-  state.z = 0;
+function resetMotion(state) {
   state.vx = 0;
   state.vy = 1.8;
   state.vz = 11.6;
@@ -167,60 +162,53 @@ export function resetRun(state) {
   state.rightAngle = 0;
   state.leftVel = 0;
   state.rightVel = 0;
-  state.elapsed = 0;
-  state.maxDist = 0;
-  state.ringsPassed = 0;
   state.stamina = 100;
   state.emptyStaminaTimer = 0;
   state.diveHoldTimer = 0;
   state.isDiving = false;
   state.boostTimer = 0;
-  state.invulnTimer = 0.6;
   state.windForce = 0;
   state.windLabel = '';
   state.crashReason = '';
   state.crashTimer = 0;
   state.crashSpinX = 0;
   state.crashSpinZ = 0;
-  state.revivedThisRun = false;
   state.leftBoostFlash = 0;
   state.rightBoostFlash = 0;
   state.leftDragFlash = 0;
   state.rightDragFlash = 0;
-  state.lastSafeZ = 0;
-  state.lastSafeX = 0;
-  state.lastSafeY = 14.2;
+}
+
+export function resetRun(state) {
+  resetMotion(state);
+  state.phase = 'flying';
+  state.x = 0;
+  state.y = 14.2;
+  state.z = 0;
+  state.elapsed = 0;
+  state.maxDist = 0;
+  state.ringsPassed = 0;
+  state.invulnTimer = 0.6;
+  state.revivedThisRun = false;
   state.course = createCourse();
 }
 
 export function reviveRun(state) {
-  // 拉回到摔落点前方约 15m 的安全高空平飞起手 + 1.2s 防撞保护
-  const targetZ = Math.max(4, Math.min(state.maxDist - 15, state.z - 15));
-  state.phase = 'flying';
-  state.z = targetZ;
-  state.x = Math.max(-3.5, Math.min(3.5, state.lastSafeX * 0.4));
-  state.y = Math.max(14.5, Math.min(18.5, state.lastSafeY + 1.2));
-  state.vx = 0;
-  state.vy = 1.4;
-  state.vz = 12.2;
-  state.roll = 0;
-  state.rollVel = 0;
-  state.pitch = 0.04;
-  state.leftTarget = 0;
-  state.rightTarget = 0;
-  state.leftAngle = 0;
-  state.rightAngle = 0;
-  state.leftVel = 0;
-  state.rightVel = 0;
-  state.invulnTimer = 1.2;
-  state.stamina = 100;
-  state.emptyStaminaTimer = 0;
-  state.diveHoldTimer = 0;
-  state.isDiving = false;
-  state.boostTimer = 0.45;
-  state.crashReason = '';
-  state.crashTimer = 0;
+  // 以撞击时的里程选最近的环，忽略坠落动画中的漂移。向前看得到环，也不跳过未飞路段。
+  const ring = state.course.rings.reduce((best, candidate) =>
+    Math.abs(candidate.z - state.maxDist) < Math.abs(best.z - state.maxDist) ? candidate : best
+  );
+  resetMotion(state);
+  state.phase = 'ready';
   state.revivedThisRun = true;
+  state.z = Math.min(state.maxDist, ring.z - REVIVE_APPROACH);
+  state.x = ring.x;
+  // 预留平展双翅滑向环心时的自然下落量。
+  state.y = ring.y + 1.4 + (ring.z - state.z - REVIVE_APPROACH) * 0.24;
+  state.course.block = planBlock(Math.floor(state.z / BLOCK_LENGTH));
+  state.invulnTimer = REVIVE_GUARD;
+  ring.replay = ring.passed;
+  ring.passed = false;
 }
 
 export function getObstaclePos(obs, t) {
@@ -246,6 +234,7 @@ export function stepFlight(state, dt, events) {
 
   state.elapsed += dt;
   if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+  const stabilizing = state.revivedThisRun && state.invulnTimer > 0;
   if (state.boostTimer > 0) state.boostTimer = Math.max(0, state.boostTimer - dt);
   if (state.leftBoostFlash > 0) state.leftBoostFlash = Math.max(0, state.leftBoostFlash - dt);
   if (state.rightBoostFlash > 0) state.rightBoostFlash = Math.max(0, state.rightBoostFlash - dt);
@@ -272,7 +261,7 @@ export function stepFlight(state, dt, events) {
   const bothTop = state.leftAngle > 0.78 && state.rightAngle > 0.78 && Math.abs(state.leftVel) < 0.8 && Math.abs(state.rightVel) < 0.8;
   const bothBot = state.leftAngle < -0.78 && state.rightAngle < -0.78 && Math.abs(state.leftVel) < 0.8 && Math.abs(state.rightVel) < 0.8;
   // 必须持续在顶点或底点停住 >= 0.22s 才进入收翅俯冲，正常上下扇翅经过顶点绝不误触抖动
-  if (bothTop || bothBot) {
+  if (!stabilizing && (bothTop || bothBot)) {
     state.diveHoldTimer += dt;
   } else {
     state.diveHoldTimer = 0;
@@ -323,14 +312,16 @@ export function stepFlight(state, dt, events) {
   const liftDiff = leftLift - rightLift;
   const poseDiff = state.leftAngle - state.rightAngle;
   const rollTorque = liftDiff * 0.19 + poseDiff * 1.45;
-  state.rollVel += rollTorque * dt;
+  // 重新落指时两手常有先后。逐渐交还转向，避免保护期内积累过大的滚转速度。
+  const control = stabilizing ? 1 - state.invulnTimer / REVIVE_GUARD : 1;
+  state.rollVel += rollTorque * control * control * dt;
   state.rollVel *= Math.pow(0.18, dt);
   state.roll += state.rollVel * dt;
 
   // 4. 滑翔缓降 vs 普通下落 vs 收翅快速俯冲
   const isGliding = !state.isDiving && Math.abs(state.leftAngle) < 0.35 && Math.abs(state.rightAngle) < 0.35 &&
     leftDown < 0.5 && rightDown < 0.5;
-  const gravity = state.isDiving ? 15.5 : (isGliding ? 4.2 : 6.8);
+  const gravity = state.isDiving ? 15.5 : (isGliding || stabilizing ? 4.2 : 6.8);
 
   const cosRoll = Math.max(-0.2, Math.cos(state.roll));
   const netLift = (leftLift + rightLift) * 0.85 * Math.max(0.22, cosRoll) - (leftPenalty + rightPenalty) * 0.65;
@@ -351,7 +342,7 @@ export function stepFlight(state, dt, events) {
   // 6. 滚转拐弯 + 可视化楼宇横风
   state.windForce = 0;
   state.windLabel = '';
-  for (let i = 0; i < state.course.winds.length; i++) {
+  for (let i = 0; !stabilizing && i < state.course.winds.length; i++) {
     const w = state.course.winds[i];
     if (state.z >= w.zStart && state.z <= w.zEnd) {
       state.windForce = w.force;
@@ -384,13 +375,6 @@ export function stepFlight(state, dt, events) {
     events.onCourseExtended();
   }
 
-  // 记录安全点（每过 12m 且姿态较稳时更新）
-  if (Math.abs(state.roll) < 0.7 && state.y > 7 && state.z > state.lastSafeZ + 10) {
-    state.lastSafeZ = state.z;
-    state.lastSafeX = state.x;
-    state.lastSafeY = state.y;
-  }
-
   // 8. 判定加速环
   for (let i = 0; i < state.course.rings.length; i++) {
     const ring = state.course.rings[i];
@@ -401,14 +385,11 @@ export function stepFlight(state, dt, events) {
       const distSq = dx * dx + dy * dy;
       if (distSq <= (ring.r + 0.55) * (ring.r + 0.55)) {
         ring.passed = true;
-        state.ringsPassed += 1;
+        if (!ring.replay) state.ringsPassed += 1;
         state.stamina = 100; // 钻环瞬间满血续命！
         state.boostTimer = 0.78;
         state.vy = Math.max(state.vy, 3.6);
         state.vz = Math.min(24, state.vz + 4.8);
-        state.lastSafeZ = ring.z;
-        state.lastSafeX = ring.x;
-        state.lastSafeY = ring.y;
         if (events.onRing) events.onRing(ring);
       }
     }
