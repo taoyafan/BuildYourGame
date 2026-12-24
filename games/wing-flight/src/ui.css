@@ -1,6 +1,7 @@
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -226,6 +227,7 @@ html, body {
   font-weight: 800;
   color: rgba(255, 255, 255, 0.95);
   text-shadow: 0 1px 3px rgba(18, 42, 78, 0.45);
+  pointer-events: none;
 }
 
 .track-label-top {

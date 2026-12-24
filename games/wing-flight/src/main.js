@@ -191,7 +191,24 @@ function bindControlZone(zone, side) {
   };
   zone.addEventListener('pointerup', endHandler);
   zone.addEventListener('pointercancel', endHandler);
+  // 封死 iOS WKWebView 长按放大镜/文字选中与双指滚动
+  zone.addEventListener('touchstart', (e) => {
+    if (state.phase === 'flying') e.preventDefault();
+  }, { passive: false });
+  zone.addEventListener('touchmove', (e) => {
+    if (state.phase === 'flying') e.preventDefault();
+  }, { passive: false });
 }
+
+// 全局禁止非输入框的 iOS 长按选中、上下文菜单与双指缩放
+function preventNonInputSelect(e) {
+  const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  e.preventDefault();
+}
+document.addEventListener('selectstart', preventNonInputSelect);
+document.addEventListener('contextmenu', preventNonInputSelect);
+document.addEventListener('gesturestart', preventNonInputSelect);
 
 bindControlZone(els.zoneLeft, 'left');
 bindControlZone(els.zoneRight, 'right');
