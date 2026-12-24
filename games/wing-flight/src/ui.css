@@ -126,14 +126,47 @@ html, body {
   line-height: 1;
 }
 
-.progress-meta {
-  margin-top: 4px;
+.stamina-row {
+  margin-top: 6px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: #465872;
+}
+
+.stamina-ico {
+  font-size: 13px;
+  margin-right: 5px;
+  line-height: 1;
+}
+
+.stamina-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #dce9f5;
+  overflow: hidden;
+  margin-right: 6px;
+}
+
+.stamina-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: #2ed573;
+  transition: width 0.06s linear;
+}
+
+.stamina-fill.mid {
+  background: #ffa502;
+}
+
+.stamina-fill.low {
+  background: #ff2e4c;
+  animation: pulseLow 0.35s ease-in-out infinite alternate;
+}
+
+@keyframes pulseLow {
+  from { opacity: 1; }
+  to { opacity: 0.4; }
 }
 
 .wind-badge {

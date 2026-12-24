@@ -40,7 +40,7 @@ const els = {
   hud: $('hud'),
   hudTime: $('hud-time'),
   hudRemain: $('hud-remain'),
-  hudDistNow: $('hud-dist-now'),
+  staminaFill: $('stamina-fill'),
   hudWind: $('hud-wind'),
   hudToast: $('hud-toast'),
   progressFill: $('progress-fill'),
@@ -543,7 +543,7 @@ const physicsEvents = {
     playRingBoost();
     vibrate('medium');
     scene3d.spawnFeathers(state.x, state.y, state.z, 10, 5.2);
-    showToast('⚡ 加速环！冲呀！', 1.0);
+    showToast('⚡ 体力回满 · 加速冲刺！', 1.0);
   },
   onCrash(reason) {
     onRunCrashed(reason);
@@ -578,9 +578,13 @@ function syncHudAndKnobs(dt) {
     const pct = Math.max(0, Math.min(100, (state.z / COURSE_LENGTH) * 100));
     els.hudTime.textContent = formatTimer(state.elapsed);
     els.hudRemain.textContent = remain + 'm';
-    els.hudDistNow.textContent = dist + 'm';
     els.progressFill.style.width = pct + '%';
     els.progressMarker.style.left = pct + '%';
+
+    const stam = Math.max(0, Math.min(100, state.stamina));
+    els.staminaFill.style.width = stam + '%';
+    els.staminaFill.classList.toggle('mid', stam > 25 && stam <= 55);
+    els.staminaFill.classList.toggle('low', stam <= 25);
 
     if (state.windLabel) {
       els.hudWind.textContent = state.windLabel;

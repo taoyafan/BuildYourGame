@@ -3,7 +3,7 @@
 export const COURSE_LENGTH = 300;
 export const CANYON_HALF_WIDTH = 9.4;
 export const MIN_ALTITUDE = 1.6;
-export const MAX_ALTITUDE = 29;
+export const MAX_ALTITUDE = 21.5;
 export const REVIVE_MIN_DIST = 30;
 
 export function createCourse() {
@@ -62,6 +62,7 @@ export function createFlightState() {
     elapsed: 0,
     maxDist: 0,
     ringsPassed: 0,
+    stamina: 100, // 翅膀体力 0~100：扇翅消耗体力，钻进金色加速环瞬间回满
     boostTimer: 0,
     invulnTimer: 0,
     windForce: 0,
@@ -102,6 +103,7 @@ export function resetRun(state) {
   state.elapsed = 0;
   state.maxDist = 0;
   state.ringsPassed = 0;
+  state.stamina = 100;
   state.boostTimer = 0;
   state.invulnTimer = 0.6;
   state.windForce = 0;
@@ -141,6 +143,7 @@ export function reviveRun(state) {
   state.leftVel = 0;
   state.rightVel = 0;
   state.invulnTimer = 1.2;
+  state.stamina = 100;
   state.boostTimer = 0.45;
   state.crashReason = '';
   state.crashTimer = 0;
@@ -187,14 +190,18 @@ export function stepFlight(state, dt, events) {
   state.leftVel = (state.leftAngle - prevL) * invDt;
   state.rightVel = (state.rightAngle - prevR) * invDt;
 
-  // 2. 慢抬快压气动不对称：下压(vel<0)产生明显向上的爬升冲量+前推；仅疯狂过猛上抬(vel>3.8)才扣轻微阻力
+  // 2. 体力消耗与慢抬快压气动不对称：扇翅消耗体力，不钻环约 50m 力竭坠机
   const leftDown = Math.max(0, -state.leftVel);
   const rightDown = Math.max(0, -state.rightVel);
   const leftUpExcess = Math.max(0, state.leftVel - 3.8);
   const rightUpExcess = Math.max(0, state.rightVel - 3.8);
 
-  const leftLift = Math.min(14.5, leftDown * 3.45);
-  const rightLift = Math.min(14.5, rightDown * 3.45);
+  const staminaDrain = (11.5 + (leftDown + rightDown) * 2.15) * dt;
+  state.stamina = Math.max(0, state.stamina - staminaDrain);
+  const powerScale = state.stamina > 0 ? (state.stamina < 15 ? 0.45 + (state.stamina / 15) * 0.55 : 1) : 0.08;
+
+  const leftLift = Math.min(14.5, leftDown * 3.45) * powerScale;
+  const rightLift = Math.min(14.5, rightDown * 3.45) * powerScale;
   const leftPenalty = Math.min(3.5, leftUpExcess * 0.48);
   const rightPenalty = Math.min(3.5, rightUpExcess * 0.48);
 
@@ -237,12 +244,12 @@ export function stepFlight(state, dt, events) {
   state.vy *= Math.pow(0.42, dt);
   state.vy = Math.max(-12, Math.min(14, state.vy));
 
-  // 5. 前进速度：同步拍翅加速，平时维持基础滑翔前飞
+  // 5. 前进速度：有体力时同步拍翅加速，力竭后速度衰减
   const syncFactor = 1 - Math.min(1, Math.abs(leftDown - rightDown) / 4.5);
-  const flapThrust = (leftDown + rightDown) * 0.42 * (0.45 + 0.55 * syncFactor);
-  const targetCruise = state.boostTimer > 0 ? 22.5 : 10.6;
+  const flapThrust = (leftDown + rightDown) * 0.42 * (0.45 + 0.55 * syncFactor) * powerScale;
+  const targetCruise = state.boostTimer > 0 ? 22.5 : (state.stamina > 0 ? 10.6 : 6.5);
   state.vz += (flapThrust + (targetCruise - state.vz) * 1.45) * dt;
-  state.vz = Math.max(7.5, Math.min(25, state.vz));
+  state.vz = Math.max(5.5, Math.min(25, state.vz));
 
   // 6. 滚转拐弯 + 可视化楼宇横风
   state.windForce = 0;
@@ -293,7 +300,8 @@ export function stepFlight(state, dt, events) {
       if (distSq <= (ring.r + 0.55) * (ring.r + 0.55)) {
         ring.passed = true;
         state.ringsPassed += 1;
-        state.boostTimer = 0.75;
+        state.stamina = 100; // 钻环瞬间满血续命！
+        state.boostTimer = 0.78;
         state.vy = Math.max(state.vy, 3.6);
         state.vz = Math.min(24, state.vz + 4.8);
         state.lastSafeZ = ring.z;
@@ -320,7 +328,10 @@ export function stepFlight(state, dt, events) {
       return;
     }
     if (state.y <= MIN_ALTITUDE) {
-      triggerCrash(state, '一头栽进写字楼楼下花坛！', events);
+      const msg = state.stamina <= 0
+        ? '没力气了！漏掉加速环体力耗尽坠机！'
+        : '一头栽进写字楼楼下花坛！';
+      triggerCrash(state, msg, events);
       return;
     }
     if (Math.abs(state.x) >= CANYON_HALF_WIDTH) {
