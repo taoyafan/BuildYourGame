@@ -29,7 +29,7 @@ import {
 } from './xhs-bridge.js';
 
 const STATS_KEY = 'wing-flight.stats.v1';
-const ENABLE_FOLLOW_GATE = false; // 试玩调手感期关闭关注门禁，正式送审前改为 true
+const ENABLE_FOLLOW_GATE = true; // 2 局后开启关注作者门禁（关注后退出重进自动解锁）
 const INTRO_POLL = 'fly-to-work';
 const $ = (id) => document.getElementById(id);
 
@@ -589,11 +589,13 @@ async function openIntroComment(answer) {
   openingComment = false;
   if (res.preview) {
     els.voteHint.textContent = '浏览器预览 · 评论草稿 “' + answer + '”';
+    els.voteHint.classList.remove('hidden');
     els.btnVoteClose.classList.remove('hidden');
   } else if (res.ok) {
     closeIntroVote();
   } else {
     els.voteHint.textContent = '评论区未打开，请重试或关闭投票';
+    els.voteHint.classList.remove('hidden');
     els.btnVoteClose.classList.remove('hidden');
   }
 }
@@ -618,7 +620,7 @@ els.voteForm.addEventListener('submit', (e) => {
 const QUICK_CHIPS = [
   (dist) => '《我要飞着下班》飞了' + dist + 'm又坠机了！左右手完全不听使唤，有没有大佬教教怎么稳住😭',
   (dist) => '刚飞出' + dist + 'm差半个翅膀漏环，血压上来了再来一把🫠',
-  (_dist, best) => '《我要飞着下班》真挺魔性上头的，已经飞到' + best + 'm了，给熬夜打工人作者点个赞👍',
+  (_dist, best) => '本来只想摸鱼玩一局，结果飞到' + best + 'm根本停不下来，这游戏有点东西👍',
 ];
 
 els.quickCommentChips.addEventListener('click', async (e) => {
@@ -652,7 +654,7 @@ els.btnRecordNote.addEventListener('click', async () => {
     posterDataUrl: lastRecordPosterDataUrl,
     title: lastRecordBadgeText.replace(/[🏆🔥]/g, '').trim() + ' 飞出' + dist + '米！',
     content: '《我要飞着下班》' + lastRecordBadgeText + ' 一口气飞出 ' + dist +
-      'm、连钻 ' + state.ringsPassed + ' 个续命环！左手控左翅右手控右翅，谁来破我纪录？ #我要飞着下班 #小红书小游戏',
+      'm、连钻 ' + state.ringsPassed + ' 个金环！左手控左翅右手控右翅，谁来破我纪录？ #我要飞着下班 #小红书小游戏',
   });
   if (res.preview) {
     showToast('浏览器预览：已生成荣耀战绩笔记', 1.8);

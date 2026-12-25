@@ -58,7 +58,7 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
 
   g.fillStyle = 'rgba(255,255,255,0.92)';
   g.font = 'bold 19px sans-serif';
-  g.fillText(reason || '左手控左翅右手控右翅，你能飞多远？', pw * 0.5, ph - 48);
+  g.fillText(reason || '打开小工具免费畅玩 · 看你能飞多远', pw * 0.5, ph - 48);
 
   try {
     return off.toDataURL('image/jpeg', 0.86);
@@ -147,7 +147,7 @@ export function captureRecordPoster(webglCanvas, { dist, rings, badgeTitle, hero
 
   g.fillStyle = 'rgba(255,255,255,0.92)';
   g.font = 'bold 24px sans-serif';
-  g.fillText('小红书搜小工具 · 我要飞着下班', pw * 0.5, ph - 72);
+  g.fillText('打开小工具免费畅玩', pw * 0.5, ph - 72);
 
   try {
     return off.toDataURL('image/jpeg', 0.9);
