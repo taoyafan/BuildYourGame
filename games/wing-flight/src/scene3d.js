@@ -90,6 +90,56 @@ export function createScene3D(canvas) {
   const windGeo = new THREE.BoxGeometry(3.6, 0.085, 0.085);
   const windMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.76 });
 
+  // 穿环炫酷爆发特效池：扩圈能量冲击波 + 18 颗四射金星
+  const shockGeo = new THREE.TorusGeometry(1, 0.06, 8, 32);
+  const shockWaves = [];
+  for (let i = 0; i < 4; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffe46b, transparent: true, opacity: 0 });
+    const m = new THREE.Mesh(shockGeo, mat);
+    m.visible = false;
+    scene.add(m);
+    shockWaves.push({ mesh: m, mat, life: 0, maxLife: 0.45, baseR: 3 });
+  }
+  let shockCursor = 0;
+
+  const burstStars = [];
+  const burstPalette = [0xffd32a, 0x60ffd6, 0xff6b81, 0xffffff];
+  for (let i = 0; i < 36; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: burstPalette[i % burstPalette.length] });
+    const m = new THREE.Mesh(star, mat);
+    m.visible = false;
+    scene.add(m);
+    burstStars.push({ mesh: m, life: 0, vx: 0, vy: 0, vz: 0, rz: 0 });
+  }
+  let starCursor = 0;
+
+  function triggerRingBurst(x, y, z, r, isHard) {
+    const sw = shockWaves[shockCursor];
+    shockCursor = (shockCursor + 1) % shockWaves.length;
+    sw.mesh.position.set(-x, y, z);
+    sw.mesh.scale.setScalar(r);
+    sw.baseR = r;
+    sw.mat.color.setHex(isHard ? 0xff5e78 : 0xffe46b);
+    sw.mat.opacity = 0.95;
+    sw.life = sw.maxLife;
+    sw.mesh.visible = true;
+
+    for (let i = 0; i < 18; i++) {
+      const b = burstStars[starCursor];
+      starCursor = (starCursor + 1) % burstStars.length;
+      const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.25;
+      const spd = 5.5 + Math.random() * 6.5;
+      b.mesh.position.set(-x + Math.cos(ang) * r * 0.6, y + Math.sin(ang) * r * 0.6, z);
+      b.mesh.scale.setScalar(1.4 + Math.random() * 1.1);
+      b.vx = Math.cos(ang) * spd;
+      b.vy = Math.sin(ang) * spd;
+      b.vz = 4 + Math.random() * 6;
+      b.rz = (Math.random() - 0.5) * 14;
+      b.life = 0.55 + Math.random() * 0.3;
+      b.mesh.visible = true;
+    }
+  }
+
   let activeCourse;
   function rebuildCourseMeshes(course) {
     // 金环和横风池只扩充到同屏上限。重开、回退时按当前赛道重绑。
@@ -191,6 +241,34 @@ export function createScene3D(canvas) {
       if (wl.mesh.position.x < -9) wl.mesh.position.x = 9;
     }
 
+    // 穿环冲击波与四射金星粒子更新
+    for (let i = 0; i < shockWaves.length; i++) {
+      const sw = shockWaves[i];
+      if (sw.life <= 0) continue;
+      sw.life -= dt;
+      if (sw.life <= 0) {
+        sw.mesh.visible = false;
+        continue;
+      }
+      const p = 1 - sw.life / sw.maxLife;
+      sw.mesh.scale.setScalar(sw.baseR * (1 + p * 1.7));
+      sw.mat.opacity = (1 - p) * 0.92;
+    }
+    for (let i = 0; i < burstStars.length; i++) {
+      const b = burstStars[i];
+      if (b.life <= 0) continue;
+      b.life -= dt;
+      if (b.life <= 0) {
+        b.mesh.visible = false;
+        continue;
+      }
+      b.mesh.position.x += b.vx * dt;
+      b.mesh.position.y += b.vy * dt;
+      b.mesh.position.z += b.vz * dt;
+      b.mesh.rotation.z += b.rz * dt;
+      b.mesh.scale.multiplyScalar(0.95);
+    }
+
     // 羽毛粒子更新
     for (let i = 0; i < feathersPool.length; i++) {
       const f = feathersPool[i];
@@ -226,5 +304,5 @@ export function createScene3D(canvas) {
     renderer.render(scene, camera);
   }
 
-  return { rebuildCourseMeshes, updateVisuals, spawnFeathers, triggerShake, resize };
+  return { rebuildCourseMeshes, updateVisuals, spawnFeathers, triggerRingBurst, triggerShake, resize };
 }

@@ -22,9 +22,9 @@ export function createCourse(skipTutorial) {
     skipTutorial: skip,
     runSeed: Math.random() * 1000 + 1,
     nextRingIndex: 0,
-    nextRingZ: skip ? 32 : 26,
+    nextRingZ: skip ? 44 : 26,
     lastRingX: 0,
-    lastRingY: skip ? 14.2 : 6.5,
+    lastRingY: 14.2,
     nextObsIndex: 0,
     nextWindIndex: 0,
     generatedUntilZ: 0,
@@ -34,50 +34,41 @@ export function createCourse(skipTutorial) {
 }
 
 export function ensureCourseAhead(course, playerZ) {
-  const horizon = playerZ + 260;
+  const horizon = playerZ + 320;
   let added = false;
 
   while (course.nextRingZ < horizon) {
     const idx = course.nextRingIndex++;
     const z = course.nextRingZ;
     let rx = 0;
-    let ry = 14.2;
+    let ry = 14.0;
     let radius = 3.2;
-    let stepZ = 46;
+    let stepZ = 64;
     let tutorial = '';
     let kind = 'normal';
     let waveNum = 0;
 
     if (!course.skipTutorial && idx === 0) {
       rx = 0;
-      ry = 6.5;
+      ry = 7.2;
       radius = 3.6;
-      stepZ = 48;
+      stepZ = 66;
       tutorial = 'dive';
     } else if (!course.skipTutorial && idx === 1) {
       rx = 0;
-      ry = 16.8;
-      radius = 3.5;
-      stepZ = 48;
+      ry = 14.5;
+      radius = 3.6;
+      stepZ = 66;
       tutorial = 'climb';
     } else if (!course.skipTutorial && idx === 2) {
+      // 教学环 3：x=3.8 确保不右转必漏环，且离右墙留出 4.6m 回正空间
       rx = 3.8;
-      ry = 16.4;
-      radius = 3.6;
-      stepZ = 50;
+      ry = 14.0;
+      radius = 3.4;
+      stepZ = 68;
       tutorial = 'right';
-    } else if (!course.skipTutorial && idx === 3) {
-      rx = 4.2;
-      ry = 15.6;
-      radius = 3.3;
-      stepZ = 46;
-    } else if (course.skipTutorial && idx === 0) {
-      rx = 0;
-      ry = 14.2;
-      radius = 3.1;
-      stepZ = 44;
     } else {
-      const baseOffset = course.skipTutorial ? 1 : 4;
+      const baseOffset = course.skipTutorial ? 0 : 3;
       const challengeIdx = idx - baseOffset;
       const wave = Math.floor(challengeIdx / 4);
       const posInWave = challengeIdx % 4;
@@ -85,53 +76,56 @@ export function ensureCourseAhead(course, playerZ) {
       const isHard = posInWave === 2;
       const isRelief = posInWave === 3;
       waveNum = wave + 1;
-      stepZ = Math.round(46 + Math.min(10, wave * 2.5));
 
       const r1 = seededRand(course.runSeed + idx * 13.7);
       const r2 = seededRand(course.runSeed + idx * 29.3);
       const r3 = seededRand(course.runSeed + idx * 47.1);
 
-      if (isHard) {
+      if (!course.skipTutorial && challengeIdx === 0) {
+        // 紧跟教学环 3 的首个正式环：强制往中路收回，引导玩家向左回正防撞右墙
+        stepZ = 68;
+        radius = 3.0;
+        rx = 0.4 + (r1 - 0.5) * 2.0;
+        ry = 13.6 + (r2 - 0.5) * 1.6;
+      } else if (isHard) {
         kind = 'hard';
-        radius = Math.max(1.85, 2.35 - tier * 0.5);
-        const dir = r1 < 0.68
-          ? (course.lastRingX >= 0 ? -1 : 1)
-          : (course.lastRingX >= 0 ? 1 : -1);
-        const targetAbs = Math.min(5.9, radius + 1.3 + r2 * (1.2 + tier * 1.1));
-        rx = dir * targetAbs;
-        ry = r3 < 0.5
-          ? Math.max(9.0, course.lastRingY - (2.8 + tier * 1.1))
-          : Math.min(17.8, course.lastRingY + (2.6 + tier * 1.0));
+        stepZ = Math.round(56 - tier * 2);
+        radius = Math.max(2.05, 2.55 - tier * 0.45);
+        const dir = r1 < 0.5 ? 1 : -1;
+        let dx = dir * (3.4 + r2 * (1.0 + tier * 0.5));
+        if (Math.abs(course.lastRingX + dx) > 4.8) dx = -dx;
+        rx = Math.max(-4.8, Math.min(4.8, course.lastRingX + dx));
+        const dy = (r3 < 0.5 ? -1 : 1) * (2.2 + r2 * (1.0 + tier * 0.5));
+        ry = Math.max(9.0, Math.min(17.2, course.lastRingY + dy));
       } else if (isRelief) {
         kind = 'relief';
-        radius = Math.max(2.6, 3.05 - tier * 0.35);
-        rx = (r1 - 0.5) * 4.4;
-        ry = 13.0 + (r2 - 0.5) * 3.0;
+        stepZ = 72;
+        radius = Math.max(2.85, 3.25 - tier * 0.3);
+        const dx = (r1 - 0.5) * 4.6;
+        rx = Math.max(-4.2, Math.min(4.2, course.lastRingX + dx));
+        const dy = (r2 - 0.5) * 3.0;
+        ry = Math.max(10.5, Math.min(16.2, course.lastRingY + dy));
       } else {
-        radius = Math.max(2.1, 2.8 - tier * 0.65);
-        const pattern = r1 < 0.3 ? 'same' : (r1 < 0.72 ? 'cross' : 'center');
-        if (pattern === 'center') {
-          rx = (r2 - 0.5) * 1.8;
-        } else if (pattern === 'same') {
-          const sign = course.lastRingX === 0 ? (r2 < 0.5 ? 1 : -1) : (course.lastRingX > 0 ? 1 : -1);
-          rx = sign * Math.min(5.4, Math.max(2.4, Math.abs(course.lastRingX) + (r2 - 0.35) * 2.4));
-        } else {
-          const sign = course.lastRingX >= 0 ? -1 : 1;
-          rx = sign * Math.min(5.5, radius + 0.6 + r2 * (1.4 + tier * 1.0));
-        }
-        const dy = (r3 - 0.5) * (4.2 + tier * 2.2);
-        ry = Math.max(9.6, Math.min(17.6, course.lastRingY + dy));
+        stepZ = Math.round(68 - tier * 4);
+        radius = Math.max(2.35, 3.0 - tier * 0.55);
+        const maxDx = challengeIdx === 0 ? 2.8 : (3.4 + tier * 0.8);
+        let dx = (r1 - 0.5) * 2 * maxDx;
+        if (Math.abs(dx) < 1.2) dx = (r2 < 0.5 ? 1 : -1) * (1.5 + r3 * 1.4);
+        if (Math.abs(course.lastRingX + dx) > 4.6) dx = -dx;
+        rx = Math.max(-4.6, Math.min(4.6, course.lastRingX + dx));
+        const dy = (r3 - 0.5) * (3.6 + tier * 1.4);
+        ry = Math.max(9.8, Math.min(16.8, course.lastRingY + dy));
       }
 
-      if (isHard || (wave >= 2 && posInWave === 1)) {
+      if (isHard) {
         const wIdx = course.nextWindIndex++;
         const dir = r2 < 0.5 ? 1 : -1;
-        const strength = (isHard ? 3.2 : 2.2) + Math.min(2.0, wave * 0.45);
+        const strength = (2.6 + Math.min(1.6, wave * 0.4)) * dir;
         course.winds.push({
           id: wIdx,
-          zStart: z - 18,
-          zEnd: z + 12,
-          force: strength * dir,
+          zStart: z - 20,
+          zEnd: z + 10,
+          force: strength,
           label: dir > 0 ? '💨 强右侧风' : '💨 强左侧风',
         });
       }
@@ -373,19 +367,18 @@ export function stepFlight(state, dt, events) {
 
   const cosRoll = Math.max(-0.2, Math.cos(state.roll));
   const netLift = (leftLift + rightLift) * 0.86 * Math.max(0.22, cosRoll) - (leftPenalty + rightPenalty) * 0.65;
-  const boostLift = state.boostTimer > 0 ? 4.8 : 0;
 
-  state.vy += (netLift + boostLift - gravity) * dt;
-  // 俯冲时减少垂直阻力，快速扎下去；正常飞行保留一拍一窜的跃升惯性
+  // 取消穿环强制抬升，垂直高度完全由玩家掌控
+  state.vy += (netLift - gravity) * dt;
   state.vy *= Math.pow(state.isDiving ? 0.72 : 0.5, dt);
   state.vy = Math.max(-18, Math.min(14, state.vy));
 
-  // 5. 前进速度：同步拍翅或收翅俯冲小幅提速
+  // 5. 前进速度：取消穿环物理暴冲（boostTimer 仅用于驱动炫酷 FOV 呼吸特效），保持舒适稳定的节奏
   const syncFactor = 1 - Math.min(1, Math.abs(leftDown - rightDown) / 4.5);
-  const flapThrust = (leftDown + rightDown) * 0.42 * (0.45 + 0.55 * syncFactor);
-  const targetCruise = state.boostTimer > 0 ? 22.5 : (state.isDiving ? 15.2 : 10.8);
-  state.vz += (flapThrust + (targetCruise - state.vz) * 1.6) * dt;
-  state.vz = Math.max(7.5, Math.min(26, state.vz));
+  const flapThrust = (leftDown + rightDown) * 0.32 * (0.45 + 0.55 * syncFactor);
+  const targetCruise = state.isDiving ? 14.5 : 11.4;
+  state.vz += (flapThrust + (targetCruise - state.vz) * 1.8) * dt;
+  state.vz = Math.max(8.0, Math.min(16.5, state.vz));
 
   // 6. 滚转拐弯 + 可视化楼宇横风
   state.windForce = 0;
@@ -435,9 +428,8 @@ export function stepFlight(state, dt, events) {
         ring.passed = true;
         if (!ring.replay) state.ringsPassed += 1;
         ring.replay = false;
-        state.boostTimer = 0.78;
-        state.vy = Math.max(state.vy, 3.2);
-        state.vz = Math.min(24, state.vz + 4.4);
+        // 仅触发 0.35s 视觉呼吸脉冲，不强行抬升或暴冲抢玩家控制权
+        state.boostTimer = 0.35;
         if (events.onRing) events.onRing(ring);
         continue;
       }

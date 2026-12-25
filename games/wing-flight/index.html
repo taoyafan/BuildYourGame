@@ -100,6 +100,26 @@
           <button id="btn-retry" class="btn btn-primary btn-lg" type="button">🔄 1 秒重开 · 再飞一次</button>
           <button id="btn-rank-result" class="btn btn-ghost" type="button">🏆 排行榜</button>
         </div>
+
+        <div class="quick-comment-bar">
+          <span class="quick-comment-label">💬 顺手去评论区吐槽：</span>
+          <div id="quick-comment-chips" class="quick-chip-row">
+            <button class="quick-chip" type="button" data-chip="0">😤 手不听使唤</button>
+            <button class="quick-chip" type="button" data-chip="1">🫠 差半个翅膀</button>
+            <button class="quick-chip" type="button" data-chip="2">👍 魔性上头</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 累计游玩 90 秒 / 5 局后一次性委婉求赞弹窗 -->
+    <section id="modal-like" class="overlay hidden">
+      <div class="card modal-card">
+        <div class="modal-emoji">🥺❤️</div>
+        <h2 class="modal-title">玩了这么久，看来你也想飞着下班</h2>
+        <p class="modal-desc">下班熬夜肝出来的独立小游戏，无广告纯免费～如果逗乐你了，顺手回主帖点个小红心❤️或去评论区夸一句，就能帮作者推给更多人看到！</p>
+        <button id="btn-like-go" class="btn btn-primary btn-lg" type="button">❤️ 去主帖点个赞 / 夸一句</button>
+        <button id="btn-like-skip" class="btn btn-link" type="button">下次一定，继续飞</button>
       </div>
     </section>
 

@@ -952,6 +952,50 @@ html, body {
   margin-right: 8px;
 }
 
+/* 结算页轻吐槽快捷评论胶囊（位于 1 秒重开下方，不抢主按钮） */
+.quick-comment-bar {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #dde7f2;
+  text-align: left;
+}
+
+.quick-comment-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b7d96;
+  margin-bottom: 7px;
+}
+
+.quick-chip-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.quick-chip {
+  flex: 1;
+  border: 1.5px solid #d9e6f5;
+  background: #f6faff;
+  color: #254066;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 7px 4px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.quick-chip + .quick-chip {
+  margin-left: 6px;
+}
+
+.quick-chip:active {
+  background: #e6f2ff;
+  border-color: #1e90ff;
+}
+
 /* 首次开场投票 */
 #modal-intro-vote {
   background: rgba(22, 30, 69, 0.48);

@@ -66,6 +66,10 @@ const els = {
   statRings: $('stat-rings'),
   statBest: $('stat-best'),
   btnRetry: $('btn-retry'),
+  quickCommentChips: $('quick-comment-chips'),
+  modalLike: $('modal-like'),
+  btnLikeGo: $('btn-like-go'),
+  btnLikeSkip: $('btn-like-skip'),
   modalRecord: $('modal-record'),
   recordBadge: $('record-badge'),
   recordHeadline: $('record-headline'),
@@ -94,6 +98,7 @@ const profile = {
   totalFlightSec: 0,
   followUnlocked: false,
   seenPoll: '',
+  likePromptShown: false,
   tutPass: { dive: 0, climb: 0, right: 0 },
 };
 
@@ -155,6 +160,7 @@ async function loadProfile() {
         profile.totalFlightSec = Number(parsed.totalFlightSec) || 0;
         profile.followUnlocked = !!parsed.followUnlocked;
         profile.seenPoll = parsed.seenPoll || '';
+        profile.likePromptShown = !!parsed.likePromptShown;
         if (parsed.tutPass && typeof parsed.tutPass === 'object') {
           profile.tutPass.dive = Number(parsed.tutPass.dive) || 0;
           profile.tutPass.climb = Number(parsed.tutPass.climb) || 0;
@@ -358,6 +364,7 @@ function hideAllModals() {
   els.modalRevive.classList.add('hidden');
   els.modalIntroVote.classList.add('hidden');
   els.modalResult.classList.add('hidden');
+  els.modalLike.classList.add('hidden');
   els.modalRecord.classList.add('hidden');
   els.modalRank.classList.add('hidden');
   clearVideoPreview();
@@ -454,7 +461,15 @@ function showResultOrRecord(summary) {
     return;
   }
 
-  // 普通翻车局 -> 极简清爽结算，顺着玩家 1 秒重开心流
+  // 累计飞行满 90 秒或玩满 5 局后，在普通结算时弹出一次性委婉求赞卡片
+  if (!profile.likePromptShown && (profile.totalFlightSec >= 90 || profile.runs >= 5)) {
+    profile.likePromptShown = true;
+    saveProfile();
+    els.modalLike.classList.remove('hidden');
+    return;
+  }
+
+  // 普通翻车局 -> 极简清爽结算 + 底部轻量 3 吐槽胶囊
   els.resultBadge.textContent = '💥 坠机了';
   els.resultBadge.classList.remove('win');
   els.resultHeadline.textContent = '本局飞出 ' + dist + 'm';
@@ -597,6 +612,37 @@ els.voteForm.addEventListener('submit', (e) => {
   openIntroComment(els.voteAnswer.value.trim());
 });
 
+// 结算页 3 个轻吐槽快捷评论胶囊
+const QUICK_CHIPS = [
+  (dist) => '《我要飞着下班》飞了' + dist + 'm又坠机了！左右手完全不听使唤，有没有大佬教教怎么稳住😭',
+  (dist) => '刚飞出' + dist + 'm差半个翅膀漏环，血压上来了再来一把🫠',
+  (_dist, best) => '《我要飞着下班》真挺魔性上头的，已经飞到' + best + 'm了，给熬夜打工人作者点个赞👍',
+];
+
+els.quickCommentChips.addEventListener('click', async (e) => {
+  const chip = e.target.closest('.quick-chip');
+  if (!chip) return;
+  const idx = Number(chip.getAttribute('data-chip'));
+  const fn = QUICK_CHIPS[idx];
+  if (!fn) return;
+  const content = fn(Math.floor(state.maxDist), Math.floor(profile.bestDist));
+  const res = await triggerCommentChoice({ content, posterDataUrl: lastPosterDataUrl });
+  if (res.preview) showToast('浏览器预览评论：' + content.slice(0, 24) + '…', 2.0);
+});
+
+els.btnLikeGo.addEventListener('click', async () => {
+  const content = '《我要飞着下班》真挺好玩的，不知不觉玩了好久，已经飞到' + Math.floor(profile.bestDist) + 'm了，给打工人作者点个赞❤️';
+  els.modalLike.classList.add('hidden');
+  const res = await triggerCommentChoice({ content, posterDataUrl: '' });
+  if (res.preview) showToast('浏览器预览求赞评论：' + content.slice(0, 24) + '…', 2.0);
+  else tryStartNewRun();
+});
+
+els.btnLikeSkip.addEventListener('click', () => {
+  els.modalLike.classList.add('hidden');
+  tryStartNewRun();
+});
+
 // 荣耀贺卡页双分享入口（发笔记炫耀 + 晒到评论区）
 els.btnRecordNote.addEventListener('click', async () => {
   const dist = Math.floor(state.maxDist);
@@ -712,21 +758,24 @@ const physicsEvents = {
     }
   },
   onRing(ring) {
-    playRingBoost();
+    playRingBoost(state.ringsPassed);
     vibrate('medium');
-    scene3d.spawnFeathers(state.x, state.y, state.z, 10, 5.2);
+    scene3d.spawnFeathers(state.x, state.y, state.z, 12, 5.4);
+    if (ring) scene3d.triggerRingBurst(ring.x, ring.y, ring.z, ring.r, ring.kind === 'hard');
     // 静默抓拍帅气穿环瞬间作为破纪录荣耀海报的 3D 实机底图
     lastHeroCanvas = snapshotHeroScene(els.canvas);
     if (ring && ring.tutorial && profile.tutPass[ring.tutorial] !== undefined) {
       profile.tutPass[ring.tutorial] += 1;
       saveProfile();
     }
-    if (ring && ring.kind === 'hard') {
+    if (ring && ring.tutorial === 'right') {
+      showToast('⬅️ 右高左低 · 向左回正防撞墙！', 1.6);
+    } else if (ring && ring.kind === 'hard') {
       showToast('🔥 险环突破！', 1.0);
     } else if (ring && ring.kind === 'relief' && ring.waveNum >= 1) {
       showToast('⚡ 进入第 ' + (ring.waveNum + 1) + ' 波 · 环口更窄！', 1.2);
     } else {
-      showToast('⚡ 穿环加速！', 0.85);
+      showToast('✨ 完美穿环！', 0.85);
     }
   },
   onCourseExtended() {

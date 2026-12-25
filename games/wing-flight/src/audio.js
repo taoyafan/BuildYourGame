@@ -57,24 +57,26 @@ export function playDragWarn() {
   osc.stop(now + 0.1);
 }
 
-export function playRingBoost() {
+export function playRingBoost(combo) {
   const ac = ensureCtx();
   if (!ac) return;
   const now = ac.currentTime;
+  // 随连穿环数逐级升调（半音递升，像连击奖励一样越穿越爽）
+  const pitchMul = Math.pow(1.05946, Math.min(10, Math.max(0, (combo || 1) - 1)));
   const notes = [523.25, 659.25, 783.99, 1046.5];
   for (let i = 0; i < notes.length; i++) {
     const osc = ac.createOscillator();
     const gain = ac.createGain();
     osc.type = 'sine';
-    const t = now + i * 0.045;
-    osc.frequency.setValueAtTime(notes[i], t);
+    const t = now + i * 0.04;
+    osc.frequency.setValueAtTime(notes[i] * pitchMul, t);
     gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.14, t + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    gain.gain.linearRampToValueAtTime(0.16, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
     osc.connect(gain);
     gain.connect(ac.destination);
     osc.start(t);
-    osc.stop(t + 0.19);
+    osc.stop(t + 0.23);
   }
 }
 
