@@ -38,40 +38,46 @@ export function ensureCourseAhead(course, playerZ) {
     const idx = course.nextRingIndex++;
     const z = course.nextRingZ;
     let rx = 0;
-    let ry = 14.8;
+    let ry = 14.0;
     let radius = 3.4;
-    let stepZ = 42;
-    let hint = '';
+    let stepZ = 44;
+    let tutorial = '';
 
     if (idx === 0) {
-      // 教学环 1：居中略偏高，引导慢抬快压爬升
+      // 教学环 1（免死）：居中明显偏低，先教收翅快速下降
       rx = 0;
-      ry = 14.8;
-      radius = 3.4;
-      stepZ = 40;
-      hint = '👆 双指慢抬快压 · 爬升穿环';
-    } else if (idx === 1) {
-      // 教学环 2：居中明显偏低，引导双指同顶/同底收翅俯冲
-      rx = 0;
-      ry = 10.2;
-      radius = 3.2;
+      ry = 9.8;
+      radius = 3.6;
       stepZ = 42;
-      hint = '👇 双指同顶或同底 · 收翅俯冲';
-    } else if (idx === 2) {
-      // 教学环 3：明显偏右，引导左高右低倾斜拐弯
-      rx = 3.8;
-      ry = 13.6;
-      radius = 3.0;
+      tutorial = 'dive';
+    } else if (idx === 1) {
+      // 教学环 2（免死）：居中明显偏高，教慢抬快压爬升
+      rx = 0;
+      ry = 15.8;
+      radius = 3.5;
       stepZ = 44;
-      hint = '⚖️ 左高右低 · 倾斜右转';
+      tutorial = 'climb';
+    } else if (idx === 2) {
+      // 教学环 3（免死）：温和偏右，教左高右低向右拐弯
+      rx = 3.0;
+      ry = 14.0;
+      radius = 3.4;
+      stepZ = 46;
+      tutorial = 'right';
+    } else if (idx === 3) {
+      // 过渡环 4（首个必过环）：顺着环 3 右转惯性略偏右且偏宽，让玩家平稳过渡并收获首胜感
+      rx = 3.6;
+      ry = 13.8;
+      radius = 3.3;
+      stepZ = 46;
     } else {
-      // 第 4 环起进入阶梯波浪挑战：每 4 环一波，波次越高环间距拉得越长（后期漏 1 环必力竭）
-      const wave = Math.floor((idx - 3) / 4);
-      const posInWave = (idx - 3) % 4;
+      // 第 5 环起进入阶梯波浪无尽挑战（每 4 环一波：2 铺垫 -> 1 招牌险环+强侧风 -> 1 喘气奖励环）
+      const wave = Math.floor((idx - 4) / 4);
+      const posInWave = (idx - 4) % 4;
       const tier = Math.min(1, wave / 4);
       const isHard = posInWave === 2;
       const isRelief = posInWave === 3;
-      stepZ = Math.round(46 + Math.min(16, wave * 4.5));
+      stepZ = Math.round(46 + Math.min(12, wave * 3));
 
       if (isHard) {
         radius = Math.max(2.05, 2.5 - tier * 0.4);
@@ -82,9 +88,9 @@ export function ensureCourseAhead(course, playerZ) {
           ? Math.max(9.6, course.lastRingY - (2.4 + tier * 0.7))
           : Math.min(17.2, course.lastRingY + (2.4 + tier * 0.7));
       } else if (isRelief) {
-        radius = Math.max(2.65, 3.0 - tier * 0.3);
+        radius = Math.max(2.75, 3.15 - tier * 0.3);
         const dirX = idx % 2 === 1 ? 1 : -1;
-        rx = dirX * (2.2 + seededRand(idx * 4.7) * 1.0);
+        rx = dirX * (2.0 + seededRand(idx * 4.7) * 1.0);
         ry = 13.4 + (seededRand(idx * 6.3) - 0.5) * 1.4;
       } else {
         radius = Math.max(2.25, 2.8 - tier * 0.4);
@@ -111,7 +117,16 @@ export function ensureCourseAhead(course, playerZ) {
 
     course.lastRingX = rx;
     course.lastRingY = ry;
-    course.rings.push({ id: idx, z, x: rx, y: ry, r: radius, passed: false, hint });
+    course.rings.push({
+      id: idx,
+      z,
+      x: rx,
+      y: ry,
+      r: radius,
+      passed: false,
+      mandatory: idx >= 3, // 前 3 个教学环免死，第 4 环起漏环即坠机
+      tutorial,
+    });
 
     course.nextRingZ += stepZ;
     course.generatedUntilZ = z;
@@ -290,28 +305,10 @@ export function stepFlight(state, dt, events) {
   }
   state.isDiving = state.diveHoldTimer >= 0.22;
 
-  // 体力校准：前期满体力可飞约 80m（允许偶漏 1 个 40m 环抢救），中后期环间距拉长至 55~62m 且体力消耗略升，漏 1 环必力竭
-  const distScale = 1 + Math.min(0.28, state.z / 700);
-  const baseDrain = (state.isDiving ? 4.2 : 13.8) * distScale;
-  const staminaDrain = (baseDrain + (leftDown + rightDown) * 1.9) * dt;
-  state.stamina = Math.max(0, state.stamina - staminaDrain);
-
-  // 体力归零：0.45 秒急坠立刻死亡，不磨叽拖到底部
-  if (state.stamina <= 0) {
-    state.emptyStaminaTimer += dt;
-    if (state.emptyStaminaTimer >= 0.45) {
-      triggerCrash(state, '没力气了！漏掉加速环体力耗尽坠机！', events);
-      return;
-    }
-  } else {
-    state.emptyStaminaTimer = 0;
-  }
-
-  const powerScale = state.stamina > 0 ? (state.stamina < 15 ? 0.45 + (state.stamina / 15) * 0.55 : 1) : 0.0;
-
-  // 强单拍升力脉冲：慢抬快压 1 下即明显跃起，鼓励节奏飞行而非高频狂搓
-  const leftLift = Math.min(20.0, leftDown * 5.2) * powerScale;
-  const rightLift = Math.min(20.0, rightDown * 5.2) * powerScale;
+  // 无体力条，专注「穿环 + 控节奏 + 躲建筑」
+  state.stamina = 100;
+  const leftLift = Math.min(20.0, leftDown * 5.2);
+  const rightLift = Math.min(20.0, rightDown * 5.2);
   const leftPenalty = Math.min(3.2, leftUpExcess * 0.45);
   const rightPenalty = Math.min(3.2, rightUpExcess * 0.45);
 
@@ -358,10 +355,10 @@ export function stepFlight(state, dt, events) {
 
   // 5. 前进速度：同步拍翅或收翅俯冲小幅提速
   const syncFactor = 1 - Math.min(1, Math.abs(leftDown - rightDown) / 4.5);
-  const flapThrust = (leftDown + rightDown) * 0.42 * (0.45 + 0.55 * syncFactor) * powerScale;
-  const targetCruise = state.boostTimer > 0 ? 22.5 : (state.isDiving ? 15.2 : (state.stamina > 0 ? 10.8 : 6.5));
+  const flapThrust = (leftDown + rightDown) * 0.42 * (0.45 + 0.55 * syncFactor);
+  const targetCruise = state.boostTimer > 0 ? 22.5 : (state.isDiving ? 15.2 : 10.8);
   state.vz += (flapThrust + (targetCruise - state.vz) * 1.6) * dt;
-  state.vz = Math.max(5.5, Math.min(26, state.vz));
+  state.vz = Math.max(7.5, Math.min(26, state.vz));
 
   // 6. 滚转拐弯 + 可视化楼宇横风
   state.windForce = 0;
@@ -399,7 +396,7 @@ export function stepFlight(state, dt, events) {
     events.onCourseExtended();
   }
 
-  // 8. 判定加速环
+  // 8. 判定加速环 + 第 4 环起漏环即失速坠机（前 3 个教学环免死保护）
   for (let i = 0; i < state.course.rings.length; i++) {
     const ring = state.course.rings[i];
     if (ring.passed) continue;
@@ -410,12 +407,17 @@ export function stepFlight(state, dt, events) {
       if (distSq <= (ring.r + 0.55) * (ring.r + 0.55)) {
         ring.passed = true;
         if (!ring.replay) state.ringsPassed += 1;
-        state.stamina = 100; // 钻环瞬间满血续命！
+        ring.replay = false;
         state.boostTimer = 0.78;
-        state.vy = Math.max(state.vy, 3.6);
-        state.vz = Math.min(24, state.vz + 4.8);
+        state.vy = Math.max(state.vy, 3.2);
+        state.vz = Math.min(24, state.vz + 4.4);
         if (events.onRing) events.onRing(ring);
+        continue;
       }
+    }
+    if (ring.mandatory && state.invulnTimer <= 0 && state.z > ring.z + 2.2) {
+      triggerCrash(state, '❌ 漏掉金环，直接失速坠机！', events);
+      return;
     }
   }
 

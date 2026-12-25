@@ -687,7 +687,7 @@ const physicsEvents = {
     playRingBoost();
     vibrate('medium');
     scene3d.spawnFeathers(state.x, state.y, state.z, 10, 5.2);
-    showToast('⚡ 体力回满 · 加速冲刺！', 1.0);
+    showToast('⚡ 穿环加速！', 0.85);
   },
   onCourseExtended() {
     scene3d.rebuildCourseMeshes(state.course);
@@ -726,12 +726,12 @@ function loop(now) {
   applyKeyboardInput(dt);
   stepFlight(state, dt, physicsEvents);
   scene3d.updateVisuals(state, dt);
-  let activeHint = '';
-  if (state.phase === 'flying' && profile.runs < 2 && !toastText) {
+  let tutorialMode = '';
+  if (state.phase === 'flying' && profile.runs < 2) {
     for (let i = 0; i < state.course.rings.length; i++) {
       const r = state.course.rings[i];
-      if (!r.passed && r.hint && r.z > state.z - 2 && r.z - state.z < 46) {
-        activeHint = r.hint;
+      if (!r.passed && r.tutorial && r.z > state.z - 2 && r.z - state.z < 48) {
+        tutorialMode = r.tutorial;
         break;
       }
     }
@@ -743,8 +743,9 @@ function loop(now) {
       left: activeTouchId.left !== null || mouseDownSide.left,
       right: activeTouchId.right !== null || mouseDownSide.right,
     },
-    toastText || activeHint,
-    now
+    toastText,
+    now,
+    tutorialMode
   );
   recorder.tick(now);
 

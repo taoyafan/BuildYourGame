@@ -149,7 +149,79 @@ export function createCanvasUI(canvas) {
     ctx.fillText(label, cx, ky + 1);
   }
 
-  function render(state, activeSides, toastText, nowMs) {
+  function drawPulseMarker(cx, cy, color, nowMs) {
+    const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.01);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24 + pulse * 10, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function drawTutorialOverlay(mode, nowMs) {
+    const lt = layout.leftTrack;
+    const rt = layout.rightTrack;
+    const lcx = lt.x + lt.w * 0.5;
+    const rcx = rt.x + rt.w * 0.5;
+    const topY = lt.y + lt.pad;
+    const botY = lt.y + lt.h - lt.pad;
+    const midY = (topY + botY) * 0.5;
+
+    let title = '';
+    let sub = '';
+    if (mode === 'dive') {
+      // 双指同时拉到最顶或压到最底 -> 蓝光高亮
+      drawPulseMarker(lcx, topY, 'rgba(30, 144, 255, 0.92)', nowMs);
+      drawPulseMarker(rcx, topY, 'rgba(30, 144, 255, 0.92)', nowMs);
+      drawPulseMarker(lcx, botY, 'rgba(30, 144, 255, 0.55)', nowMs);
+      drawPulseMarker(rcx, botY, 'rgba(30, 144, 255, 0.55)', nowMs);
+      title = '👇 收翅快速下降';
+      sub = '双指同拉最顶 或 同压最底';
+    } else if (mode === 'climb') {
+      // 双指同步慢抬快压 -> 绿光动态上下滑动虚影
+      const phase = (nowMs % 1100) / 1100;
+      const ratio = phase < 0.65 ? (1 - phase / 0.65) : ((phase - 0.65) / 0.35);
+      const gy = topY + ratio * (botY - topY);
+      drawPulseMarker(lcx, gy, 'rgba(46, 213, 115, 0.92)', nowMs);
+      drawPulseMarker(rcx, gy, 'rgba(46, 213, 115, 0.92)', nowMs);
+      title = '👆 扇翅爬升';
+      sub = '双指同步 慢抬 → 快压';
+    } else if (mode === 'right') {
+      // 左高右低 -> 金光高亮
+      drawPulseMarker(lcx, topY + 12, 'rgba(255, 211, 42, 0.95)', nowMs);
+      drawPulseMarker(rcx, botY - 12, 'rgba(255, 211, 42, 0.95)', nowMs);
+      title = '⚖️ 向右拐弯';
+      sub = '左高右低 · 压坡度右转';
+    } else {
+      return;
+    }
+
+    // 居中放在左右两个操作杆正中间，眼睛余光一眼扫到
+    const cardW = Math.min(200, Math.max(138, cssW - 196));
+    const cardX = (cssW - cardW) * 0.5;
+    const cardY = midY - 34;
+    drawRoundRect(ctx, cardX, cardY, cardW, 68, 16);
+    ctx.fillStyle = 'rgba(18, 34, 58, 0.88)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffd32a';
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd32a';
+    ctx.font = '900 16px sans-serif';
+    ctx.fillText(title, cssW * 0.5, cardY + 23, cardW - 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(sub, cssW * 0.5, cardY + 47, cardW - 14);
+  }
+
+  function render(state, activeSides, toastText, nowMs, tutorialMode) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
@@ -172,7 +244,7 @@ export function createCanvasUI(canvas) {
     ctx.font = '900 18px sans-serif';
     ctx.fillText(dist + 'm', 26, topY + 19);
 
-    // 2. 顶部中胶囊：续命环数
+    // 2. 顶部中胶囊：穿金环数
     const midW = 86;
     const midX = Math.round((cssW - midW) * 0.5) - 10;
     drawRoundRect(ctx, midX, topY, midW, 42, 14);
@@ -180,7 +252,7 @@ export function createCanvasUI(canvas) {
     ctx.fill();
     ctx.fillStyle = '#5b6b82';
     ctx.font = 'bold 10px sans-serif';
-    ctx.fillText('续命环', midX + 12, topY + 6);
+    ctx.fillText('穿金环', midX + 12, topY + 6);
     ctx.fillStyle = '#172338';
     ctx.font = '900 18px sans-serif';
     ctx.fillText(String(state.ringsPassed), midX + 12, topY + 19);
@@ -195,48 +267,20 @@ export function createCanvasUI(canvas) {
     ctx.textBaseline = 'middle';
     ctx.fillText('🏆', rb.x + rb.w * 0.5, rb.y + rb.h * 0.5 + 1);
 
-    // 4. 单一醒目体力条
-    const barY = topY + 50;
-    const barW = cssW - 28;
-    drawRoundRect(ctx, 14, barY, barW, 28, 12);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.fill();
-
-    ctx.font = '14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('⚡', 29, barY + 14);
-
-    const windExtra = state.windLabel ? 84 : 0;
-    const trackX = 42;
-    const trackW = Math.max(60, barW - 40 - windExtra);
-    drawRoundRect(ctx, trackX, barY + 8, trackW, 12, 6);
-    ctx.fillStyle = '#dce9f5';
-    ctx.fill();
-
-    const stam = Math.max(0, Math.min(100, state.stamina));
-    if (stam > 0.5) {
-      const fillW = Math.max(10, trackW * (stam / 100));
-      drawRoundRect(ctx, trackX, barY + 8, fillW, 12, 6);
-      if (stam <= 25) {
-        const blink = 0.45 + 0.55 * Math.abs(Math.sin(nowMs * 0.01));
-        ctx.fillStyle = 'rgba(255, 46, 76, ' + blink.toFixed(2) + ')';
-      } else if (stam <= 55) {
-        ctx.fillStyle = '#ffa502';
-      } else {
-        ctx.fillStyle = '#2ed573';
-      }
-      ctx.fill();
-    }
-
+    // 4. 侧风醒目提示（已砍掉体力条，界面极简）
+    let nextY = topY + 52;
     if (state.windLabel) {
-      const wx = cssW - 14 - 82;
-      drawRoundRect(ctx, wx, barY + 4, 76, 20, 10);
+      const ww = 104;
+      const wx = (cssW - ww) * 0.5;
+      drawRoundRect(ctx, wx, nextY, ww, 24, 12);
       ctx.fillStyle = '#1e90ff';
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.fillText(state.windLabel, wx + 38, barY + 14);
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(state.windLabel, cssW * 0.5, nextY + 12);
+      nextY += 32;
     }
 
     // 5. 轻提示 Toast
@@ -244,14 +288,13 @@ export function createCanvasUI(canvas) {
       ctx.font = 'bold 13px sans-serif';
       const tw = Math.min(cssW - 36, ctx.measureText(toastText).width + 28);
       const tx = (cssW - tw) * 0.5;
-      const ty = barY + 38;
-      drawRoundRect(ctx, tx, ty, tw, 30, 15);
+      drawRoundRect(ctx, tx, nextY, tw, 30, 15);
       ctx.fillStyle = 'rgba(23, 35, 56, 0.84)';
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(toastText, cssW * 0.5, ty + 15);
+      ctx.fillText(toastText, cssW * 0.5, nextY + 15);
     }
 
     // 悬停时露出环心和两个把手，提示贴近操作区。
@@ -278,6 +321,9 @@ export function createCanvasUI(canvas) {
         layout.rightTrack, state.rightTarget, activeSides.right,
         state.rightBoostFlash, state.rightDragFlash, state.isDiving, '右翅'
       );
+      if (state.phase === 'flying' && tutorialMode) {
+        drawTutorialOverlay(tutorialMode, nowMs);
+      }
     }
   }
 
