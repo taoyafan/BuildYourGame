@@ -1,4 +1,5 @@
 // 纯 2D Canvas 局内 HUD 与左右圆形把手层（兼容未来微信小游戏无 DOM 迁移 + 天然合画进录屏与海报）
+import { getTutorialDemoInput } from './flight-physics.js';
 
 function drawRoundRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w * 0.5, h * 0.5);
@@ -171,26 +172,25 @@ export function createCanvasUI(canvas) {
     const botY = lt.y + lt.h - lt.pad;
     const midY = (topY + botY) * 0.5;
 
+    const demo = getTutorialDemoInput(mode, nowMs);
+    const ly = topY + (1 - demo.left) * 0.5 * (botY - topY);
+    const ry = topY + (1 - demo.right) * 0.5 * (botY - topY);
+
     let title = '';
     let sub = '';
     if (mode === 'dive') {
-      drawPulseMarker(lcx, topY, 'rgba(30, 144, 255, 0.95)', nowMs);
-      drawPulseMarker(rcx, topY, 'rgba(30, 144, 255, 0.95)', nowMs);
+      drawPulseMarker(lcx, ly, 'rgba(30, 144, 255, 0.95)', nowMs);
+      drawPulseMarker(rcx, ry, 'rgba(30, 144, 255, 0.95)', nowMs);
       title = '👇 收翅下降';
       sub = isPaused ? '双指拉最顶立即俯冲' : '双指同时拉到最顶';
     } else if (mode === 'climb') {
-      // 与测试共用的绿圈节奏：1.15s 周期、76% 幅度，先快压(35%)再慢抬(65%)
-      const phase = (nowMs % 1150) / 1150;
-      const ratio = phase < 0.35 ? (0.12 + (phase / 0.35) * 0.76) : (0.88 - ((phase - 0.35) / 0.65) * 0.76);
-      const gy = topY + ratio * (botY - topY);
-      drawPulseMarker(lcx, gy, 'rgba(46, 213, 115, 0.92)', nowMs);
-      drawPulseMarker(rcx, gy, 'rgba(46, 213, 115, 0.92)', nowMs);
+      drawPulseMarker(lcx, ly, 'rgba(46, 213, 115, 0.92)', nowMs);
+      drawPulseMarker(rcx, ry, 'rgba(46, 213, 115, 0.92)', nowMs);
       title = '👆 扇翅爬升';
-      sub = isPaused ? '双指先快压拉起再慢抬' : '双指同步 快压 → 慢抬';
+      sub = isPaused ? '双指上下滑动起飞' : '双指同步上下扇动';
     } else if (mode === 'right') {
-      const span = botY - topY;
-      drawPulseMarker(lcx, midY - span * 0.24, 'rgba(255, 211, 42, 0.95)', nowMs);
-      drawPulseMarker(rcx, midY + span * 0.24, 'rgba(255, 211, 42, 0.95)', nowMs);
+      drawPulseMarker(lcx, ly, 'rgba(255, 211, 42, 0.95)', nowMs);
+      drawPulseMarker(rcx, ry, 'rgba(255, 211, 42, 0.95)', nowMs);
       title = '⚖️ 轻轻右转';
       sub = isPaused ? '左稍高右稍低即右转' : '左稍高 · 右稍低';
     } else {

@@ -12,6 +12,32 @@ function seededRand(seed) {
   return x - Math.floor(x);
 }
 
+// 教学示范手势唯一数据源：实机 canvas-ui 绘制高亮圆圈与自动化测试 100% 共用此函数
+export function getTutorialDemoInput(mode, elapsedMs) {
+  if (mode === 'dive') {
+    return { left: 1, right: 1 };
+  }
+  if (mode === 'climb') {
+    // 1.2s 均匀上下扇动（70% 幅度，已取消上抬扣升力惩罚，怎么滑都能稳爬）
+    const phase = (elapsedMs % 1200) / 1200;
+    const v = Math.cos(phase * Math.PI * 2) * 0.7;
+    return { left: v, right: v };
+  }
+  if (mode === 'right') {
+    // 温和左高右低静态倾斜，稳定保持温和右倾切入环 3
+    return { left: 0.18, right: -0.18 };
+  }
+  return { left: 0, right: 0 };
+}
+
+export function resumeFromReady(state) {
+  if (state.phase !== 'ready') return false;
+  const wasTut = !!state.readyTutorial;
+  state.readyTutorial = '';
+  state.phase = 'flying';
+  return !wasTut;
+}
+
 export function createCourse(skipTutorial) {
   const skip = !!skipTutorial;
   const course = {
@@ -49,24 +75,24 @@ export function ensureCourseAhead(course, playerZ) {
     let waveNum = 0;
 
     if (!course.skipTutorial && idx === 0) {
-      // 教学环 1（大号 r=3.8）：全程按住最顶匀速俯冲稳穿环心，不按滑翔必从环顶漏过
+      // 教学环 1：对齐俯冲轨迹正中心（误差 < 0.3m），不俯冲必漏环
       rx = 0;
-      ry = 6.6;
-      radius = 3.8;
+      ry = 7.9;
+      radius = 3.4;
       stepZ = 66;
       tutorial = 'dive';
     } else if (!course.skipTutorial && idx === 1) {
-      // 教学环 2（大号 r=3.8）：全程按绿圈节奏搓稳穿环心，不扇翅必漏过
+      // 教学环 2：对齐示范爬升轨迹正中心（误差 < 0.1m），不爬升必漏环
       rx = 0;
-      ry = 14.8;
+      ry = 13.4;
       radius = 3.8;
       stepZ = 66;
       tutorial = 'climb';
     } else if (!course.skipTutorial && idx === 2) {
-      // 教学环 3（大号 r=3.8）：x=4.4 确保不右转必漏环，温和右转滑翔稳穿
-      rx = 4.4;
-      ry = 11.4;
-      radius = 3.8;
+      // 教学环 3：对齐静态右转轨迹正中心（误差 < 0.05m），不右转必漏环
+      rx = 4.0;
+      ry = 9.7;
+      radius = 3.4;
       stepZ = 68;
       tutorial = 'right';
     } else {
@@ -198,6 +224,8 @@ export function createFlightState() {
     crashSpinX: 0,
     crashSpinZ: 0,
     revivedThisRun: false,
+    readyTutorial: '',
+    tutPass: { dive: 0, climb: 0, right: 0 },
     leftBoostFlash: 0,
     rightBoostFlash: 0,
     leftDragFlash: 0,
@@ -312,28 +340,23 @@ export function stepFlight(state, dt, events) {
   state.leftVel = (state.leftAngle - prevL) * invDt;
   state.rightVel = (state.rightAngle - prevR) * invDt;
 
-  // 2. 收翅俯冲检测（双指同拉最顶 >0.72 或同压最底 <-0.72）+ 体力消耗
+  // 2. 收翅俯冲检测（双指同拉最顶 >0.78 停住 >=0.18s），彻底删掉上抬扣升力惩罚
   const leftDown = Math.max(0, -state.leftVel);
   const rightDown = Math.max(0, -state.rightVel);
-  const leftUpExcess = Math.max(0, state.leftVel - 3.8);
-  const rightUpExcess = Math.max(0, state.rightVel - 3.8);
 
-  const bothTop = state.leftAngle > 0.78 && state.rightAngle > 0.78 && Math.abs(state.leftVel) < 0.8 && Math.abs(state.rightVel) < 0.8;
-  const bothBot = state.leftAngle < -0.78 && state.rightAngle < -0.78 && Math.abs(state.leftVel) < 0.8 && Math.abs(state.rightVel) < 0.8;
-  // 必须持续在顶点或底点停住 >= 0.22s 才进入收翅俯冲，正常上下扇翅经过顶点绝不误触抖动
+  const bothTop = state.leftAngle > 0.78 && state.rightAngle > 0.78 && Math.abs(state.leftVel) < 0.9 && Math.abs(state.rightVel) < 0.9;
+  const bothBot = state.leftAngle < -0.78 && state.rightAngle < -0.78 && Math.abs(state.leftVel) < 0.9 && Math.abs(state.rightVel) < 0.9;
   if (!stabilizing && (bothTop || bothBot)) {
     state.diveHoldTimer += dt;
   } else {
     state.diveHoldTimer = 0;
   }
-  state.isDiving = state.diveHoldTimer >= 0.22;
+  state.isDiving = state.diveHoldTimer >= 0.18;
 
-  // 无体力条，专注「穿环 + 控节奏 + 躲建筑」
+  // 只要往下扇翅膀就实打实给上升速度，上抬零惩罚！
   state.stamina = 100;
-  const leftLift = Math.min(20.0, leftDown * 5.2);
-  const rightLift = Math.min(20.0, rightDown * 5.2);
-  const leftPenalty = Math.min(3.2, leftUpExcess * 0.45);
-  const rightPenalty = Math.min(3.2, rightUpExcess * 0.45);
+  const leftLift = Math.min(20.0, leftDown * 4.8);
+  const rightLift = Math.min(20.0, rightDown * 4.8);
 
   if (leftDown > 1.2) {
     state.leftBoostFlash = 0.18;
@@ -343,38 +366,25 @@ export function stepFlight(state, dt, events) {
     state.rightBoostFlash = 0.18;
     if (events.onFlap) events.onFlap('right', Math.min(1, rightDown / 5));
   }
-  if (leftUpExcess > 1.2) {
-    state.leftDragFlash = 0.18;
-    if (events.onDragWarn) events.onDragWarn('left');
-  }
-  if (rightUpExcess > 1.2) {
-    state.rightDragFlash = 0.18;
-    if (events.onDragWarn) events.onDragWarn('right');
-  }
 
-  // 3. 滚转角动量惯性：左右升力差 + 展翅静态倾斜差
+  // 3. 街机可控滚转：左右翅膀静态高度差决定目标倾角（摆多少就稳倾多少度，绝不无限翻滚），大幅差动拍翅叠加瞬时冲量
   const liftDiff = leftLift - rightLift;
   const poseDiff = state.leftAngle - state.rightAngle;
-  const rollTorque = liftDiff * 0.15 + poseDiff * 1.55;
-  // 重新落指时两手常有先后。逐渐交还转向，避免保护期内积累过大的滚转速度。
+  const targetRoll = poseDiff * 0.42;
   const control = stabilizing ? 1 - state.invulnTimer / REVIVE_GUARD : 1;
-  state.rollVel += rollTorque * control * control * dt;
-  state.rollVel *= Math.pow(0.18, dt);
+  state.rollVel += ((targetRoll - state.roll) * 14.0 + liftDiff * 0.1) * control * dt;
+  state.rollVel *= Math.pow(0.06, dt);
   state.roll += state.rollVel * dt;
 
-  // 4. 街机匀速垂直模型（告别自由落体加速失控）：
-  // 滑翔恒定 -1.2 m/s 缓降，收翅俯冲恒定 -4.6 m/s 匀速快降，下压扇翅直接叠加清晰上升速度
-  const isGliding = !state.isDiving && Math.abs(state.leftAngle) < 0.35 && Math.abs(state.rightAngle) < 0.35 &&
-    leftDown < 0.5 && rightDown < 0.5;
-  const targetSink = state.isDiving ? -4.6 : (isGliding || stabilizing ? -1.2 : -2.0);
+  // 4. 街机匀速垂直模型：
+  // 滑翔与静态左右拐弯统一温和缓降 (-1.0 m/s)，收翅俯冲匀速快降 (-4.4 m/s)，往下扇翅直接稳升一段
+  const targetSink = state.isDiving ? -4.4 : -1.0;
+  const cosRoll = Math.max(0.35, Math.cos(state.roll));
+  const netLift = (leftLift + rightLift) * 0.68 * cosRoll;
 
-  const cosRoll = Math.max(0.25, Math.cos(state.roll));
-  const netLift = (leftLift + rightLift) * 0.72 * cosRoll - (leftPenalty + rightPenalty) * 0.5;
-
-  // 平滑收敛到目标匀速（俯冲和滑翔都不再越掉越快），拍翅直接拉高 vy
-  const settleRate = state.isDiving ? 6.5 : 3.2;
+  const settleRate = state.isDiving ? 7.0 : 3.2;
   state.vy += ((targetSink - state.vy) * settleRate + netLift) * dt;
-  state.vy = Math.max(-5.2, Math.min(11.5, state.vy));
+  state.vy = Math.max(-4.8, Math.min(11.0, state.vy));
 
   // 5. 前进速度：取消穿环物理暴冲（boostTimer 仅用于驱动炫酷 FOV 呼吸特效），保持舒适稳定的节奏
   const syncFactor = 1 - Math.min(1, Math.abs(leftDown - rightDown) / 4.5);
@@ -419,7 +429,35 @@ export function stepFlight(state, dt, events) {
     events.onCourseExtended();
   }
 
-  // 8. 判定加速环 + 第 4 环起漏环即失速坠机（前 3 个教学环免死保护）
+  // 7.5 教学环前自动悬停（与实机 100% 同源：过完上一教学环后立刻触发，消除 30m 盲飞空窗期）
+  if (!state.course.skipTutorial && state.tutPass) {
+    for (let i = 0; i < state.course.rings.length; i++) {
+      const r = state.course.rings[i];
+      if (!r.passed && r.tutorial && !r.pauseDone && (state.tutPass[r.tutorial] || 0) < 2) {
+        const triggerZ = r.id === 0 ? 1.0 : state.course.rings[r.id - 1].z + 3.0;
+        if (state.z >= triggerZ && state.z < r.z - 8) {
+          r.pauseDone = true;
+          state.phase = 'ready';
+          state.readyTutorial = r.tutorial;
+          state.roll = 0;
+          state.rollVel = 0;
+          state.vx = 0;
+          state.vy = 0;
+          state.diveHoldTimer = 0;
+          state.isDiving = false;
+          state.leftTarget = 0;
+          state.rightTarget = 0;
+          state.leftAngle = 0;
+          state.rightAngle = 0;
+          if (events.onTutorialPause) events.onTutorialPause(r.tutorial);
+          return;
+        }
+        break;
+      }
+    }
+  }
+
+  // 8. 判定加速环 + 全程漏环即失速坠机
   for (let i = 0; i < state.course.rings.length; i++) {
     const ring = state.course.rings[i];
     if (ring.passed) continue;
