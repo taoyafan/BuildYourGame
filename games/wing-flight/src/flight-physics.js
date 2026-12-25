@@ -24,8 +24,13 @@ export function getTutorialDemoInput(mode, elapsedMs) {
     return { left: v, right: v };
   }
   if (mode === 'right') {
-    // 在原版滚转物理下示范清晰右转节奏：前 0.35s 明显左高右低 (±0.60) 起倾 -> 回中滑行正穿环 3
-    if (elapsedMs < 350) return { left: 0.6, right: -0.6 };
+    // 前 0.85s 保持明显左高右低 (±0.45) 起倾，0.85~1.15s 平滑滑回中位，之后稳态滑行正穿路正中环 3
+    if (elapsedMs < 850) return { left: 0.45, right: -0.45 };
+    if (elapsedMs < 1150) {
+      const p = (elapsedMs - 850) / 300;
+      const v = 0.45 * (1 - p);
+      return { left: v, right: -v };
+    }
     return { left: 0, right: 0 };
   }
   return { left: 0, right: 0 };
@@ -77,25 +82,25 @@ export function ensureCourseAhead(course, playerZ) {
     let waveNum = 0;
 
     if (!course.skipTutorial && idx === 0) {
-      // 教学环 1：对齐俯冲轨迹正中心（误差 < 0.05m），不俯冲必漏环
-      rx = 0;
+      // 教学环 1（左移至 x=-4.0，为环 3 右转腾出右侧 9.4m 宽裕空间）：对齐俯冲轨迹正中心
+      rx = -4.0;
       ry = 8.2;
       radius = 3.4;
       stepZ = 66;
       tutorial = 'dive';
     } else if (!course.skipTutorial && idx === 1) {
-      // 教学环 2：对齐示范爬升轨迹正中心（误差 < 0.1m），不爬升必漏环
-      rx = 0;
-      ry = 13.4;
+      // 教学环 2（同在 x=-4.0）：对齐示范爬升轨迹正中心
+      rx = -4.0;
+      ry = 14.0;
       radius = 3.8;
-      stepZ = 42;
+      stepZ = 33;
       tutorial = 'climb';
     } else if (!course.skipTutorial && idx === 2) {
-      // 教学环 3：对齐 ±0.60 右转起倾后回中轨迹正中心（误差 < 0.05m），不右转必漏环
-      rx = 4.1;
-      ry = 12.2;
+      // 教学环 3（移至马路正中 x=0.0）：对齐左高右低起倾后回中轨迹正中心，过环后右侧仍有 9.4m 缓冲防撞墙
+      rx = 0.0;
+      ry = 13.4;
       radius = 3.4;
-      stepZ = 64;
+      stepZ = 56;
       tutorial = 'right';
     } else {
       const baseOffset = course.skipTutorial ? 0 : 3;
@@ -112,39 +117,39 @@ export function ensureCourseAhead(course, playerZ) {
       const r3 = seededRand(course.runSeed + idx * 47.1);
 
       if (!course.skipTutorial && challengeIdx === 0) {
-        // 紧跟教学环 3 的首个正式环：强制往中路收回，引导玩家向左回正防撞右墙
-        stepZ = 68;
-        radius = 3.0;
-        rx = 0.4 + (r1 - 0.5) * 2.0;
-        ry = 13.6 + (r2 - 0.5) * 1.6;
+        // 紧跟教学环 3 的首个正式环：保持在中路偏左，顺势练一次左拉回正
+        stepZ = 56;
+        radius = 2.75;
+        rx = -0.6 + (r1 - 0.5) * 2.2;
+        ry = 13.4 + (r2 - 0.5) * 1.8;
       } else if (isHard) {
         kind = 'hard';
-        stepZ = Math.round(56 - tier * 2);
-        radius = Math.max(2.05, 2.55 - tier * 0.45);
+        stepZ = Math.round(50 - tier * 4);
+        radius = Math.max(1.9, 2.35 - tier * 0.45);
         const dir = r1 < 0.5 ? 1 : -1;
-        let dx = dir * (3.4 + r2 * (1.0 + tier * 0.5));
+        let dx = dir * (3.5 + r2 * (1.1 + tier * 0.5));
         if (Math.abs(course.lastRingX + dx) > 4.8) dx = -dx;
         rx = Math.max(-4.8, Math.min(4.8, course.lastRingX + dx));
-        const dy = (r3 < 0.5 ? -1 : 1) * (2.2 + r2 * (1.0 + tier * 0.5));
-        ry = Math.max(9.0, Math.min(17.2, course.lastRingY + dy));
+        const dy = (r3 < 0.5 ? -1 : 1) * (2.3 + r2 * (1.1 + tier * 0.5));
+        ry = Math.max(8.8, Math.min(17.4, course.lastRingY + dy));
       } else if (isRelief) {
         kind = 'relief';
-        stepZ = 72;
-        radius = Math.max(2.85, 3.25 - tier * 0.3);
-        const dx = (r1 - 0.5) * 4.6;
-        rx = Math.max(-4.2, Math.min(4.2, course.lastRingX + dx));
-        const dy = (r2 - 0.5) * 3.0;
-        ry = Math.max(10.5, Math.min(16.2, course.lastRingY + dy));
+        stepZ = 60;
+        radius = Math.max(2.65, 3.0 - tier * 0.35);
+        const dx = (r1 - 0.5) * 4.8;
+        rx = Math.max(-4.3, Math.min(4.3, course.lastRingX + dx));
+        const dy = (r2 - 0.5) * 3.2;
+        ry = Math.max(10.2, Math.min(16.4, course.lastRingY + dy));
       } else {
-        stepZ = Math.round(68 - tier * 4);
-        radius = Math.max(2.35, 3.0 - tier * 0.55);
-        const maxDx = challengeIdx === 0 ? 2.8 : (3.4 + tier * 0.8);
+        stepZ = Math.round(58 - tier * 6);
+        radius = Math.max(2.15, 2.75 - tier * 0.55);
+        const maxDx = challengeIdx === 0 ? 3.0 : (3.5 + tier * 0.9);
         let dx = (r1 - 0.5) * 2 * maxDx;
-        if (Math.abs(dx) < 1.2) dx = (r2 < 0.5 ? 1 : -1) * (1.5 + r3 * 1.4);
-        if (Math.abs(course.lastRingX + dx) > 4.6) dx = -dx;
-        rx = Math.max(-4.6, Math.min(4.6, course.lastRingX + dx));
-        const dy = (r3 - 0.5) * (3.6 + tier * 1.4);
-        ry = Math.max(9.8, Math.min(16.8, course.lastRingY + dy));
+        if (Math.abs(dx) < 1.3) dx = (r2 < 0.5 ? 1 : -1) * (1.6 + r3 * 1.5);
+        if (Math.abs(course.lastRingX + dx) > 4.7) dx = -dx;
+        rx = Math.max(-4.7, Math.min(4.7, course.lastRingX + dx));
+        const dy = (r3 - 0.5) * (3.8 + tier * 1.5);
+        ry = Math.max(9.6, Math.min(16.8, course.lastRingY + dy));
       }
 
       if (isHard) {
@@ -270,7 +275,7 @@ function resetMotion(state) {
 export function resetRun(state, skipTutorial) {
   resetMotion(state);
   state.phase = 'flying';
-  state.x = 0;
+  state.x = skipTutorial ? 0 : -4.0;
   state.y = 14.2;
   state.z = 0;
   state.elapsed = 0;
@@ -390,14 +395,16 @@ export function stepFlight(state, dt, events) {
   state.vy += ((targetSink - state.vy) * settleRate + netLift) * dt;
   state.vy = Math.max(-4.8, Math.min(11.0, state.vy));
 
-  // 5. 前进速度：取消穿环物理暴冲（boostTimer 仅用于驱动炫酷 FOV 呼吸特效），保持舒适稳定的节奏
+  // 5. 前进速度：穿环触发纯 +Z（摄像机正前方）爽快突进加速，不放大横向偏差
   const syncFactor = 1 - Math.min(1, Math.abs(leftDown - rightDown) / 4.5);
   const flapThrust = (leftDown + rightDown) * 0.32 * (0.45 + 0.55 * syncFactor);
-  const targetCruise = state.isDiving ? 14.5 : 11.4;
-  state.vz += (flapThrust + (targetCruise - state.vz) * 1.8) * dt;
-  state.vz = Math.max(8.0, Math.min(16.5, state.vz));
+  const boosting = state.boostTimer > 0;
+  const targetCruise = boosting ? 22.0 : (state.isDiving ? 14.5 : 11.4);
+  const vzRate = boosting ? 6.0 : 1.8;
+  state.vz += (flapThrust + (targetCruise - state.vz) * vzRate) * dt;
+  state.vz = Math.max(8.0, Math.min(24.0, state.vz));
 
-  // 6. 滚转拐弯 + 可视化楼宇横风
+  // 6. 滚转拐弯 + 可视化楼宇横风（穿环正前方突进期间收稳横向漂移，给玩家调整余地）
   state.windForce = 0;
   state.windLabel = '';
   for (let i = 0; !stabilizing && i < state.course.winds.length; i++) {
@@ -409,8 +416,10 @@ export function stepFlight(state, dt, events) {
     }
   }
 
-  const bankTurn = Math.sin(state.roll) * 13.5;
-  state.vx += (bankTurn + state.windForce - state.vx * 2.4) * dt;
+  const bankScale = boosting ? 0.55 : 1.0;
+  const vxDrag = boosting ? 4.2 : 2.4;
+  const bankTurn = Math.sin(state.roll) * 13.5 * bankScale;
+  state.vx += (bankTurn + state.windForce - state.vx * vxDrag) * dt;
   state.vx = Math.max(-12, Math.min(12, state.vx));
 
   // 7. 积分位置与俯仰表现
@@ -438,7 +447,8 @@ export function stepFlight(state, dt, events) {
     for (let i = 0; i < state.course.rings.length; i++) {
       const r = state.course.rings[i];
       if (!r.passed && r.tutorial && !r.pauseDone && (state.tutPass[r.tutorial] || 0) < 2) {
-        const triggerZ = r.id === 0 ? 1.0 : state.course.rings[r.id - 1].z + 3.0;
+        const prevRing = i > 0 ? state.course.rings[i - 1] : null;
+        const triggerZ = r.id === 0 || !prevRing ? 1.0 : prevRing.z + 3.0;
         if (state.z >= triggerZ && state.z < r.z - 8) {
           r.pauseDone = true;
           state.phase = 'ready';
@@ -448,6 +458,8 @@ export function stepFlight(state, dt, events) {
           state.rollVel = 0;
           state.vx = 0;
           state.vy = 0;
+          state.vz = 11.6;
+          state.boostTimer = 0;
           state.diveHoldTimer = 0;
           state.isDiving = false;
           state.leftTarget = 0;
@@ -474,8 +486,9 @@ export function stepFlight(state, dt, events) {
         ring.passed = true;
         if (!ring.replay) state.ringsPassed += 1;
         ring.replay = false;
-        // 仅触发 0.35s 视觉呼吸脉冲，不强行抬升或暴冲抢玩家控制权
-        state.boostTimer = 0.35;
+        // 纯 +Z（摄像机正前方）爽快突进，同时在突进期收稳横向漂移
+        state.boostTimer = 0.7;
+        state.vz = Math.max(state.vz + 5.5, 21.0);
         if (events.onRing) events.onRing(ring);
         continue;
       }

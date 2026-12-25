@@ -196,9 +196,9 @@ export function createCanvasUI(canvas) {
     const topY = lt.y + lt.pad;
     const botY = lt.y + lt.h - lt.pad;
 
-    // 悬停时按周期循环播放动作示范，起飞后使用与物理层同源的 tutDemoMs 实时带节奏
+    // 悬停时：右转固定展示清晰的左高右低，爬升按周期循环；起飞后使用与物理层同源的 tutDemoMs 实时引导
     const demoMs = isPaused
-      ? (mode === 'right' ? (nowMs % 1600) : nowMs)
+      ? (mode === 'right' ? 0 : nowMs)
       : (tutDemoMs || 0);
     const demo = getTutorialDemoInput(mode, demoMs);
     const ly = topY + (1 - demo.left) * 0.5 * (botY - topY);
@@ -217,8 +217,16 @@ export function createCanvasUI(canvas) {
       sub = isPaused ? '双指上下滑动起飞' : '双指同步上下扇动';
     } else if (mode === 'right') {
       color = 'rgba(255, 211, 42, 0.98)';
-      title = '⚖️ 歪一下右转';
-      sub = isPaused ? '左高右低一歪后回中' : '跟着箭头歪一下回中';
+      if (isPaused) {
+        title = '➡️ 向右转';
+        sub = '左拉高 · 右拉低起倾';
+      } else if (demoMs < 850) {
+        title = '➡️ 向右转';
+        sub = '保持左高右低起倾';
+      } else {
+        title = '✅ 回中滑行';
+        sub = '倾角够了 · 松回中位过环';
+      }
     } else {
       return;
     }
