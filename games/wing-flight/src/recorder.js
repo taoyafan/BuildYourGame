@@ -9,8 +9,8 @@ function drawCover(ctx, src, pw, ph) {
   ctx.drawImage(src, (pw - dw) * 0.5, (ph - dh) * 0.5, dw, dh);
 }
 
-// 合成 9:16 竖版翻车高光海报 / 视频封面（同时包含 3D 实机画面 + 2D 体力条与左右圆形把手）
-export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, reason }) {
+// 合成 9:16 竖版翻车高光海报 / 视频封面（优先从 clip 抽撞击前约 1 秒的惊险飞行帧，告别死后画面）
+export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, reason, clip }) {
   const pw = 540;
   const ph = 960;
   const off = document.createElement('canvas');
@@ -19,8 +19,13 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
   const g = off.getContext('2d');
   if (!g) return '';
 
-  drawCover(g, webglCanvas, pw, ph);
-  drawCover(g, uiCanvas, pw, ph);
+  if (clip && clip.count > 4) {
+    const preFrame = Math.max(0, clip.count - Math.min(12, Math.floor(clip.count * 0.35)));
+    clip.draw(g, preFrame);
+  } else {
+    drawCover(g, webglCanvas, pw, ph);
+    drawCover(g, uiCanvas, pw, ph);
+  }
 
   const topGrad = g.createLinearGradient(0, 0, 0, 170);
   topGrad.addColorStop(0, 'rgba(15, 32, 60, 0.72)');
@@ -47,7 +52,7 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
   g.fillRect(42, ph - 156, pw - 84, 68);
   g.fillStyle = '#ffffff';
   g.font = '900 28px sans-serif';
-  g.fillText('💥 飞出 ' + dist + 'm · 连钻 ' + rings + ' 个续命环', pw * 0.5, ph - 113);
+  g.fillText('💥 飞出 ' + dist + 'm · 连钻 ' + rings + ' 个金环', pw * 0.5, ph - 113);
 
   g.fillStyle = 'rgba(255,255,255,0.92)';
   g.font = 'bold 19px sans-serif';
@@ -60,8 +65,25 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
   }
 }
 
-// 合成 9:16 破纪录 / 高排名专属金色荣耀奖状海报（纯定制高颜值构图 + 超大号字，不截死亡瞬间）
-export function captureRecordPoster(_webglCanvas, { dist, rings, badgeTitle }) {
+// 抓拍穿环/高空飞行时的纯 3D 帅气瞬间（供破纪录荣耀贺卡做真实场景底图）
+export function snapshotHeroScene(webglCanvas) {
+  const pw = 540;
+  const ph = 960;
+  const off = document.createElement('canvas');
+  off.width = pw;
+  off.height = ph;
+  const g = off.getContext('2d');
+  if (!g) return null;
+  try {
+    drawCover(g, webglCanvas, pw, ph);
+    return off;
+  } catch (e) {
+    return null;
+  }
+}
+
+// 合成 9:16 破纪录 / 高排名专属金色荣耀海报（真实 3D 帅气展翅实机底图 + 超大号荣耀文字）
+export function captureRecordPoster(webglCanvas, { dist, rings, badgeTitle, heroCanvas, clip }) {
   const pw = 540;
   const ph = 960;
   const off = document.createElement('canvas');
@@ -70,100 +92,60 @@ export function captureRecordPoster(_webglCanvas, { dist, rings, badgeTitle }) {
   const g = off.getContext('2d');
   if (!g) return '';
 
-  // 1. 明亮晴空朝霞渐变背景
-  const bg = g.createLinearGradient(0, 0, 0, ph);
-  bg.addColorStop(0, '#0f2c59');
-  bg.addColorStop(0.42, '#1d6fd1');
-  bg.addColorStop(0.78, '#58b4ff');
-  bg.addColorStop(1, '#ffd97d');
-  g.fillStyle = bg;
-  g.fillRect(0, 0, pw, ph);
-
-  // 2. 中心金色放射荣耀光芒
-  g.save();
-  g.translate(pw * 0.5, ph * 0.46);
-  for (let i = 0; i < 16; i++) {
-    g.rotate(Math.PI / 8);
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(-34, -560);
-    g.lineTo(34, -560);
-    g.closePath();
-    g.fillStyle = 'rgba(255, 232, 130, 0.11)';
-    g.fill();
+  // 1. 优先用穿环瞬间抓拍的 3D 帅气飞行图；其次取 clip 撞击前约 1.5 秒飞行帧；最后兜底当前画布
+  if (heroCanvas) {
+    g.drawImage(heroCanvas, 0, 0, pw, ph);
+  } else if (clip && clip.count > 6) {
+    const midFrame = Math.max(0, clip.count - Math.min(18, Math.floor(clip.count * 0.45)));
+    clip.draw(g, midFrame);
+  } else {
+    drawCover(g, webglCanvas, pw, ph);
   }
-  g.restore();
+
+  // 2. 上下通透压暗渐变，中间 55% 完整保留清晰 3D 展翅游戏场景！
+  const topGrad = g.createLinearGradient(0, 0, 0, 290);
+  topGrad.addColorStop(0, 'rgba(13, 30, 58, 0.86)');
+  topGrad.addColorStop(0.75, 'rgba(13, 30, 58, 0.45)');
+  topGrad.addColorStop(1, 'rgba(13, 30, 58, 0)');
+  g.fillStyle = topGrad;
+  g.fillRect(0, 0, pw, 290);
+
+  const botGrad = g.createLinearGradient(0, ph - 380, 0, ph);
+  botGrad.addColorStop(0, 'rgba(13, 30, 58, 0)');
+  botGrad.addColorStop(0.32, 'rgba(13, 30, 58, 0.62)');
+  botGrad.addColorStop(1, 'rgba(13, 30, 58, 0.94)');
+  g.fillStyle = botGrad;
+  g.fillRect(0, ph - 380, pw, 380);
 
   // 3. 金色荣耀双边框
   g.strokeStyle = 'rgba(255, 211, 42, 0.92)';
   g.lineWidth = 8;
-  g.strokeRect(20, 20, pw - 40, ph - 40);
-  g.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-  g.lineWidth = 2;
-  g.strokeRect(32, 32, pw - 64, ph - 64);
+  g.strokeRect(18, 18, pw - 36, ph - 36);
 
-  // 4. 顶部大字游戏名与超大荣耀头衔徽章
+  // 4. 顶部大字游戏名与超大金色荣耀徽章
   g.textAlign = 'center';
   g.fillStyle = '#ffffff';
-  g.font = '900 34px sans-serif';
-  g.fillText('我要飞着下班', pw * 0.5, 96);
-
-  g.fillStyle = '#ffd32a';
-  g.fillRect(46, 128, pw - 92, 84);
-  g.fillStyle = '#172338';
-  g.font = '900 38px sans-serif';
-  g.fillText(badgeTitle || '🔥 刷新个人纪录！', pw * 0.5, 184);
-
-  // 5. 居中大白翅膀勋章插画
-  g.save();
-  g.translate(pw * 0.5, 368);
-  g.beginPath();
-  g.arc(0, 0, 108, 0, Math.PI * 2);
-  g.fillStyle = 'rgba(255, 255, 255, 0.16)';
-  g.fill();
-  g.lineWidth = 5;
-  g.strokeStyle = '#ffd32a';
-  g.stroke();
-  // 左右大白双翼剪影
-  for (let side = -1; side <= 1; side += 2) {
-    g.save();
-    g.scale(side, 1);
-    g.fillStyle = '#ffffff';
-    g.beginPath();
-    g.moveTo(14, 18);
-    g.quadraticCurveTo(90, -88, 178, -54);
-    g.quadraticCurveTo(140, -10, 96, -2);
-    g.quadraticCurveTo(146, 12, 124, 38);
-    g.quadraticCurveTo(84, 34, 54, 42);
-    g.quadraticCurveTo(78, 62, 42, 68);
-    g.quadraticCurveTo(22, 54, 14, 18);
-    g.closePath();
-    g.fill();
-    g.restore();
-  }
-  g.fillStyle = '#ffd32a';
-  g.font = '900 54px sans-serif';
-  g.fillText('🏆', 0, 20);
-  g.restore();
-
-  // 6. 超大号里程与穿环战绩
-  g.fillStyle = '#ffffff';
-  g.font = '900 124px sans-serif';
-  g.fillText(dist + 'm', pw * 0.5, 625);
-
-  g.fillStyle = '#fff5b8';
   g.font = '900 36px sans-serif';
-  g.fillText('连钻 ' + rings + ' 个金色续命环', pw * 0.5, 696);
+  g.fillText('我要飞着下班', pw * 0.5, 86);
 
-  // 7. 底部大字挑衅栏
-  g.fillStyle = 'rgba(15, 32, 60, 0.82)';
-  g.fillRect(46, ph - 186, pw - 92, 108);
   g.fillStyle = '#ffd32a';
-  g.font = '900 32px sans-serif';
-  g.fillText('谁能破我下班纪录？', pw * 0.5, ph - 134);
+  g.fillRect(42, 112, pw - 84, 80);
+  g.fillStyle = '#172338';
+  g.font = '900 36px sans-serif';
+  g.fillText(badgeTitle || '🔥 刷新个人纪录！', pw * 0.5, 165);
+
+  // 5. 底部超大号里程与连钻环战绩（带微描边在任何背景下都清晰）
   g.fillStyle = '#ffffff';
+  g.font = '900 126px sans-serif';
+  g.fillText(dist + 'm', pw * 0.5, ph - 210);
+
+  g.fillStyle = '#ffd32a';
+  g.font = '900 36px sans-serif';
+  g.fillText('连钻 ' + rings + ' 个金环 · 谁来破我纪录？', pw * 0.5, ph - 134);
+
+  g.fillStyle = 'rgba(255,255,255,0.92)';
   g.font = 'bold 24px sans-serif';
-  g.fillText('小红书搜小工具 · 我要飞着下班', pw * 0.5, ph - 96);
+  g.fillText('小红书搜小工具 · 我要飞着下班', pw * 0.5, ph - 72);
 
   try {
     return off.toDataURL('image/jpeg', 0.9);

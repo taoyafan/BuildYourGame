@@ -7,7 +7,7 @@ import {
 } from './flight-physics.js';
 import { createScene3D } from './scene3d.js';
 import { createCanvasUI } from './canvas-ui.js';
-import { captureCompositePoster, captureRecordPoster, createHighlightRecorder, exportHighlight } from './recorder.js';
+import { captureCompositePoster, captureRecordPoster, snapshotHeroScene, createHighlightRecorder, exportHighlight } from './recorder.js';
 import { unlockAudio, playFlap, playDragWarn, playRingBoost, playCrash } from './audio.js';
 import {
   readStorage,
@@ -98,6 +98,8 @@ const profile = {
 };
 
 let lastPosterDataUrl = '';
+let lastHeroCanvas = null;
+let lastRunClip = null;
 let previewClip = null;
 let previewStart = 0;
 let previewFrame = -1;
@@ -380,6 +382,8 @@ async function tryStartNewRun() {
 
   hideAllModals();
   clearFlightInput();
+  lastHeroCanvas = null;
+  lastRunClip = null;
   const firstLaunch = state.phase === 'title';
   resetRun(state);
   scene3d.rebuildCourseMeshes(state.course);
@@ -436,6 +440,8 @@ function showResultOrRecord(summary) {
       dist,
       rings: state.ringsPassed,
       badgeTitle: title,
+      heroCanvas: lastHeroCanvas,
+      clip: lastRunClip,
     });
     els.recordBadge.textContent = title;
     els.recordHeadline.textContent = '飞出 ' + dist + 'm · 连钻 ' + state.ringsPassed + ' 环';
@@ -463,14 +469,16 @@ function onRunCrashed(reason) {
 
   const dist = Math.floor(state.maxDist);
 
-  // 延迟 0.55 秒看清爆羽毛定格后截取合画海报与末尾视频
+  // 延迟 0.55 秒看清爆羽毛定格后抽取撞击前约 1 秒高光帧作封面与视频回放
   window.setTimeout(async () => {
+    const clip = recorder.stop();
+    lastRunClip = clip;
     lastPosterDataUrl = captureCompositePoster(els.canvas, els.uiCanvas, {
       dist,
       rings: state.ringsPassed,
       reason,
+      clip,
     });
-    const clip = recorder.stop();
     const canRevive = !state.revivedThisRun &&
       (dist >= REVIVE_MIN_DIST || state.ringsPassed >= 1);
 
@@ -702,6 +710,8 @@ const physicsEvents = {
     playRingBoost();
     vibrate('medium');
     scene3d.spawnFeathers(state.x, state.y, state.z, 10, 5.2);
+    // 静默抓拍帅气穿环瞬间作为破纪录荣耀海报的 3D 实机底图
+    lastHeroCanvas = snapshotHeroScene(els.canvas);
     if (ring && ring.tutorial && profile.tutPass[ring.tutorial] !== undefined) {
       profile.tutPass[ring.tutorial] += 1;
       saveProfile();
