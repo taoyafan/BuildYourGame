@@ -477,6 +477,7 @@ function onRunCrashed(reason) {
       dist,
       rings: state.ringsPassed,
       reason,
+      heroCanvas: lastHeroCanvas,
       clip,
     });
     const canRevive = !state.revivedThisRun &&

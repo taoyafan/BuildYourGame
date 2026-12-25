@@ -9,8 +9,8 @@ function drawCover(ctx, src, pw, ph) {
   ctx.drawImage(src, (pw - dw) * 0.5, (ph - dh) * 0.5, dw, dh);
 }
 
-// 合成 9:16 竖版翻车高光海报 / 视频封面（优先从 clip 抽撞击前约 1 秒的惊险飞行帧，告别死后画面）
-export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, reason, clip }) {
+// 合成 9:16 竖版发视频笔记封面（统一优先复用帅气穿环 3D 实机底图，其次取撞击前飞行帧）
+export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, reason, heroCanvas, clip }) {
   const pw = 540;
   const ph = 960;
   const off = document.createElement('canvas');
@@ -19,7 +19,9 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
   const g = off.getContext('2d');
   if (!g) return '';
 
-  if (clip && clip.count > 4) {
+  if (heroCanvas) {
+    g.drawImage(heroCanvas, 0, 0, pw, ph);
+  } else if (clip && clip.count > 4) {
     const preFrame = Math.max(0, clip.count - Math.min(12, Math.floor(clip.count * 0.35)));
     clip.draw(g, preFrame);
   } else {
