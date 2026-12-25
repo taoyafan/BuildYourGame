@@ -68,8 +68,10 @@ export function createScene3D(canvas) {
   const hoop = new THREE.TorusGeometry(1, 0.096, 7, 32);
   const trim = new THREE.TorusGeometry(0.917, 0.024, 6, 32);
   const gold = new THREE.MeshLambertMaterial({ color: 0xffb511, emissive: 0x934500 });
+  const crimson = new THREE.MeshLambertMaterial({ color: 0xff3b5c, emissive: 0xa81228 });
   const mint = new THREE.MeshBasicMaterial({ color: 0x60ffd6 });
   const highlight = new THREE.MeshBasicMaterial({ color: 0xfff7a0 });
+  const crimsonInner = new THREE.MeshBasicMaterial({ color: 0xffb8a8 });
   const star = cutout(
     [
       [0, 0.16],
@@ -174,10 +176,11 @@ export function createScene3D(canvas) {
       if (!ring.data) continue;
       const ahead = ring.data.z - state.z;
       ring.root.visible = ahead > -1.86 && ahead < 136;
-      ring.outer.material = ring.data.passed ? mint : gold;
-      ring.inner.material = ring.data.passed ? mint : highlight;
+      const isHard = ring.data.kind === 'hard';
+      ring.outer.material = ring.data.passed ? mint : (isHard ? crimson : gold);
+      ring.inner.material = ring.data.passed ? mint : (isHard ? crimsonInner : highlight);
       ring.sparks.visible = !ring.data.passed;
-      ring.sparks.rotation.z = 0.24 * Math.sin(time * 1.6);
+      ring.sparks.rotation.z = (isHard ? 0.55 : 0.24) * Math.sin(time * (isHard ? 3.2 : 1.6));
     }
     // 横风白丝流动
     for (let i = 0; i < windLines.length; i++) {

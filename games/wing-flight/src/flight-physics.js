@@ -12,16 +12,19 @@ function seededRand(seed) {
   return x - Math.floor(x);
 }
 
-export function createCourse() {
+export function createCourse(skipTutorial) {
+  const skip = !!skipTutorial;
   const course = {
     block: planBlock(0),
     rings: [],
     obstacles: [],
     winds: [],
+    skipTutorial: skip,
+    runSeed: Math.random() * 1000 + 1,
     nextRingIndex: 0,
-    nextRingZ: 26,
+    nextRingZ: skip ? 32 : 26,
     lastRingX: 0,
-    lastRingY: 6.5,
+    lastRingY: skip ? 14.2 : 6.5,
     nextObsIndex: 0,
     nextWindIndex: 0,
     generatedUntilZ: 0,
@@ -38,78 +41,97 @@ export function ensureCourseAhead(course, playerZ) {
     const idx = course.nextRingIndex++;
     const z = course.nextRingZ;
     let rx = 0;
-    let ry = 14.0;
-    let radius = 3.4;
-    let stepZ = 44;
+    let ry = 14.2;
+    let radius = 3.2;
+    let stepZ = 46;
     let tutorial = '';
+    let kind = 'normal';
+    let waveNum = 0;
 
-    if (idx === 0) {
-      // 教学环 1：大号低环，进入前悬停等玩家按最顶蓝圈收翅俯冲
+    if (!course.skipTutorial && idx === 0) {
       rx = 0;
       ry = 6.5;
       radius = 3.6;
       stepZ = 48;
       tutorial = 'dive';
-    } else if (idx === 1) {
-      // 教学环 2：大号高环，进入前悬停等玩家慢抬快压爬升
+    } else if (!course.skipTutorial && idx === 1) {
       rx = 0;
-      ry = 14.2;
-      radius = 3.8;
+      ry = 16.8;
+      radius = 3.5;
       stepZ = 48;
       tutorial = 'climb';
-    } else if (idx === 2) {
-      // 教学环 3：大号偏右且高度顺手（15.2），进入前悬停等玩家左稍高右稍低右转
+    } else if (!course.skipTutorial && idx === 2) {
       rx = 3.8;
-      ry = 15.2;
-      radius = 3.8;
+      ry = 16.4;
+      radius = 3.6;
       stepZ = 50;
       tutorial = 'right';
-    } else if (idx === 3) {
-      // 过渡环 4：顺着环 3 右转惯性略偏右且偏宽
+    } else if (!course.skipTutorial && idx === 3) {
       rx = 4.2;
-      ry = 14.2;
-      radius = 3.5;
+      ry = 15.6;
+      radius = 3.3;
       stepZ = 46;
+    } else if (course.skipTutorial && idx === 0) {
+      rx = 0;
+      ry = 14.2;
+      radius = 3.1;
+      stepZ = 44;
     } else {
-      // 第 5 环起进入阶梯波浪无尽挑战（每 4 环一波：2 铺垫 -> 1 招牌险环+强侧风 -> 1 喘气奖励环）
-      const wave = Math.floor((idx - 4) / 4);
-      const posInWave = (idx - 4) % 4;
-      const tier = Math.min(1, wave / 4);
+      const baseOffset = course.skipTutorial ? 1 : 4;
+      const challengeIdx = idx - baseOffset;
+      const wave = Math.floor(challengeIdx / 4);
+      const posInWave = challengeIdx % 4;
+      const tier = Math.min(1, wave / 3.5);
       const isHard = posInWave === 2;
       const isRelief = posInWave === 3;
-      stepZ = Math.round(46 + Math.min(12, wave * 3));
+      waveNum = wave + 1;
+      stepZ = Math.round(46 + Math.min(10, wave * 2.5));
+
+      const r1 = seededRand(course.runSeed + idx * 13.7);
+      const r2 = seededRand(course.runSeed + idx * 29.3);
+      const r3 = seededRand(course.runSeed + idx * 47.1);
 
       if (isHard) {
-        radius = Math.max(2.05, 2.5 - tier * 0.4);
-        const dirX = idx % 2 === 1 ? 1 : -1;
-        const minOff = radius + 0.7;
-        rx = dirX * Math.min(5.2, minOff + seededRand(idx * 3.1) * (0.9 + tier * 0.6));
-        ry = wave % 2 === 0
-          ? Math.max(9.6, course.lastRingY - (2.4 + tier * 0.7))
-          : Math.min(17.2, course.lastRingY + (2.4 + tier * 0.7));
+        kind = 'hard';
+        radius = Math.max(1.85, 2.35 - tier * 0.5);
+        const dir = r1 < 0.68
+          ? (course.lastRingX >= 0 ? -1 : 1)
+          : (course.lastRingX >= 0 ? 1 : -1);
+        const targetAbs = Math.min(5.9, radius + 1.3 + r2 * (1.2 + tier * 1.1));
+        rx = dir * targetAbs;
+        ry = r3 < 0.5
+          ? Math.max(9.0, course.lastRingY - (2.8 + tier * 1.1))
+          : Math.min(17.8, course.lastRingY + (2.6 + tier * 1.0));
       } else if (isRelief) {
-        radius = Math.max(2.75, 3.15 - tier * 0.3);
-        const dirX = idx % 2 === 1 ? 1 : -1;
-        rx = dirX * (2.0 + seededRand(idx * 4.7) * 1.0);
-        ry = 13.4 + (seededRand(idx * 6.3) - 0.5) * 1.4;
+        kind = 'relief';
+        radius = Math.max(2.6, 3.05 - tier * 0.35);
+        rx = (r1 - 0.5) * 4.4;
+        ry = 13.0 + (r2 - 0.5) * 3.0;
       } else {
-        radius = Math.max(2.25, 2.8 - tier * 0.4);
-        const dirX = idx % 2 === 1 ? 1 : -1;
-        const minOff = radius + 0.35;
-        rx = dirX * Math.min(4.6, minOff + seededRand(idx * 3.1) * (0.65 + tier * 0.5));
-        const targetY = 12.8 + seededRand(idx * 7.3) * 2.8;
-        ry = Math.max(course.lastRingY - 2.0, Math.min(course.lastRingY + 2.0, targetY));
+        radius = Math.max(2.1, 2.8 - tier * 0.65);
+        const pattern = r1 < 0.3 ? 'same' : (r1 < 0.72 ? 'cross' : 'center');
+        if (pattern === 'center') {
+          rx = (r2 - 0.5) * 1.8;
+        } else if (pattern === 'same') {
+          const sign = course.lastRingX === 0 ? (r2 < 0.5 ? 1 : -1) : (course.lastRingX > 0 ? 1 : -1);
+          rx = sign * Math.min(5.4, Math.max(2.4, Math.abs(course.lastRingX) + (r2 - 0.35) * 2.4));
+        } else {
+          const sign = course.lastRingX >= 0 ? -1 : 1;
+          rx = sign * Math.min(5.5, radius + 0.6 + r2 * (1.4 + tier * 1.0));
+        }
+        const dy = (r3 - 0.5) * (4.2 + tier * 2.2);
+        ry = Math.max(9.6, Math.min(17.6, course.lastRingY + dy));
       }
 
-      if (isHard) {
+      if (isHard || (wave >= 2 && posInWave === 1)) {
         const wIdx = course.nextWindIndex++;
-        const dir = wIdx % 2 === 0 ? 1 : -1;
-        const strength = (3.0 + Math.min(1.8, wave * 0.45)) * dir;
+        const dir = r2 < 0.5 ? 1 : -1;
+        const strength = (isHard ? 3.2 : 2.2) + Math.min(2.0, wave * 0.45);
         course.winds.push({
           id: wIdx,
           zStart: z - 18,
           zEnd: z + 12,
-          force: strength,
+          force: strength * dir,
           label: dir > 0 ? '💨 强右侧风' : '💨 强左侧风',
         });
       }
@@ -124,8 +146,10 @@ export function ensureCourseAhead(course, playerZ) {
       y: ry,
       r: radius,
       passed: false,
-      mandatory: true, // 全程规则统一：从第 1 环起漏环即失速坠机
+      mandatory: true,
       tutorial,
+      kind,
+      waveNum,
       pauseDone: false,
     });
 
@@ -216,7 +240,7 @@ function resetMotion(state) {
   state.rightDragFlash = 0;
 }
 
-export function resetRun(state) {
+export function resetRun(state, skipTutorial) {
   resetMotion(state);
   state.phase = 'flying';
   state.x = 0;
@@ -228,7 +252,7 @@ export function resetRun(state) {
   state.invulnTimer = 0.6;
   state.revivedThisRun = false;
   state.readyTutorial = '';
-  state.course = createCourse();
+  state.course = createCourse(skipTutorial);
 }
 
 export function reviveRun(state) {

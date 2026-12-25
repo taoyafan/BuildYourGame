@@ -363,6 +363,10 @@ function hideAllModals() {
   clearVideoPreview();
 }
 
+function isTutorialMastered() {
+  return profile.tutPass.dive >= 2 && profile.tutPass.climb >= 2 && profile.tutPass.right >= 2;
+}
+
 async function tryStartNewRun() {
   unlockAudio();
   // 第 3 局起检查作者关注状态（前 2 局免费试飞；runs 已持久化，未关注退出重进不会重置）
@@ -385,7 +389,7 @@ async function tryStartNewRun() {
   lastHeroCanvas = null;
   lastRunClip = null;
   const firstLaunch = state.phase === 'title';
-  resetRun(state);
+  resetRun(state, isTutorialMastered());
   scene3d.rebuildCourseMeshes(state.course);
   keepScreenOn(true);
   if (firstLaunch) {
@@ -717,7 +721,13 @@ const physicsEvents = {
       profile.tutPass[ring.tutorial] += 1;
       saveProfile();
     }
-    showToast('⚡ 穿环加速！', 0.85);
+    if (ring && ring.kind === 'hard') {
+      showToast('🔥 险环突破！', 1.0);
+    } else if (ring && ring.kind === 'relief' && ring.waveNum >= 1) {
+      showToast('⚡ 进入第 ' + (ring.waveNum + 1) + ' 波 · 环口更窄！', 1.2);
+    } else {
+      showToast('⚡ 穿环加速！', 0.85);
+    }
   },
   onCourseExtended() {
     scene3d.rebuildCourseMeshes(state.course);
