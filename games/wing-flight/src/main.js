@@ -22,9 +22,9 @@ import {
   triggerPhotoNote,
   triggerCommentChoice,
   encodeMainBoardScore,
-  formatMainBoardScore,
+  formatBoardScore,
   submitBoards,
-  fetchMainBoard,
+  fetchBoard,
   fetchBestRankBadge,
 } from './xhs-bridge.js';
 
@@ -80,6 +80,7 @@ const els = {
   btnRecordRetry: $('btn-record-retry'),
   btnRecordRank: $('btn-record-rank'),
   modalRank: $('modal-rank'),
+  rankBoardTabs: $('rank-board-tabs'),
   rankTabs: $('rank-tabs'),
   btnRankClose: $('btn-rank-close'),
   rankMy: $('rank-my'),
@@ -370,7 +371,7 @@ function hideAllModals() {
 }
 
 function isTutorialMastered() {
-  return profile.tutPass.dive >= 2 && profile.tutPass.climb >= 2 && profile.tutPass.right >= 2;
+  return profile.tutPass.dive >= 1 && profile.tutPass.climb >= 1 && profile.tutPass.right >= 1;
 }
 
 async function tryStartNewRun() {
@@ -675,24 +676,36 @@ els.btnRecordRetry.addEventListener('click', () => {
   tryStartNewRun();
 });
 
+let currentRankBoard = 1;
 let currentRankPeriod = 'all';
 
-async function loadRankPeriod(period) {
+function formatLocalBoardStat(board) {
+  if (board === 2) return '我的累计飞行：' + formatBoardScore(2, profile.runs);
+  if (board === 3) return '我的累计时长：' + formatBoardScore(3, profile.totalFlightSec);
+  return '我的最好成绩：' + formatBoardScore(1, profile.bestDist);
+}
+
+async function loadRankView(board, period) {
+  currentRankBoard = board === 2 || board === 3 ? board : 1;
   currentRankPeriod = period || 'all';
-  const tabs = els.rankTabs.querySelectorAll('.rank-tab');
-  for (let i = 0; i < tabs.length; i++) {
-    tabs[i].classList.toggle('active', tabs[i].getAttribute('data-period') === currentRankPeriod);
+  const bTabs = els.rankBoardTabs.querySelectorAll('.rank-tab');
+  for (let i = 0; i < bTabs.length; i++) {
+    bTabs[i].classList.toggle('active', Number(bTabs[i].getAttribute('data-board')) === currentRankBoard);
   }
-  els.rankMy.textContent = '我的最好成绩：' + formatBestText();
+  const pTabs = els.rankTabs.querySelectorAll('.rank-tab');
+  for (let i = 0; i < pTabs.length; i++) {
+    pTabs[i].classList.toggle('active', pTabs[i].getAttribute('data-period') === currentRankPeriod);
+  }
+  els.rankMy.textContent = formatLocalBoardStat(currentRankBoard);
   els.rankList.innerHTML = '<div class="rank-empty">加载排行榜中…</div>';
 
-  const res = await fetchMainBoard(currentRankPeriod);
+  const res = await fetchBoard(currentRankBoard, currentRankPeriod);
   if (!res.supported) {
     els.rankList.innerHTML = '<div class="rank-empty">当前为本地预览或未开启排行榜授权，上传小红书真机后自动展示全服榜单。</div>';
     return;
   }
   if (res.my && res.my.status === 'EXACT') {
-    els.rankMy.textContent = '我的排名：第 ' + res.my.rank + ' 名（' + formatMainBoardScore(res.my.score) + '）';
+    els.rankMy.textContent = '我的排名：第 ' + res.my.rank + ' 名（' + formatBoardScore(currentRankBoard, res.my.score) + '）';
   }
   if (!res.list || res.list.length === 0) {
     els.rankList.innerHTML = '<div class="rank-empty">暂时还没有人上榜，快来抢第一名！</div>';
@@ -706,7 +719,7 @@ async function loadRankPeriod(period) {
       '<div class="rank-row">' +
       '<span class="rank-pos' + (item.rank <= 3 ? ' top' : '') + '">#' + item.rank + '</span>' +
       '<span class="rank-name">' + escapeHtml(name) + '</span>' +
-      '<span class="rank-val dist">' + formatMainBoardScore(item.score) + '</span>' +
+      '<span class="rank-val dist">' + formatBoardScore(currentRankBoard, item.score) + '</span>' +
       '</div>'
     );
   }
@@ -715,14 +728,21 @@ async function loadRankPeriod(period) {
 
 async function openRankModal() {
   els.modalRank.classList.remove('hidden');
-  await loadRankPeriod('all'); // 默认显示总榜
+  await loadRankView(currentRankBoard, 'all'); // 默认显示总榜
 }
+
+els.rankBoardTabs.addEventListener('click', (e) => {
+  const tab = e.target.closest('.rank-tab');
+  if (!tab) return;
+  const b = Number(tab.getAttribute('data-board'));
+  if (b) loadRankView(b, currentRankPeriod);
+});
 
 els.rankTabs.addEventListener('click', (e) => {
   const tab = e.target.closest('.rank-tab');
   if (!tab) return;
   const p = tab.getAttribute('data-period');
-  if (p) loadRankPeriod(p);
+  if (p) loadRankView(currentRankBoard, p);
 });
 
 function escapeHtml(s) {
@@ -823,7 +843,7 @@ function loop(now) {
   if (state.phase === 'flying') {
     for (let i = 0; i < state.course.rings.length; i++) {
       const r = state.course.rings[i];
-      if (!r.passed && r.tutorial && (profile.tutPass[r.tutorial] || 0) < 2) {
+      if (!r.passed && r.tutorial && (profile.tutPass[r.tutorial] || 0) < 1) {
         const distToRing = r.z - state.z;
         if (distToRing > -2 && distToRing < 72) {
           tutorialMode = r.tutorial;

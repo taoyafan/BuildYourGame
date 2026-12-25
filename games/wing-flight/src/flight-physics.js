@@ -446,7 +446,7 @@ export function stepFlight(state, dt, events) {
   if (!state.course.skipTutorial && state.tutPass) {
     for (let i = 0; i < state.course.rings.length; i++) {
       const r = state.course.rings[i];
-      if (!r.passed && r.tutorial && !r.pauseDone && (state.tutPass[r.tutorial] || 0) < 2) {
+      if (!r.passed && r.tutorial && !r.pauseDone && (state.tutPass[r.tutorial] || 0) < 1) {
         const prevRing = i > 0 ? state.course.rings[i - 1] : null;
         const triggerZ = r.id === 0 || !prevRing ? 1.0 : prevRing.z + 3.0;
         if (state.z >= triggerZ && state.z < r.z - 8) {

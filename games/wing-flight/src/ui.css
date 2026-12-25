@@ -868,7 +868,17 @@ html, body {
   background: #f0f5fb;
   border-radius: 12px;
   padding: 4px;
-  margin: 10px 0 6px 0;
+  margin: 8px 0 6px 0;
+}
+
+.rank-board-tabs {
+  background: #fff2f4;
+  margin: 10px 0 4px 0;
+}
+
+.rank-board-tabs .rank-tab.active {
+  background: #ff2e4c;
+  color: #ffffff;
 }
 
 .rank-tab {

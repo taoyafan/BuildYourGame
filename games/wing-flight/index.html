@@ -161,12 +161,17 @@
       </div>
     </section>
 
-    <!-- 排行榜弹窗（支持总/月/周/日四榜切换，默认显示总榜） -->
+    <!-- 排行榜弹窗（支持最远距离/飞行次数/飞行时长 × 总/月/周/日切换） -->
     <section id="modal-rank" class="overlay hidden">
       <div class="card modal-card rank-card">
         <div class="rank-head">
           <h2 class="modal-title">🏆 逃班飞行榜</h2>
           <button id="btn-rank-close" class="close-btn" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div id="rank-board-tabs" class="rank-tabs rank-board-tabs">
+          <button class="rank-tab active" type="button" data-board="1">🪽 最远距离</button>
+          <button class="rank-tab" type="button" data-board="2">🛫 飞行次数</button>
+          <button class="rank-tab" type="button" data-board="3">⏱️ 飞行时长</button>
         </div>
         <div id="rank-tabs" class="rank-tabs">
           <button class="rank-tab active" type="button" data-period="all">总榜</button>

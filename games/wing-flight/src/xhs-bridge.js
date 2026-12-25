@@ -261,6 +261,18 @@ export function formatMainBoardScore(score) {
   return '🪽 ' + Math.floor(score) + 'm';
 }
 
+export function formatBoardScore(board, score) {
+  if (typeof score !== 'number' || !isFinite(score)) return '--';
+  const val = Math.max(0, Math.floor(score));
+  if (board === 2) return '🛫 ' + val + ' 次';
+  if (board === 3) {
+    const m = Math.floor(val / 60);
+    const s = val % 60;
+    return m > 0 ? '⏱️ ' + m + '分' + s + '秒' : '⏱️ ' + s + '秒';
+  }
+  return '🪽 ' + val + 'm';
+}
+
 export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {
   const mt = getMiniTool();
   const ver = await getClientVersion();
@@ -280,30 +292,36 @@ export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {
   }
 }
 
-export async function fetchMainBoard(period) {
+export async function fetchBoard(board, period) {
+  const b = board === 2 || board === 3 ? board : 1;
   const p = period === 'day' || period === 'week' || period === 'month' ? period : 'all';
   const mt = getMiniTool();
   const ver = await getClientVersion();
   if (!mt || ver === null || ver < 9510 || typeof mt.getRankList !== 'function') {
-    return { supported: false, period: p, list: [], my: null };
+    return { supported: false, board: b, period: p, list: [], my: null };
   }
   try {
-    const listRes = await mt.getRankList({ board: 1, period: p });
+    const listRes = await mt.getRankList({ board: b, period: p });
     let myRes = null;
     if (typeof mt.getMyRank === 'function') {
       try {
-        myRes = await mt.getMyRank({ board: 1, period: p });
+        myRes = await mt.getMyRank({ board: b, period: p });
       } catch (e) {}
     }
     return {
       supported: true,
+      board: b,
       period: p,
       list: (listRes && Array.isArray(listRes.data)) ? listRes.data : [],
       my: myRes,
     };
   } catch (e) {
-    return { supported: false, period: p, list: [], my: null, errCode: e && e.errCode };
+    return { supported: false, board: b, period: p, list: [], my: null, errCode: e && e.errCode };
   }
+}
+
+export async function fetchMainBoard(period) {
+  return fetchBoard(1, period);
 }
 
 // 查询日/周/月/总四榜中最亮眼的排名头衔（用于破纪录/高排名荣耀贺卡）
