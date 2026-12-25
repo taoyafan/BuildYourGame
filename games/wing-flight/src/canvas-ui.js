@@ -179,9 +179,9 @@ export function createCanvasUI(canvas) {
       title = '👇 收翅下降';
       sub = isPaused ? '双指拉最顶立即俯冲' : '双指同时拉到最顶';
     } else if (mode === 'climb') {
-      // 经物理仿真校准：先快压拉起(35%)再慢抬(65%)，1.45s 周期、60% 幅度，1:1 跟着搓稳穿环 2 正中心
-      const phase = (nowMs % 1450) / 1450;
-      const ratio = phase < 0.35 ? (0.20 + (phase / 0.35) * 0.60) : (0.80 - ((phase - 0.35) / 0.65) * 0.60);
+      // 与测试共用的绿圈节奏：1.15s 周期、76% 幅度，先快压(35%)再慢抬(65%)
+      const phase = (nowMs % 1150) / 1150;
+      const ratio = phase < 0.35 ? (0.12 + (phase / 0.35) * 0.76) : (0.88 - ((phase - 0.35) / 0.65) * 0.76);
       const gy = topY + ratio * (botY - topY);
       drawPulseMarker(lcx, gy, 'rgba(46, 213, 115, 0.92)', nowMs);
       drawPulseMarker(rcx, gy, 'rgba(46, 213, 115, 0.92)', nowMs);

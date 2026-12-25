@@ -49,22 +49,24 @@ export function ensureCourseAhead(course, playerZ) {
     let waveNum = 0;
 
     if (!course.skipTutorial && idx === 0) {
+      // 教学环 1（大号 r=3.8）：全程按住最顶匀速俯冲稳穿环心，不按滑翔必从环顶漏过
       rx = 0;
-      ry = 7.2;
-      radius = 3.6;
+      ry = 6.6;
+      radius = 3.8;
       stepZ = 66;
       tutorial = 'dive';
     } else if (!course.skipTutorial && idx === 1) {
+      // 教学环 2（大号 r=3.8）：全程按绿圈节奏搓稳穿环心，不扇翅必漏过
       rx = 0;
-      ry = 14.5;
-      radius = 3.6;
+      ry = 14.8;
+      radius = 3.8;
       stepZ = 66;
       tutorial = 'climb';
     } else if (!course.skipTutorial && idx === 2) {
-      // 教学环 3：x=3.8 确保不右转必漏环，且离右墙留出 4.6m 回正空间
-      rx = 3.8;
-      ry = 14.0;
-      radius = 3.4;
+      // 教学环 3（大号 r=3.8）：x=4.4 确保不右转必漏环，温和右转滑翔稳穿
+      rx = 4.4;
+      ry = 11.4;
+      radius = 3.8;
       stepZ = 68;
       tutorial = 'right';
     } else {
@@ -360,18 +362,19 @@ export function stepFlight(state, dt, events) {
   state.rollVel *= Math.pow(0.18, dt);
   state.roll += state.rollVel * dt;
 
-  // 4. 滑翔缓降 vs 普通下落 vs 收翅快速俯冲
+  // 4. 街机匀速垂直模型（告别自由落体加速失控）：
+  // 滑翔恒定 -1.2 m/s 缓降，收翅俯冲恒定 -4.6 m/s 匀速快降，下压扇翅直接叠加清晰上升速度
   const isGliding = !state.isDiving && Math.abs(state.leftAngle) < 0.35 && Math.abs(state.rightAngle) < 0.35 &&
     leftDown < 0.5 && rightDown < 0.5;
-  const gravity = state.isDiving ? 15.5 : (isGliding || stabilizing ? 3.2 : 5.2);
+  const targetSink = state.isDiving ? -4.6 : (isGliding || stabilizing ? -1.2 : -2.0);
 
-  const cosRoll = Math.max(-0.2, Math.cos(state.roll));
-  const netLift = (leftLift + rightLift) * 0.86 * Math.max(0.22, cosRoll) - (leftPenalty + rightPenalty) * 0.65;
+  const cosRoll = Math.max(0.25, Math.cos(state.roll));
+  const netLift = (leftLift + rightLift) * 0.72 * cosRoll - (leftPenalty + rightPenalty) * 0.5;
 
-  // 取消穿环强制抬升，垂直高度完全由玩家掌控
-  state.vy += (netLift - gravity) * dt;
-  state.vy *= Math.pow(state.isDiving ? 0.72 : 0.5, dt);
-  state.vy = Math.max(-18, Math.min(14, state.vy));
+  // 平滑收敛到目标匀速（俯冲和滑翔都不再越掉越快），拍翅直接拉高 vy
+  const settleRate = state.isDiving ? 6.5 : 3.2;
+  state.vy += ((targetSink - state.vy) * settleRate + netLift) * dt;
+  state.vy = Math.max(-5.2, Math.min(11.5, state.vy));
 
   // 5. 前进速度：取消穿环物理暴冲（boostTimer 仅用于驱动炫酷 FOV 呼吸特效），保持舒适稳定的节奏
   const syncFactor = 1 - Math.min(1, Math.abs(leftDown - rightDown) / 4.5);
