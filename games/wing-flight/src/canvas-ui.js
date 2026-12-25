@@ -163,45 +163,77 @@ export function createCanvasUI(canvas) {
     ctx.fill();
   }
 
-  function drawTutorialOverlay(mode, nowMs, isPaused) {
+  function drawInnerPointer(tipX, cy, dir, color, nowMs) {
+    // dir = -1 指向左滑轨（◀），dir = +1 指向右滑轨（▶）；位于两滑轨内侧，不被大拇指遮挡
+    const bob = Math.sin(nowMs * 0.012) * 3.5;
+    const tx = tipX + dir * bob;
+    const bx = tx - dir * 16;
+    const tailX = bx - dir * 10;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(tx, cy);
+    ctx.lineTo(bx, cy - 11);
+    ctx.lineTo(bx, cy - 4.5);
+    ctx.lineTo(tailX, cy - 4.5);
+    ctx.lineTo(tailX, cy + 4.5);
+    ctx.lineTo(bx, cy + 4.5);
+    ctx.lineTo(bx, cy + 11);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(18, 34, 58, 0.92)';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawTutorialOverlay(mode, nowMs, isPaused, tutDemoMs) {
     const lt = layout.leftTrack;
     const rt = layout.rightTrack;
     const lcx = lt.x + lt.w * 0.5;
     const rcx = rt.x + rt.w * 0.5;
     const topY = lt.y + lt.pad;
     const botY = lt.y + lt.h - lt.pad;
-    const midY = (topY + botY) * 0.5;
 
-    const demo = getTutorialDemoInput(mode, nowMs);
+    // 悬停时按周期循环播放动作示范，起飞后使用与物理层同源的 tutDemoMs 实时带节奏
+    const demoMs = isPaused
+      ? (mode === 'right' ? (nowMs % 1600) : nowMs)
+      : (tutDemoMs || 0);
+    const demo = getTutorialDemoInput(mode, demoMs);
     const ly = topY + (1 - demo.left) * 0.5 * (botY - topY);
     const ry = topY + (1 - demo.right) * 0.5 * (botY - topY);
 
     let title = '';
     let sub = '';
+    let color = '';
     if (mode === 'dive') {
-      drawPulseMarker(lcx, ly, 'rgba(30, 144, 255, 0.95)', nowMs);
-      drawPulseMarker(rcx, ry, 'rgba(30, 144, 255, 0.95)', nowMs);
+      color = 'rgba(30, 144, 255, 0.96)';
       title = '👇 收翅下降';
       sub = isPaused ? '双指拉最顶立即俯冲' : '双指同时拉到最顶';
     } else if (mode === 'climb') {
-      drawPulseMarker(lcx, ly, 'rgba(46, 213, 115, 0.92)', nowMs);
-      drawPulseMarker(rcx, ry, 'rgba(46, 213, 115, 0.92)', nowMs);
+      color = 'rgba(46, 213, 115, 0.95)';
       title = '👆 扇翅爬升';
       sub = isPaused ? '双指上下滑动起飞' : '双指同步上下扇动';
     } else if (mode === 'right') {
-      drawPulseMarker(lcx, ly, 'rgba(255, 211, 42, 0.95)', nowMs);
-      drawPulseMarker(rcx, ry, 'rgba(255, 211, 42, 0.95)', nowMs);
-      title = '⚖️ 轻轻右转';
-      sub = isPaused ? '左稍高右稍低即右转' : '左稍高 · 右稍低';
+      color = 'rgba(255, 211, 42, 0.98)';
+      title = '⚖️ 歪一下右转';
+      sub = isPaused ? '左高右低一歪后回中' : '跟着箭头歪一下回中';
     } else {
       return;
     }
 
-    // 居中放在左右两个操作杆正中间，眼睛余光一眼扫到
-    const cardW = Math.min(200, Math.max(138, cssW - 196));
+    drawPulseMarker(lcx, ly, color, nowMs);
+    drawPulseMarker(rcx, ry, color, nowMs);
+    // 滑轨内侧同步箭头：手指按在滑轨上时仍能清楚看到目标高度与动作节奏
+    drawInnerPointer(lt.x + lt.w + 8, ly, -1, color, nowMs);
+    drawInnerPointer(rt.x - 8, ry, 1, color, nowMs);
+
+    // 提示卡片置于滑轨上方，避免与滑轨内侧箭头重叠
+    const cardW = Math.min(204, Math.max(152, cssW - 140));
     const cardX = (cssW - cardW) * 0.5;
-    const cardY = midY - 34;
-    drawRoundRect(ctx, cardX, cardY, cardW, 68, 16);
+    const cardY = Math.max(safeTop + 92, lt.y - 68);
+    drawRoundRect(ctx, cardX, cardY, cardW, 56, 15);
     ctx.fillStyle = 'rgba(18, 34, 58, 0.88)';
     ctx.fill();
     ctx.lineWidth = 2;
@@ -211,11 +243,11 @@ export function createCanvasUI(canvas) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffd32a';
-    ctx.font = '900 16px sans-serif';
-    ctx.fillText(title, cssW * 0.5, cardY + 23, cardW - 14);
+    ctx.font = '900 15px sans-serif';
+    ctx.fillText(title, cssW * 0.5, cardY + 20, cardW - 14);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(sub, cssW * 0.5, cardY + 47, cardW - 14);
+    ctx.fillText(sub, cssW * 0.5, cardY + 40, cardW - 14);
   }
 
   function render(state, activeSides, toastText, nowMs, tutorialMode) {
@@ -320,7 +352,7 @@ export function createCanvasUI(canvas) {
       );
       const showTut = ready ? state.readyTutorial : tutorialMode;
       if (showTut) {
-        drawTutorialOverlay(showTut, nowMs, ready);
+        drawTutorialOverlay(showTut, nowMs, ready, state.tutDemoMs);
       }
     }
   }

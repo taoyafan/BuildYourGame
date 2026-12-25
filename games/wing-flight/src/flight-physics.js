@@ -24,8 +24,9 @@ export function getTutorialDemoInput(mode, elapsedMs) {
     return { left: v, right: v };
   }
   if (mode === 'right') {
-    // 温和左高右低静态倾斜，稳定保持温和右倾切入环 3
-    return { left: 0.18, right: -0.18 };
+    // 在原版滚转物理下示范清晰右转节奏：前 0.35s 明显左高右低 (±0.60) 起倾 -> 回中滑行正穿环 3
+    if (elapsedMs < 350) return { left: 0.6, right: -0.6 };
+    return { left: 0, right: 0 };
   }
   return { left: 0, right: 0 };
 }
@@ -34,6 +35,7 @@ export function resumeFromReady(state) {
   if (state.phase !== 'ready') return false;
   const wasTut = !!state.readyTutorial;
   state.readyTutorial = '';
+  state.tutDemoMs = 0;
   state.phase = 'flying';
   return !wasTut;
 }
@@ -75,9 +77,9 @@ export function ensureCourseAhead(course, playerZ) {
     let waveNum = 0;
 
     if (!course.skipTutorial && idx === 0) {
-      // 教学环 1：对齐俯冲轨迹正中心（误差 < 0.3m），不俯冲必漏环
+      // 教学环 1：对齐俯冲轨迹正中心（误差 < 0.05m），不俯冲必漏环
       rx = 0;
-      ry = 7.9;
+      ry = 8.2;
       radius = 3.4;
       stepZ = 66;
       tutorial = 'dive';
@@ -86,14 +88,14 @@ export function ensureCourseAhead(course, playerZ) {
       rx = 0;
       ry = 13.4;
       radius = 3.8;
-      stepZ = 66;
+      stepZ = 42;
       tutorial = 'climb';
     } else if (!course.skipTutorial && idx === 2) {
-      // 教学环 3：对齐静态右转轨迹正中心（误差 < 0.05m），不右转必漏环
-      rx = 4.0;
-      ry = 9.7;
+      // 教学环 3：对齐 ±0.60 右转起倾后回中轨迹正中心（误差 < 0.05m），不右转必漏环
+      rx = 4.1;
+      ry = 12.2;
       radius = 3.4;
-      stepZ = 68;
+      stepZ = 64;
       tutorial = 'right';
     } else {
       const baseOffset = course.skipTutorial ? 0 : 3;
@@ -225,6 +227,7 @@ export function createFlightState() {
     crashSpinZ: 0,
     revivedThisRun: false,
     readyTutorial: '',
+    tutDemoMs: 0,
     tutPass: { dive: 0, climb: 0, right: 0 },
     leftBoostFlash: 0,
     rightBoostFlash: 0,
@@ -321,6 +324,7 @@ export function stepFlight(state, dt, events) {
   if (state.phase !== 'flying') return;
 
   state.elapsed += dt;
+  state.tutDemoMs = (state.tutDemoMs || 0) + dt * 1000;
   if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
   const stabilizing = state.revivedThisRun && state.invulnTimer > 0;
   if (state.boostTimer > 0) state.boostTimer = Math.max(0, state.boostTimer - dt);
@@ -367,13 +371,13 @@ export function stepFlight(state, dt, events) {
     if (events.onFlap) events.onFlap('right', Math.min(1, rightDown / 5));
   }
 
-  // 3. 街机可控滚转：左右翅膀静态高度差决定目标倾角（摆多少就稳倾多少度，绝不无限翻滚），大幅差动拍翅叠加瞬时冲量
+  // 3. 滚转角动量惯性（原版手感）：左右升力差 + 展翅静态倾斜差
   const liftDiff = leftLift - rightLift;
   const poseDiff = state.leftAngle - state.rightAngle;
-  const targetRoll = poseDiff * 0.42;
+  const rollTorque = liftDiff * 0.15 + poseDiff * 1.55;
   const control = stabilizing ? 1 - state.invulnTimer / REVIVE_GUARD : 1;
-  state.rollVel += ((targetRoll - state.roll) * 14.0 + liftDiff * 0.1) * control * dt;
-  state.rollVel *= Math.pow(0.06, dt);
+  state.rollVel += rollTorque * control * control * dt;
+  state.rollVel *= Math.pow(0.18, dt);
   state.roll += state.rollVel * dt;
 
   // 4. 街机匀速垂直模型：
@@ -439,6 +443,7 @@ export function stepFlight(state, dt, events) {
           r.pauseDone = true;
           state.phase = 'ready';
           state.readyTutorial = r.tutorial;
+          state.tutDemoMs = 0;
           state.roll = 0;
           state.rollVel = 0;
           state.vx = 0;
