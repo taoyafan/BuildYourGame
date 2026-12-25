@@ -19,9 +19,9 @@ export function createCourse() {
     obstacles: [],
     winds: [],
     nextRingIndex: 0,
-    nextRingZ: 24,
+    nextRingZ: 26,
     lastRingX: 0,
-    lastRingY: 6.2,
+    lastRingY: 6.5,
     nextObsIndex: 0,
     nextWindIndex: 0,
     generatedUntilZ: 0,
@@ -44,31 +44,31 @@ export function ensureCourseAhead(course, playerZ) {
     let tutorial = '';
 
     if (idx === 0) {
-      // 教学环 1（实测校准）：z=24, y=6.2，不俯冲滑翔必从环顶飞过，双指拉顶俯冲稳穿环心
+      // 教学环 1：大号低环，进入前悬停等玩家按最顶蓝圈收翅俯冲
       rx = 0;
-      ry = 6.2;
-      radius = 2.8;
-      stepZ = 44;
+      ry = 6.5;
+      radius = 3.6;
+      stepZ = 48;
       tutorial = 'dive';
     } else if (idx === 1) {
-      // 教学环 2（实测校准）：z=68, y=14.5，不扇翅必漏环，慢抬快压稳穿环心
+      // 教学环 2：大号高环，进入前悬停等玩家慢抬快压爬升
       rx = 0;
-      ry = 14.5;
-      radius = 3.1;
-      stepZ = 44;
+      ry = 14.2;
+      radius = 3.8;
+      stepZ = 48;
       tutorial = 'climb';
     } else if (idx === 2) {
-      // 教学环 3（实测校准）：z=112, x=4.0, y=13.8，不右转必漏环，纯温和左高右低静态转向即可稳穿
-      rx = 4.0;
-      ry = 13.8;
-      radius = 3.3;
-      stepZ = 46;
+      // 教学环 3：大号偏右且高度顺手（15.2），进入前悬停等玩家左稍高右稍低右转
+      rx = 3.8;
+      ry = 15.2;
+      radius = 3.8;
+      stepZ = 50;
       tutorial = 'right';
     } else if (idx === 3) {
-      // 过渡环 4：顺着环 3 右转惯性略偏右且偏宽，轻回正即可稳穿
-      rx = 4.5;
-      ry = 13.2;
-      radius = 3.3;
+      // 过渡环 4：顺着环 3 右转惯性略偏右且偏宽
+      rx = 4.2;
+      ry = 14.2;
+      radius = 3.5;
       stepZ = 46;
     } else {
       // 第 5 环起进入阶梯波浪无尽挑战（每 4 环一波：2 铺垫 -> 1 招牌险环+强侧风 -> 1 喘气奖励环）
@@ -126,6 +126,7 @@ export function ensureCourseAhead(course, playerZ) {
       passed: false,
       mandatory: true, // 全程规则统一：从第 1 环起漏环即失速坠机
       tutorial,
+      pauseDone: false,
     });
 
     course.nextRingZ += stepZ;
@@ -226,6 +227,7 @@ export function resetRun(state) {
   state.ringsPassed = 0;
   state.invulnTimer = 0.6;
   state.revivedThisRun = false;
+  state.readyTutorial = '';
   state.course = createCourse();
 }
 
@@ -236,6 +238,7 @@ export function reviveRun(state) {
   );
   resetMotion(state);
   state.phase = 'ready';
+  state.readyTutorial = '';
   state.revivedThisRun = true;
   state.z = Math.min(state.maxDist, ring.z - REVIVE_APPROACH);
   state.x = ring.x;

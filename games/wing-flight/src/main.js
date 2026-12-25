@@ -200,8 +200,10 @@ function clearFlightInput() {
 // 只响应回到游戏后的新按下动作。旧触点、松手和排行榜点击都不会解除悬停。
 function resumeIfReady() {
   if (state.phase !== 'ready') return;
+  const wasTut = !!state.readyTutorial;
+  state.readyTutorial = '';
   state.phase = 'flying';
-  showToast('稳住双翅，穿过金环！', 1.1);
+  if (!wasTut) showToast('稳住双翅，穿过金环！', 1.1);
 }
 
 function setTarget(side, val) {
@@ -747,11 +749,26 @@ function loop(now) {
   if (state.phase === 'flying') {
     for (let i = 0; i < state.course.rings.length; i++) {
       const r = state.course.rings[i];
-      if (!r.passed && r.tutorial && r.z > state.z - 2 && r.z - state.z < 48) {
-        if ((profile.tutPass[r.tutorial] || 0) < 2) {
-          tutorialMode = r.tutorial;
+      if (!r.passed && r.tutorial && (profile.tutPass[r.tutorial] || 0) < 2) {
+        const distToRing = r.z - state.z;
+        // 教学环前悬停等待玩家看懂高亮手势再操作（学会满 2 次后彻底不再悬停）
+        const triggerDist = r.id === 0 ? 25 : 36;
+        if (!r.pauseDone && distToRing <= triggerDist && distToRing > 8) {
+          r.pauseDone = true;
+          state.phase = 'ready';
+          state.readyTutorial = r.tutorial;
+          state.roll = 0;
+          state.rollVel = 0;
+          state.vx = 0;
+          state.leftTarget = 0;
+          state.rightTarget = 0;
+          clearFlightInput();
+          break;
         }
-        break;
+        if (distToRing > -2 && distToRing < 48) {
+          tutorialMode = r.tutorial;
+          break;
+        }
       }
     }
   }

@@ -162,7 +162,7 @@ export function createCanvasUI(canvas) {
     ctx.fill();
   }
 
-  function drawTutorialOverlay(mode, nowMs) {
+  function drawTutorialOverlay(mode, nowMs, isPaused) {
     const lt = layout.leftTrack;
     const rt = layout.rightTrack;
     const lcx = lt.x + lt.w * 0.5;
@@ -174,27 +174,24 @@ export function createCanvasUI(canvas) {
     let title = '';
     let sub = '';
     if (mode === 'dive') {
-      // 只高亮最顶蓝圈，动作唯一明确：双指同时拉到最顶收翅俯冲
       drawPulseMarker(lcx, topY, 'rgba(30, 144, 255, 0.95)', nowMs);
       drawPulseMarker(rcx, topY, 'rgba(30, 144, 255, 0.95)', nowMs);
-      title = '👇 收翅快速下降';
-      sub = '双指同时拉到最顶';
+      title = '👇 收翅下降';
+      sub = isPaused ? '双指拉最顶立即俯冲' : '双指同时拉到最顶';
     } else if (mode === 'climb') {
-      // 双指同步慢抬快压 -> 绿光动态上下滑动虚影
       const phase = (nowMs % 1100) / 1100;
       const ratio = phase < 0.65 ? (1 - phase / 0.65) : ((phase - 0.65) / 0.35);
       const gy = topY + ratio * (botY - topY);
       drawPulseMarker(lcx, gy, 'rgba(46, 213, 115, 0.92)', nowMs);
       drawPulseMarker(rcx, gy, 'rgba(46, 213, 115, 0.92)', nowMs);
       title = '👆 扇翅爬升';
-      sub = '双指同步 慢抬 → 快压';
+      sub = isPaused ? '双指同步搓动起飞' : '双指同步 慢抬 → 快压';
     } else if (mode === 'right') {
-      // 温和左中高位 / 右中低位（与实测静态右转 1:1 吻合）
       const span = botY - topY;
       drawPulseMarker(lcx, midY - span * 0.24, 'rgba(255, 211, 42, 0.95)', nowMs);
       drawPulseMarker(rcx, midY + span * 0.24, 'rgba(255, 211, 42, 0.95)', nowMs);
       title = '⚖️ 轻轻右转';
-      sub = '左稍高 · 右稍低';
+      sub = isPaused ? '左稍高右稍低即右转' : '左稍高 · 右稍低';
     } else {
       return;
     }
@@ -296,8 +293,8 @@ export function createCanvasUI(canvas) {
       ctx.fillText(toastText, cssW * 0.5, nextY + 15);
     }
 
-    // 悬停时露出环心和两个把手，提示贴近操作区。
-    if (ready) {
+    // 复活悬停时显示续飞卡片；教学悬停时直接由高亮手势卡片接管
+    if (ready && !state.readyTutorial) {
       const y = layout.leftTrack.y + layout.leftTrack.h * 0.5;
       const width = Math.max(92, Math.min(148, cssW - 196));
       drawRoundRect(ctx, (cssW - width) / 2, y - 29, width, 58, 18);
@@ -320,8 +317,9 @@ export function createCanvasUI(canvas) {
         layout.rightTrack, state.rightTarget, activeSides.right,
         state.rightBoostFlash, state.rightDragFlash, state.isDiving, '右翅'
       );
-      if (state.phase === 'flying' && tutorialMode) {
-        drawTutorialOverlay(tutorialMode, nowMs);
+      const showTut = ready ? state.readyTutorial : tutorialMode;
+      if (showTut) {
+        drawTutorialOverlay(showTut, nowMs, ready);
       }
     }
   }
