@@ -726,13 +726,24 @@ function loop(now) {
   applyKeyboardInput(dt);
   stepFlight(state, dt, physicsEvents);
   scene3d.updateVisuals(state, dt);
+  let activeHint = '';
+  if (state.phase === 'flying' && profile.runs < 2 && !toastText) {
+    for (let i = 0; i < state.course.rings.length; i++) {
+      const r = state.course.rings[i];
+      if (!r.passed && r.hint && r.z > state.z - 2 && r.z - state.z < 46) {
+        activeHint = r.hint;
+        break;
+      }
+    }
+  }
+
   canvasUI.render(
     state,
     {
       left: activeTouchId.left !== null || mouseDownSide.left,
       right: activeTouchId.right !== null || mouseDownSide.right,
     },
-    toastText,
+    toastText || activeHint,
     now
   );
   recorder.tick(now);
