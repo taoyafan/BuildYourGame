@@ -19,9 +19,9 @@ export function createCourse() {
     obstacles: [],
     winds: [],
     nextRingIndex: 0,
-    nextRingZ: 30,
+    nextRingZ: 24,
     lastRingX: 0,
-    lastRingY: 13.8,
+    lastRingY: 6.2,
     nextObsIndex: 0,
     nextWindIndex: 0,
     generatedUntilZ: 0,
@@ -44,30 +44,30 @@ export function ensureCourseAhead(course, playerZ) {
     let tutorial = '';
 
     if (idx === 0) {
-      // 教学环 1（免死）：居中明显偏低，先教收翅快速下降
+      // 教学环 1（实测校准）：z=24, y=6.2，不俯冲滑翔必从环顶飞过，双指拉顶俯冲稳穿环心
       rx = 0;
-      ry = 9.8;
-      radius = 3.6;
-      stepZ = 42;
+      ry = 6.2;
+      radius = 2.8;
+      stepZ = 44;
       tutorial = 'dive';
     } else if (idx === 1) {
-      // 教学环 2（免死）：居中明显偏高，教慢抬快压爬升
+      // 教学环 2（实测校准）：z=68, y=14.5，不扇翅必漏环，慢抬快压稳穿环心
       rx = 0;
-      ry = 15.8;
-      radius = 3.5;
+      ry = 14.5;
+      radius = 3.1;
       stepZ = 44;
       tutorial = 'climb';
     } else if (idx === 2) {
-      // 教学环 3（免死）：温和偏右，教左高右低向右拐弯
-      rx = 3.0;
-      ry = 14.0;
-      radius = 3.4;
+      // 教学环 3（实测校准）：z=112, x=4.0, y=13.8，不右转必漏环，纯温和左高右低静态转向即可稳穿
+      rx = 4.0;
+      ry = 13.8;
+      radius = 3.3;
       stepZ = 46;
       tutorial = 'right';
     } else if (idx === 3) {
-      // 过渡环 4（首个必过环）：顺着环 3 右转惯性略偏右且偏宽，让玩家平稳过渡并收获首胜感
-      rx = 3.6;
-      ry = 13.8;
+      // 过渡环 4：顺着环 3 右转惯性略偏右且偏宽，轻回正即可稳穿
+      rx = 4.5;
+      ry = 13.2;
       radius = 3.3;
       stepZ = 46;
     } else {

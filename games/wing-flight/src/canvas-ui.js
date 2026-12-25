@@ -174,13 +174,11 @@ export function createCanvasUI(canvas) {
     let title = '';
     let sub = '';
     if (mode === 'dive') {
-      // 双指同时拉到最顶或压到最底 -> 蓝光高亮
-      drawPulseMarker(lcx, topY, 'rgba(30, 144, 255, 0.92)', nowMs);
-      drawPulseMarker(rcx, topY, 'rgba(30, 144, 255, 0.92)', nowMs);
-      drawPulseMarker(lcx, botY, 'rgba(30, 144, 255, 0.55)', nowMs);
-      drawPulseMarker(rcx, botY, 'rgba(30, 144, 255, 0.55)', nowMs);
+      // 只高亮最顶蓝圈，动作唯一明确：双指同时拉到最顶收翅俯冲
+      drawPulseMarker(lcx, topY, 'rgba(30, 144, 255, 0.95)', nowMs);
+      drawPulseMarker(rcx, topY, 'rgba(30, 144, 255, 0.95)', nowMs);
       title = '👇 收翅快速下降';
-      sub = '双指同拉最顶 或 同压最底';
+      sub = '双指同时拉到最顶';
     } else if (mode === 'climb') {
       // 双指同步慢抬快压 -> 绿光动态上下滑动虚影
       const phase = (nowMs % 1100) / 1100;
@@ -191,11 +189,12 @@ export function createCanvasUI(canvas) {
       title = '👆 扇翅爬升';
       sub = '双指同步 慢抬 → 快压';
     } else if (mode === 'right') {
-      // 左高右低 -> 金光高亮
-      drawPulseMarker(lcx, topY + 12, 'rgba(255, 211, 42, 0.95)', nowMs);
-      drawPulseMarker(rcx, botY - 12, 'rgba(255, 211, 42, 0.95)', nowMs);
-      title = '⚖️ 向右拐弯';
-      sub = '左高右低 · 压坡度右转';
+      // 温和左中高位 / 右中低位（与实测静态右转 1:1 吻合）
+      const span = botY - topY;
+      drawPulseMarker(lcx, midY - span * 0.24, 'rgba(255, 211, 42, 0.95)', nowMs);
+      drawPulseMarker(rcx, midY + span * 0.24, 'rgba(255, 211, 42, 0.95)', nowMs);
+      title = '⚖️ 轻轻右转';
+      sub = '左稍高 · 右稍低';
     } else {
       return;
     }
