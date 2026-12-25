@@ -10,6 +10,7 @@
 
 - [实验计划](./docs/experiment.md)
 - [待办清单](./TODO.md)
+- [宣传资料](./marketing/README.md)
 - [小红书超短局心理与设计参考](../../workflow/xiaohongshu-game-design.md)
 
 ## 本地构建
