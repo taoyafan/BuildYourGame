@@ -514,7 +514,7 @@ html, body {
   color: #8b9bb2;
 }
 
-/* 关注引导箭头（由 getWindowInfo 锚定到胶囊「···」正下方） */
+/* 关注引导动态箭头（由 getWindowInfo 精准锚定到新版「···」或老版本人物图标正下方） */
 .follow-arrow {
   position: fixed;
   top: 60px;
@@ -522,23 +522,33 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  color: #ffd32a;
+  color: #172338;
   font-weight: 900;
   font-size: 13px;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
-  animation: bobArrow 0.85s ease-in-out infinite alternate;
+  animation: bobArrow 0.65s ease-in-out infinite alternate;
   pointer-events: none;
+  z-index: 40;
 }
 
 .arrow-ico {
-  font-size: 26px;
+  font-size: 30px;
   line-height: 1;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+}
+
+.arrow-txt {
+  background: #ffd32a;
+  color: #172338;
+  padding: 5px 12px;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
 }
 
 @keyframes bobArrow {
   from { transform: translateY(0); }
-  to { transform: translateY(-7px); }
+  to { transform: translateY(-9px); }
 }
 
 .modal-emoji {

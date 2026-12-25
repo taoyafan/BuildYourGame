@@ -124,7 +124,7 @@ export function ensureCourseAhead(course, playerZ) {
       y: ry,
       r: radius,
       passed: false,
-      mandatory: idx >= 3, // 前 3 个教学环免死，第 4 环起漏环即坠机
+      mandatory: true, // 全程规则统一：从第 1 环起漏环即失速坠机
       tutorial,
     });
 

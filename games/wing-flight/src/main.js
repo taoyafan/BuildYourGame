@@ -43,6 +43,7 @@ const els = {
   modalFollow: $('modal-follow'),
   followArrow: $('follow-arrow'),
   followArrowTxt: $('follow-arrow-txt'),
+  followStep1: $('follow-step-1'),
   followDesc: $('follow-desc'),
   followHint: $('follow-hint'),
   btnFollowCheck: $('btn-follow-check'),
@@ -93,6 +94,7 @@ const profile = {
   totalFlightSec: 0,
   followUnlocked: false,
   seenPoll: '',
+  tutPass: { dive: 0, climb: 0, right: 0 },
 };
 
 let lastPosterDataUrl = '';
@@ -118,13 +120,19 @@ function formatBestText() {
 
 function positionFollowArrow() {
   const anchor = getFollowAnchor();
+  const isCapsule = anchor.mode === 'capsule';
+  if (els.followStep1) {
+    els.followStep1.innerHTML = isCapsule
+      ? '点击屏幕右上角 <strong>「···」</strong> → 点击 <strong>关注作者</strong>'
+      : '点击屏幕右上角 <strong>人物头像图标</strong> → 点击 <strong>关注作者</strong>';
+  }
+  els.followArrowTxt.textContent = isCapsule ? '点这里「···」关注作者' : '点这里人物图标关注作者';
   if (anchor.rect) {
     const r = anchor.rect;
-    const centerX = anchor.mode === 'capsule' ? r.left + r.width * 0.25 : r.left + r.width * 0.5;
+    const centerX = isCapsule ? r.left + r.width * 0.25 : r.left + r.width * 0.5;
     els.followArrow.style.top = Math.ceil(r.bottom + 8) + 'px';
     els.followArrow.style.right = 'auto';
-    els.followArrow.style.left = Math.max(12, Math.min(window.innerWidth - 150, Math.round(centerX - 65))) + 'px';
-    els.followArrowTxt.textContent = anchor.mode === 'capsule' ? '点这里「···」关注作者' : '点这里关注作者';
+    els.followArrow.style.left = Math.max(12, Math.min(window.innerWidth - 176, Math.round(centerX - 80))) + 'px';
   }
 }
 
@@ -145,6 +153,11 @@ async function loadProfile() {
         profile.totalFlightSec = Number(parsed.totalFlightSec) || 0;
         profile.followUnlocked = !!parsed.followUnlocked;
         profile.seenPoll = parsed.seenPoll || '';
+        if (parsed.tutPass && typeof parsed.tutPass === 'object') {
+          profile.tutPass.dive = Number(parsed.tutPass.dive) || 0;
+          profile.tutPass.climb = Number(parsed.tutPass.climb) || 0;
+          profile.tutPass.right = Number(parsed.tutPass.right) || 0;
+        }
       }
     } catch (e) {}
   }
@@ -354,8 +367,8 @@ async function tryStartNewRun() {
     if (check.supported && !check.followed) {
       hideAllModals();
       positionFollowArrow();
-      els.followDesc.textContent = '最好成绩 ' + formatBestText() + '，差一点就能飞更远！';
-      els.followHint.textContent = '提示：关注后请关闭退出小工具，重新点开即可无限次继续飞。';
+      els.followDesc.textContent = '作者也是想飞着下班的打工人，业余熬夜才做出来。不收费也没广告，点个免费关注就能一直畅玩，还能追更我做的新奇小游戏～';
+      els.followHint.textContent = '提示：关注后请关闭退出小工具，重新点开即可无限免费畅玩。';
       els.modalFollow.classList.remove('hidden');
       return;
     }
@@ -683,10 +696,14 @@ const physicsEvents = {
       dragSoundCooldown = 0.28;
     }
   },
-  onRing() {
+  onRing(ring) {
     playRingBoost();
     vibrate('medium');
     scene3d.spawnFeathers(state.x, state.y, state.z, 10, 5.2);
+    if (ring && ring.tutorial && profile.tutPass[ring.tutorial] !== undefined) {
+      profile.tutPass[ring.tutorial] += 1;
+      saveProfile();
+    }
     showToast('⚡ 穿环加速！', 0.85);
   },
   onCourseExtended() {
@@ -727,11 +744,13 @@ function loop(now) {
   stepFlight(state, dt, physicsEvents);
   scene3d.updateVisuals(state, dt);
   let tutorialMode = '';
-  if (state.phase === 'flying' && profile.runs < 2) {
+  if (state.phase === 'flying') {
     for (let i = 0; i < state.course.rings.length; i++) {
       const r = state.course.rings[i];
       if (!r.passed && r.tutorial && r.z > state.z - 2 && r.z - state.z < 48) {
-        tutorialMode = r.tutorial;
+        if ((profile.tutPass[r.tutorial] || 0) < 2) {
+          tutorialMode = r.tutorial;
+        }
         break;
       }
     }
