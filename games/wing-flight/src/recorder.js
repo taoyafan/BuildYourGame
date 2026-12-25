@@ -9,7 +9,7 @@ function drawCover(ctx, src, pw, ph) {
   ctx.drawImage(src, (pw - dw) * 0.5, (ph - dh) * 0.5, dw, dh);
 }
 
-// 合成 9:16 竖版翻车高光海报（同时包含 3D 实机画面 + 2D 体力条与左右圆形把手）
+// 合成 9:16 竖版翻车高光海报 / 视频封面（同时包含 3D 实机画面 + 2D 体力条与左右圆形把手）
 export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, reason }) {
   const pw = 540;
   const ph = 960;
@@ -51,19 +51,82 @@ export function captureCompositePoster(webglCanvas, uiCanvas, { dist, rings, rea
 
   g.fillStyle = 'rgba(255,255,255,0.92)';
   g.font = 'bold 19px sans-serif';
-  g.fillText(reason || '左手控左翅右手控右翅，你能活过 3 秒吗？', pw * 0.5, ph - 48);
+  g.fillText(reason || '左手控左翅右手控右翅，你能飞多远？', pw * 0.5, ph - 48);
 
   try {
-    return off.toDataURL('image/jpeg', 0.84);
+    return off.toDataURL('image/jpeg', 0.86);
   } catch (e) {
     return '';
   }
 }
 
-const FPS = 24;
-const WIDTH = 270;
-const HEIGHT = 480;
-const CAPACITY = FPS * 4;
+// 合成 9:16 破纪录 / 高排名专属金色荣耀战绩贺卡图（用于破纪录炫耀分享，不含失败感）
+export function captureRecordPoster(webglCanvas, { dist, rings, badgeTitle }) {
+  const pw = 540;
+  const ph = 960;
+  const off = document.createElement('canvas');
+  off.width = pw;
+  off.height = ph;
+  const g = off.getContext('2d');
+  if (!g) return '';
+
+  // 背景取晴朗 3D 城市场景并叠加明亮暖金高光渐变
+  drawCover(g, webglCanvas, pw, ph);
+  const wash = g.createLinearGradient(0, 0, 0, ph);
+  wash.addColorStop(0, 'rgba(18, 42, 82, 0.62)');
+  wash.addColorStop(0.45, 'rgba(18, 42, 82, 0.16)');
+  wash.addColorStop(1, 'rgba(18, 42, 82, 0.88)');
+  g.fillStyle = wash;
+  g.fillRect(0, 0, pw, ph);
+
+  // 金色荣耀双边框
+  g.strokeStyle = 'rgba(255, 211, 42, 0.85)';
+  g.lineWidth = 6;
+  g.strokeRect(20, 20, pw - 40, ph - 40);
+
+  g.textAlign = 'center';
+  g.fillStyle = '#ffd32a';
+  g.font = '900 24px sans-serif';
+  g.fillText('🏆 我要飞着下班 · 荣耀战报', pw * 0.5, 86);
+
+  // 荣耀头衔大徽章
+  g.fillStyle = '#ffd32a';
+  g.fillRect(64, 118, pw - 128, 66);
+  g.fillStyle = '#1b263b';
+  g.font = '900 30px sans-serif';
+  g.fillText(badgeTitle || '🔥 刷新个人纪录！', pw * 0.5, 161);
+
+  // 底部超大里程与挑衅文案
+  g.fillStyle = '#ffffff';
+  g.font = '900 96px sans-serif';
+  g.fillText(dist + 'm', pw * 0.5, ph - 210);
+
+  g.fillStyle = '#ffd32a';
+  g.font = 'bold 26px sans-serif';
+  g.fillText('连续钻过 ' + rings + ' 个金色续命环', pw * 0.5, ph - 150);
+
+  g.fillStyle = 'rgba(255,255,255,0.92)';
+  g.font = 'bold 22px sans-serif';
+  g.fillText('左手控左翅右手控右翅，谁能破我纪录？', pw * 0.5, ph - 78);
+
+  try {
+    return off.toDataURL('image/jpeg', 0.88);
+  } catch (e) {
+    return '';
+  }
+}
+
+// 720P 高清 8~10 秒实时 H.264 环形录屏（支持 VideoEncoder 时实时编码压缩包，内存仅 ~2.5MB 且翻车秒出；老旧 WebView 自动降级 portable-avc）
+const HD_FPS = 24;
+const HD_WIDTH = 720;
+const HD_HEIGHT = 1280;
+const GOP_FRAMES = HD_FPS * 2; // 每 2 秒一个关键帧 GOP
+const MAX_GOPS = 5;            // 保留最近 5 个 GOP（8~10 秒）
+
+const PREVIEW_FPS = 12;
+const PREVIEW_W = 270;
+const PREVIEW_H = 480;
+const PREVIEW_CAP = PREVIEW_FPS * 8; // 8 秒循环回放预览
 
 function surface(width, height) {
   const canvas = document.createElement('canvas');
@@ -72,71 +135,223 @@ function surface(width, height) {
   return canvas.getContext('2d', { alpha: false });
 }
 
-// 每秒一张 6×4 的帧表。只在飞行中合画，翻车后由同一组帧驱动预览与导出。
+function drawComposite(ctx, webglCanvas, uiCanvas, w, h) {
+  drawCover(ctx, webglCanvas, w, h);
+  const scale = Math.min(w / uiCanvas.width, h / uiCanvas.height);
+  const dw = uiCanvas.width * scale;
+  const dh = uiCanvas.height * scale;
+  ctx.drawImage(uiCanvas, (w - dw) / 2, (h - dh) / 2, dw, dh);
+}
+
 export function createHighlightRecorder(webglCanvas, uiCanvas) {
-  const sheets = [];
-  const frames = new Uint8Array(CAPACITY);
-  let next = 0;
+  const hasWebCodecs = typeof VideoEncoder === 'function' && typeof VideoFrame === 'function';
+
+  // 轻量 8 秒预览环形帧表（12fps × 8s = 96 帧，每张 270×480）
+  const previewSheets = [];
+  const previewIndexRing = new Uint16Array(PREVIEW_CAP);
+  let pNext = 0;
+  let pLastSlot = -1;
+  let pElapsed = 0;
+
+  // 实时 720P H.264 GOP 环形缓存
+  let hdCtx = null;
+  let encoder = null;
+  let hdFrameIndex = 0;
+  let hdElapsed = 0;
+  let hdLastSlot = -1;
+  let gops = [];
+  let currentGop = null;
+  let codecMeta = null;
+  let encodeFailed = false;
+
   let recording = false;
-  let elapsed = 0;
-  let last = -1;
   let previousTime = 0;
+
+  function closeEncoder() {
+    if (encoder) {
+      try {
+        if (encoder.state !== 'closed') encoder.close();
+      } catch (e) {}
+      encoder = null;
+    }
+  }
+
+  function startEncoder() {
+    closeEncoder();
+    gops = [];
+    currentGop = null;
+    codecMeta = null;
+    encodeFailed = false;
+    hdFrameIndex = 0;
+    hdElapsed = 0;
+    hdLastSlot = -1;
+    if (!hasWebCodecs) return;
+    try {
+      if (!hdCtx) hdCtx = surface(HD_WIDTH, HD_HEIGHT);
+      encoder = new VideoEncoder({
+        output(chunk, meta) {
+          if (meta && meta.decoderConfig) codecMeta = meta;
+          const buf = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(buf);
+          const item = {
+            type: chunk.type,
+            duration: chunk.duration || Math.round(1e6 / HD_FPS),
+            data: buf,
+          };
+          if (chunk.type === 'key' || !currentGop) {
+            currentGop = [item];
+            gops.push(currentGop);
+            if (gops.length > MAX_GOPS) gops.shift();
+          } else {
+            currentGop.push(item);
+          }
+        },
+        error() {
+          encodeFailed = true;
+        },
+      });
+      encoder.configure({
+        codec: 'avc1.42001f',
+        width: HD_WIDTH,
+        height: HD_HEIGHT,
+        bitrate: 2800000,
+        framerate: HD_FPS,
+        avc: { format: 'avc' },
+      });
+    } catch (e) {
+      encodeFailed = true;
+      closeEncoder();
+    }
+  }
 
   function start() {
     recording = true;
-    next = 0;
-    elapsed = 0;
-    last = -1;
+    pNext = 0;
+    pLastSlot = -1;
+    pElapsed = 0;
+    previousTime = 0;
+    startEncoder();
   }
 
   function tick(now) {
     if (!recording) return;
-    if (last >= 0) elapsed += Math.min(50, Math.max(0, now - previousTime));
+    const dt = previousTime > 0 ? Math.min(50, Math.max(0, now - previousTime)) : 0;
     previousTime = now;
-    const slot = Math.floor(elapsed * FPS / 1000);
-    if (last === slot) return;
-    const index = next;
-    next = (next + 1) % CAPACITY;
-    const sheet = Math.floor(index / FPS);
-    const x = (index % 6) * WIDTH;
-    const y = Math.floor((index % FPS) / 6) * HEIGHT;
+
+    // 1. 实时 720P 硬件 H.264 编码
+    if (encoder && !encodeFailed && encoder.state === 'configured') {
+      hdElapsed += dt;
+      const slot = Math.floor(hdElapsed * HD_FPS / 1000);
+      if (slot > hdLastSlot && encoder.encodeQueueSize < 8) {
+        hdLastSlot = slot;
+        try {
+          drawComposite(hdCtx, webglCanvas, uiCanvas, HD_WIDTH, HD_HEIGHT);
+          const frame = new VideoFrame(hdCtx.canvas, {
+            timestamp: Math.round(hdFrameIndex * 1e6 / HD_FPS),
+            duration: Math.round(1e6 / HD_FPS),
+          });
+          try {
+            encoder.encode(frame, { keyFrame: hdFrameIndex % GOP_FRAMES === 0 });
+            hdFrameIndex++;
+          } finally {
+            frame.close();
+          }
+        } catch (e) {
+          encodeFailed = true;
+          closeEncoder();
+        }
+      }
+    }
+
+    // 2. 8 秒 12fps 预览环形帧表（6×4 每张 24 帧 = 2 秒，共 4 张）
+    pElapsed += dt;
+    const pSlot = Math.floor(pElapsed * PREVIEW_FPS / 1000);
+    if (pSlot === pLastSlot) return;
+    const index = pNext;
+    pNext = (pNext + 1) % PREVIEW_CAP;
+    const sheetIdx = Math.floor(index / 24);
+    const localIdx = index % 24;
+    const x = (localIdx % 6) * PREVIEW_W;
+    const y = Math.floor(localIdx / 6) * PREVIEW_H;
     try {
-      if (!sheets[sheet]) sheets[sheet] = surface(WIDTH * 6, HEIGHT * 4);
-      const ctx = sheets[sheet];
+      if (!previewSheets[sheetIdx]) previewSheets[sheetIdx] = surface(PREVIEW_W * 6, PREVIEW_H * 4);
+      const ctx = previewSheets[sheetIdx];
       ctx.save();
       ctx.translate(x, y);
       ctx.beginPath();
-      ctx.rect(0, 0, WIDTH, HEIGHT);
+      ctx.rect(0, 0, PREVIEW_W, PREVIEW_H);
       ctx.clip();
-      drawCover(ctx, webglCanvas, WIDTH, HEIGHT);
-      // 长屏手机上下会被裁切，单独等比缩放 HUD，保留里程和两侧把手。
-      const scale = Math.min(WIDTH / uiCanvas.width, HEIGHT / uiCanvas.height);
-      const w = uiCanvas.width * scale, h = uiCanvas.height * scale;
-      ctx.drawImage(uiCanvas, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h);
+      drawComposite(ctx, webglCanvas, uiCanvas, PREVIEW_W, PREVIEW_H);
       ctx.restore();
-      // 漏采的时间点沿用上一帧，只存索引，避免在帧表之间反复复制。
-      for (let i = last + 1; i < slot; i++) frames[i % CAPACITY] = frames[last % CAPACITY];
-      frames[slot % CAPACITY] = index;
-      last = slot;
+      if (pLastSlot >= 0) {
+        for (let i = pLastSlot + 1; i < pSlot; i++) {
+          previewIndexRing[i % PREVIEW_CAP] = previewIndexRing[pLastSlot % PREVIEW_CAP];
+        }
+      }
+      previewIndexRing[pSlot % PREVIEW_CAP] = index;
+      pLastSlot = pSlot;
     } catch (e) {
-      sheets[sheet] = null;
-      recording = false;
-      last = -1;
+      previewSheets[sheetIdx] = null;
     }
   }
 
   function stop() {
     recording = false;
-    if (last < 1) return null;
-    const count = Math.min(CAPACITY, last + 1);
-    const first = last + 1 - count;
+    const activeEncoder = encoder;
+    encoder = null;
+    const capturedGops = gops;
+    const capturedMeta = codecMeta;
+    const hadError = encodeFailed;
+    gops = [];
+    currentGop = null;
+
+    if (pLastSlot < 1 && (!capturedGops || capturedGops.length === 0)) {
+      if (activeEncoder && activeEncoder.state !== 'closed') {
+        try { activeEncoder.close(); } catch (e) {}
+      }
+      return null;
+    }
+
+    const count = pLastSlot >= 1 ? Math.min(PREVIEW_CAP, pLastSlot + 1) : 0;
+    const first = pLastSlot + 1 - count;
+
     return {
-      count, fps: FPS, cancelled: false,
+      count,
+      fps: PREVIEW_FPS,
+      cancelled: false,
       draw(ctx, frame) {
-        const index = frames[(first + frame) % CAPACITY];
-        ctx.drawImage(sheets[Math.floor(index / FPS)].canvas,
-          (index % 6) * WIDTH, Math.floor((index % FPS) / 6) * HEIGHT,
-          WIDTH, HEIGHT, 0, 0, ctx.canvas.width, ctx.canvas.height);
+        if (count <= 0) return;
+        const index = previewIndexRing[(first + frame) % PREVIEW_CAP];
+        const sh = previewSheets[Math.floor(index / 24)];
+        if (!sh) return;
+        const localIdx = index % 24;
+        ctx.drawImage(
+          sh.canvas,
+          (localIdx % 6) * PREVIEW_W,
+          Math.floor(localIdx / 6) * PREVIEW_H,
+          PREVIEW_W,
+          PREVIEW_H,
+          0,
+          0,
+          ctx.canvas.width,
+          ctx.canvas.height
+        );
+      },
+      async flushHdGops() {
+        if (!activeEncoder || hadError) return null;
+        try {
+          if (activeEncoder.state === 'configured') {
+            await activeEncoder.flush();
+          }
+        } catch (e) {
+          return null;
+        } finally {
+          try {
+            if (activeEncoder.state !== 'closed') activeEncoder.close();
+          } catch (e) {}
+        }
+        if (!capturedGops.length || !capturedMeta) return null;
+        return { gops: capturedGops, meta: capturedMeta };
       },
     };
   }
@@ -144,57 +359,36 @@ export function createHighlightRecorder(webglCanvas, uiCanvas) {
   return { start, tick, stop };
 }
 
-function createMuxer(width, height) {
+function createMuxer(width, height, fps) {
   return new Muxer({
     target: new ArrayBufferTarget(),
-    video: { codec: 'avc', width, height, frameRate: FPS },
+    video: { codec: 'avc', width, height, frameRate: fps || HD_FPS },
     fastStart: 'in-memory',
   });
 }
 
-async function encodeFrames(clip) {
-  const ctx = surface(WIDTH, HEIGHT);
-  const muxer = createMuxer(WIDTH, HEIGHT);
-  let written = 0;
-  let failure;
-  const encoder = new VideoEncoder({
-    output(chunk, meta) {
-      try {
-        muxer.addVideoChunk(chunk, meta);
-        written++;
-      } catch (e) { failure = e; }
-    },
-    error(e) { failure = e; },
-  });
-  const timeout = setTimeout(() => {
-    if (encoder.state !== 'closed') encoder.close();
-  }, 6000);
-  try {
-    encoder.configure({
-      codec: 'avc1.42001f', width: WIDTH, height: HEIGHT, bitrate: 1200000,
-      framerate: FPS, avc: { format: 'avc' },
-    });
-    for (let i = 0; i < clip.count; i++) {
-      if (clip.cancelled || failure) throw failure || new Error('cancelled');
-      clip.draw(ctx, i);
-      const frame = new VideoFrame(ctx.canvas, {
-        timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS),
-      });
-      try {
-        encoder.encode(frame, { keyFrame: i % FPS === 0 });
-      } finally {
-        frame.close();
-      }
-      if (i % 12 === 11) await encoder.flush();
+function muxHdGops({ gops, meta }) {
+  const muxer = createMuxer(HD_WIDTH, HD_HEIGHT, HD_FPS);
+  const frameDur = Math.round(1e6 / HD_FPS);
+  let ts = 0;
+  let firstChunk = true;
+  for (let g = 0; g < gops.length; g++) {
+    const list = gops[g];
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      muxer.addVideoChunkRaw(
+        c.data,
+        c.type,
+        ts,
+        c.duration || frameDur,
+        firstChunk ? meta : undefined
+      );
+      firstChunk = false;
+      ts += c.duration || frameDur;
     }
-    await encoder.flush();
-    if (failure || written !== clip.count) throw new Error('Incomplete AVC');
-    muxer.finalize();
-    return new Blob([muxer.target.buffer], { type: 'video/mp4' });
-  } finally {
-    clearTimeout(timeout);
-    if (encoder.state !== 'closed') encoder.close();
   }
+  muxer.finalize();
+  return new Blob([muxer.target.buffer], { type: 'video/mp4' });
 }
 
 function readMp4(blob) {
@@ -212,16 +406,23 @@ function readMp4(blob) {
 }
 
 export async function exportHighlight(clip) {
-  const encoders = typeof VideoEncoder === 'function' && typeof VideoFrame === 'function'
-    ? [encodeFrames, encodePortableAvc] : [encodePortableAvc];
-  for (const encode of encoders) {
-    if (clip.cancelled) return null;
+  if (!clip || clip.cancelled) return null;
+  // 1. 优先直接封装已实时编码好的 720P 8~10 秒 H.264 压缩包（几乎 0 等待！）
+  if (typeof clip.flushHdGops === 'function') {
     try {
-      const blob = await encode(clip, createMuxer);
+      const hd = await clip.flushHdGops();
+      if (hd && !clip.cancelled) {
+        const blob = muxHdGops(hd);
+        return await readMp4(blob);
+      }
+    } catch (e) {}
+  }
+  // 2. 老旧不支持 WebCodecs 的 WebView 降级走 portable-avc 兜底
+  if (clip.count > 1 && !clip.cancelled) {
+    try {
+      const blob = await encodePortableAvc(clip, (w, h) => createMuxer(w, h, clip.fps));
       if (!clip.cancelled) return await readMp4(blob);
-    } catch (e) {
-      // 容器的编码能力因设备而异，继续尝试下一种 MP4 编码方式。
-    }
+    } catch (e) {}
   }
   return null;
 }

@@ -203,8 +203,9 @@ export function reviveRun(state) {
   state.revivedThisRun = true;
   state.z = Math.min(state.maxDist, ring.z - REVIVE_APPROACH);
   state.x = ring.x;
-  // 预留平展双翅滑向环心时的自然下落量。
-  state.y = ring.y + 1.4 + (ring.z - state.z - REVIVE_APPROACH) * 0.24;
+  // 贴近环心高度悬停并取消向上初速度，避免复活起飞直接越过环顶。
+  state.y = ring.y + 0.3;
+  state.vy = 0;
   state.course.block = planBlock(Math.floor(state.z / BLOCK_LENGTH));
   state.invulnTimer = REVIVE_GUARD;
   ring.replay = ring.passed;
@@ -268,9 +269,9 @@ export function stepFlight(state, dt, events) {
   }
   state.isDiving = state.diveHoldTimer >= 0.22;
 
-  // 俯冲几乎不耗体力；普通扇翅消耗体力（满体力可飞约 65m，漏环必坠机但追环够用）
-  const baseDrain = state.isDiving ? 3.5 : 10.2;
-  const staminaDrain = (baseDrain + (leftDown + rightDown) * 1.75) * dt;
+  // 俯冲几乎不耗体力；普通扇翅消耗体力（慢节奏 1 秒 1 拍即可稳飞，漏环依然必坠机）
+  const baseDrain = state.isDiving ? 3.2 : 9.4;
+  const staminaDrain = (baseDrain + (leftDown + rightDown) * 1.35) * dt;
   state.stamina = Math.max(0, state.stamina - staminaDrain);
 
   // 体力归零：0.45 秒急坠立刻死亡，不磨叽拖到底部
@@ -286,10 +287,11 @@ export function stepFlight(state, dt, events) {
 
   const powerScale = state.stamina > 0 ? (state.stamina < 15 ? 0.45 + (state.stamina / 15) * 0.55 : 1) : 0.0;
 
-  const leftLift = Math.min(14.5, leftDown * 3.45) * powerScale;
-  const rightLift = Math.min(14.5, rightDown * 3.45) * powerScale;
-  const leftPenalty = Math.min(3.5, leftUpExcess * 0.48);
-  const rightPenalty = Math.min(3.5, rightUpExcess * 0.48);
+  // 强单拍升力脉冲：慢抬快压 1 下即明显跃起，鼓励节奏飞行而非高频狂搓
+  const leftLift = Math.min(20.0, leftDown * 5.2) * powerScale;
+  const rightLift = Math.min(20.0, rightDown * 5.2) * powerScale;
+  const leftPenalty = Math.min(3.2, leftUpExcess * 0.45);
+  const rightPenalty = Math.min(3.2, rightUpExcess * 0.45);
 
   if (leftDown > 1.2) {
     state.leftBoostFlash = 0.18;
@@ -311,7 +313,7 @@ export function stepFlight(state, dt, events) {
   // 3. 滚转角动量惯性：左右升力差 + 展翅静态倾斜差
   const liftDiff = leftLift - rightLift;
   const poseDiff = state.leftAngle - state.rightAngle;
-  const rollTorque = liftDiff * 0.19 + poseDiff * 1.45;
+  const rollTorque = liftDiff * 0.15 + poseDiff * 1.55;
   // 重新落指时两手常有先后。逐渐交还转向，避免保护期内积累过大的滚转速度。
   const control = stabilizing ? 1 - state.invulnTimer / REVIVE_GUARD : 1;
   state.rollVel += rollTorque * control * control * dt;
@@ -321,15 +323,15 @@ export function stepFlight(state, dt, events) {
   // 4. 滑翔缓降 vs 普通下落 vs 收翅快速俯冲
   const isGliding = !state.isDiving && Math.abs(state.leftAngle) < 0.35 && Math.abs(state.rightAngle) < 0.35 &&
     leftDown < 0.5 && rightDown < 0.5;
-  const gravity = state.isDiving ? 15.5 : (isGliding || stabilizing ? 4.2 : 6.8);
+  const gravity = state.isDiving ? 15.5 : (isGliding || stabilizing ? 3.2 : 5.2);
 
   const cosRoll = Math.max(-0.2, Math.cos(state.roll));
-  const netLift = (leftLift + rightLift) * 0.85 * Math.max(0.22, cosRoll) - (leftPenalty + rightPenalty) * 0.65;
-  const boostLift = state.boostTimer > 0 ? 5.0 : 0;
+  const netLift = (leftLift + rightLift) * 0.86 * Math.max(0.22, cosRoll) - (leftPenalty + rightPenalty) * 0.65;
+  const boostLift = state.boostTimer > 0 ? 4.8 : 0;
 
   state.vy += (netLift + boostLift - gravity) * dt;
-  // 俯冲时减少垂直阻力，快速扎下去
-  state.vy *= Math.pow(state.isDiving ? 0.72 : 0.42, dt);
+  // 俯冲时减少垂直阻力，快速扎下去；正常飞行保留一拍一窜的跃升惯性
+  state.vy *= Math.pow(state.isDiving ? 0.72 : 0.5, dt);
   state.vy = Math.max(-18, Math.min(14, state.vy));
 
   // 5. 前进速度：同步拍翅或收翅俯冲小幅提速

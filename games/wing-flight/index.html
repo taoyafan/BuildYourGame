@@ -74,12 +74,12 @@
       </div>
     </section>
 
-    <!-- 真正结算页（含 4+1 脑洞梗评论引导） -->
+    <!-- 普通翻车极简结算页（顺着玩家 1 秒重开的心流，不再堆砌评论表单） -->
     <section id="modal-result" class="overlay hidden">
       <div class="card modal-card result-card">
         <div class="result-head">
           <div id="result-badge" class="result-badge">💥 坠机了</div>
-          <h2 id="result-headline" class="result-headline">本局飞行距离</h2>
+          <h2 id="result-headline" class="result-headline">本局飞出 0m</h2>
           <div class="result-stats">
             <div class="stat-box">
               <span class="stat-k">本局用时</span>
@@ -96,24 +96,28 @@
           </div>
         </div>
 
-        <div class="comment-panel">
-          <div class="comment-q">💬 假如你真长了一对翅膀，第一件事干嘛？</div>
-          <div class="comment-sub">点一个选项直接带战绩去评论区整活：</div>
-          <div id="comment-choices" class="choice-list">
-            <button class="choice-btn" type="button" data-choice="0">⏰ 多睡 1 小时飞去上班</button>
-            <button class="choice-btn" type="button" data-choice="1">🏥 赶紧去医院挂号把翅膀治好</button>
-            <button class="choice-btn" type="button" data-choice="2">💸 直播起飞，明天就辞职</button>
-            <button class="choice-btn" type="button" data-choice="3">😅 算了，我根本飞不起来</button>
-          </div>
-          <div class="custom-comment-row">
-            <input id="custom-comment-input" class="custom-input" type="text" maxlength="60" placeholder="✍️ 或者写个更离谱的想法…">
-            <button id="btn-custom-comment" class="btn btn-accent" type="button">去评论</button>
-          </div>
-        </div>
-
         <div class="result-actions">
           <button id="btn-retry" class="btn btn-primary btn-lg" type="button">🔄 1 秒重开 · 再飞一次</button>
           <button id="btn-rank-result" class="btn btn-ghost" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 破纪录 / 高排名独立荣耀贺卡页（专属战绩宣传图 + 发笔记与发评论区双入口） -->
+    <section id="modal-record" class="overlay hidden">
+      <div class="card modal-card record-card">
+        <div id="record-badge" class="record-badge">🏆 刷新个人纪录！</div>
+        <h2 id="record-headline" class="record-headline">飞出 0m · 连钻 0 环</h2>
+        <div class="record-poster-wrap">
+          <img id="record-poster" class="record-poster" alt="荣耀战绩贺卡">
+        </div>
+        <div class="record-share-row">
+          <button id="btn-record-note" class="btn btn-primary" type="button">✨ 发笔记炫耀</button>
+          <button id="btn-record-comment" class="btn btn-accent" type="button">💬 晒到评论区</button>
+        </div>
+        <div class="result-actions">
+          <button id="btn-record-retry" class="btn btn-ghost btn-flex" type="button">🔄 再破纪录</button>
+          <button id="btn-record-rank" class="btn btn-ghost" type="button">🏆 看榜单</button>
         </div>
       </div>
     </section>
@@ -137,12 +141,18 @@
       </div>
     </section>
 
-    <!-- 排行榜弹窗（单主榜） -->
+    <!-- 排行榜弹窗（支持总/月/周/日四榜切换，默认显示总榜） -->
     <section id="modal-rank" class="overlay hidden">
       <div class="card modal-card rank-card">
         <div class="rank-head">
           <h2 class="modal-title">🏆 逃班飞行榜</h2>
           <button id="btn-rank-close" class="close-btn" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div id="rank-tabs" class="rank-tabs">
+          <button class="rank-tab active" type="button" data-period="all">总榜</button>
+          <button class="rank-tab" type="button" data-period="month">月榜</button>
+          <button class="rank-tab" type="button" data-period="week">周榜</button>
+          <button class="rank-tab" type="button" data-period="day">日榜</button>
         </div>
         <p id="rank-my" class="rank-my">我的最好成绩：--</p>
         <div id="rank-list" class="rank-list">

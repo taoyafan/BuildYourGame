@@ -183,18 +183,43 @@ async function writeTempBase64(data) {
   }
 }
 
-// 视频笔记只传一个 MP4。端上没有临时文件能力时，接口也接受完整 data URI。
-export async function triggerNoteRevive({ videoBase64, title, content }) {
+// 视频笔记：同步传 video_url 与 cover_url（解决发布页无封面问题）
+export async function triggerNoteRevive({ videoBase64, coverDataUrl, title, content }) {
   const mt = getMiniTool();
   if (!mt || typeof mt.postNote !== 'function') return { ok: false, unsupported: true };
   if (!videoBase64 || !videoBase64.startsWith('data:video/mp4;base64,')) return { ok: false };
   const videoPath = await writeTempBase64(videoBase64);
+  const coverPath = coverDataUrl ? await writeTempBase64(coverDataUrl) : null;
+  const videoRes = { video_url: videoPath || videoBase64 };
+  if (coverPath || coverDataUrl) {
+    videoRes.cover_url = coverPath || coverDataUrl;
+  }
   try {
     await mt.postNote({
       title: String(title).slice(0, 20),
       content: String(content).slice(0, 1000),
       pageType: 'video_publish',
-      mediaInfo: { video_resources: { video_url: videoPath || videoBase64 } },
+      mediaInfo: { video_resources: videoRes },
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, cancelled: /取消|cancel/i.test(e && (e.errMsg || e.message || e)) };
+  }
+}
+
+// 破纪录/高排名荣耀贺卡图文笔记分享
+export async function triggerPhotoNote({ posterDataUrl, title, content }) {
+  const mt = getMiniTool();
+  if (!mt || typeof mt.postNote !== 'function') return { ok: true, preview: true };
+  const coverPath = posterDataUrl ? await writeTempBase64(posterDataUrl) : null;
+  try {
+    await mt.postNote({
+      title: String(title).slice(0, 20),
+      content: String(content).slice(0, 1000),
+      pageType: 'photo_publish',
+      mediaInfo: {
+        image_resources: [{ url: coverPath || posterDataUrl }],
+      },
     });
     return { ok: true };
   } catch (e) {
@@ -255,26 +280,53 @@ export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {
   }
 }
 
-export async function fetchMainBoard() {
+export async function fetchMainBoard(period) {
+  const p = period === 'day' || period === 'week' || period === 'month' ? period : 'all';
   const mt = getMiniTool();
   const ver = await getClientVersion();
   if (!mt || ver === null || ver < 9510 || typeof mt.getRankList !== 'function') {
-    return { supported: false, list: [], my: null };
+    return { supported: false, period: p, list: [], my: null };
   }
   try {
-    const listRes = await mt.getRankList({ board: 1, period: 'all' });
+    const listRes = await mt.getRankList({ board: 1, period: p });
     let myRes = null;
     if (typeof mt.getMyRank === 'function') {
       try {
-        myRes = await mt.getMyRank({ board: 1, period: 'all' });
+        myRes = await mt.getMyRank({ board: 1, period: p });
       } catch (e) {}
     }
     return {
       supported: true,
+      period: p,
       list: (listRes && Array.isArray(listRes.data)) ? listRes.data : [],
       my: myRes,
     };
   } catch (e) {
-    return { supported: false, list: [], my: null, errCode: e && e.errCode };
+    return { supported: false, period: p, list: [], my: null, errCode: e && e.errCode };
   }
+}
+
+// 查询日/周/月/总四榜中最亮眼的排名头衔（用于破纪录/高排名荣耀贺卡）
+export async function fetchBestRankBadge() {
+  const mt = getMiniTool();
+  const ver = await getClientVersion();
+  if (!mt || ver === null || ver < 9510 || typeof mt.getMyRank !== 'function') return null;
+  const periods = [
+    { key: 'all', label: '总榜' },
+    { key: 'month', label: '月榜' },
+    { key: 'week', label: '周榜' },
+    { key: 'day', label: '今日榜' },
+  ];
+  let best = null;
+  for (let i = 0; i < periods.length; i++) {
+    try {
+      const res = await mt.getMyRank({ board: 1, period: periods[i].key });
+      if (res && res.status === 'EXACT' && typeof res.rank === 'number' && res.rank <= 20) {
+        if (!best || res.rank < best.rank) {
+          best = { period: periods[i].key, label: periods[i].label, rank: res.rank };
+        }
+      }
+    } catch (e) {}
+  }
+  return best;
 }

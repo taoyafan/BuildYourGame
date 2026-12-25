@@ -851,6 +851,97 @@ html, body {
   color: #7d8ea6;
 }
 
+/* 排行榜四周期 Tab */
+.rank-tabs {
+  display: flex;
+  justify-content: space-between;
+  background: #f0f5fb;
+  border-radius: 12px;
+  padding: 4px;
+  margin: 10px 0 6px 0;
+}
+
+.rank-tab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: #5b6b82;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 0;
+  border-radius: 9px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.rank-tab.active {
+  background: #ffffff;
+  color: #ff2e4c;
+  box-shadow: 0 2px 6px rgba(20, 48, 86, 0.1);
+}
+
+/* 破纪录 / 高排名独立荣耀贺卡页 */
+.record-card {
+  background: linear-gradient(180deg, #fffdf4 0%, #ffffff 38%);
+  border: 2px solid #ffd32a;
+}
+
+.record-badge {
+  display: inline-block;
+  background: linear-gradient(90deg, #ffb800, #ff7a00);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 4px 14px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.record-headline {
+  margin: 0 0 10px 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: #16243b;
+}
+
+.record-poster-wrap {
+  margin: 0 auto 12px auto;
+  width: 158px;
+  height: 248px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid #ffe082;
+  box-shadow: 0 10px 22px rgba(212, 145, 0, 0.22);
+  background: #eaf4ff;
+}
+
+.record-poster {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.record-share-row {
+  display: flex;
+  margin-bottom: 8px;
+}
+
+.record-share-row .btn {
+  flex: 1;
+  height: 44px;
+  font-size: 14px;
+}
+
+.record-share-row .btn-primary {
+  margin-right: 8px;
+}
+
+.btn-flex {
+  flex: 1;
+  margin-right: 8px;
+}
+
 /* 首次开场投票 */
 #modal-intro-vote {
   background: rgba(22, 30, 69, 0.48);

@@ -7,7 +7,7 @@ import {
 } from './flight-physics.js';
 import { createScene3D } from './scene3d.js';
 import { createCanvasUI } from './canvas-ui.js';
-import { captureCompositePoster, createHighlightRecorder, exportHighlight } from './recorder.js';
+import { captureCompositePoster, captureRecordPoster, createHighlightRecorder, exportHighlight } from './recorder.js';
 import { unlockAudio, playFlap, playDragWarn, playRingBoost, playCrash } from './audio.js';
 import {
   readStorage,
@@ -18,24 +18,17 @@ import {
   vibrate,
   checkAuthorFollowed,
   triggerNoteRevive,
+  triggerPhotoNote,
   triggerCommentChoice,
   encodeMainBoardScore,
   formatMainBoardScore,
   submitBoards,
   fetchMainBoard,
+  fetchBestRankBadge,
 } from './xhs-bridge.js';
 
 const STATS_KEY = 'wing-flight.stats.v1';
 const ENABLE_FOLLOW_GATE = false; // 试玩调手感期关闭关注门禁，正式送审前改为 true
-
-// 结算页 4 个高共鸣脑洞梗选项
-const COMMENT_TEMPLATES = [
-  (info) => '假如我有翅膀：每天多睡1小时直接飞去上班！结果刚飞了' + info.dist + 'm就坠机，还是乖乖挤地铁吧😭',
-  (info) => '假如我有翅膀：长了翅膀肯定是病啊，第一件事赶紧去医院挂号治好它🏥（试飞成绩：' + info.resultText + '）',
-  (info) => '假如我有翅膀：直接开直播原地起飞，明天就辞职！但看我' + info.resultText + '的水平，老板让我继续加班😅',
-  (info) => '假如我有翅膀：别做梦了，我两只手根本不听使唤，' + info.resultText + '直接一头拍墙上了🫠',
-];
-
 const INTRO_POLL = 'fly-to-work';
 const $ = (id) => document.getElementById(id);
 
@@ -71,11 +64,17 @@ const els = {
   statTime: $('stat-time'),
   statRings: $('stat-rings'),
   statBest: $('stat-best'),
-  commentChoices: $('comment-choices'),
-  customInput: $('custom-comment-input'),
-  btnCustomComment: $('btn-custom-comment'),
   btnRetry: $('btn-retry'),
+  modalRecord: $('modal-record'),
+  recordBadge: $('record-badge'),
+  recordHeadline: $('record-headline'),
+  recordPoster: $('record-poster'),
+  btnRecordNote: $('btn-record-note'),
+  btnRecordComment: $('btn-record-comment'),
+  btnRecordRetry: $('btn-record-retry'),
+  btnRecordRank: $('btn-record-rank'),
   modalRank: $('modal-rank'),
+  rankTabs: $('rank-tabs'),
   btnRankClose: $('btn-rank-close'),
   rankMy: $('rank-my'),
   rankList: $('rank-list'),
@@ -342,6 +341,7 @@ function hideAllModals() {
   els.modalRevive.classList.add('hidden');
   els.modalIntroVote.classList.add('hidden');
   els.modalResult.classList.add('hidden');
+  els.modalRecord.classList.add('hidden');
   els.modalRank.classList.add('hidden');
   clearVideoPreview();
 }
@@ -377,33 +377,65 @@ async function tryStartNewRun() {
   }
 }
 
+let lastRecordPosterDataUrl = '';
+let lastRecordBadgeText = '';
+
 async function finalizeRun() {
+  const dist = Math.floor(state.maxDist);
+  const prevBest = Math.floor(profile.bestDist);
+  const isNewPersonalBest = dist > prevBest && dist >= 25;
+
   profile.runs += 1;
   profile.totalFlightSec += state.elapsed;
-  const dist = Math.floor(state.maxDist);
   if (dist > profile.bestDist) profile.bestDist = dist;
   await saveProfile();
 
   const mainScore = encodeMainBoardScore({ distance: profile.bestDist });
-  submitBoards({
+  await submitBoards({
     mainScore,
     totalRuns: profile.runs,
     totalFlightSec: profile.totalFlightSec,
   });
+
+  // 仅当刷新个人纪录或单局飞出 >= 50m 时查询四榜看是否进入前列
+  let rankBadge = null;
+  if (isNewPersonalBest || dist >= 50) {
+    rankBadge = await fetchBestRankBadge();
+  }
+  return { dist, isNewPersonalBest, rankBadge };
 }
 
-function showResultModal() {
+function showResultOrRecord(summary) {
   hideAllModals();
-  const dist = Math.floor(state.maxDist);
+  const dist = summary ? summary.dist : Math.floor(state.maxDist);
+  const rankBadge = summary ? summary.rankBadge : null;
+  const isNewPersonalBest = summary ? summary.isNewPersonalBest : false;
 
+  // 破纪录或进入日/周/月/总榜前 20 -> 弹出独立金色荣耀贺卡页（带专属战绩宣传图，不放失败视频）
+  if (rankBadge || isNewPersonalBest) {
+    const title = rankBadge
+      ? '🏆 冲上' + rankBadge.label + '第 ' + rankBadge.rank + ' 名！'
+      : '🔥 刷新个人纪录！';
+    lastRecordBadgeText = title;
+    lastRecordPosterDataUrl = captureRecordPoster(els.canvas, {
+      dist,
+      rings: state.ringsPassed,
+      badgeTitle: title,
+    });
+    els.recordBadge.textContent = title;
+    els.recordHeadline.textContent = '飞出 ' + dist + 'm · 连钻 ' + state.ringsPassed + ' 环';
+    els.recordPoster.src = lastRecordPosterDataUrl;
+    els.modalRecord.classList.remove('hidden');
+    return;
+  }
+
+  // 普通翻车局 -> 极简清爽结算，顺着玩家 1 秒重开心流
   els.resultBadge.textContent = '💥 坠机了';
   els.resultBadge.classList.remove('win');
   els.resultHeadline.textContent = '本局飞出 ' + dist + 'm';
-
   els.statTime.textContent = formatTimer(state.elapsed);
   els.statRings.textContent = String(state.ringsPassed);
   els.statBest.textContent = formatBestText();
-  els.customInput.value = '';
   els.modalResult.classList.remove('hidden');
 }
 
@@ -437,8 +469,8 @@ function onRunCrashed(reason) {
       els.modalRevive.classList.remove('hidden');
       prepareReplay(clip);
     } else {
-      await finalizeRun();
-      showResultModal();
+      const summary = await finalizeRun();
+      showResultOrRecord(summary);
     }
   }, 550);
 }
@@ -472,6 +504,7 @@ els.btnReviveNote.addEventListener('click', async () => {
   els.btnReviveNote.textContent = '正在打开视频编辑页…';
   const res = await triggerNoteRevive({
     videoBase64: videoData,
+    coverDataUrl: lastPosterDataUrl,
     title: '飞了' + dist + '米两只手打架翻车了😭',
     content: '我要飞着下班！结果左手控左翅右手控右翅，看着超简单飞了' +
       dist + 'm直接一头栽下去了🫠 你们能飞多远？ #我要飞着下班 #小红书小游戏 #打工人摸鱼',
@@ -494,7 +527,7 @@ els.btnReviveSkip.addEventListener('click', () => {
   els.btnReviveSkip.disabled = true;
   els.btnReviveNote.disabled = true;
   clearVideoPreview();
-  finalizeRun().then(() => showResultModal());
+  finalizeRun().then((summary) => showResultOrRecord(summary));
 });
 
 // 选项只打开草稿。评论区是否成功跳转与用户是否发送分开处理。
@@ -536,47 +569,49 @@ els.voteForm.addEventListener('submit', (e) => {
   openIntroComment(els.voteAnswer.value.trim());
 });
 
-function buildResultInfo() {
+// 荣耀贺卡页双分享入口（发笔记炫耀 + 晒到评论区）
+els.btnRecordNote.addEventListener('click', async () => {
   const dist = Math.floor(state.maxDist);
-  return {
-    dist,
-    resultText: '飞了' + dist + 'm',
-  };
-}
-
-els.commentChoices.addEventListener('click', async (e) => {
-  const btn = e.target.closest('.choice-btn');
-  if (!btn) return;
-  const idx = Number(btn.getAttribute('data-choice'));
-  const fn = COMMENT_TEMPLATES[idx];
-  if (!fn) return;
-  const content = fn(buildResultInfo());
-  const res = await triggerCommentChoice({ content, posterDataUrl: lastPosterDataUrl });
+  const res = await triggerPhotoNote({
+    posterDataUrl: lastRecordPosterDataUrl,
+    title: lastRecordBadgeText.replace(/[🏆🔥]/g, '').trim() + ' 飞出' + dist + '米！',
+    content: '《我要飞着下班》' + lastRecordBadgeText + ' 一口气飞出 ' + dist +
+      'm、连钻 ' + state.ringsPassed + ' 个续命环！左手控左翅右手控右翅，谁来破我纪录？ #我要飞着下班 #小红书小游戏',
+  });
   if (res.preview) {
-    showToast('浏览器预览评论草稿：' + content.slice(0, 26) + '…', 2.4);
+    showToast('浏览器预览：已生成荣耀战绩笔记', 1.8);
   }
 });
 
-els.btnCustomComment.addEventListener('click', async () => {
-  const text = (els.customInput.value || '').trim();
-  if (!text) {
-    showToast('先写一句你的脑洞吧！', 1.4);
-    return;
-  }
-  const info = buildResultInfo();
-  const content = '假如我有翅膀：' + text + '（试飞成绩：' + info.resultText + '）';
-  const res = await triggerCommentChoice({ content, posterDataUrl: lastPosterDataUrl });
+els.btnRecordComment.addEventListener('click', async () => {
+  const dist = Math.floor(state.maxDist);
+  const content = '《我要飞着下班》' + lastRecordBadgeText + ' 刚飞出 ' + dist +
+    'm（连钻 ' + state.ringsPassed + ' 环），有谁能破我纪录？🪽';
+  const res = await triggerCommentChoice({
+    content,
+    posterDataUrl: lastRecordPosterDataUrl,
+  });
   if (res.preview) {
-    showToast('浏览器预览评论草稿：' + content.slice(0, 26) + '…', 2.4);
+    showToast('浏览器预览评论草稿：' + content.slice(0, 26) + '…', 2.2);
   }
 });
 
-async function openRankModal() {
-  els.modalRank.classList.remove('hidden');
+els.btnRecordRetry.addEventListener('click', () => {
+  tryStartNewRun();
+});
+
+let currentRankPeriod = 'all';
+
+async function loadRankPeriod(period) {
+  currentRankPeriod = period || 'all';
+  const tabs = els.rankTabs.querySelectorAll('.rank-tab');
+  for (let i = 0; i < tabs.length; i++) {
+    tabs[i].classList.toggle('active', tabs[i].getAttribute('data-period') === currentRankPeriod);
+  }
   els.rankMy.textContent = '我的最好成绩：' + formatBestText();
   els.rankList.innerHTML = '<div class="rank-empty">加载排行榜中…</div>';
 
-  const res = await fetchMainBoard();
+  const res = await fetchMainBoard(currentRankPeriod);
   if (!res.supported) {
     els.rankList.innerHTML = '<div class="rank-empty">当前为本地预览或未开启排行榜授权，上传小红书真机后自动展示全服榜单。</div>';
     return;
@@ -591,18 +626,29 @@ async function openRankModal() {
   const rows = [];
   for (let i = 0; i < res.list.length; i++) {
     const item = res.list[i];
-    const isClear = item.score > 1000;
     const name = item.nickname ? String(item.nickname) : '神秘打工人';
     rows.push(
       '<div class="rank-row">' +
       '<span class="rank-pos' + (item.rank <= 3 ? ' top' : '') + '">#' + item.rank + '</span>' +
       '<span class="rank-name">' + escapeHtml(name) + '</span>' +
-      '<span class="rank-val' + (isClear ? '' : ' dist') + '">' + formatMainBoardScore(item.score) + '</span>' +
+      '<span class="rank-val dist">' + formatMainBoardScore(item.score) + '</span>' +
       '</div>'
     );
   }
   els.rankList.innerHTML = rows.join('');
 }
+
+async function openRankModal() {
+  els.modalRank.classList.remove('hidden');
+  await loadRankPeriod('all'); // 默认显示总榜
+}
+
+els.rankTabs.addEventListener('click', (e) => {
+  const tab = e.target.closest('.rank-tab');
+  if (!tab) return;
+  const p = tab.getAttribute('data-period');
+  if (p) loadRankPeriod(p);
+});
 
 function escapeHtml(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -610,6 +656,7 @@ function escapeHtml(s) {
 
 els.btnRankTitle.addEventListener('click', openRankModal);
 els.btnRankResult.addEventListener('click', openRankModal);
+els.btnRecordRank.addEventListener('click', openRankModal);
 els.btnRankClose.addEventListener('click', () => {
   els.modalRank.classList.add('hidden');
 });
