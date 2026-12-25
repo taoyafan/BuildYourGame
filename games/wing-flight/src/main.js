@@ -46,8 +46,6 @@ const els = {
   followArrowTxt: $('follow-arrow-txt'),
   followStep1: $('follow-step-1'),
   followDesc: $('follow-desc'),
-  followHint: $('follow-hint'),
-  btnFollowCheck: $('btn-follow-check'),
   modalRevive: $('modal-revive'),
   reviveTitle: $('revive-title'),
   reviveDesc: $('revive-desc'),
@@ -383,7 +381,6 @@ async function tryStartNewRun() {
       hideAllModals();
       positionFollowArrow();
       els.followDesc.textContent = '作者也是想飞着下班的打工人，业余熬夜才做出来。不收费也没广告，点个免费关注就能一直畅玩，还能追更我做的新奇小游戏～';
-      els.followHint.textContent = '提示：关注后请关闭退出小工具，重新点开即可无限免费畅玩。';
       els.modalFollow.classList.remove('hidden');
       return;
     }
@@ -527,17 +524,6 @@ els.btnStart.addEventListener('click', () => {
 
 els.btnRetry.addEventListener('click', () => {
   tryStartNewRun();
-});
-
-els.btnFollowCheck.addEventListener('click', async () => {
-  const res = await checkAuthorFollowed();
-  if (!res.supported || res.followed) {
-    profile.followUnlocked = true;
-    await saveProfile();
-    tryStartNewRun();
-  } else {
-    els.followHint.textContent = '暂未检测到关注状态：请先点右上角「···」关注作者，然后关闭退出游戏重新点开即可生效！';
-  }
 });
 
 els.btnReviveNote.addEventListener('click', async () => {
