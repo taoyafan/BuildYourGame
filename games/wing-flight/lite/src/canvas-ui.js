@@ -55,6 +55,7 @@ export function createCanvasUI(canvas) {
     label(s.ringsPassed, 14 + width * .82, y + 22, 17, ink, width * .21);
     pill(w - 56, y, 42, 42, white);
     label('🏆', w - 35, y + 22, 20, ink);
+    if (s.phase === 'flying' && s.windLabel) toast = s.windLabel;
     if (toast) {
       const tw = Math.min(w - 36, 38 + Array.from(toast).length * 15);
       pill((w - tw) / 2, y + 54, tw, 32, '#063356dc');
@@ -71,18 +72,20 @@ export function createCanvasUI(canvas) {
       ring(x, yy, 9, '#ffe373', 2);
       pill(x - 4, yy - 4, 8, 8, '#ffe373');
       label(s.revivedThisRun ? '按住继续飞' : '按住任意位置起飞', cx + 24, cy - 5, 16, '#ffdf72');
-      label('上下左右拖动，松手滑翔', cx + 24, cy + 17, 13, white);
-    } else if (drag && s.phase === 'flying') {
-      const dx = drag.x - drag.originX;
-      const dy = drag.y - drag.originY;
-      const scale = Math.min(1, 44 / (Math.hypot(dx, dy) || 1));
-      g.strokeStyle = '#ffffff88';
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(drag.x - dx * scale, drag.y - dy * scale);
-      g.lineTo(drag.x, drag.y);
-      g.stroke();
-      ring(drag.x, drag.y, 21, '#ffffffaa', 2);
+      label('上下调高度，反向滑动摆平', cx + 24, cy + 17, 13, white);
+    } else if (s.phase === 'flying') {
+      if (drag) {
+        // 中位标记随手指上下移动，始终显示本次按下时的横向零点。
+        const cy = drag.y > y + 108 ? drag.y - 50 : drag.y + 50;
+        const cx = Math.max(52, Math.min(w - 52, drag.originX));
+        pill(cx - 45, cy - 7, 90, 14, '#093856aa');
+        pill(cx - 1, cy - 5, 2, 10, white);
+        pill(cx + 37 * s.leftTarget - 5, cy - 5, 10, 10, '#ffdf72');
+      }
+      if (Math.abs(s.roll) > 0.85 && s.roll * s.rollVel > 0) {
+        pill(w / 2 - 65, y + 94, 130, 30, '#832632e6');
+        label(s.roll > 0 ? '← 向左滑，摆平' : '向右滑，摆平 →', w / 2, y + 110, 14, white);
+      }
     }
   }
   resize();

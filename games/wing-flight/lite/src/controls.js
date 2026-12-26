@@ -1,6 +1,7 @@
 import { unlockAudio } from '../../shared/src/audio.js';
 
-// 每次按下都从当前位置接手。目标跟随手指位移，松手可换一个舒服的落点。
+// 按下处定义左右中位。留一点死区，竖直拖动时小幅手抖不产生持续力矩。
+const DEAD_ZONE = 4;
 export function createControls({ state, els, canvasUI, openRankModal, resumeIfReady }) {
   const canvas = els.uiCanvas;
   let drag = null;
@@ -8,6 +9,7 @@ export function createControls({ state, els, canvasUI, openRankModal, resumeIfRe
   function clear() {
     drag = null;
     state.aim = null;
+    state.leftTarget = state.rightTarget = 0;
   }
 
   canvas.addEventListener('pointerdown', e => {
@@ -22,16 +24,19 @@ export function createControls({ state, els, canvasUI, openRankModal, resumeIfRe
     resumeIfReady();
     drag = {
       id: e.pointerId, x: e.clientX, y: e.clientY,
-      originX: e.clientX, originY: e.clientY,
+      originX: e.clientX, range: Math.min(76, innerWidth * 0.19),
       scale: 18 / Math.min(440, innerWidth),
     };
-    state.aim = { x: state.x, y: state.y };
+    state.aim = { y: state.y };
   });
 
   canvas.addEventListener('pointermove', e => {
     if (drag?.id !== e.pointerId || state.phase !== 'flying') return;
     const aim = state.aim;
-    aim.x = Math.max(-12, Math.min(12, aim.x + (e.clientX - drag.x) * drag.scale));
+    const offset = e.clientX - drag.originX;
+    const amount = (Math.abs(offset) - DEAD_ZONE) / (drag.range - DEAD_ZONE);
+    state.leftTarget = Math.sign(offset) * Math.min(1, Math.max(0, amount));
+    state.rightTarget = -state.leftTarget;
     aim.y = Math.max(1, Math.min(21, aim.y - (e.clientY - drag.y) * drag.scale));
     drag.x = e.clientX;
     drag.y = e.clientY;

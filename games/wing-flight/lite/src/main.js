@@ -10,7 +10,7 @@ startGame({
   game, flight, createControls, createCanvasUI, theme, music,
   bars: 16,
   copy: {
-    resume: '拖动瞄准下一个金环',
+    resume: '横滑压翼，反向滑动摆平',
     revive: dist => ({
       title: '单手飞了' + dist + '米，差一点！',
       content: '单手穿环飞到 ' + dist + ' 米，下一次能飞到家吗？ #' + game.title,
