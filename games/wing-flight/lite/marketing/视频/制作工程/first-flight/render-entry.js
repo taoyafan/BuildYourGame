@@ -83,6 +83,7 @@ const takes = [
   ] },
 ];
 
+const touchOriginX = 377;
 function touch(points, t) {
   const i = points.findIndex(p => p[0] >= t);
   const b = points[i < 0 ? points.length - 1 : i];
@@ -90,7 +91,7 @@ function touch(points, t) {
   const v = a === b ? 0 : (t - a[0]) / (b[0] - a[0]);
   const u = v * v * (3 - 2 * v);
   return {
-    x: 377 + a[1] + (b[1] - a[1]) * u,
+    x: touchOriginX + a[1] + (b[1] - a[1]) * u,
     y: 758 - (a[2] + (b[2] - a[2]) * u - 14.2) * 440 / 18,
   };
 }
@@ -121,7 +122,25 @@ function drawTouch(ctx, input) {
     ctx.lineWidth = i * 1.3;
     ctx.stroke();
   }
-  ctx.translate(point.x, point.y);
+  // 横向零点来自按下位置。短线跟随触点升降，回中时上下两端仍露在白圈外。
+  function guide(x1, y1, x2, y2, color, width) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineWidth = width + 3;
+    ctx.strokeStyle = '#08274499';
+    ctx.stroke();
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+  ctx.translate(0, point.y);
+  const dx = point.x - touchOriginX;
+  if (Math.abs(dx) > 9) {
+    guide(touchOriginX, 0, point.x - Math.sign(dx) * 9, 0, '#ffe575', 4);
+  }
+  guide(touchOriginX, -33, touchOriginX, 33, '#ffffffcf', 3);
+  ctx.translate(point.x, 0);
   ctx.beginPath();
   ctx.arc(0, 0, 23, 0, 2*Math.PI);
   ctx.fillStyle = '#08274460';

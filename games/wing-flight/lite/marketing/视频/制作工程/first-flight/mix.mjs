@@ -41,7 +41,7 @@ export function mix({ ffmpeg, music, workDir, deliverDir, outMp4, cues }) {
   fs.mkdirSync(deliverDir, { recursive: true });
   const sfx = path.join(workDir, 'flight.f32');
   fs.writeFileSync(sfx, effects(cues));
-  const out = path.join(deliverDir, '老板我先飞了-跳窗篇-低位触点-1080p60.mp4');
+  const out = path.join(deliverDir, '老板我先飞了-跳窗篇-触点中位线-1080p60.mp4');
   const duck = cues.filter(([,type]) => type === 'miss').map(([f]) =>
     'between(t,' + f/60 + ',' + (f+23)/60 + ')').join('+');
   const filters = [

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const gameDir = path.resolve(__dirname, '../../../..');
 const workDir = path.join(gameDir, 'workspace', '视频渲染', 'first-flight');
-const outMp4 = path.join(workDir, '老板我先飞了-低位触点-无声母版-1080p60.mp4');
+const outMp4 = path.join(workDir, '老板我先飞了-触点中位线-无声母版-1080p60.mp4');
 const deliverDir = path.join(gameDir, 'marketing', '视频', '正式成片');
 const music = path.join(gameDir, 'assets/audio/flight.mp3');
 const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
