@@ -1,3 +1,5 @@
+import { MAX_BANK_ANGLE } from './flight-physics.js';
+
 // 单指版的仪表和手势只占上下边缘，给近处圆环留出空间。
 export function createCanvasUI(canvas) {
   const g = canvas.getContext('2d');
@@ -82,7 +84,7 @@ export function createCanvasUI(canvas) {
         pill(cx - 1, cy - 5, 2, 10, white);
         pill(cx + 37 * drag.steer - 5, cy - 5, 10, 10, '#ffdf72');
       }
-      if (Math.abs(s.roll) > 0.85 && s.roll * s.rollVel > 0) {
+      if (Math.abs(s.roll) >= MAX_BANK_ANGLE && s.roll * s.leftTarget >= 0) {
         pill(w / 2 - 65, y + 94, 130, 30, '#832632e6');
         label(s.roll > 0 ? '← 向左滑，摆平' : '向右滑，摆平 →', w / 2, y + 110, 14, white);
       }

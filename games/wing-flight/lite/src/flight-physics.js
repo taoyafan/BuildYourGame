@@ -1,6 +1,16 @@
 import { createFlightEngine } from '../../shared/src/flight-engine.js';
 import { theme } from './theme.js';
 
+export const MAX_BANK_ANGLE = 35 * Math.PI / 180;
+
+// 共享引擎在滚转积分之后、侧移和碰撞判定之前调用版本钩子。
+function limitBank(s) {
+  if (Math.abs(s.roll) < MAX_BANK_ANGLE) return;
+  s.roll = Math.sign(s.roll) * MAX_BANK_ANGLE;
+  // 只清除向外的角速度，反向压翼可以立即开始回正。
+  if (s.roll * s.rollVel > 0) s.rollVel = 0;
+}
+
 function resetControls(s) {
   s.aim = null;
   s.vy = 0;
@@ -10,6 +20,7 @@ function resetControls(s) {
 }
 
 function stepVertical(s, dt, events) {
+  limitBank(s);
   const wings = s.bankWings;
   const clamp = v => Math.max(-1, Math.min(1, v));
   const dy = s.aim ? s.aim.y - s.y : 0;
@@ -37,5 +48,4 @@ export const {
   createFlightState, resetRun, resumeFromReady, reviveRun, stepFlight,
 } = createFlightEngine({
   resetControls, stepVertical, crossingExtra: theme.crossingExtra,
-  flipReason: '压翼太久，翻过去了！',
 });
