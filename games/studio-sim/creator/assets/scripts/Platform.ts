@@ -52,6 +52,7 @@ export interface StudioServices {
   rankings: StudioRankings | null;
   share: StudioShare | null;
   achievements: StudioAchievements | null;
+  club: (() => boolean) | null;
 }
 
 export const platform = {

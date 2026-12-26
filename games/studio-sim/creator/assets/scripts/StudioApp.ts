@@ -1785,7 +1785,7 @@ export class StudioApp extends Component {
     const model = custom ? null : route.menu === 'player-rankings'
       ? content.playerRankingMenu(route.id, route.dim || 'week', core.studioRecordScores(this.state), this.rankingSnapshot, this.rankingFailed)
       : route.menu === 'draft-assign' ? content.draftAssignMenu(this.state, this.draft)
-      : content.menu(this.state, route, slotPage ? this.slotSummaries() : [], !!this.services?.rankings, !!this.services?.share);
+      : content.menu(this.state, route, slotPage ? this.slotSummaries() : [], !!this.services?.rankings, !!this.services?.share, !!this.services?.club);
     const title = route.menu === 'setup' ? '' : route.menu === 'new-project' ? '新作立项' : route.menu === 'history' ? '经营记录' : model.title;
     const y = this.top;
     // Page-level explanations live behind one "?" button in the title bar; the text floats over the page.
@@ -3357,6 +3357,7 @@ export class StudioApp extends Component {
           break;
         }
         case 'share': void this.shareMoment(data.headline, data.detail, data.bookId); break;
+        case 'game-club': if (!this.services?.club?.()) this.notify('玩家社区入口暂未开放，请稍后再试。'); break;
         case 'rank-retry': void this.loadPlayerRanking(); break;
         case 'form-submit': {
           const next = core.startProject(this.state, { ...this.draft, name: this.draft.name });

@@ -131,7 +131,7 @@ function recruitMenu(state: any, id: string) {
   return { title: '招聘' + core.ROLES[role].name, blocks };
 }
 
-export function menu(state: any, route: any, slots: any[] = [], onlineRankings = false, canShare = false) {
+export function menu(state: any, route: any, slots: any[] = [], onlineRankings = false, canShare = false, canClub = false) {
   if (!route) return null;
   switch (route.menu) {
     case 'setup': return { title: '成立工作室', blocks: [] };
@@ -166,7 +166,7 @@ export function menu(state: any, route: any, slots: any[] = [], onlineRankings =
     case 'job': return jobDetailMenu(state, route.id);
     case 'rating': return ratingMenu(state);
     case 'archive':
-    case 'finance': return financeMenu(state, onlineRankings);
+    case 'finance': return financeMenu(state, onlineRankings, canClub);
     case 'gameover': return { title: '经营失败', blocks: [
       { type: 'note', icon: 'Lock', text: '公司没能支付月底开支，时间已经停下。这份存档会保留，也可以换一份接着玩。' },
       { type: 'lines', items: [['现金', money(state.cash)], ['月开支（整月）', money(core.monthlyCost(state))], ['经营天数', state.day + ' 天']] },
@@ -1373,7 +1373,7 @@ function moduleMenu(state: any, line = '') {
   return { title: module.name, blocks };
 }
 
-function financeMenu(state: any, onlineRankings: boolean) {
+function financeMenu(state: any, onlineRankings: boolean, canClub = false) {
   const ledger = state.ledger;
   const rating = core.ratingOf(state);
   const wins = state.awards.filter((award: any) => award.own).length;
@@ -1399,6 +1399,7 @@ function financeMenu(state: any, onlineRankings: boolean) {
       { type: 'section', title: '作品履历', help: '粉丝随作品销售、入榜和获奖增加；每次立项，新作会从粉丝里带来一部分初始关注。' },
       { type: 'lines', items: [['公司粉丝', number(Math.round(state.fans || 0)) + ' 人'], ['已发售作品', state.catalog.length + ' 部'], ['年度获奖', wins + ' 次']] },
       ...(state.catalog.length ? [{ type: 'catalog' }] : []),
+      ...(canClub ? [{ type: 'buttons', items: [{ text: '玩家社区', action: 'game-club', icon: 'Users' }] }] : []),
       { type: 'section', title: '存档与设置' },
       { type: 'buttons', columns: 3, items: [
         { text: '存档管理', action: 'menu', data: { menu: 'slots' } },

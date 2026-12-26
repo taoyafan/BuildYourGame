@@ -83,7 +83,7 @@ function achievements(board: StudioRankings): StudioAchievements {
 
 export async function createXiaohongshuServices(xhs: any): Promise<StudioServices> {
   const sdk = xhs?.miniTool;
-  const none: StudioServices = { rankings: null, share: null, achievements: null };
+  const none: StudioServices = { rankings: null, share: null, achievements: null, club: null };
   if (!sdk) return none;
   const client = await clientVersion(xhs);
   if (client === null) return none;
@@ -91,6 +91,7 @@ export async function createXiaohongshuServices(xhs: any): Promise<StudioService
   return {
     rankings: board,
     share: client >= NOTE_CLIENT && typeof sdk.postNote === 'function' ? share(sdk) : null,
-    achievements: board ? achievements(board) : null
+    achievements: board ? achievements(board) : null,
+    club: null
   };
 }
