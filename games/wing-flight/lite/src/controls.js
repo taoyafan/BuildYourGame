@@ -23,7 +23,7 @@ export function createControls({ state, els, canvasUI, openRankModal, resumeIfRe
     canvas.setPointerCapture(e.pointerId);
     resumeIfReady();
     drag = {
-      id: e.pointerId, x: e.clientX, y: e.clientY,
+      id: e.pointerId, y: e.clientY,
       originX: e.clientX, range: Math.min(76, innerWidth * 0.19),
       scale: 18 / Math.min(440, innerWidth),
     };
@@ -38,7 +38,6 @@ export function createControls({ state, els, canvasUI, openRankModal, resumeIfRe
     state.leftTarget = Math.sign(offset) * Math.min(1, Math.max(0, amount));
     state.rightTarget = -state.leftTarget;
     aim.y = Math.max(1, Math.min(21, aim.y - (e.clientY - drag.y) * drag.scale));
-    drag.x = e.clientX;
     drag.y = e.clientY;
   });
 

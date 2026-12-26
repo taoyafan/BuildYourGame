@@ -729,8 +729,29 @@ export function startGame({
     els.rankList.innerHTML = rows.join('');
   }
 
+  const localStatsOnly = PLATFORM_ID === 'xiaohongshu';
+  if (localStatsOnly) {
+    for (const button of [els.btnRankTitle, els.btnRankResult, els.btnRecordRank]) {
+      button.textContent = '🏆 个人战绩';
+    }
+    els.modalRank.querySelector('.modal-title').textContent = '🏆 本机战绩';
+    els.modalRank.querySelector('.modal-note').remove();
+    els.rankBoardTabs.remove();
+    els.rankTabs.remove();
+  }
+
   async function openRankModal() {
     els.modalRank.classList.remove('hidden');
+    if (localStatsOnly) {
+      els.rankMy.textContent = formatLocalBoardStat(1);
+      els.rankList.replaceChildren(...[2, 3].map(board => {
+        const row = document.createElement('div');
+        row.className = 'rank-row';
+        row.textContent = formatLocalBoardStat(board);
+        return row;
+      }));
+      return;
+    }
     await loadRankView(currentRankBoard, 'all'); // 默认显示总榜
   }
 
