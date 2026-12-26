@@ -22,9 +22,12 @@ const ADAPTERS = {
 if (!Object.hasOwn(ADAPTERS, platform)) {
   throw new Error('Unknown platform: ' + platform + ' (expected one of ' + Object.keys(ADAPTERS).join(', ') + ')');
 }
-const adapterPath = ADAPTERS[platform];
+const localRank = process.argv.includes('--local-rank');
+if (localRank && platform !== 'xiaohongshu') throw new Error('--local-rank requires xiaohongshu');
+const adapterPath = localRank ? 'platforms/xiaohongshu/local-rank.js' : ADAPTERS[platform];
 
-const pkgDir = new URL(platform === 'xiaohongshu' ? 'dist/pkg/' : `dist/${platform}/`, root);
+const outputDir = platform === 'xiaohongshu' ? (localRank ? 'pkg-local' : 'pkg') : platform;
+const pkgDir = new URL('dist/' + outputDir + '/', root);
 await mkdir(pkgDir, { recursive: true });
 
 const bundle = await build({
@@ -69,7 +72,9 @@ for (const [file, input] of Object.entries(bundle.metafile.inputs)) {
 }
 await writeFile(new URL('app.js', pkgDir), bundle.outputFiles[0].contents);
 
-const { title, slug } = JSON.parse(await readText('game.json'));
+const game = JSON.parse(await readText('game.json'));
+const { title } = game;
+const slug = localRank ? game.slug + '-local' : game.slug;
 const home = await readText('home.html');
 const styles = await readShared('src/ui.css') + '\n' + await readText('src/ui.css');
 let indexHtml = (await readShared('index.html'))
@@ -186,7 +191,7 @@ await writeFile(new URL(zipName, root), zipBuf);
 
 console.log(
   'Wing Flight ' + edition + ' ' + version + ' [' + platform + '] · ' +
-  (platform === 'xiaohongshu' ? 'dist/pkg' : `dist/${platform}`) +
+  'dist/' + outputDir +
   ' + ' + zipName + ' (' + (zipBuf.length / 1024).toFixed(1) + ' KiB)'
 );
 

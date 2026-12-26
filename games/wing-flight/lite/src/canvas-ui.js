@@ -44,7 +44,25 @@ export function createCanvasUI(canvas) {
     g.stroke();
   }
 
-  function render(s, drag, toast, now) {
+  function arrow(x, y, vertical) {
+    g.save();
+    g.translate(x, y);
+    if (vertical) g.rotate(Math.PI / 2);
+    g.strokeStyle = '#ffdf72';
+    g.lineWidth = 2.6;
+    g.lineJoin = g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-12, 0);
+    g.lineTo(12, 0);
+    for (const side of [-1, 1]) {
+      g.moveTo(side * 6, -6);
+      g.lineTo(side * 12, 0);
+      g.lineTo(side * 6, 6);
+    }
+    g.stroke();
+    g.restore();
+  }
+  function render(s, drag, toast) {
     g.clearRect(0, 0, w, h);
     if (s.phase === 'title' || s.phase === 'launch') return;
     const y = top + 8;
@@ -66,15 +84,19 @@ export function createCanvasUI(canvas) {
     if (s.phase === 'ready') {
       const cy = h - bottom - Math.min(h * .15, 112);
       const cx = w / 2;
-      const offset = Math.sin(now * .003) * 22;
-      pill(cx - 127, cy - 27, 254, 64, '#083451e8');
-      ring(cx - 86, cy + 5, 20, '#ffffff44', 1.5);
-      const x = cx - 86 + offset * .58;
-      const yy = cy + 5 - offset * .48;
-      ring(x, yy, 9, '#ffe373', 2);
-      pill(x - 4, yy - 4, 8, 8, '#ffe373');
-      label(s.revivedThisRun ? '按住继续飞' : '按住任意位置起飞', cx + 24, cy - 5, 16, '#ffdf72');
-      label('上下调高度，反向滑动摆平', cx + 24, cy + 17, 13, white);
+      if (s.revivedThisRun) {
+        pill(cx - 78, cy - 22, 156, 44, '#083451e8');
+        label('按住继续飞', cx, cy, 16, '#ffdf72');
+      } else {
+        // 矢量箭头保持方向和粗细一致，不依赖手机的符号字体。
+        pill(cx - 122, cy - 26, 244, 52, '#083451ed');
+        arrow(cx - 97, cy, true);
+        label('升降', cx - 59, cy + 1, 16, white);
+        g.fillStyle = '#ffffff55';
+        g.fillRect(cx - 22, cy - 11, 1, 22);
+        arrow(cx + 7, cy, false);
+        label('左右倾斜', cx + 67, cy + 1, 16, white);
+      }
     } else if (s.phase === 'flying') {
       if (drag) {
         // 中位标记随手指上下移动，始终显示本次按下时的横向零点。
