@@ -48,6 +48,11 @@ await build({
 });
 
 let indexHtml = (await readText('index.html')).replace('__WING_FLIGHT_VERSION__', version);
+// 源页面默认展示小红书/Web 控件。Toy 包只打入本平台可以使用的入口。
+const isToy = platform === 'bilibili';
+indexHtml = indexHtml
+  .replace(/<!-- non-toy -->([\s\S]*?)<!-- \/non-toy -->/g, isToy ? '' : '$1')
+  .replace(/<!-- toy-only\s+([\s\S]*?)-->/g, isToy ? '$1' : '');
 const fileList = ['index.html', 'ui.css', 'app.js'];
 if (platform === 'xiaohongshu') {
   // 录屏合成与回放使用离屏画布，随小工具包声明高消耗场景。

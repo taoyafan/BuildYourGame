@@ -6,6 +6,14 @@ export { encodeMainBoardScore, formatMainBoardScore, formatBoardScore };
 
 const toySdk = () => window.toy || null;
 
+function withTimeout(request, ms) {
+  let timer;
+  return Promise.race([
+    request,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 export function isNativeEnv() {
   return Boolean(toySdk());
 }
@@ -52,7 +60,7 @@ export async function readStorage(key) {
   const toy = toySdk();
   if (toy && typeof toy.getCloudStorage === 'function') {
     try {
-      const res = await toy.getCloudStorage([cloudKey(key)]);
+      const res = await withTimeout(toy.getCloudStorage([cloudKey(key)]), 2500);
       if (res && res[cloudKey(key)] !== undefined && res[cloudKey(key)] !== null) {
         return String(res[cloudKey(key)]);
       }
@@ -75,7 +83,7 @@ export async function writeStorage(key, value) {
   } catch (e) {}
   if (toy && typeof toy.setCloudStorage === 'function' && BufferSafe(str)) {
     try {
-      await toy.setCloudStorage({ [cloudKey(key)]: str });
+      await withTimeout(toy.setCloudStorage({ [cloudKey(key)]: str }), 2500);
       return true;
     } catch (e) {}
   }
@@ -109,34 +117,40 @@ export async function checkAuthorFollowed() {
     return { supported: false, followed: true };
   }
   try {
-    const res = await toy.getAuthorRelation();
-    if (res && res.status === 'ok' && res.data) {
-      return { supported: true, followed: Boolean(res.data.isFollowing) };
+    const res = await withTimeout(toy.getAuthorRelation(), 3500);
+    const following = res?.data?.isFollowing;
+    if (res?.status === 'ok' && [true, false, 0, 1].includes(following)) {
+      return { supported: true, followed: Boolean(following) };
     }
   } catch (e) {}
   return { supported: false, followed: true };
 }
 
-// Toy 没有发视频笔记续飞能力。
-export async function triggerNoteRevive() {
-  return { ok: false, unsupported: true };
+async function supports(toy, name) {
+  if (typeof toy?.[name] !== 'function') return false;
+  if (typeof toy.isSupport !== 'function') return true;
+  return withTimeout(toy.isSupport(name), 2500);
 }
 
-// 荣耀战绩图：B 站 App 内用 sharePicture 直接分享图片。
-export async function triggerPhotoNote({ posterDataUrl }) {
+// Toy 的成功回调只表示分享面板已调起，不代表对方收到。仅在用户主动点击时调用。
+async function shareScore({ posterDataUrl }) {
   const toy = toySdk();
-  if (!toy || typeof toy.sharePicture !== 'function') return { ok: true, preview: true };
-  if (!posterDataUrl || typeof posterDataUrl !== 'string') return { ok: false };
   try {
-    if (typeof toy.isSupport === 'function' && !(await toy.isSupport('sharePicture'))) {
-      return { ok: true, preview: true };
+    if (posterDataUrl && await supports(toy, 'sharePicture')) {
+      await withTimeout(toy.sharePicture({ base64Data: posterDataUrl }), 30000);
+    } else if (await supports(toy, 'share')) {
+      await withTimeout(toy.share({ path: 'index.html' }), 30000);
+    } else {
+      return { ok: false, unsupported: true };
     }
-    await toy.sharePicture({ base64Data: posterDataUrl });
     return { ok: true };
   } catch (e) {
-    return { ok: false, cancelled: /取消|cancel/i.test(e && (e.errMsg || e.message || e)) };
+    const message = [e?.code, e?.message, e?.errMsg].join(' ');
+    return { ok: false, cancelled: /取消|cancel/i.test(message), unsupported: /unsupported/i.test(message) };
   }
 }
+
+export { shareScore as triggerNoteRevive, shareScore as triggerPhotoNote };
 
 // Toy 没有直达评论区的能力。
 export async function triggerCommentChoice() {
@@ -152,11 +166,9 @@ export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {
   ];
   if (totalRuns > 0) boards.push({ board: 2, score: Math.min(16777215, Math.floor(totalRuns)) });
   if (totalFlightSec > 0) boards.push({ board: 3, score: Math.min(16777215, Math.floor(totalFlightSec)) });
-  for (const item of boards) {
-    try {
-      await toy.submitScore(item);
-    } catch (e) {}
-  }
+  await Promise.all(boards.map(async item => {
+    try { await withTimeout(toy.submitScore(item), 1500); } catch (e) {}
+  }));
 }
 
 export async function fetchBoard(board, period) {
@@ -167,12 +179,12 @@ export async function fetchBoard(board, period) {
     return { supported: false, board: b, period: p, list: [], my: null };
   }
   try {
-    const listRes = await toy.getRankList({ board: b, period: p, limit: 50 });
+    const listRes = await withTimeout(toy.getRankList({ board: b, period: p, limit: 50 }), 3000);
     const list = Array.isArray(listRes) ? listRes : (listRes && Array.isArray(listRes.data) ? listRes.data : []);
     let my = null;
     if (typeof toy.getMyRank === 'function') {
       try {
-        const mine = await toy.getMyRank({ board: b, period: p });
+        const mine = await withTimeout(toy.getMyRank({ board: b, period: p }), 2000);
         if (mine && mine.ranked) {
           my = { status: 'EXACT', rank: mine.rank, score: mine.score };
         }
@@ -194,15 +206,15 @@ export async function fetchBestRankBadge() {
     { key: 'day', label: '今日榜' },
   ];
   let best = null;
-  for (const period of periods) {
+  await Promise.all(periods.map(async period => {
     try {
-      const res = await toy.getMyRank({ board: 1, period: period.key });
+      const res = await withTimeout(toy.getMyRank({ board: 1, period: period.key }), 1500);
       if (res && res.ranked && typeof res.rank === 'number' && res.rank <= 20) {
         if (!best || res.rank < best.rank) {
           best = { period: period.key, label: period.label, rank: res.rank };
         }
       }
     } catch (e) {}
-  }
+  }));
   return best;
 }

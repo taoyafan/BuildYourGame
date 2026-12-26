@@ -85,7 +85,7 @@ export function snapshotHeroScene(webglCanvas) {
 }
 
 // 合成 9:16 破纪录 / 高排名专属金色荣耀海报（真实 3D 帅气展翅实机底图 + 超大号荣耀文字）
-export function captureRecordPoster(webglCanvas, { dist, rings, badgeTitle, heroCanvas, clip }) {
+export function captureRecordPoster(webglCanvas, { dist, rings, badgeTitle, heroCanvas, clip, footer }) {
   const pw = 540;
   const ph = 960;
   const off = document.createElement('canvas');
@@ -147,7 +147,7 @@ export function captureRecordPoster(webglCanvas, { dist, rings, badgeTitle, hero
 
   g.fillStyle = 'rgba(255,255,255,0.92)';
   g.font = 'bold 24px sans-serif';
-  g.fillText('打开小工具免费畅玩', pw * 0.5, ph - 72);
+  g.fillText(footer || '打开小工具免费畅玩', pw * 0.5, ph - 72);
 
   try {
     return off.toDataURL('image/jpeg', 0.9);
@@ -183,8 +183,8 @@ function drawComposite(ctx, webglCanvas, uiCanvas, w, h) {
   ctx.drawImage(uiCanvas, (w - dw) / 2, (h - dh) / 2, dw, dh);
 }
 
-export function createHighlightRecorder(webglCanvas, uiCanvas) {
-  const hasWebCodecs = typeof VideoEncoder === 'function' && typeof VideoFrame === 'function';
+export function createHighlightRecorder(webglCanvas, uiCanvas, encodeVideo = true) {
+  const hasWebCodecs = encodeVideo && typeof VideoEncoder === 'function' && typeof VideoFrame === 'function';
 
   // 轻量 8 秒预览环形帧表（12fps × 8s = 96 帧，每张 270×480）
   const previewSheets = [];

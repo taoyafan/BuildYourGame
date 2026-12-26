@@ -14,6 +14,7 @@ import { createCanvasUI } from './canvas-ui.js';
 import { captureCompositePoster, captureRecordPoster, snapshotHeroScene, createHighlightRecorder, exportHighlight } from './recorder.js';
 import { unlockAudio, setMuted, startMusic, stopMusic, playFlap, playDragWarn, playRingBoost, playCrash } from './audio.js';
 import {
+  PLATFORM_ID,
   readStorage,
   writeStorage,
   applySafeAreaLayout,
@@ -31,6 +32,7 @@ import {
   fetchBestRankBadge,
 } from './platform.js';
 
+const IS_TOY = PLATFORM_ID === 'bilibili';
 const STATS_KEY = 'wing-flight.stats.v1';
 const ENABLE_FOLLOW_GATE = true;
 const FREE_CHALLENGE_RUNS = 2;
@@ -93,7 +95,7 @@ const els = {
 const state = createFlightState();
 const scene3d = createScene3D(els.canvas);
 const canvasUI = createCanvasUI(els.uiCanvas);
-const recorder = createHighlightRecorder(els.canvas, els.uiCanvas);
+const recorder = createHighlightRecorder(els.canvas, els.uiCanvas, !IS_TOY);
 scene3d.rebuildCourseMeshes(state.course);
 
 const profile = {
@@ -132,6 +134,7 @@ function formatBestText() {
 }
 
 function positionFollowArrow() {
+  if (IS_TOY) return;
   const anchor = getFollowAnchor();
   const isCapsule = anchor.mode === 'capsule';
   if (els.followStep1) {
@@ -177,14 +180,16 @@ async function loadProfile() {
     } catch (e) {}
   }
   // 冷启动检查一次真实关注状态（关注后退出重进立即生效）
-  const follow = await checkAuthorFollowed();
-  if (follow.supported && follow.followed) {
-    profile.followUnlocked = true;
-    await saveProfile();
+  if (!IS_TOY) {
+    const follow = await checkAuthorFollowed();
+    if (follow.supported && follow.followed) {
+      profile.followUnlocked = true;
+      await saveProfile();
+    }
   }
   els.titleBest.textContent = '最佳：' + formatBestText();
 
-  if (profile.seenPoll !== INTRO_POLL && state.phase === 'title') {
+  if (!IS_TOY && profile.seenPoll !== INTRO_POLL && state.phase === 'title') {
     profile.seenPoll = INTRO_POLL;
     els.modalIntroVote.classList.remove('hidden');
     window.setTimeout(() => els.btnVoteClose.classList.remove('hidden'), 5000);
@@ -354,6 +359,12 @@ function drawReplay(now) {
 }
 
 async function prepareReplay(clip) {
+  if (IS_TOY) {
+    els.btnReviveNote.disabled = false;
+    els.btnReviveNote.textContent = '分享给好友，继续飞';
+    els.reviveDesc.textContent = '每局可续飞一次。回到金环前，准备好再起飞。';
+    return;
+  }
   els.btnReviveNote.disabled = true;
   els.btnReviveNote.textContent = '正在生成视频…';
   els.reviveDesc.textContent = '发视频笔记，回到金环前，准备好再飞。';
@@ -369,9 +380,9 @@ function hideAllModals() {
   els.screenTitle.classList.add('hidden');
   els.modalFollow.classList.add('hidden');
   els.modalRevive.classList.add('hidden');
-  els.modalIntroVote.classList.add('hidden');
+  els.modalIntroVote?.classList.add('hidden');
   els.modalResult.classList.add('hidden');
-  els.modalLike.classList.add('hidden');
+  els.modalLike?.classList.add('hidden');
   els.modalRecord.classList.add('hidden');
   els.modalRank.classList.add('hidden');
   clearVideoPreview();
@@ -381,21 +392,43 @@ function isTutorialMastered() {
   return profile.tutPass.climb >= 1 && profile.tutPass.right >= 1;
 }
 
+let starting = false;
 async function tryStartNewRun() {
+  if (starting) return;
+  starting = true;
+  try {
+    await startAfterCheck();
+  } finally {
+    starting = false;
+  }
+}
+
+async function startAfterCheck() {
   unlockAudio();
   await profileReady;
   const skipTutorial = isTutorialMastered();
   if (ENABLE_FOLLOW_GATE && skipTutorial && profile.challengeRuns >= FREE_CHALLENGE_RUNS && !profile.followUnlocked) {
+    const checkingAgain = !els.modalFollow.classList.contains('hidden');
+    if (IS_TOY && checkingAgain) els.followDesc.textContent = '正在确认关注状态…';
     const check = await checkAuthorFollowed();
     if (check.supported && !check.followed) {
       hideAllModals();
       positionFollowArrow();
-      els.followDesc.textContent = '作者也是想飞着下班的打工人，业余熬夜才做出来。不收费也没广告，点个免费关注就能一直畅玩，还能追更我做的新奇小游戏～';
+      if (IS_TOY) {
+        els.followDesc.textContent = checkingAgain
+          ? '还没检测到关注。点顶部的「关注」后，稍等一下再试。'
+          : '两局免费挑战已用完。点击顶部「关注」，就能无限挑战。';
+      } else {
+        els.followDesc.textContent = '作者也是想飞着下班的打工人，业余熬夜才做出来。不收费也没广告，点个免费关注就能一直畅玩，还能追更我做的新奇小游戏～';
+      }
       els.modalFollow.classList.remove('hidden');
       return;
     }
-    profile.followUnlocked = true;
-    await saveProfile();
+    // Toy 权限未开通时只放行本局，后续可重新检测。
+    if (!IS_TOY || check.supported) {
+      profile.followUnlocked = true;
+      await saveProfile();
+    }
   }
 
   hideAllModals();
@@ -427,7 +460,7 @@ function beginFlight() {
 let lastRecordPosterDataUrl = '';
 let lastRecordBadgeText = '';
 
-async function recordRun() {
+async function recordRun(practice = false) {
   const dist = Math.floor(state.maxDist);
   const prevBest = Math.floor(profile.bestDist);
   const isNewPersonalBest = dist > prevBest && dist >= 25;
@@ -439,6 +472,7 @@ async function recordRun() {
   if (dist > profile.bestDist) profile.bestDist = dist;
   await saveProfile();
 
+  if (IS_TOY && practice) return;
   const mainScore = encodeMainBoardScore({ distance: profile.bestDist });
   await submitBoards({
     mainScore,
@@ -474,6 +508,7 @@ function showResultOrRecord(summary) {
       dist,
       rings: state.ringsPassed,
       badgeTitle: title,
+      footer: IS_TOY ? '来 B 站玩《我要飞着下班》' : undefined,
       heroCanvas: lastHeroCanvas,
       clip: lastRunClip,
     });
@@ -485,7 +520,7 @@ function showResultOrRecord(summary) {
   }
 
   // 累计飞行满 90 秒或玩满 5 局后，在普通结算时弹出一次性委婉求赞卡片
-  if (!profile.likePromptShown && (profile.totalFlightSec >= 90 || profile.runs >= 5)) {
+  if (!IS_TOY && !profile.likePromptShown && (profile.totalFlightSec >= 90 || profile.runs >= 5)) {
     profile.likePromptShown = true;
     saveProfile();
     els.modalLike.classList.remove('hidden');
@@ -592,7 +627,7 @@ function onRunCrashed(reason) {
   const lesson = pendingLesson(state);
   if (lesson) {
     // 记录真实尝试，重练不等排行榜请求，也不进入发笔记或结算流程。
-    void recordRun();
+    void recordRun(true);
     window.setTimeout(() => {
       startLessonDemo(lesson);
     }, 550);
@@ -608,12 +643,12 @@ function onRunCrashed(reason) {
     lastPosterDataUrl = captureCompositePoster(els.canvas, els.uiCanvas, {
       dist,
       rings: state.ringsPassed,
-      reason,
+      reason: IS_TOY ? '来 B 站挑战我，看看谁先飞到家！' : reason,
       heroCanvas: lastHeroCanvas,
       clip,
     });
     const canRevive = !state.revivedThisRun &&
-      (dist >= REVIVE_MIN_DIST || state.ringsPassed >= 1);
+      (IS_TOY || dist >= REVIVE_MIN_DIST || state.ringsPassed >= 1);
 
     if (canRevive && clip) {
       previewClip = clip;
@@ -659,25 +694,48 @@ els.btnRetry.addEventListener('click', () => {
   tryStartNewRun();
 });
 
+if (IS_TOY) {
+  $('btn-check-follow').addEventListener('click', tryStartNewRun);
+  $('btn-revive-retry').addEventListener('click', async () => {
+    if (!previewClip) return;
+    clearVideoPreview();
+    await recordRun();
+    tryStartNewRun();
+  });
+  $('btn-follow-home').addEventListener('click', () => {
+    if (starting) return;
+    hideAllModals();
+    state.phase = 'title';
+    els.titleBest.before(els.btnSound);
+    els.screenTitle.classList.remove('hidden');
+  });
+}
+
 els.btnReviveNote.addEventListener('click', async () => {
-  if (!previewClip) return;
-  if (!videoData) return prepareReplay(previewClip);
+  if (!previewClip || els.btnReviveNote.disabled) return;
+  if (!IS_TOY && !videoData) return prepareReplay(previewClip);
   const dist = Math.floor(state.maxDist);
   els.btnReviveNote.disabled = true;
-  els.btnReviveSkip.disabled = true;
-  els.btnReviveNote.textContent = '正在打开视频编辑页…';
-  const res = await triggerNoteRevive({
+  els.btnReviveSkip.disabled = !IS_TOY;
+  const clip = previewClip;
+  els.btnReviveNote.textContent = IS_TOY ? '正在打开分享…' : '正在打开视频编辑页…';
+  const res = await triggerNoteRevive(IS_TOY ? { posterDataUrl: lastPosterDataUrl } : {
     videoBase64: videoData,
     coverDataUrl: lastPosterDataUrl,
     title: '飞了' + dist + '米两只手打架翻车了😭',
     content: '我要飞着下班！结果左手控左翅右手控右翅，看着超简单飞了' +
       dist + 'm直接一头栽下去了🫠 你们能飞多远？ #我要飞着下班 #小红书小游戏 #打工人摸鱼',
   });
+  if (clip !== previewClip) return;
   els.btnReviveSkip.disabled = false;
   if (res.ok) {
     hideAllModals();
     clearFlightInput();
     reviveRun(state);
+  } else if (IS_TOY) {
+    els.btnReviveNote.disabled = !!res.unsupported;
+    els.btnReviveNote.textContent = res.unsupported ? '当前环境不支持分享' : '重新分享，继续飞';
+    els.reviveDesc.textContent = toyShareError(res);
   } else {
     els.btnReviveNote.disabled = false;
     els.btnReviveNote.textContent = '发视频笔记 · 继续飞';
@@ -688,110 +746,135 @@ els.btnReviveNote.addEventListener('click', async () => {
 });
 
 els.btnReviveSkip.addEventListener('click', () => {
+  if (!previewClip) return;
   els.btnReviveSkip.disabled = true;
   els.btnReviveNote.disabled = true;
   clearVideoPreview();
   finalizeRun().then((summary) => showResultOrRecord(summary));
 });
 
-// 选项只打开草稿。评论区是否成功跳转与用户是否发送分开处理。
-let openingComment = false;
-function closeIntroVote() {
-  els.voteAnswer.blur();
-  els.modalIntroVote.classList.add('hidden');
+function toyShareError(res) {
+  if (res.unsupported) return '请在支持分享的哔哩哔哩 App 中打开。';
+  return res.cancelled ? '已取消分享，可以再试一次。' : '分享面板未打开，请重试。';
 }
 
-async function openIntroComment(answer) {
-  if (!answer || openingComment) return;
-  openingComment = true;
-  const res = await triggerCommentChoice({ content: answer, posterDataUrl: '' });
-  openingComment = false;
-  if (res.preview) {
-    els.voteHint.textContent = '浏览器预览 · 评论草稿 “' + answer + '”';
-    els.voteHint.classList.remove('hidden');
-    els.btnVoteClose.classList.remove('hidden');
-  } else if (res.ok) {
-    closeIntroVote();
-  } else {
-    els.voteHint.textContent = '评论区未打开，请重试或关闭投票';
-    els.voteHint.classList.remove('hidden');
-    els.btnVoteClose.classList.remove('hidden');
+if (IS_TOY) {
+  function bindShare(button, tip, poster) {
+    const prompt = tip.textContent;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const res = await triggerPhotoNote({ posterDataUrl: poster() });
+      button.disabled = false;
+      tip.textContent = res.ok ? prompt : toyShareError(res);
+    });
   }
+  bindShare($('btn-share-result'), $('toy-result-tip'), () => lastPosterDataUrl);
+  bindShare(els.btnRecordNote, $('toy-record-tip'), () => lastRecordPosterDataUrl);
+  bindShare($('btn-invite'), $('toy-record-tip'), () => null);
+} else {
+  bindNoteActions();
 }
 
-els.modalIntroVote.addEventListener('click', (e) => {
-  if (e.target === els.modalIntroVote) closeIntroVote();
-});
-els.btnVoteClose.addEventListener('click', closeIntroVote);
-els.introVoteChoices.addEventListener('click', (e) => {
-  const btn = e.target.closest('.vote-choice');
-  if (btn) openIntroComment(btn.textContent.trim());
-});
-els.voteAnswer.addEventListener('input', () => {
-  els.voteForm.querySelector('button').disabled = !els.voteAnswer.value.trim();
-});
-els.voteForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  openIntroComment(els.voteAnswer.value.trim());
-});
-
-// 结算页 3 个轻吐槽快捷评论胶囊
-const QUICK_CHIPS = [
-  (dist) => '《我要飞着下班》飞了' + dist + 'm又坠机了！左右手完全不听使唤，有没有大佬教教怎么稳住😭',
-  (dist) => '刚飞出' + dist + 'm差半个翅膀漏环，血压上来了再来一把🫠',
-  (_dist, best) => '本来只想摸鱼玩一局，结果飞到' + best + 'm根本停不下来，这游戏有点东西👍',
-];
-
-els.quickCommentChips.addEventListener('click', async (e) => {
-  const chip = e.target.closest('.quick-chip');
-  if (!chip) return;
-  const idx = Number(chip.getAttribute('data-chip'));
-  const fn = QUICK_CHIPS[idx];
-  if (!fn) return;
-  const content = fn(Math.floor(state.maxDist), Math.floor(profile.bestDist));
-  const res = await triggerCommentChoice({ content, posterDataUrl: lastPosterDataUrl });
-  if (res.preview) showToast('浏览器预览评论：' + content.slice(0, 24) + '…', 2.0);
-});
-
-els.btnLikeGo.addEventListener('click', async () => {
-  const content = '《我要飞着下班》真挺好玩的，不知不觉玩了好久，已经飞到' + Math.floor(profile.bestDist) + 'm了，给打工人作者点个赞❤️';
-  els.modalLike.classList.add('hidden');
-  const res = await triggerCommentChoice({ content, posterDataUrl: '' });
-  if (res.preview) showToast('浏览器预览求赞评论：' + content.slice(0, 24) + '…', 2.0);
-  else tryStartNewRun();
-});
-
-els.btnLikeSkip.addEventListener('click', () => {
-  els.modalLike.classList.add('hidden');
-  tryStartNewRun();
-});
-
-// 荣耀贺卡页双分享入口（发笔记炫耀 + 晒到评论区）
-els.btnRecordNote.addEventListener('click', async () => {
-  const dist = Math.floor(state.maxDist);
-  const res = await triggerPhotoNote({
-    posterDataUrl: lastRecordPosterDataUrl,
-    title: lastRecordBadgeText.replace(/[🏆🔥]/g, '').trim() + ' 飞出' + dist + '米！',
-    content: '《我要飞着下班》' + lastRecordBadgeText + ' 一口气飞出 ' + dist +
-      'm、连钻 ' + state.ringsPassed + ' 个金环！左手控左翅右手控右翅，谁来破我纪录？ #我要飞着下班 #小红书小游戏',
-  });
-  if (res.preview) {
-    showToast('浏览器预览：已生成荣耀战绩笔记', 1.8);
+function bindNoteActions() {
+  // 选项只打开草稿。评论区是否成功跳转与用户是否发送分开处理。
+  let openingComment = false;
+  function closeIntroVote() {
+    els.voteAnswer.blur();
+    els.modalIntroVote.classList.add('hidden');
   }
-});
 
-els.btnRecordComment.addEventListener('click', async () => {
-  const dist = Math.floor(state.maxDist);
-  const content = '《我要飞着下班》' + lastRecordBadgeText + ' 刚飞出 ' + dist +
-    'm（连钻 ' + state.ringsPassed + ' 环），有谁能破我纪录？🪽';
-  const res = await triggerCommentChoice({
-    content,
-    posterDataUrl: lastRecordPosterDataUrl,
-  });
-  if (res.preview) {
-    showToast('浏览器预览评论草稿：' + content.slice(0, 26) + '…', 2.2);
+  async function openIntroComment(answer) {
+    if (!answer || openingComment) return;
+    openingComment = true;
+    const res = await triggerCommentChoice({ content: answer, posterDataUrl: '' });
+    openingComment = false;
+    if (res.preview) {
+      els.voteHint.textContent = '浏览器预览 · 评论草稿 “' + answer + '”';
+      els.voteHint.classList.remove('hidden');
+      els.btnVoteClose.classList.remove('hidden');
+    } else if (res.ok) {
+      closeIntroVote();
+    } else {
+      els.voteHint.textContent = '评论区未打开，请重试或关闭投票';
+      els.voteHint.classList.remove('hidden');
+      els.btnVoteClose.classList.remove('hidden');
+    }
   }
-});
+
+  els.modalIntroVote.addEventListener('click', (e) => {
+    if (e.target === els.modalIntroVote) closeIntroVote();
+  });
+  els.btnVoteClose.addEventListener('click', closeIntroVote);
+  els.introVoteChoices.addEventListener('click', (e) => {
+    const btn = e.target.closest('.vote-choice');
+    if (btn) openIntroComment(btn.textContent.trim());
+  });
+  els.voteAnswer.addEventListener('input', () => {
+    els.voteForm.querySelector('button').disabled = !els.voteAnswer.value.trim();
+  });
+  els.voteForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    openIntroComment(els.voteAnswer.value.trim());
+  });
+
+  // 结算页 3 个轻吐槽快捷评论胶囊
+  const QUICK_CHIPS = [
+    (dist) => '《我要飞着下班》飞了' + dist + 'm又坠机了！左右手完全不听使唤，有没有大佬教教怎么稳住😭',
+    (dist) => '刚飞出' + dist + 'm差半个翅膀漏环，血压上来了再来一把🫠',
+    (_dist, best) => '本来只想摸鱼玩一局，结果飞到' + best + 'm根本停不下来，这游戏有点东西👍',
+  ];
+
+  els.quickCommentChips.addEventListener('click', async (e) => {
+    const chip = e.target.closest('.quick-chip');
+    if (!chip) return;
+    const idx = Number(chip.getAttribute('data-chip'));
+    const fn = QUICK_CHIPS[idx];
+    if (!fn) return;
+    const content = fn(Math.floor(state.maxDist), Math.floor(profile.bestDist));
+    const res = await triggerCommentChoice({ content, posterDataUrl: lastPosterDataUrl });
+    if (res.preview) showToast('浏览器预览评论：' + content.slice(0, 24) + '…', 2.0);
+  });
+
+  els.btnLikeGo.addEventListener('click', async () => {
+    const content = '《我要飞着下班》真挺好玩的，不知不觉玩了好久，已经飞到' + Math.floor(profile.bestDist) + 'm了，给打工人作者点个赞❤️';
+    els.modalLike.classList.add('hidden');
+    const res = await triggerCommentChoice({ content, posterDataUrl: '' });
+    if (res.preview) showToast('浏览器预览求赞评论：' + content.slice(0, 24) + '…', 2.0);
+    else tryStartNewRun();
+  });
+
+  els.btnLikeSkip.addEventListener('click', () => {
+    els.modalLike.classList.add('hidden');
+    tryStartNewRun();
+  });
+
+  // 荣耀贺卡页双分享入口（发笔记炫耀 + 晒到评论区）
+  els.btnRecordNote.addEventListener('click', async () => {
+    const dist = Math.floor(state.maxDist);
+    const res = await triggerPhotoNote({
+      posterDataUrl: lastRecordPosterDataUrl,
+      title: lastRecordBadgeText.replace(/[🏆🔥]/g, '').trim() + ' 飞出' + dist + '米！',
+      content: '《我要飞着下班》' + lastRecordBadgeText + ' 一口气飞出 ' + dist +
+        'm、连钻 ' + state.ringsPassed + ' 个金环！左手控左翅右手控右翅，谁来破我纪录？ #我要飞着下班 #小红书小游戏',
+    });
+    if (res.preview) {
+      showToast('浏览器预览：已生成荣耀战绩笔记', 1.8);
+    }
+  });
+
+  els.btnRecordComment.addEventListener('click', async () => {
+    const dist = Math.floor(state.maxDist);
+    const content = '《我要飞着下班》' + lastRecordBadgeText + ' 刚飞出 ' + dist +
+      'm（连钻 ' + state.ringsPassed + ' 环），有谁能破我纪录？🪽';
+    const res = await triggerCommentChoice({
+      content,
+      posterDataUrl: lastRecordPosterDataUrl,
+    });
+    if (res.preview) {
+      showToast('浏览器预览评论草稿：' + content.slice(0, 26) + '…', 2.2);
+    }
+  });
+}
 
 els.btnRecordRetry.addEventListener('click', () => {
   tryStartNewRun();

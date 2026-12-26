@@ -806,6 +806,24 @@ html, body {
   margin-right: 8px;
 }
 
+.toy-share {
+  margin-top: 10px;
+  height: 40px;
+  font-size: 14px;
+}
+
+.toy-revive-actions {
+  display: flex;
+  justify-content: space-evenly;
+}
+
+.toy-tip {
+  margin: 8px 0;
+  color: #53647d;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 /* 排行榜 */
 .rank-card {
   max-height: 82vh;

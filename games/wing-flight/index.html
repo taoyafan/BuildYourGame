@@ -38,6 +38,19 @@
 
     <!-- 免费正式挑战用完后引导关注作者 -->
     <section id="modal-follow" class="overlay hidden">
+      <!-- toy-only
+      <div class="card modal-card">
+        <svg width="84" height="48" viewBox="0 0 84 48" aria-hidden="true">
+          <path d="M34 16 3 7Q5 19 16 20L9 20Q13 28 23 28L18 30Q24 37 35 32M50 16 81 7Q79 19 68 20L75 20Q71 28 61 28L66 30Q60 37 49 32" fill="#d9ecff" stroke="#327ac8" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M42 38 29 25C17 12 35 3 42 14 49 3 67 12 55 25Z" fill="#ff405c" stroke="#fff" stroke-width="2.5"/>
+        </svg>
+        <h2 class="modal-title">还想再飞一局？</h2>
+        <p id="follow-desc" class="modal-desc" role="status">两局免费挑战已用完。点顶部的「关注」支持 UP 主，解锁无限挑战。</p>
+        <button id="btn-check-follow" class="btn btn-primary btn-lg" type="button">已关注，继续飞</button>
+        <button id="btn-follow-home" class="btn btn-link" type="button">返回首页</button>
+      </div>
+      -->
+      <!-- non-toy -->
       <div id="follow-arrow" class="follow-arrow">
         <span class="arrow-ico">👆</span>
         <span id="follow-arrow-txt" class="arrow-txt">点这里「···」关注作者</span>
@@ -57,6 +70,7 @@
           </div>
         </div>
       </div>
+      <!-- /non-toy -->
     </section>
 
     <!-- 翻车录像与续飞 -->
@@ -64,16 +78,20 @@
       <div class="card modal-card">
         <div class="modal-emoji">💥</div>
         <h2 id="revive-title" class="modal-title">继续飞行</h2>
-        <p id="revive-desc" class="modal-desc">发视频笔记，回到金环前，准备好再飞。</p>
+        <p id="revive-desc" class="modal-desc" role="status"></p>
         <div class="poster-preview-wrap">
           <canvas id="revive-preview-canvas" class="poster-preview" width="270" height="480" aria-label="翻车回放"></canvas>
         </div>
-        <button id="btn-revive-note" class="btn btn-primary btn-lg" type="button">
-          发视频笔记 · 继续飞
-        </button>
-        <button id="btn-revive-skip" class="btn btn-link" type="button">
-          不救了，直接看结算
-        </button>
+        <button id="btn-revive-note" class="btn btn-primary btn-lg" type="button"></button>
+        <!-- non-toy -->
+        <button id="btn-revive-skip" class="btn btn-link" type="button">不救了，直接看结算</button>
+        <!-- /non-toy -->
+        <!-- toy-only
+        <div class="toy-revive-actions">
+          <button id="btn-revive-skip" class="btn btn-link" type="button">查看战绩</button>
+          <button id="btn-revive-retry" class="btn btn-link" type="button">重新挑战</button>
+        </div>
+        -->
       </div>
     </section>
 
@@ -104,6 +122,11 @@
           <button id="btn-rank-result" class="btn btn-ghost" type="button">🏆 排行榜</button>
         </div>
 
+        <!-- toy-only
+        <button id="btn-share-result" class="btn btn-ghost btn-lg toy-share" type="button">分享战绩，挑战好友</button>
+        <p id="toy-result-tip" class="toy-tip" role="status">觉得好玩就点个赞，评论区晒晒你飞了多少米！</p>
+        -->
+        <!-- non-toy -->
         <div class="quick-comment-bar">
           <span class="quick-comment-label">💬 顺手去评论区吐槽：</span>
           <div id="quick-comment-chips" class="quick-chip-row">
@@ -112,10 +135,11 @@
             <button class="quick-chip" type="button" data-chip="2">👍 停不下来</button>
           </div>
         </div>
+        <!-- /non-toy -->
       </div>
     </section>
 
-    <!-- 累计游玩 90 秒 / 5 局后一次性委婉求赞弹窗 -->
+    <!-- non-toy -->
     <section id="modal-like" class="overlay hidden">
       <div class="card modal-card">
         <div class="modal-emoji">🥺❤️</div>
@@ -126,7 +150,8 @@
       </div>
     </section>
 
-    <!-- 破纪录 / 高排名独立荣耀贺卡页（专属战绩宣传图 + 发笔记与发评论区双入口） -->
+    <!-- /non-toy -->
+    <!-- 破纪录 / 高排名独立荣耀贺卡页 -->
     <section id="modal-record" class="overlay hidden">
       <div class="card modal-card record-card">
         <div id="record-badge" class="record-badge">🏆 刷新个人纪录！</div>
@@ -135,9 +160,16 @@
           <img id="record-poster" class="record-poster" alt="荣耀战绩贺卡">
         </div>
         <div class="record-share-row">
+          <!-- toy-only
+          <button id="btn-record-note" class="btn btn-primary" type="button">分享战绩</button>
+          <button id="btn-invite" class="btn btn-accent" type="button">邀请好友挑战</button>
+          -->
+          <!-- non-toy -->
           <button id="btn-record-note" class="btn btn-primary" type="button">✨ 发笔记炫耀</button>
           <button id="btn-record-comment" class="btn btn-accent" type="button">💬 晒到评论区</button>
+          <!-- /non-toy -->
         </div>
+        <!-- toy-only <p id="toy-record-tip" class="toy-tip" role="status">去评论区晒个纪录，看看谁能超过你！</p> -->
         <div class="result-actions">
           <button id="btn-record-retry" class="btn btn-ghost btn-flex" type="button">🔄 再破纪录</button>
           <button id="btn-record-rank" class="btn btn-ghost" type="button">🏆 看榜单</button>
@@ -145,7 +177,7 @@
       </div>
     </section>
 
-    <!-- 首次进入时展示，题目和选项与评论草稿共用文案。 -->
+    <!-- non-toy -->
     <section id="modal-intro-vote" class="overlay overlay-soft hidden" role="dialog" aria-modal="true" aria-labelledby="vote-question">
       <div class="card vote-card">
         <button id="btn-vote-close" class="close-btn vote-close hidden" type="button" aria-label="关闭">✕</button>
@@ -164,6 +196,7 @@
       </div>
     </section>
 
+    <!-- /non-toy -->
     <!-- 排行榜弹窗（支持最远距离/飞行次数/飞行时长 × 总/月/周/日切换） -->
     <section id="modal-rank" class="overlay hidden">
       <div class="card modal-card rank-card">

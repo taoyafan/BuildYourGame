@@ -1,6 +1,6 @@
 # 我要飞着下班（wing-flight）
 
-面向小红书离线 H5 小工具的 3D 反差职场物理飞行小游戏。
+面向小红书小工具和 B 站 Toy 的 3D 职场物理飞行小游戏。两端的首要运营目标是增加关注。同步跟踪宣传帖的点赞、分享、评论与试玩人数，结合新增关注总量判断投放效果。
 
 时钟指向六点，打工人甩开抱着文件追来的老板，冲出办公室。玩家左右手各控一只翅膀，双指一起下扇爬升、抬回再扇；不扇自然下降，左右不对称滚转。双指停在顶部仍可进阶俯冲，不列入新手教程。沿写字楼区持续前进，穿过金色续命环补充体力，按最远距离计分。
 
@@ -9,6 +9,7 @@
 ## 文档与规范
 
 - [实验计划](./docs/experiment.md)
+- [B 站 Toy 互动设计与构建](./docs/bilibili-toy.md)
 - [待办清单](./TODO.md)
 - [宣传资料](./marketing/README.md)
 - [小红书超短局心理与设计参考](../../workflow/xiaohongshu-game-design.md)
@@ -23,9 +24,11 @@
 cd games/wing-flight
 npm install
 npm run build
+npm run build:bilibili
 ```
 
 构建产物位于 `dist/`：
+- `dist/bilibili/` 和 `dist/wing-flight-bilibili.zip` 用于 B 站 Toy 预览。
 - `dist/pkg/`：小工具静态包目录（可用于 `redapp dev --dir "./dist/pkg" --agent` 本地模拟器调试）
 - `dist/wing-flight-xhs.zip`：待上传小红书创服平台的离线 ZIP 包
 - `dist/wing-flight-preview.html`：单文件 H5 预览页（浏览器快速体验用，不能替代真机验收）
