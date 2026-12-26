@@ -13,7 +13,7 @@ startGame({
     resume: '',
     revive: dist => ({
       title: '单手飞了' + dist + '米，差一点！',
-      content: '单手穿环飞到 ' + dist + ' 米，下一次能飞到家吗？ #' + game.title,
+      content: '单手穿环飞到 ' + dist + ' 米，下一次能飞到家吗？ 《' + game.appName + '》',
     }),
     comment: dist => '单手飞到 ' + dist + ' 米，拇指拐弯还是慢了一步！',
     record: (badge, dist, rings) => '《' + game.title + '》' + badge + ' 单手飞了 ' + dist +

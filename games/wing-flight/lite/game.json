@@ -1,7 +1,8 @@
 {
-  "title": "一指飞下班",
+  "title": "老板，我先飞了",
+  "appName": "老板，我先飞了（单手版）",
   "slug": "wing-flight-lite",
-  "poll": "one-finger-flight",
+  "poll": "first-destination",
   "waitForTouch": true,
   "freeRuns": 2
 }

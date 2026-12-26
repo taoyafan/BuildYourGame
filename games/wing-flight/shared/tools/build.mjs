@@ -71,9 +71,11 @@ await writeFile(new URL('app.js', pkgDir), bundle.outputFiles[0].contents);
 
 const { title, slug } = JSON.parse(await readText('game.json'));
 const home = await readText('home.html');
+const vote = await readText('vote.html');
 const styles = await readShared('src/ui.css') + '\n' + await readText('src/ui.css');
 let indexHtml = (await readShared('index.html'))
   .replace('<!-- home -->', () => home.trimEnd())
+  .replace('        <!-- vote -->', () => vote.trimEnd())
   .replaceAll('__TITLE__', title)
   .replace('__WING_FLIGHT_VERSION__', version);
 // 源页面默认展示小红书/Web 控件。Toy 包只打入本平台可以使用的入口。

@@ -3,7 +3,7 @@
 | 版本 | 玩法 | 构建目录 | 资料 |
 | --- | --- | --- | --- |
 | [classic · 我要飞着下班](classic/README.md) | 双指各控一翼，黄昏写字楼 | `classic/dist/` | [宣传资料](classic/marketing/README.md) · [待验收](classic/TODO.md) |
-| [lite · 一指飞下班](lite/README.md) | 单指拖动，晴空金翼 | `lite/dist/` | [宣传资料](lite/marketing/README.md) · [待验收](lite/TODO.md) |
+| [lite · 老板，我先飞了（单手版）](lite/README.md) | 单指拖动，晴空金翼 | `lite/dist/` | [宣传资料](lite/marketing/README.md) · [待验收](lite/TODO.md) |
 
 两版共用 [系列运营目标](docs/experiment.md)、[正式赛道与飞行引擎](shared/src/flight-engine.js)、[滚转与侧滑物理](shared/src/banking.js)、模型、场景渲染、音频播放、战绩回放和平台接口。每版的 `game.json` 指定名称、存档前缀、投票标识和免费局数。`VERSION` 决定包内版本号。玩法、主题与操作分别从各版 `src/main.js` 进入。
 
