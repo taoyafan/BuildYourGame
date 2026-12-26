@@ -757,8 +757,6 @@ const physicsEvents = {
       vibrate('light');
       flapSoundCooldown = 0.09;
     }
-    const sx = state.x + (side === 'left' ? -1.4 : 1.4);
-    scene3d.spawnFeathers(sx, state.y, state.z, 2, 2.8);
   },
   onDragWarn() {
     if (dragSoundCooldown <= 0) {

@@ -1,3 +1,4 @@
+import { build } from 'esbuild';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,18 +8,26 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const gameDir = path.resolve(__dirname, '../../../..');
 const workDir = path.join(gameDir, 'workspace', '视频渲染', 'promo-a');
-const outMp4 = path.join(workDir, '我要飞着下班-方案A-1080p60.mp4');
+const outMp4 = path.join(workDir, '我要飞着下班-方案A-无声母版-1080p60.mp4');
+const deliverDir = path.join(gameDir, 'marketing', '视频', '正式成片');
+const music = path.join(__dirname, '本机', '六点起飞.wav');
+const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+const silent = process.argv.includes('--silent');
 const bundlePath = path.join(workDir, 'render-bundle.js');
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   console.log([
-    '用法: node render.mjs [--chrome <路径>]',
+    '用法: node render.mjs [--chrome <路径>] [--silent]',
     '',
     '说明:',
     '  基于真实 flight-physics / scene3d / canvas-ui 以固定 60fps 离屏渲染',
     '  1080×1920 H.264 High Profile (14Mbps) 方案 A 实机宣传片。',
     '',
-    '输出位置（本机 workspace，不入 Git）:',
+    '  默认使用本机/六点起飞.wav 和 FFmpeg 混入配乐，可设置 FFMPEG_PATH。',
+    '  --silent 只输出无声母版及关键帧。',
+    '',
+    '输出位置（不入 Git）:',
+    deliverDir,
     `  ${outMp4}`,
     `  ${path.join(workDir, 'key_*.png')}`,
   ].join('\n'));
@@ -40,23 +49,38 @@ function findChrome() {
   throw new Error('未找到 Chrome 或 Edge，请通过 --chrome 指定可执行文件路径');
 }
 
-fs.mkdirSync(workDir, { recursive: true });
-
-const esbuildBin = path.join(gameDir, 'node_modules', '.bin', process.platform === 'win32' ? 'esbuild.cmd' : 'esbuild');
-const buildRes = spawnSync(esbuildBin, [
-  path.join(__dirname, 'render-entry.js'),
-  '--bundle',
-  '--format=iife',
-  `--outfile=${bundlePath}`,
-], { stdio: 'inherit', shell: process.platform === 'win32' });
-
-if (buildRes.status !== 0) {
-  process.exit(buildRes.status || 1);
+function soundtrack(frames) {
+  if (silent) return;
+  // 截断版留在右拉救场时，停在红环判定之前。用同一母版，避免两个版本动作不一致。
+  if (frames !== 1038) throw new Error('画面长度发生变化，请重新确认 17.3 秒配乐和截断点');
+  fs.mkdirSync(deliverDir, { recursive: true });
+  for (const [cut, seconds] of [['完整', 17.3], ['悬念', 16]]) {
+    const out = path.join(deliverDir, '我要飞着下班-方案A-' + cut + '版-1080p60.mp4');
+    const result = spawnSync(ffmpeg, [
+      '-v', 'error', '-y', '-i', outMp4, '-i', music,
+      '-map', '0:v:0', '-map', '1:a:0', '-t', String(seconds), '-c:v', 'copy',
+      '-af', 'afade=t=out:st=' + (seconds - 0.08) + ':d=0.08',
+      '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out,
+    ], { stdio: 'inherit', windowsHide: true });
+    if (result.status !== 0) throw result.error || new Error('配乐合成失败：' + cut);
+    console.log('[render] ' + out);
+  }
 }
 
+if (!silent) {
+  if (!fs.existsSync(music)) throw new Error('请提供 ' + music + ' 或使用 --silent');
+  if (spawnSync(ffmpeg, ['-version'], { windowsHide: true }).status !== 0) {
+    throw new Error('找不到 FFmpeg，请设置 FFMPEG_PATH');
+  }
+}
+fs.mkdirSync(workDir, { recursive: true });
+await build({
+  entryPoints: [path.join(__dirname, 'render-entry.js')],
+  bundle: true, format: 'iife', outfile: bundlePath,
+});
+
 const chromePath = findChrome();
-const userDataDir = path.join(workDir, '_chrome_profile');
-fs.mkdirSync(userDataDir, { recursive: true });
+const userDataDir = fs.mkdtempSync(path.join(workDir, '_chrome_profile-'));
 
 let chromeProc = null;
 let finished = false;
@@ -107,19 +131,24 @@ const server = http.createServer((req, res) => {
     } else if (req.url === '/upload-keys') {
       const keys = JSON.parse(body.toString('utf8'));
       for (const [name, dataUrl] of Object.entries(keys)) {
+        if (!/^act[1-4]_[a-z]+$/.test(name)) continue;
         const b64 = String(dataUrl).replace(/^data:image\/png;base64,/, '');
         fs.writeFileSync(path.join(workDir, `key_${name}.png`), Buffer.from(b64, 'base64'));
       }
       res.writeHead(200);
       res.end('ok');
     } else if (req.url === '/done') {
-      console.log('[render] DONE:', body.toString('utf8'));
+      const { frames, bytes } = JSON.parse(body.toString('utf8'));
+      console.log('[render] DONE:', frames, 'frames', bytes, 'bytes');
       res.writeHead(200);
       res.end('ok');
       finished = true;
       setTimeout(() => {
         cleanup();
-        server.close(() => process.exit(0));
+        server.close(() => {
+          soundtrack(frames);
+          process.exit(0);
+        });
       }, 300);
     } else if (req.url === '/error') {
       console.error('[chrome ERROR]', body.toString('utf8'));
@@ -149,13 +178,13 @@ server.listen(0, '127.0.0.1', () => {
     '--force-device-scale-factor=2',
     `--user-data-dir=${userDataDir}`,
     url,
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  ], { stdio: 'ignore', windowsHide: true });
 
   setTimeout(() => {
     if (!finished) {
-      console.error('[render] timeout after 180s');
+      console.error('[render] timeout after 420s');
       cleanup();
       server.close(() => process.exit(2));
     }
-  }, 180000);
+  }, 420000);
 });

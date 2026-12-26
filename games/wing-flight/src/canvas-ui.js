@@ -43,10 +43,10 @@ export function createCanvasUI(canvas) {
     layout.rightTrack = { x: cssW - 18 - trackW, y: trackY, w: trackW, h: trackH, pad: 28 };
   }
 
-  function resize() {
-    cssW = window.innerWidth;
-    cssH = window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+  function resize(width = window.innerWidth, height = window.innerHeight, ratio = window.devicePixelRatio || 1) {
+    cssW = width;
+    cssH = height;
+    dpr = Math.min(ratio, 2);
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     recomputeLayout();

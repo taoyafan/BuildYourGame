@@ -45,7 +45,7 @@ export function resumeFromReady(state) {
   return !wasTut;
 }
 
-export function createCourse(skipTutorial) {
+export function createCourse(skipTutorial, runSeed = Math.random() * 1000 + 1) {
   const skip = !!skipTutorial;
   const course = {
     block: planBlock(0),
@@ -53,7 +53,7 @@ export function createCourse(skipTutorial) {
     obstacles: [],
     winds: [],
     skipTutorial: skip,
-    runSeed: Math.random() * 1000 + 1,
+    runSeed,
     nextRingIndex: 0,
     nextRingZ: skip ? 44 : 26,
     lastRingX: 0,
@@ -272,7 +272,7 @@ function resetMotion(state) {
   state.rightDragFlash = 0;
 }
 
-export function resetRun(state, skipTutorial) {
+export function resetRun(state, skipTutorial, runSeed) {
   resetMotion(state);
   state.phase = 'flying';
   state.x = skipTutorial ? 0 : -4.0;
@@ -284,7 +284,7 @@ export function resetRun(state, skipTutorial) {
   state.invulnTimer = 0.6;
   state.revivedThisRun = false;
   state.readyTutorial = '';
-  state.course = createCourse(skipTutorial);
+  state.course = createCourse(skipTutorial, runSeed);
 }
 
 export function reviveRun(state) {

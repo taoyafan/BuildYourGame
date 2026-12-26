@@ -65,6 +65,18 @@ export function createScene3D(canvas) {
     }
   }
 
+  // 每侧只在下拍时飘出一次羽毛，回抬一段距离后才允许下一拍。
+  const strokeLow = [null, null];
+  function flapFeathers(state, side, angle, velocity) {
+    if (strokeLow[side] !== null) {
+      strokeLow[side] = Math.min(strokeLow[side], angle);
+      if (angle - strokeLow[side] >= 0.12) strokeLow[side] = null;
+    } else if (velocity < -1.2) {
+      strokeLow[side] = angle;
+      spawnFeathers(state.x + (side === 0 ? -1.4 : 1.4), state.y, state.z, 2, 2.8);
+    }
+  }
+
   const hoop = new THREE.TorusGeometry(1, 0.096, 7, 32);
   const trim = new THREE.TorusGeometry(0.917, 0.024, 6, 32);
   const gold = new THREE.MeshLambertMaterial({ color: 0xffb511, emissive: 0x934500 });
@@ -193,10 +205,8 @@ export function createScene3D(canvas) {
   function triggerShake(duration) {
     shakeTime = Math.max(shakeTime, duration);
   }
-  function resize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  function resize(w = window.innerWidth, h = window.innerHeight, ratio = window.devicePixelRatio || 1) {
+    renderer.setPixelRatio(Math.min(ratio, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -209,6 +219,11 @@ export function createScene3D(canvas) {
     office.root.visible = opening;
     city.root.visible = courseRoot.visible = !opening;
     pose(state, time, opening, dt);
+    if (state.phase !== 'flying' || state.elapsed <= dt) strokeLow.fill(null);
+    if (state.phase === 'flying') {
+      flapFeathers(state, 0, state.leftAngle, state.leftVel);
+      flapFeathers(state, 1, state.rightAngle, state.rightVel);
+    }
     if (opening) {
       camera.fov = 56;
       camera.updateProjectionMatrix();

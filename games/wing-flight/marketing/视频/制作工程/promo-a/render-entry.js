@@ -20,7 +20,7 @@ function drawCaption(ctx, text, subText, alpha, accent) {
   ctx.textBaseline = 'middle';
 
   // 顶部醒目小红书风格描边大字（1080×1920 比例，避开顶部 HUD 胶囊）
-  const y = 315;
+  const y = 331;
   ctx.font = '900 66px "Microsoft YaHei", "PingFang SC", sans-serif';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 16;
@@ -38,6 +38,79 @@ function drawCaption(ctx, text, subText, alpha, accent) {
     ctx.fillText(subText, W * 0.5, y + 82, W - 96);
   }
   ctx.restore();
+}
+
+// 时间以每局起飞为零点，单位为秒。升降控制双手共同动作，转向控制两手高度差。
+const takes = [
+  // 向右转过头，反向拉回时仍有横向惯性。
+  {
+    seed: 251, preRoll: 0, tail: 29,
+    lift: [
+      [0, 0], [0.17, 0], [0.58, 0.53], [0.92, -0.45],
+      [1.36, 0.02], [1.64, 0.04], [2.03, 0.25], [2.4, -0.26],
+      [2.74, 0.04], [3.28, -0.05], [3.59, 0.27], [3.99, 0.12],
+    ],
+    bank: [
+      [0, 0], [0.2, 0.02], [0.62, 0.45], [1.05, 0.432],
+      [1.645, 0.08], [2.045, -0.608], [2.425, -0.8], [2.81, -0.8],
+      [3.23, -0.59], [3.58, -0.16], [3.93, 0.08],
+    ],
+  },
+  // 连续拍翅、收翅下降、补两拍回升，迎着左侧风往右救。
+  {
+    seed: 441, preRoll: 47, tail: 60,
+    lift: [
+      [0, 0], [0.38, 0.95], [0.88, 0.95], [1.38, -0.62],
+      [1.86, 0.62], [2.28, -0.68], [2.76, 0.61], [3.14, -0.65],
+      [3.61, 0.09], [4.37, 0.97], [5.46, 0.97], [5.99, -0.42],
+      [6.53, 0.58], [7.03, -0.59], [7.56, 0.02], [8.1, 0.11],
+      [8.58, 0.48], [9.24, 0.46], [9.84, 0.04], [10.23, -0.05],
+      [10.7, 0.12], [11.12, -0.1], [11.51, 0.12],
+    ],
+    bank: [
+      [0, 0], [1, 0], [1.44, 0.26], [1.95, 0.18],
+      [2.6, -0.18], [3.2, -0.17], [3.95, 0.06], [4.46, 0],
+      [5.35, 0], [5.91, 0.26], [6.12, 0.14], [6.74, -0.21],
+      [7.22, -0.49], [7.83, -0.3528], [8.28, -0.09], [8.89, 0.11],
+      [9.43, 0.5002], [10.04, 0.82], [10.97, 0.78], [11.41, 0.93],
+      [12, 0.83],
+    ],
+  },
+];
+
+function sample(points, time) {
+  for (let i = 1; i < points.length; i++) {
+    const [start, from] = points[i - 1];
+    const [end, to] = points[i];
+    if (time < end) {
+      const t = Math.max(0, (time - start) / (end - start));
+      return from + (to - from) * t * t * (3 - 2 * t);
+    }
+  }
+  return points[points.length - 1][1];
+}
+
+function steer(state, take, time) {
+  const tilt = sample(take.bank, time);
+  const clamp = value => Math.min(1, Math.max(-1, value));
+  state.leftTarget = clamp(sample(take.lift, time) + tilt);
+  state.rightTarget = clamp(sample(take.lift, time - 0.048) - tilt);
+}
+
+function captionFor(run, t, state) {
+  if (!run) {
+    if (state.phase === 'crashed') return ['就差一点！', '', '#ff697b'];
+    if (t < 2.12) return ['左手左翅，右手右翅'];
+    if (t > 2.76 && t < 3.83) return ['哎，转过头了！'];
+  } else {
+    if (state.phase === 'crashed') return ['换你，能过几个？', '点下方小工具试试'];
+    if (state.windForce) return ['往右，往右！', '', '#ff697b'];
+    if (t < 2.2) return ['再来，我懂了'];
+    if (t > 3.54 && t < 4.36) return ['过了！', '', '#69ffbf'];
+    if (t > 4.66 && t < 5.65) return ['等等，太低了'];
+    if (t > 7.22 && t < 8.53) return ['连过两个！', '', '#69ffbf'];
+  }
+  return [];
 }
 
 async function main() {
@@ -58,13 +131,13 @@ async function main() {
     const scene3d = createScene3D(stageCanvas);
     const canvasUI = createCanvasUI(uiCanvas);
     canvasUI.setSafeInsets(44, 24);
-    scene3d.resize();
-    canvasUI.resize();
+    scene3d.resize(W / 2, H / 2, 2);
+    canvasUI.resize(W / 2, H / 2, 2);
 
     const target = new ArrayBufferTarget();
     const muxer = new Muxer({
       target,
-      video: { codec: 'avc', width: W, height: H },
+      video: { codec: 'avc', width: W, height: H, frameRate: FPS },
       fastStart: 'in-memory',
       firstTimestampBehavior: 'offset',
     });
@@ -94,19 +167,15 @@ async function main() {
     let frameIdx = 0;
     const keyframes = {};
 
-    async function emitFrame(caption, subCaption, accent, flashAlpha) {
+    async function emitFrame(caption, subCaption, accent) {
       compCtx.clearRect(0, 0, W, H);
       compCtx.drawImage(stageCanvas, 0, 0, W, H);
       compCtx.drawImage(uiCanvas, 0, 0, W, H);
       drawCaption(compCtx, caption, subCaption, 1, accent);
-      if (flashAlpha > 0) {
-        compCtx.fillStyle = 'rgba(255,255,255,' + flashAlpha.toFixed(3) + ')';
-        compCtx.fillRect(0, 0, W, H);
-      }
-
       if (frameIdx === 35) keyframes.act1_jump = compCanvas.toDataURL('image/png');
-      if (frameIdx === 240) keyframes.act2_panic = compCanvas.toDataURL('image/png');
-      if (frameIdx === 460) keyframes.act3_surge = compCanvas.toDataURL('image/png');
+      if (frameIdx === 292) keyframes.act2_miss = compCanvas.toDataURL('image/png');
+      if (frameIdx === 505) keyframes.act3_surge = compCanvas.toDataURL('image/png');
+      if (frameIdx === 959) keyframes.act4_wind = compCanvas.toDataURL('image/png');
 
       const ts = Math.round(frameIdx * (1_000_000 / FPS));
       const vf = new VideoFrame(compCanvas, { timestamp: ts, duration: Math.round(1_000_000 / FPS) });
@@ -122,178 +191,58 @@ async function main() {
       }
     }
 
-    function makeEvents(state, toastRef) {
-      return {
-        onFlap(side) {
-          const sx = state.x + (side === 'left' ? -1.4 : 1.4);
-          scene3d.spawnFeathers(sx, state.y, state.z, 2, 2.8);
-        },
+    for (const [run, take] of takes.entries()) {
+      const state = createFlightState();
+      resetRun(state, true, take.seed);
+      scene3d.rebuildCourseMeshes(state.course);
+      const events = {
         onRing(ring) {
           scene3d.spawnFeathers(state.x, state.y, state.z, 12, 5.4);
-          if (ring) scene3d.triggerRingBurst(ring.x, ring.y, ring.z, ring.r, ring.kind === 'hard');
-          toastRef.text = ring && ring.kind === 'hard' ? '🔥 险环突破！' : '✨ 完美穿环！';
-          toastRef.timer = 0.85;
+          scene3d.triggerRingBurst(ring.x, ring.y, ring.z, ring.r, ring.kind === 'hard');
+          logServer('ring ' + state.ringsPassed + ' at frame ' + frameIdx);
+        },
+        onCrash() {
+          scene3d.spawnFeathers(state.x, state.y, state.z, 20, 7.5);
+          logServer('miss at frame ' + frameIdx + ': ' + state.crashReason);
         },
         onCourseExtended() {
           scene3d.rebuildCourseMeshes(state.course);
         },
       };
-    }
 
-    // === ACT 1 + ACT 2: 老板追到窗边跃窗起飞 (1.15s) + 手足无措差半个翅膀擦边翻车 (4.1s) ===
-    const s1 = createFlightState();
-    const origRand = Math.random;
-    Math.random = () => 0.25;
-    resetRun(s1, true);
-    Math.random = origRand;
-    s1.phase = 'launch';
-    s1.launchProgress = 0;
-    scene3d.rebuildCourseMeshes(s1.course);
-    const toast1 = { text: '', timer: 0 };
-    const ev1 = makeEvents(s1, toast1);
-
-    // Act 1: 69 frames (1.15s) 跳窗动画
-    for (let f = 0; f < 69; f++) {
-      s1.launchProgress = Math.min(1, f / 68);
-      scene3d.updateVisuals(s1, DT);
-      canvasUI.render(s1, { left: false, right: false }, '', frameIdx * 16.67, '');
-      await emitFrame('六点下班，谁也别想留我加班！', '', '#ffe24a', 0);
-    }
-
-    // Act 2: 实机飞行 -> 环前手足无措左右乱搓 -> 差半个翅膀漏环翻车
-    s1.phase = 'flying';
-    const r0 = s1.course.rings[0];
-    let crashedAt = -1;
-    for (let f = 0; f < 260; f++) {
-      const t = f * DT;
-      const distZ = r0.z - s1.z;
-      let active = { left: true, right: true };
-      if (s1.phase === 'flying') {
-        if (distZ > 12) {
-          const targetX = r0.x + r0.r + 0.18;
-          const targetY = r0.y + 0.5;
-          const dx = targetX - s1.x;
-          const dy = targetY - s1.y;
-          const flap = dy > -0.3 ? Math.cos(t * 7.2) * 0.52 : 0;
-          const desiredRoll = Math.max(-0.45, Math.min(0.45, dx * 0.14 - s1.vx * 0.05));
-          const tilt = Math.max(-0.35, Math.min(0.35, (desiredRoll - s1.roll) * 1.1 - s1.rollVel * 0.25));
-          s1.leftTarget = Math.max(-1, Math.min(1, flap + tilt));
-          s1.rightTarget = Math.max(-1, Math.min(1, flap - tilt));
-        } else {
-          // 手足无措！高频左右互搏
-          s1.leftTarget = Math.sin(t * 28) * 0.95;
-          s1.rightTarget = Math.sin(t * 33 + 2.4) * 0.95;
+      if (run === 0) {
+        state.phase = 'launch';
+        for (let f = 0; f < 69; f++) {
+          state.launchProgress = f / 68;
+          scene3d.updateVisuals(state, DT);
+          canvasUI.render(state, { left: false, right: false }, '', frameIdx * DT * 1000, '');
+          await emitFrame('六点了，先飞一步！');
         }
-      } else {
-        active = { left: false, right: false };
-      }
-      stepFlight(s1, DT, ev1);
-      if (s1.phase === 'crashed' && crashedAt < 0) crashedAt = f;
-      scene3d.updateVisuals(s1, DT);
-      canvasUI.render(s1, active, '', frameIdx * 16.67, '');
-      const cap = distZ <= 12 || crashedAt >= 0 ? '坏了，长了翅膀但没给说明书😭' : '左手左翅 · 右手右翅！';
-      const sub = (distZ <= 12 && crashedAt < 0) ? '左右手开始打架了！！' : (crashedAt >= 0 ? '就差半个翅膀！！' : '');
-      const flash = (crashedAt >= 0 && f - crashedAt >= 36) ? Math.min(1, (f - crashedAt - 36) / 6) : 0;
-      await emitFrame(cap, sub, '#ff5268', flash);
-      if (crashedAt >= 0 && f - crashedAt >= 42) break;
-    }
-
-    // === ACT 3 + ACT 4: 秒重开丝滑连穿 2 金环 + 强侧风红环前手足无措悬念定格 ===
-    const s2 = createFlightState();
-    Math.random = () => 0.44;
-    resetRun(s2, true);
-    Math.random = origRand;
-    scene3d.rebuildCourseMeshes(s2.course);
-    const toast2 = { text: '', timer: 0 };
-    const ev2 = makeEvents(s2, toast2);
-
-    // 预演前 1.8s，让镜头切进来立刻就是逼近第 1 个金环的高能节奏
-    for (let pre = 0; pre < 108; pre++) {
-      const t = pre * DT;
-      const nextR = s2.course.rings.find(r => !r.passed && r.z > s2.z - 2);
-      const dx = nextR.x - s2.x;
-      const dy = nextR.y - s2.y;
-      const flap = dy > -0.4 ? Math.cos(t * 7.8) * 0.62 : 0;
-      const desiredRoll = Math.max(-0.55, Math.min(0.55, dx * 0.16 - s2.vx * 0.06));
-      const tilt = Math.max(-0.45, Math.min(0.45, (desiredRoll - s2.roll) * 1.2 - s2.rollVel * 0.25));
-      s2.leftTarget = Math.max(-1, Math.min(1, flap + tilt));
-      s2.rightTarget = Math.max(-1, Math.min(1, flap - tilt));
-      stepFlight(s2, DT, ev2);
-      scene3d.updateVisuals(s2, DT);
-    }
-
-    let panicMode = false;
-    let crashedAt2 = -1;
-    for (let f = 108; f < 900; f++) {
-      const t = f * DT;
-      const nextR = s2.course.rings.find(r => !r.passed && r.z > s2.z - 2);
-      const distZ = nextR ? nextR.z - s2.z : 99;
-      let active2 = { left: true, right: true };
-      if (s2.phase === 'flying' && nextR) {
-        if (s2.ringsPassed < 2) {
-          const dx = nextR.x - s2.x;
-          const dy = nextR.y - s2.y;
-          const flap = dy > -0.4 ? Math.cos(t * 7.8) * 0.62 : (dy < -1.8 ? 0.95 : 0);
-          const desiredRoll = Math.max(-0.55, Math.min(0.55, dx * 0.16 - s2.vx * 0.06));
-          const tilt = Math.max(-0.45, Math.min(0.45, (desiredRoll - s2.roll) * 1.2 - s2.rollVel * 0.25));
-          s2.leftTarget = flap > 0.9 ? 1 : Math.max(-1, Math.min(1, flap + tilt));
-          s2.rightTarget = flap > 0.9 ? 1 : Math.max(-1, Math.min(1, flap - tilt));
-        } else {
-          // 冲向红环（💨 强左侧风）：被左侧风带偏到红环左侧后，真实玩家反应过来拼命左高右低向右猛拉救场，最终就差一点没拉回来！
-          if (distZ > 15) {
-            const dx = (nextR.x - nextR.r - 2.3) - s2.x;
-            const dy = (nextR.y + 0.3) - s2.y;
-            const flap = dy > -0.3 ? Math.cos(t * 7.5) * 0.56 : 0;
-            const desiredRoll = Math.max(-0.5, Math.min(0.5, dx * 0.16 - s2.vx * 0.05));
-            const tilt = Math.max(-0.4, Math.min(0.4, (desiredRoll - s2.roll) * 1.15 - s2.rollVel * 0.25));
-            s2.leftTarget = Math.max(-1, Math.min(1, flap + tilt));
-            s2.rightTarget = Math.max(-1, Math.min(1, flap - tilt));
-          } else {
-            panicMode = true;
-            // 拼命向右拉满救场（左高右低 + 急促单扇左翅试图加速右翻），但为时已晚差半个翅膀从红环左侧擦边漏掉
-            s2.leftTarget = 0.72 + Math.sin(t * 18) * 0.26;
-            s2.rightTarget = -0.92;
-          }
-        }
-      } else {
-        active2 = { left: false, right: false };
+        state.phase = 'flying';
       }
 
-      stepFlight(s2, DT, ev2);
-      if (s2.phase === 'crashed' && crashedAt2 < 0) {
-        crashedAt2 = f;
-        logServer('act4 crashed naturally: ringsPassed=' + s2.ringsPassed + ', x=' + s2.x.toFixed(2) + ', reason=' + s2.crashReason);
+      let crashFrame = -1;
+      for (let f = 0; f < 15 * FPS; f++) {
+        const t = f * DT;
+        if (state.phase === 'flying') steer(state, take, t);
+        stepFlight(state, DT, events);
+        const flying = state.phase === 'flying';
+        if (!flying && crashFrame < 0) crashFrame = f;
+        if (f < take.preRoll) continue;
+        scene3d.updateVisuals(state, DT);
+        canvasUI.render(state, { left: flying, right: flying }, '', frameIdx * DT * 1000, '');
+        await emitFrame(...captionFor(run, t, state));
+        if (!flying && f - crashFrame >= take.tail) break;
       }
-      if (toast2.timer > 0) {
-        toast2.timer -= DT;
-        if (toast2.timer <= 0) toast2.text = '';
-      }
-      scene3d.updateVisuals(s2, DT);
-      canvasUI.render(s2, active2, toast2.text, frameIdx * 16.67, '');
-
-      const flashIn = f < 114 ? (1 - (f - 108) / 6) : 0;
-      let cap = '练了两把：好像有点上头了？！';
-      let sub = s2.boostTimer > 0 ? '穿环加速太爽了！！' : '';
-      let col = '#52ff9b';
-      if (crashedAt2 >= 0) {
-        cap = '左手左翅右手右翅，你能飞多远？';
-        sub = '👇 点击视频下方小工具免费试玩';
-        col = '#ffe24a';
-      } else if (panicMode) {
-        cap = '强左侧风！拼命往右拉！';
-        sub = '啊差一点拉不回来了！！';
-        col = '#ff5268';
-      }
-      await emitFrame(cap, sub, col, flashIn);
-
-      if (crashedAt2 >= 0 && f - crashedAt2 >= 54) {
-        break;
+      if (crashFrame < 0 || state.ringsPassed !== (run ? 2 : 0) || !state.crashReason.includes('漏掉')) {
+        throw new Error('赛道或物理手感变化，请检查第 ' + (run + 1) + ' 局的手势与金环位置');
       }
     }
 
     await encoder.flush();
     encoder.close();
     if (encError) throw encError;
+    if (encodedFrames !== frameIdx) throw new Error('视频缺帧');
     muxer.finalize();
 
     const buf = target.buffer;
