@@ -207,11 +207,7 @@ export function createCanvasUI(canvas) {
     let title = '';
     let sub = '';
     let color = '';
-    if (mode === 'glide') {
-      color = 'rgba(30, 144, 255, 0.96)';
-      title = '平稳滑行';
-      sub = isPaused ? '轻触中位，放手自然下降' : '不扇翅，慢慢下降穿环';
-    } else if (mode === 'climb') {
+    if (mode === 'climb') {
       color = 'rgba(46, 213, 115, 0.95)';
       title = '👆 扇翅爬升';
       sub = isPaused ? '双指一起下扇，再抬回去' : '跟绿圈一起下扇、抬回';

@@ -11,8 +11,7 @@ const TUTORIAL_START_HEIGHT = 14.6;
 // 每项练习的悬停位置。重练从固定高度开始，避免继承上一次失误的偏移。
 const TUTORIAL_STARTS = {
   climb: { z: 1, y: TUTORIAL_START_HEIGHT },
-  glide: { z: 29, y: 15.7 },
-  right: { z: 65, y: 12.3 },
+  right: { z: 29, y: 15.0 },
 };
 
 function seededRand(seed) {
@@ -22,7 +21,6 @@ function seededRand(seed) {
 
 // 教学示范手势唯一数据源：实机 canvas-ui 绘制高亮圆圈与自动化测试 100% 共用此函数
 export function getTutorialDemoInput(mode, elapsedMs) {
-  if (mode === 'glide') return { left: 0, right: 0 };
   if (mode === 'climb') {
     // 1.6s 均匀上下扇动（70% 幅度，上抬不扣升力，降低节奏便于跟随）
     const phase = (elapsedMs % 1600) / 1600;
@@ -89,19 +87,13 @@ export function ensureCourseAhead(course, playerZ) {
       stepZ = 36;
       tutorial = 'climb';
     } else if (!course.skipTutorial && idx === 1) {
-      rx = -4.0;
-      ry = 12.3;
-      radius = 3.8;
-      stepZ = 33;
-      tutorial = 'glide';
-    } else if (!course.skipTutorial && idx === 2) {
       rx = 0.3;
-      ry = 8.8;
+      ry = 11.5;
       radius = 3.8;
       stepZ = 30;
       tutorial = 'right';
     } else {
-      const baseOffset = course.skipTutorial ? 0 : 3;
+      const baseOffset = course.skipTutorial ? 0 : 2;
       const challengeIdx = idx - baseOffset;
       const wave = Math.floor(challengeIdx / 4);
       const posInWave = challengeIdx % 4;
@@ -119,7 +111,7 @@ export function ensureCourseAhead(course, playerZ) {
         stepZ = 56;
         radius = 3.6;
         rx = 2.6;
-        ry = 5.8;
+        ry = 8.2;
       } else if (isHard) {
         kind = 'hard';
         stepZ = Math.round(50 - tier * 4);
@@ -231,7 +223,7 @@ export function createFlightState() {
     revivedThisRun: false,
     readyTutorial: '',
     tutDemoMs: 0,
-    tutPass: { climb: 0, glide: 0, right: 0 },
+    tutPass: { climb: 0, right: 0 },
     leftBoostFlash: 0,
     rightBoostFlash: 0,
     leftDragFlash: 0,

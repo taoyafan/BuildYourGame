@@ -105,7 +105,7 @@ const profile = {
   followUnlocked: false,
   seenPoll: '',
   likePromptShown: false,
-  tutPass: { climb: 0, glide: 0, right: 0 },
+  tutPass: { climb: 0, right: 0 },
 };
 
 let lastPosterDataUrl = '';
@@ -170,8 +170,6 @@ async function loadProfile() {
         profile.seenPoll = parsed.seenPoll || '';
         profile.likePromptShown = !!parsed.likePromptShown;
         if (parsed.tutPass && typeof parsed.tutPass === 'object') {
-          // 已通过旧版下降教程的玩家保留该项进度。
-          profile.tutPass.glide = Number(parsed.tutPass.glide ?? parsed.tutPass.dive) || 0;
           profile.tutPass.climb = Number(parsed.tutPass.climb) || 0;
           profile.tutPass.right = Number(parsed.tutPass.right) || 0;
         }
@@ -380,7 +378,7 @@ function hideAllModals() {
 }
 
 function isTutorialMastered() {
-  return profile.tutPass.climb >= 1 && profile.tutPass.glide >= 1 && profile.tutPass.right >= 1;
+  return profile.tutPass.climb >= 1 && profile.tutPass.right >= 1;
 }
 
 async function tryStartNewRun() {
