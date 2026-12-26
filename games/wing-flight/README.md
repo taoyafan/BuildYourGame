@@ -13,6 +13,10 @@
 - [宣传资料](./marketing/README.md)
 - [小红书超短局心理与设计参考](../../workflow/xiaohongshu-game-design.md)
 
+## 游戏配乐
+
+《六点起飞》游戏循环版为 Sound 原创器乐，120 BPM，48 秒。运行音轨为 [assets/audio/flight.mp3](./assets/audio/flight.mp3)，构建时内嵌到小工具脚本与单文件预览。声音由 [src/audio.js](./src/audio.js) 控制。游戏版母带与试听文件在 `YAFAN` 的 `art/audio/本机/`，宣传视频的配乐单独收录在[宣传资料](./marketing/README.md)。
+
 ## 本地构建
 
 ```powershell

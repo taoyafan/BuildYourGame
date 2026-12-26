@@ -267,9 +267,11 @@ export function createCanvasUI(canvas) {
 
     const topY = safeTop + 8;
     const dist = Math.floor(state.maxDist);
+    const midW = 86;
+    const midX = Math.round((cssW - midW) * 0.5) - 10;
 
     // 1. 顶部左胶囊：已飞行距离
-    drawRoundRect(ctx, 14, topY, 108, 42, 14);
+    drawRoundRect(ctx, 14, topY, Math.min(108, midX - 22), 42, 14);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
     ctx.fill();
     ctx.fillStyle = '#5b6b82';
@@ -282,8 +284,6 @@ export function createCanvasUI(canvas) {
     ctx.fillText(dist + 'm', 26, topY + 19);
 
     // 2. 顶部中胶囊：穿金环数
-    const midW = 86;
-    const midX = Math.round((cssW - midW) * 0.5) - 10;
     drawRoundRect(ctx, midX, topY, midW, 42, 14);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
     ctx.fill();

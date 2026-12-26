@@ -502,6 +502,38 @@ html, body {
   justify-content: space-between;
 }
 
+.sound-button {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  flex-shrink: 0;
+  color: #20385a;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.title-actions .sound-button {
+  border-radius: 50%;
+}
+
+.app > .sound-button {
+  position: absolute;
+  top: calc(var(--content-top, 56px) + 8px);
+  right: 64px;
+  z-index: 16;
+}
+
+.sound-button[aria-pressed="false"] .sound-off,
+.sound-button[aria-pressed="true"] .sound-wave {
+  display: none;
+}
+
+@media (max-width: 303px) {
+  .app > .sound-button {
+    top: calc(var(--content-top, 56px) + 58px);
+    right: 14px;
+  }
+}
+
 .best-text {
   font-size: 13px;
   font-weight: 700;

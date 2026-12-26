@@ -9,7 +9,7 @@ import {
 import { createScene3D } from './scene3d.js';
 import { createCanvasUI } from './canvas-ui.js';
 import { captureCompositePoster, captureRecordPoster, snapshotHeroScene, createHighlightRecorder, exportHighlight } from './recorder.js';
-import { unlockAudio, playFlap, playDragWarn, playRingBoost, playCrash } from './audio.js';
+import { unlockAudio, setMuted, startMusic, stopMusic, playFlap, playDragWarn, playRingBoost, playCrash } from './audio.js';
 import {
   readStorage,
   writeStorage,
@@ -38,6 +38,7 @@ const els = {
   uiCanvas: $('ui-layer'),
   screenTitle: $('screen-title'),
   btnStart: $('btn-start'),
+  btnSound: $('btn-sound'),
   btnRankTitle: $('btn-rank-title'),
   btnRankResult: $('btn-rank-result'),
   titleBest: $('title-best'),
@@ -208,6 +209,7 @@ function clearFlightInput() {
 // 只响应回到游戏后的新按下动作。旧触点、松手和排行榜点击都不会解除悬停。
 function resumeIfReady() {
   if (resumeFromReady(state)) {
+    startMusic();
     showToast('稳住双翅，穿过金环！', 1.1);
   }
 }
@@ -399,9 +401,11 @@ async function tryStartNewRun() {
   scene3d.rebuildCourseMeshes(state.course);
   keepScreenOn(true);
   if (firstLaunch) {
+    els.uiCanvas.after(els.btnSound);
     state.phase = 'launch';
     state.launchProgress = 0;
   } else {
+    startMusic();
     recorder.start();
   }
 }
@@ -479,6 +483,7 @@ function showResultOrRecord(summary) {
 }
 
 function onRunCrashed(reason) {
+  stopMusic();
   playCrash();
   vibrate('heavy');
   scene3d.triggerShake(0.32);
@@ -516,6 +521,25 @@ function onRunCrashed(reason) {
     }
   }, 550);
 }
+
+// 静音偏好独立保存，读取较慢时优先采用玩家刚刚按下的选择。
+const MUTE_KEY = 'wing-flight.muted';
+let muted = false;
+let soundChanged = false;
+function applySoundSetting(value) {
+  muted = value;
+  setMuted(value);
+  els.btnSound.setAttribute('aria-pressed', String(value));
+  els.btnSound.title = value ? '开启声音' : '静音';
+}
+readStorage(MUTE_KEY).then(raw => {
+  if (!soundChanged) applySoundSetting(raw === '1');
+});
+els.btnSound.addEventListener('click', () => {
+  soundChanged = true;
+  applySoundSetting(!muted);
+  writeStorage(MUTE_KEY, muted ? '1' : '0');
+});
 
 // --- 按钮事件 ---
 els.btnStart.addEventListener('click', () => {
@@ -816,7 +840,10 @@ function loop(now) {
 
   // 追赶镜头期间不消耗体力、计时或推进赛道。重试和复活直接进入追尾镜头。
   if (state.phase === 'launch') {
-    state.launchProgress = Math.min(1, state.launchProgress + dt / 1.08);
+    const previous = state.launchProgress;
+    state.launchProgress = Math.min(1, previous + dt / 1.08);
+    // 对齐办公室镜头掠过窗台、角色展翼的时刻。
+    if (previous < 0.46 && state.launchProgress >= 0.46) startMusic();
     if (state.launchProgress >= 1) {
       state.phase = 'flying';
       recorder.start();
