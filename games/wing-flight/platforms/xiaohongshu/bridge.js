@@ -1,4 +1,7 @@
 // 小红书小工具端能力桥接（兼容普通浏览器预览）
+import { encodeMainBoardScore, formatMainBoardScore, formatBoardScore } from '../../src/score-format.js';
+
+export { encodeMainBoardScore, formatMainBoardScore, formatBoardScore };
 
 let detectedFollowMode = 'capsule'; // 'capsule' | 'profile'
 let detectedFollowRect = null;
@@ -249,28 +252,6 @@ export async function triggerCommentChoice({ content, posterDataUrl }) {
   } catch (e) {
     return { ok: false, error: e };
   }
-}
-
-// 主榜编解码：无尽模式直接按最远飞行米数降序排名
-export function encodeMainBoardScore({ distance }) {
-  return Math.max(0, Math.min(999999, Math.floor(distance)));
-}
-
-export function formatMainBoardScore(score) {
-  if (typeof score !== 'number' || !isFinite(score)) return '--';
-  return '🪽 ' + Math.floor(score) + 'm';
-}
-
-export function formatBoardScore(board, score) {
-  if (typeof score !== 'number' || !isFinite(score)) return '--';
-  const val = Math.max(0, Math.floor(score));
-  if (board === 2) return '🛫 ' + val + ' 次';
-  if (board === 3) {
-    const m = Math.floor(val / 60);
-    const s = val % 60;
-    return m > 0 ? '⏱️ ' + m + '分' + s + '秒' : '⏱️ ' + s + '秒';
-  }
-  return '🪽 ' + val + 'm';
 }
 
 export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {

@@ -7,7 +7,19 @@ const root = new URL('../', import.meta.url);
 const readText = (path) => readFile(new URL(path, root), 'utf8');
 const version = (await readText('VERSION')).trim();
 
-const pkgDir = new URL('dist/pkg/', root);
+const platformArg = process.argv.find((a) => a.startsWith('--platform='));
+const platform = platformArg ? platformArg.slice('--platform='.length) : 'xiaohongshu';
+const ADAPTERS = {
+  web: null,
+  xiaohongshu: 'platforms/xiaohongshu/adapter.js',
+  bilibili: 'platforms/bilibili/adapter.js',
+};
+if (!(platform in ADAPTERS)) {
+  throw new Error('Unknown platform: ' + platform + ' (expected one of ' + Object.keys(ADAPTERS).join(', ') + ')');
+}
+const adapterPath = ADAPTERS[platform];
+
+const pkgDir = new URL(platform === 'xiaohongshu' ? 'dist/pkg/' : `dist/${platform}/`, root);
 await mkdir(pkgDir, { recursive: true });
 
 await build({
@@ -22,13 +34,35 @@ await build({
   minify: true,
   legalComments: 'inline',
   banner: { js: '/*! mp4-muxer\n' + await readText('node_modules/mp4-muxer/LICENSE') + '*/' },
+  plugins: adapterPath ? [{
+    name: 'platform-adapter',
+    setup(b) {
+      b.onResolve({ filter: /^\.\/platform\.js$/ }, () => ({
+        path: fileURLToPath(new URL(adapterPath, root)),
+      }));
+    },
+  }] : [],
   define: {
     __WING_FLIGHT_VERSION__: JSON.stringify(version),
   },
 });
 
+let indexHtml = (await readText('index.html')).replace('__WING_FLIGHT_VERSION__', version);
+const fileList = ['index.html', 'ui.css', 'app.js'];
+if (platform === 'xiaohongshu') {
+  // 录屏合成与回放使用离屏画布，随小工具包声明高消耗场景。
+  await writeFile(new URL('mini_tool.json', pkgDir), JSON.stringify({ is_high_consumption_scene: true }));
+  fileList.push('mini_tool.json');
+} else if (platform === 'bilibili') {
+  // 官方 Toy JS SDK，加载后提供 window.toy 端能力。
+  indexHtml = indexHtml.replace(
+    '<script src="./app.js" defer></script>',
+    () => '<script src="//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>\n  <script src="./app.js" defer></script>'
+  );
+}
+
 await Promise.all([
-  writeFile(new URL('index.html', pkgDir), (await readText('index.html')).replace('__WING_FLIGHT_VERSION__', version)),
+  writeFile(new URL('index.html', pkgDir), indexHtml),
   copyFile(new URL('src/ui.css', root), new URL('ui.css', pkgDir)),
 ]);
 
@@ -106,9 +140,6 @@ function makeZip(entries) {
   return Buffer.concat([...localParts, ...centralParts, eocd]);
 }
 
-// 录屏合成与回放使用离屏画布，随小工具包声明高消耗场景。
-await writeFile(new URL('mini_tool.json', pkgDir), JSON.stringify({ is_high_consumption_scene: true }));
-const fileList = ['index.html', 'ui.css', 'app.js', 'mini_tool.json'];
 const zipEntries = await Promise.all(
   fileList.map(async (name) => ({ name, data: await readFile(new URL(name, pkgDir)) }))
 );
@@ -117,22 +148,26 @@ const limit = 2 * 1024 * 1024;
 if (zipBuf.length > limit) {
   throw new Error('Offline budget exceeded: ' + zipBuf.length + ' bytes > ' + limit);
 }
-const zipPath = new URL('dist/wing-flight-xhs.zip', root);
-await writeFile(zipPath, zipBuf);
+const zipName = platform === 'xiaohongshu' ? 'dist/wing-flight-xhs.zip' : `dist/wing-flight-${platform}.zip`;
+await writeFile(new URL(zipName, root), zipBuf);
 
 console.log(
-  'Wing Flight ' + version + ' · dist/pkg + dist/wing-flight-xhs.zip (' +
-  (zipBuf.length / 1024).toFixed(1) + ' KiB)'
+  'Wing Flight ' + version + ' [' + platform + '] · ' +
+  (platform === 'xiaohongshu' ? 'dist/pkg' : `dist/${platform}`) +
+  ' + ' + zipName + ' (' + (zipBuf.length / 1024).toFixed(1) + ' KiB)'
 );
 
 const [doc, css, app] = await Promise.all([
-  readText('dist/pkg/index.html'),
+  readText(platform === 'xiaohongshu' ? 'dist/pkg/index.html' : `dist/${platform}/index.html`),
   readText('src/ui.css'),
-  readText('dist/pkg/app.js'),
+  readText(platform === 'xiaohongshu' ? 'dist/pkg/app.js' : `dist/${platform}/app.js`),
 ]);
 const preview = doc
   .replace('<link rel="stylesheet" href="./ui.css">', () => '<style>' + css + '</style>')
   .replace('<script src="./app.js" defer></script>', '')
   .replace('</body>', () => '<script>' + app.replace(/<\/script/gi, '<\\/script') + '</script></body>');
-await writeFile(new URL('dist/wing-flight-preview.html', root), preview);
+const previewName = platform === 'xiaohongshu'
+  ? 'dist/wing-flight-preview.html'
+  : `dist/wing-flight-${platform}-preview.html`;
+await writeFile(new URL(previewName, root), preview);
 console.log('Standalone H5: ' + (Buffer.byteLength(preview) / 1024).toFixed(1) + ' KiB');

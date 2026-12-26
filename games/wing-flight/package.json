@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "build:bilibili": "node tools/build.mjs --platform=bilibili",
+    "build:web": "node tools/build.mjs --platform=web"
   },
   "dependencies": {
     "mp4-muxer": "5.2.2",

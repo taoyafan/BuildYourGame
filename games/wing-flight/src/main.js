@@ -29,7 +29,7 @@ import {
   submitBoards,
   fetchBoard,
   fetchBestRankBadge,
-} from './xhs-bridge.js';
+} from './platform.js';
 
 const STATS_KEY = 'wing-flight.stats.v1';
 const ENABLE_FOLLOW_GATE = true;
@@ -683,7 +683,7 @@ els.btnReviveNote.addEventListener('click', async () => {
   } else {
     els.btnReviveNote.disabled = false;
     els.btnReviveNote.textContent = '发视频笔记 · 继续飞';
-    els.reviveDesc.textContent = res.unsupported ? '请在支持发视频笔记的小红书客户端打开。'
+    els.reviveDesc.textContent = res.unsupported ? '当前平台不支持发视频笔记续飞，可以直接看结算。'
       : res.cancelled ? '已取消，视频还在，可以重新打开。'
       : '视频编辑页未打开，可以重试或直接看结算。';
   }
@@ -824,7 +824,7 @@ async function loadRankView(board, period) {
 
   const res = await fetchBoard(currentRankBoard, currentRankPeriod);
   if (!res.supported) {
-    els.rankList.innerHTML = '<div class="rank-empty">当前为本地预览或未开启排行榜授权，上传小红书真机后自动展示全服榜单。</div>';
+    els.rankList.innerHTML = '<div class="rank-empty">当前为本地预览或未开启排行榜，发布到平台后自动展示全服榜单。</div>';
     return;
   }
   if (res.my && res.my.status === 'EXACT') {
