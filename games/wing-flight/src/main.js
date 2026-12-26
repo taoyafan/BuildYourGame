@@ -2,6 +2,8 @@ import {
   REVIVE_MIN_DIST,
   createFlightState,
   resetRun,
+  pendingLesson,
+  restartLesson,
   reviveRun,
   resumeFromReady,
   stepFlight,
@@ -212,8 +214,9 @@ function clearFlightInput() {
 
 // 只响应回到游戏后的新按下动作。旧触点、松手和排行榜点击都不会解除悬停。
 function resumeIfReady() {
+  if (state.phase !== 'ready') return;
+  startMusic();
   if (resumeFromReady(state)) {
-    startMusic();
     showToast('稳住双翅，穿过金环！', 1.1);
   }
 }
@@ -410,14 +413,21 @@ async function tryStartNewRun() {
     state.launchProgress = 0;
   } else {
     startMusic();
-    recorder.start();
+    beginFlight();
   }
+}
+
+function beginFlight() {
+  state.phase = 'flying';
+  const lesson = pendingLesson(state);
+  if (lesson && lesson.id > 0) restartLesson(state, lesson);
+  recorder.start();
 }
 
 let lastRecordPosterDataUrl = '';
 let lastRecordBadgeText = '';
 
-async function finalizeRun() {
+async function recordRun() {
   const dist = Math.floor(state.maxDist);
   const prevBest = Math.floor(profile.bestDist);
   const isNewPersonalBest = dist > prevBest && dist >= 25;
@@ -435,7 +445,11 @@ async function finalizeRun() {
     totalRuns: profile.runs,
     totalFlightSec: profile.totalFlightSec,
   });
+  return { dist, isNewPersonalBest };
+}
 
+async function finalizeRun() {
+  const { dist, isNewPersonalBest } = await recordRun();
   // 仅当刷新个人纪录或单局飞出 >= 50m 时查询四榜看是否进入前列
   let rankBadge = null;
   if (isNewPersonalBest || dist >= 50) {
@@ -495,6 +509,19 @@ function onRunCrashed(reason) {
   scene3d.triggerShake(0.32);
   scene3d.spawnFeathers(state.x, state.y, state.z, 20, 7.5);
   showToast(reason, 1.3);
+
+  const lesson = pendingLesson(state);
+  if (lesson) {
+    // 记录真实尝试，重练不等排行榜请求，也不进入发笔记或结算流程。
+    void recordRun();
+    window.setTimeout(() => {
+      clearFlightInput();
+      restartLesson(state, lesson);
+      recorder.start();
+      showToast('再试一次，练习不限次数', 1.8);
+    }, 550);
+    return;
+  }
 
   const dist = Math.floor(state.maxDist);
 
@@ -851,8 +878,7 @@ function loop(now) {
     // 对齐办公室镜头掠过窗台、角色展翼的时刻。
     if (previous < 0.46 && state.launchProgress >= 0.46) startMusic();
     if (state.launchProgress >= 1) {
-      state.phase = 'flying';
-      recorder.start();
+      beginFlight();
     }
   }
   applyKeyboardInput(dt);

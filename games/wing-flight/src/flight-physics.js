@@ -8,6 +8,12 @@ const REVIVE_GUARD = 1.5;
 const REVIVE_APPROACH = 16;
 const START_HEIGHT = 14.2;
 const TUTORIAL_START_HEIGHT = START_HEIGHT + 2;
+// 每项练习的悬停位置。重练从固定高度开始，避免继承上一次失误的偏移。
+const TUTORIAL_STARTS = {
+  dive: { z: 1, y: TUTORIAL_START_HEIGHT },
+  climb: { z: 29, y: 9.2 },
+  right: { z: 95, y: 14 },
+};
 
 function seededRand(seed) {
   const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
@@ -84,24 +90,21 @@ export function ensureCourseAhead(course, playerZ) {
     let waveNum = 0;
 
     if (!course.skipTutorial && idx === 0) {
-      // 环顶略低于水平滑翔轨迹，短暂收翅就能进入环口。
       rx = -4.0;
-      ry = 8.55;
-      radius = 5.1;
+      ry = 10;
+      radius = 3.4;
       stepZ = 66;
       tutorial = 'dive';
     } else if (!course.skipTutorial && idx === 1) {
-      // 宽环覆盖两次示范幅度的下拍和持续爬升。
       rx = -4.0;
-      ry = 14.5;
-      radius = 6.5;
+      ry = 14;
+      radius = 3.8;
       stepZ = 33;
       tutorial = 'climb';
     } else if (!course.skipTutorial && idx === 2) {
-      // 环口向右扩展，左缘留在直行路线右侧，仍需玩家主动转向。
-      rx = 2.2;
-      ry = 13.5;
-      radius = 5.4;
+      rx = 0.3;
+      ry = 11.8;
+      radius = 3.4;
       stepZ = 56;
       tutorial = 'right';
     } else {
@@ -289,6 +292,36 @@ export function resetRun(state, skipTutorial, runSeed) {
   state.course = createCourse(skipTutorial, runSeed);
 }
 
+function pauseTutorial(state, ring) {
+  ring.pauseDone = true;
+  resetMotion(state);
+  state.vy = 0;
+  state.phase = 'ready';
+  state.readyTutorial = ring.tutorial;
+  state.tutDemoMs = 0;
+}
+
+export function pendingLesson(state) {
+  if (state.course.skipTutorial) return null;
+  return state.course.rings.find(r => r.tutorial && !r.passed && !state.tutPass[r.tutorial]);
+}
+
+export function restartLesson(state, ring) {
+  const start = TUTORIAL_STARTS[ring.tutorial];
+  for (const previous of state.course.rings) {
+    if (previous.id < ring.id) previous.passed = true;
+  }
+  state.ringsPassed = ring.id;
+  state.x = -4;
+  state.y = start.y;
+  state.z = start.z;
+  state.maxDist = start.z;
+  state.elapsed = 0;
+  state.invulnTimer = 0;
+  state.course.block = planBlock(Math.floor(start.z / BLOCK_LENGTH));
+  pauseTutorial(state, ring);
+}
+
 export function reviveRun(state) {
   // 以撞击时的里程选最近的环，忽略坠落动画中的漂移。向前看得到环，也不跳过未飞路段。
   const ring = state.course.rings.reduce((best, candidate) =>
@@ -444,36 +477,12 @@ export function stepFlight(state, dt, events) {
     events.onCourseExtended();
   }
 
-  // 7.5 教学环前自动悬停（与实机 100% 同源：过完上一教学环后立刻触发，消除 30m 盲飞空窗期）
-  if (!state.course.skipTutorial && state.tutPass) {
-    for (let i = 0; i < state.course.rings.length; i++) {
-      const r = state.course.rings[i];
-      if (!r.passed && r.tutorial && !r.pauseDone && (state.tutPass[r.tutorial] || 0) < 1) {
-        const prevRing = i > 0 ? state.course.rings[i - 1] : null;
-        const triggerZ = r.id === 0 || !prevRing ? 1.0 : prevRing.z + 3.0;
-        if (state.z >= triggerZ && state.z < r.z - 8) {
-          r.pauseDone = true;
-          state.phase = 'ready';
-          state.readyTutorial = r.tutorial;
-          state.tutDemoMs = 0;
-          state.roll = 0;
-          state.rollVel = 0;
-          state.vx = 0;
-          state.vy = 0;
-          state.vz = 11.6;
-          state.boostTimer = 0;
-          state.diveHoldTimer = 0;
-          state.isDiving = false;
-          state.leftTarget = 0;
-          state.rightTarget = 0;
-          state.leftAngle = 0;
-          state.rightAngle = 0;
-          if (events.onTutorialPause) events.onTutorialPause(r.tutorial);
-          return;
-        }
-        break;
-      }
-    }
+  // 连续通过时保留实际位置，只有失败重练或重新打开才回到练习起点。
+  const lesson = pendingLesson(state);
+  if (lesson && !lesson.pauseDone && state.z >= TUTORIAL_STARTS[lesson.tutorial].z && state.z < lesson.z - 8) {
+    pauseTutorial(state, lesson);
+    if (events.onTutorialPause) events.onTutorialPause(lesson.tutorial);
+    return;
   }
 
   // 8. 判定加速环 + 全程漏环即失速坠机
