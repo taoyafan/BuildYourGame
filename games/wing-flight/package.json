@@ -3,9 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node tools/build.mjs",
-    "build:bilibili": "node tools/build.mjs --platform=bilibili",
-    "build:web": "node tools/build.mjs --platform=web"
+    "build": "npm run build:classic:xhs",
+    "build:bilibili": "npm run build:classic:bilibili",
+    "build:web": "npm run build:classic:web",
+    "build:classic:xhs": "node shared/tools/build.mjs --edition=classic --platform=xiaohongshu",
+    "build:classic:bilibili": "node shared/tools/build.mjs --edition=classic --platform=bilibili",
+    "build:classic:web": "node shared/tools/build.mjs --edition=classic --platform=web",
+    "build:lite:xhs": "node shared/tools/build.mjs --edition=lite --platform=xiaohongshu",
+    "build:lite:bilibili": "node shared/tools/build.mjs --edition=lite --platform=bilibili",
+    "build:lite:web": "node shared/tools/build.mjs --edition=lite --platform=web",
+    "build:all": "npm run build:classic:xhs && npm run build:classic:bilibili && npm run build:classic:web && npm run build:lite:xhs && npm run build:lite:bilibili && npm run build:lite:web"
   },
   "dependencies": {
     "mp4-muxer": "5.2.2",

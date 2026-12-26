@@ -1,0 +1,29 @@
+.screen-title {
+  background: linear-gradient(180deg, #00397133, transparent 29% 64%, #00426e80);
+}
+.screen-title .game-title {
+  color: #fff;
+  text-shadow: 0 3px 0 #075585, 0 6px 12px #0b457c88;
+  font-size: clamp(34px, 10vw, 50px);
+}
+.flight-tip {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 6px 15px;
+  background: #074573cf;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 18px;
+  letter-spacing: 1px;
+}
+.btn-primary {
+  background: linear-gradient(180deg, #16b8c5, #0079ba);
+  box-shadow: 0 4px 12px #005f8b33;
+}
+.screen-title .btn-start-hero {
+  background: linear-gradient(#fff590, #ffbe24);
+  border-color: #fff8df;
+  color: #123858;
+  box-shadow: 0 5px 0 #df8210, 0 9px 18px #12385866;
+}

@@ -1,34 +1,22 @@
-# 我要飞着下班（wing-flight）
+# 飞着下班系列
 
-面向小红书小工具和 B 站 Toy 的 3D 职场物理飞行小游戏。两端的首要运营目标是增加关注。同步跟踪宣传帖的点赞、分享、评论与试玩人数，结合新增关注总量判断投放效果。
+| 版本 | 玩法 | 构建目录 | 资料 |
+| --- | --- | --- | --- |
+| [classic · 我要飞着下班](classic/README.md) | 双指各控一翼，黄昏写字楼 | `classic/dist/` | [宣传资料](classic/marketing/README.md) · [待验收](classic/TODO.md) |
+| [lite · 一指飞下班](lite/README.md) | 单指拖动，晴空金翼 | `lite/dist/` | [宣传资料](lite/marketing/README.md) · [待验收](lite/TODO.md) |
 
-时钟指向六点，打工人甩开抱着文件追来的老板，冲出办公室。玩家左右手各控一只翅膀，双指一起下扇爬升、抬回再扇；不扇自然下降，左右不对称滚转。双指停在顶部仍可进阶俯冲，不列入新手教程。沿写字楼区持续前进，穿过金色续命环补充体力，按最远距离计分。
+两版共用 [系列运营目标](docs/experiment.md)、模型、场景渲染、音频播放、战绩回放和平台接口。每版的 `game.json` 指定名称、存档前缀、投票标识和免费局数。`VERSION` 决定包内版本号。玩法、主题与操作分别从各版 `src/main.js` 进入。
 
-首局从办公室出窗，重试直接进入飞行。十字路口可以横向调整位置，路线继续向前。街角、广场和空中连廊由程序搭建，场景与碰撞共享街区布局。
+## 构建
 
-## 文档与规范
+在 `games/wing-flight` 运行 `npm ci` 安装一次依赖。选择单个目标构建，或运行 `npm run build:all` 构建两版全部六个目标。
 
-- [实验计划](./docs/experiment.md)
-- [B 站 Toy 互动设计与构建](./docs/bilibili-toy.md)
-- [待办清单](./TODO.md)
-- [宣传资料](./marketing/README.md)
-- [小红书超短局心理与设计参考](../../workflow/xiaohongshu-game-design.md)
+| 目标 | 双手版 | 单手版 |
+| --- | --- | --- |
+| 小红书 | `npm run build:classic:xhs` | `npm run build:lite:xhs` |
+| B 站 Toy | `npm run build:classic:bilibili` | `npm run build:lite:bilibili` |
+| Web | `npm run build:classic:web` | `npm run build:lite:web` |
 
-## 游戏配乐
+`npm run build`、`npm run build:bilibili` 和 `npm run build:web` 默认构建双手版。每个目标输出静态目录、ZIP 和单文件预览页。浏览器本地试玩请选择文件名以 `-web-preview.html` 结尾的文件。平台互动以真机结果为准。
 
-《六点起飞》游戏循环版为 Sound 原创器乐，120 BPM，48 秒。运行音轨为 [assets/audio/flight.mp3](./assets/audio/flight.mp3)，构建时内嵌到小工具脚本与单文件预览。声音由 [src/audio.js](./src/audio.js) 控制。游戏版母带与试听文件在 `YAFAN` 的 `art/audio/本机/`，宣传视频的配乐单独收录在[宣传资料](./marketing/README.md)。
-
-## 本地构建
-
-```powershell
-cd games/wing-flight
-npm install
-npm run build
-npm run build:bilibili
-```
-
-构建产物位于 `dist/`：
-- `dist/bilibili/` 和 `dist/wing-flight-bilibili.zip` 用于 B 站 Toy 预览。
-- `dist/pkg/`：小工具静态包目录（可用于 `redapp dev --dir "./dist/pkg" --agent` 本地模拟器调试）
-- `dist/wing-flight-xhs.zip`：待上传小红书创服平台的离线 ZIP 包
-- `dist/wing-flight-preview.html`：单文件 H5 预览页（浏览器快速体验用，不能替代真机验收）
+[构建脚本](shared/tools/build.mjs) 将各版首页、样式和程序与共享模板、对应的平台适配器组合。两版独立预览、送审和归档。平台项目与排行榜需要按版本分别配置。
