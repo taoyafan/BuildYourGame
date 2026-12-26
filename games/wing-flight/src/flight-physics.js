@@ -6,6 +6,8 @@ export const MAX_ALTITUDE = 21.5;
 export const REVIVE_MIN_DIST = 25;
 const REVIVE_GUARD = 1.5;
 const REVIVE_APPROACH = 16;
+const START_HEIGHT = 14.2;
+const TUTORIAL_START_HEIGHT = START_HEIGHT + 2;
 
 function seededRand(seed) {
   const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
@@ -57,7 +59,7 @@ export function createCourse(skipTutorial, runSeed = Math.random() * 1000 + 1) {
     nextRingIndex: 0,
     nextRingZ: skip ? 44 : 26,
     lastRingX: 0,
-    lastRingY: 14.2,
+    lastRingY: skip ? START_HEIGHT : TUTORIAL_START_HEIGHT,
     nextObsIndex: 0,
     nextWindIndex: 0,
     generatedUntilZ: 0,
@@ -82,24 +84,24 @@ export function ensureCourseAhead(course, playerZ) {
     let waveNum = 0;
 
     if (!course.skipTutorial && idx === 0) {
-      // 教学环 1（左移至 x=-4.0，为环 3 右转腾出右侧 9.4m 宽裕空间）：对齐俯冲轨迹正中心
+      // 环顶略低于水平滑翔轨迹，短暂收翅就能进入环口。
       rx = -4.0;
-      ry = 8.2;
-      radius = 3.4;
+      ry = 8.55;
+      radius = 5.1;
       stepZ = 66;
       tutorial = 'dive';
     } else if (!course.skipTutorial && idx === 1) {
-      // 教学环 2（同在 x=-4.0）：对齐示范爬升轨迹正中心
+      // 宽环覆盖两次示范幅度的下拍和持续爬升。
       rx = -4.0;
-      ry = 14.0;
-      radius = 3.8;
+      ry = 14.5;
+      radius = 6.5;
       stepZ = 33;
       tutorial = 'climb';
     } else if (!course.skipTutorial && idx === 2) {
-      // 教学环 3（移至马路正中 x=0.0）：对齐左高右低起倾后回中轨迹正中心，过环后右侧仍有 9.4m 缓冲防撞墙
-      rx = 0.0;
-      ry = 13.4;
-      radius = 3.4;
+      // 环口向右扩展，左缘留在直行路线右侧，仍需玩家主动转向。
+      rx = 2.2;
+      ry = 13.5;
+      radius = 5.4;
       stepZ = 56;
       tutorial = 'right';
     } else {
@@ -200,7 +202,7 @@ export function createFlightState() {
     phase: 'title', // title | launch | flying | crashed | ready
     launchProgress: 0,
     x: 0,
-    y: 14.2,
+    y: TUTORIAL_START_HEIGHT,
     z: 0,
     vx: 0,
     vy: 1.6,
@@ -276,7 +278,7 @@ export function resetRun(state, skipTutorial, runSeed) {
   resetMotion(state);
   state.phase = 'flying';
   state.x = skipTutorial ? 0 : -4.0;
-  state.y = 14.2;
+  state.y = skipTutorial ? START_HEIGHT : TUTORIAL_START_HEIGHT;
   state.z = 0;
   state.elapsed = 0;
   state.maxDist = 0;

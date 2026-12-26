@@ -210,11 +210,11 @@ export function createCanvasUI(canvas) {
     if (mode === 'dive') {
       color = 'rgba(30, 144, 255, 0.96)';
       title = '👇 收翅下降';
-      sub = isPaused ? '双指拉最顶立即俯冲' : '双指同时拉到最顶';
+      sub = isPaused ? '双手按住两个蓝圈，别松手' : '按住最顶，直到穿环';
     } else if (mode === 'climb') {
       color = 'rgba(46, 213, 115, 0.95)';
       title = '👆 扇翅爬升';
-      sub = isPaused ? '双指上下滑动起飞' : '双指同步上下扇动';
+      sub = isPaused ? '双指一起上下滑，连续扇翅' : '跟着绿圈，上下滑动';
     } else if (mode === 'right') {
       color = 'rgba(255, 211, 42, 0.98)';
       if (isPaused) {

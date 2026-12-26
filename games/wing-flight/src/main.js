@@ -29,7 +29,8 @@ import {
 } from './xhs-bridge.js';
 
 const STATS_KEY = 'wing-flight.stats.v1';
-const ENABLE_FOLLOW_GATE = true; // 2 局后开启关注作者门禁（关注后退出重进自动解锁）
+const ENABLE_FOLLOW_GATE = true;
+const FREE_CHALLENGE_RUNS = 2;
 const INTRO_POLL = 'fly-to-work';
 const $ = (id) => document.getElementById(id);
 
@@ -94,6 +95,7 @@ scene3d.rebuildCourseMeshes(state.course);
 
 const profile = {
   runs: 0,
+  challengeRuns: 0,
   bestDist: 0,
   bestTime: null,
   totalFlightSec: 0,
@@ -156,6 +158,8 @@ async function loadProfile() {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         profile.runs = Number(parsed.runs) || 0;
+        // 旧存档只有总局数，无法区分教学尝试，保留全部免费挑战。
+        profile.challengeRuns = Number(parsed.challengeRuns) || 0;
         profile.bestDist = Number(parsed.bestDist) || 0;
         profile.bestTime = typeof parsed.bestTime === 'number' ? parsed.bestTime : null;
         profile.totalFlightSec = Number(parsed.totalFlightSec) || 0;
@@ -376,8 +380,9 @@ function isTutorialMastered() {
 
 async function tryStartNewRun() {
   unlockAudio();
-  // 第 3 局起检查作者关注状态（前 2 局免费试飞；runs 已持久化，未关注退出重进不会重置）
-  if (ENABLE_FOLLOW_GATE && profile.runs >= 2 && !profile.followUnlocked) {
+  await profileReady;
+  const skipTutorial = isTutorialMastered();
+  if (ENABLE_FOLLOW_GATE && skipTutorial && profile.challengeRuns >= FREE_CHALLENGE_RUNS && !profile.followUnlocked) {
     const check = await checkAuthorFollowed();
     if (check.supported && !check.followed) {
       hideAllModals();
@@ -395,8 +400,7 @@ async function tryStartNewRun() {
   lastHeroCanvas = null;
   lastRunClip = null;
   const firstLaunch = state.phase === 'title';
-  state.tutPass = profile.tutPass;
-  resetRun(state, isTutorialMastered());
+  resetRun(state, skipTutorial);
   state.tutPass = profile.tutPass;
   scene3d.rebuildCourseMeshes(state.course);
   keepScreenOn(true);
@@ -419,6 +423,8 @@ async function finalizeRun() {
   const isNewPersonalBest = dist > prevBest && dist >= 25;
 
   profile.runs += 1;
+  // 按开局时的赛道结算。首次穿完教学环后继续飞，整局仍算教学。
+  if (state.course.skipTutorial) profile.challengeRuns += 1;
   profile.totalFlightSec += state.elapsed;
   if (dist > profile.bestDist) profile.bestDist = dist;
   await saveProfile();
@@ -885,5 +891,5 @@ applySafeAreaLayout().then((insets) => {
   canvasUI.setSafeInsets(insets.top, insets.bottom);
   positionFollowArrow();
 });
-loadProfile();
+const profileReady = loadProfile();
 window.requestAnimationFrame(loop);
