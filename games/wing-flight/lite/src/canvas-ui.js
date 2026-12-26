@@ -82,7 +82,7 @@ export function createCanvasUI(canvas) {
         const cx = Math.max(52, Math.min(w - 52, drag.originX));
         pill(cx - 45, cy - 7, 90, 14, '#093856aa');
         pill(cx - 1, cy - 5, 2, 10, white);
-        pill(cx + 37 * drag.steer - 5, cy - 5, 10, 10, '#ffdf72');
+        pill(cx + 37 * s.leftTarget - 5, cy - 5, 10, 10, '#ffdf72');
       }
       if (Math.abs(s.roll) >= MAX_BANK_ANGLE && s.roll * s.leftTarget >= 0) {
         pill(w / 2 - 65, y + 94, 130, 30, '#832632e6');

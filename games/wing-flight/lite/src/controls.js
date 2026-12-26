@@ -1,10 +1,7 @@
 import { unlockAudio } from '../../shared/src/audio.js';
 
 // 按下处定义左右中位。留一点死区，竖直拖动时小幅手抖不产生持续力矩。
-const DEAD_ZONE = 7;
-// 单指同时驱动两翼，限制每一翼的行程。满幅相当于双手版右转示范的压翼幅度。
-const MAX_BANK_INPUT = 0.45;
-
+const DEAD_ZONE = 4;
 export function createControls({ state, els, canvasUI, openRankModal, resumeIfReady }) {
   const canvas = els.uiCanvas;
   let drag = null;
@@ -27,7 +24,7 @@ export function createControls({ state, els, canvasUI, openRankModal, resumeIfRe
     resumeIfReady();
     drag = {
       id: e.pointerId, x: e.clientX, y: e.clientY,
-      originX: e.clientX, range: Math.max(56, Math.min(76, innerWidth * 0.19)), steer: 0,
+      originX: e.clientX, range: Math.min(76, innerWidth * 0.19),
       scale: 18 / Math.min(440, innerWidth),
     };
     state.aim = { y: state.y };
@@ -37,11 +34,8 @@ export function createControls({ state, els, canvasUI, openRankModal, resumeIfRe
     if (drag?.id !== e.pointerId || state.phase !== 'flying') return;
     const aim = state.aim;
     const offset = e.clientX - drag.originX;
-    const travel = (Math.abs(offset) - DEAD_ZONE) / (drag.range - DEAD_ZONE);
-    const amount = Math.min(1, Math.max(0, travel));
-    // 中位附近便于微调，行程用尽后继续横拖也不会加大压翼。
-    drag.steer = Math.sign(offset) * amount * (0.65 + 0.35 * amount);
-    state.leftTarget = drag.steer * MAX_BANK_INPUT;
+    const amount = (Math.abs(offset) - DEAD_ZONE) / (drag.range - DEAD_ZONE);
+    state.leftTarget = Math.sign(offset) * Math.min(1, Math.max(0, amount));
     state.rightTarget = -state.leftTarget;
     aim.y = Math.max(1, Math.min(21, aim.y - (e.clientY - drag.y) * drag.scale));
     drag.x = e.clientX;
