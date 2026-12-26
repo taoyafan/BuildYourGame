@@ -207,14 +207,14 @@ export function createCanvasUI(canvas) {
     let title = '';
     let sub = '';
     let color = '';
-    if (mode === 'dive') {
+    if (mode === 'glide') {
       color = 'rgba(30, 144, 255, 0.96)';
-      title = '👇 收翅下降';
-      sub = isPaused ? '双手按住两个蓝圈，别松手' : '按住最顶，直到穿环';
+      title = '平稳滑行';
+      sub = isPaused ? '轻触中位，放手自然下降' : '不扇翅，慢慢下降穿环';
     } else if (mode === 'climb') {
       color = 'rgba(46, 213, 115, 0.95)';
       title = '👆 扇翅爬升';
-      sub = isPaused ? '双指一起上下滑，连续扇翅' : '跟着绿圈，上下滑动';
+      sub = isPaused ? '双指一起下扇，再抬回去' : '跟绿圈一起下扇、抬回';
     } else if (mode === 'right') {
       color = 'rgba(255, 211, 42, 0.98)';
       if (isPaused) {
@@ -223,9 +223,15 @@ export function createCanvasUI(canvas) {
       } else if (demoMs < 850) {
         title = '➡️ 向右转';
         sub = '保持左高右低起倾';
+      } else if (demoMs < 1700) {
+        title = '回中滑行';
+        sub = '双指回中，向右滑过去';
+      } else if (demoMs < 2450) {
+        title = '摆平身体';
+        sub = '右翅稍高，收住右倾';
       } else {
-        title = '✅ 回中滑行';
-        sub = '倾角够了 · 松回中位过环';
+        title = '稳住双翅';
+        sub = '回中，滑过金环';
       }
     } else {
       return;

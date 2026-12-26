@@ -1,4 +1,4 @@
-// 双指绝对位置控翅物理引擎 + 无尽写字楼峡谷赛道（体力续命环 + 双顶/双底收翅俯冲）
+// 双指绝对位置控翅物理引擎 + 无尽写字楼峡谷赛道（体力续命环 + 双顶收翅俯冲）
 
 import { BLOCK_LENGTH, inBuilding, planBlock } from './blocks.js';
 export const MIN_ALTITUDE = 1.6;
@@ -7,12 +7,12 @@ export const REVIVE_MIN_DIST = 25;
 const REVIVE_GUARD = 1.5;
 const REVIVE_APPROACH = 16;
 const START_HEIGHT = 14.2;
-const TUTORIAL_START_HEIGHT = START_HEIGHT + 2;
+const TUTORIAL_START_HEIGHT = 14.6;
 // 每项练习的悬停位置。重练从固定高度开始，避免继承上一次失误的偏移。
 const TUTORIAL_STARTS = {
-  dive: { z: 1, y: TUTORIAL_START_HEIGHT },
-  climb: { z: 29, y: 9.2 },
-  right: { z: 95, y: 14 },
+  climb: { z: 1, y: TUTORIAL_START_HEIGHT },
+  glide: { z: 29, y: 15.7 },
+  right: { z: 65, y: 12.3 },
 };
 
 function seededRand(seed) {
@@ -22,24 +22,17 @@ function seededRand(seed) {
 
 // 教学示范手势唯一数据源：实机 canvas-ui 绘制高亮圆圈与自动化测试 100% 共用此函数
 export function getTutorialDemoInput(mode, elapsedMs) {
-  if (mode === 'dive') {
-    return { left: 1, right: 1 };
-  }
+  if (mode === 'glide') return { left: 0, right: 0 };
   if (mode === 'climb') {
-    // 1.2s 均匀上下扇动（70% 幅度，已取消上抬扣升力惩罚，怎么滑都能稳爬）
-    const phase = (elapsedMs % 1200) / 1200;
+    // 1.6s 均匀上下扇动（70% 幅度，上抬不扣升力，降低节奏便于跟随）
+    const phase = (elapsedMs % 1600) / 1600;
     const v = Math.cos(phase * Math.PI * 2) * 0.7;
     return { left: v, right: v };
   }
   if (mode === 'right') {
-    // 前 0.85s 保持明显左高右低 (±0.45) 起倾，0.85~1.15s 平滑滑回中位，之后稳态滑行正穿路正中环 3
     if (elapsedMs < 850) return { left: 0.45, right: -0.45 };
-    if (elapsedMs < 1150) {
-      const p = (elapsedMs - 850) / 300;
-      const v = 0.45 * (1 - p);
-      return { left: v, right: -v };
-    }
-    return { left: 0, right: 0 };
+    if (elapsedMs < 1700) return { left: 0, right: 0 };
+    if (elapsedMs < 2450) return { left: -0.45, right: 0.45 };
   }
   return { left: 0, right: 0 };
 }
@@ -91,21 +84,21 @@ export function ensureCourseAhead(course, playerZ) {
 
     if (!course.skipTutorial && idx === 0) {
       rx = -4.0;
-      ry = 10;
-      radius = 3.4;
-      stepZ = 66;
-      tutorial = 'dive';
+      ry = 15.7;
+      radius = 3.0;
+      stepZ = 36;
+      tutorial = 'climb';
     } else if (!course.skipTutorial && idx === 1) {
       rx = -4.0;
-      ry = 14;
+      ry = 12.3;
       radius = 3.8;
       stepZ = 33;
-      tutorial = 'climb';
+      tutorial = 'glide';
     } else if (!course.skipTutorial && idx === 2) {
       rx = 0.3;
-      ry = 11.8;
-      radius = 3.4;
-      stepZ = 56;
+      ry = 8.8;
+      radius = 3.8;
+      stepZ = 30;
       tutorial = 'right';
     } else {
       const baseOffset = course.skipTutorial ? 0 : 3;
@@ -122,11 +115,11 @@ export function ensureCourseAhead(course, playerZ) {
       const r3 = seededRand(course.runSeed + idx * 47.1);
 
       if (!course.skipTutorial && challengeIdx === 0) {
-        // 紧跟教学环 3 的首个正式环：保持在中路偏左，顺势练一次左拉回正
+        // 紧跟右转教程的首个正式环：固定在右侧，延续右转，不额外作为教学通过条件
         stepZ = 56;
-        radius = 2.75;
-        rx = -0.6 + (r1 - 0.5) * 2.2;
-        ry = 13.4 + (r2 - 0.5) * 1.8;
+        radius = 3.6;
+        rx = 2.6;
+        ry = 5.8;
       } else if (isHard) {
         kind = 'hard';
         stepZ = Math.round(50 - tier * 4);
@@ -238,7 +231,7 @@ export function createFlightState() {
     revivedThisRun: false,
     readyTutorial: '',
     tutDemoMs: 0,
-    tutPass: { dive: 0, climb: 0, right: 0 },
+    tutPass: { climb: 0, glide: 0, right: 0 },
     leftBoostFlash: 0,
     rightBoostFlash: 0,
     leftDragFlash: 0,
@@ -384,13 +377,12 @@ export function stepFlight(state, dt, events) {
   state.leftVel = (state.leftAngle - prevL) * invDt;
   state.rightVel = (state.rightAngle - prevR) * invDt;
 
-  // 2. 收翅俯冲检测（双指同拉最顶 >0.78 停住 >=0.18s），彻底删掉上抬扣升力惩罚
+  // 进阶：双指同拉最顶 >0.78 停住 >=0.18s 才收翅俯冲；底端停止扇动不会俯冲
   const leftDown = Math.max(0, -state.leftVel);
   const rightDown = Math.max(0, -state.rightVel);
 
   const bothTop = state.leftAngle > 0.78 && state.rightAngle > 0.78 && Math.abs(state.leftVel) < 0.9 && Math.abs(state.rightVel) < 0.9;
-  const bothBot = state.leftAngle < -0.78 && state.rightAngle < -0.78 && Math.abs(state.leftVel) < 0.9 && Math.abs(state.rightVel) < 0.9;
-  if (!stabilizing && (bothTop || bothBot)) {
+  if (!stabilizing && bothTop) {
     state.diveHoldTimer += dt;
   } else {
     state.diveHoldTimer = 0;
@@ -421,8 +413,8 @@ export function stepFlight(state, dt, events) {
   state.roll += state.rollVel * dt;
 
   // 4. 街机匀速垂直模型：
-  // 滑翔与静态左右拐弯统一温和缓降 (-1.0 m/s)，收翅俯冲匀速快降 (-4.4 m/s)，往下扇翅直接稳升一段
-  const targetSink = state.isDiving ? -4.4 : -1.0;
+  // 滑翔与静态左右拐弯统一缓降 (-1.65 m/s)，收翅俯冲匀速快降 (-4.4 m/s)，往下扇翅直接稳升一段
+  const targetSink = state.isDiving ? -4.4 : -1.65;
   const cosRoll = Math.max(0.35, Math.cos(state.roll));
   const netLift = (leftLift + rightLift) * 0.68 * cosRoll;
 
@@ -498,8 +490,10 @@ export function stepFlight(state, dt, events) {
         if (!ring.replay) state.ringsPassed += 1;
         ring.replay = false;
         // 纯 +Z（摄像机正前方）爽快突进，同时在突进期收稳横向漂移
-        state.boostTimer = 0.7;
-        state.vz = Math.max(state.vz + 5.5, 21.0);
+        if (ring.tutorial !== "right") {
+          state.boostTimer = 0.7;
+          state.vz = Math.max(state.vz + 5.5, 21.0);
+        }
         if (events.onRing) events.onRing(ring);
         continue;
       }
