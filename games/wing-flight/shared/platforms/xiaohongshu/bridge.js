@@ -253,3 +253,79 @@ export async function triggerCommentChoice({ content, posterDataUrl }) {
     return { ok: false, error: e };
   }
 }
+
+export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {
+  const mt = getMiniTool();
+  const ver = await getClientVersion();
+  if (!mt || ver === null || ver < 9510 || typeof mt.submitScore !== 'function') return;
+  try {
+    await mt.submitScore({ board: 1, score: Math.max(-1000000, Math.min(1000000, mainScore)) });
+  } catch (e) {}
+  if (totalRuns > 0) {
+    try {
+      await mt.submitScore({ board: 2, score: Math.min(1000000, Math.floor(totalRuns)) });
+    } catch (e) {}
+  }
+  if (totalFlightSec > 0) {
+    try {
+      await mt.submitScore({ board: 3, score: Math.min(1000000, Math.floor(totalFlightSec)) });
+    } catch (e) {}
+  }
+}
+
+export async function fetchBoard(board, period) {
+  const b = board === 2 || board === 3 ? board : 1;
+  const p = period === 'day' || period === 'week' || period === 'month' ? period : 'all';
+  const mt = getMiniTool();
+  const ver = await getClientVersion();
+  if (!mt || ver === null || ver < 9510 || typeof mt.getRankList !== 'function') {
+    return { supported: false, board: b, period: p, list: [], my: null };
+  }
+  try {
+    const listRes = await mt.getRankList({ board: b, period: p });
+    let myRes = null;
+    if (typeof mt.getMyRank === 'function') {
+      try {
+        myRes = await mt.getMyRank({ board: b, period: p });
+      } catch (e) {}
+    }
+    return {
+      supported: true,
+      board: b,
+      period: p,
+      list: (listRes && Array.isArray(listRes.data)) ? listRes.data : [],
+      my: myRes,
+    };
+  } catch (e) {
+    return { supported: false, board: b, period: p, list: [], my: null, errCode: e && e.errCode };
+  }
+}
+
+export async function fetchMainBoard(period) {
+  return fetchBoard(1, period);
+}
+
+// 查询日/周/月/总四榜中最亮眼的排名头衔（用于破纪录/高排名荣耀贺卡）
+export async function fetchBestRankBadge() {
+  const mt = getMiniTool();
+  const ver = await getClientVersion();
+  if (!mt || ver === null || ver < 9510 || typeof mt.getMyRank !== 'function') return null;
+  const periods = [
+    { key: 'all', label: '总榜' },
+    { key: 'month', label: '月榜' },
+    { key: 'week', label: '周榜' },
+    { key: 'day', label: '今日榜' },
+  ];
+  let best = null;
+  for (let i = 0; i < periods.length; i++) {
+    try {
+      const res = await mt.getMyRank({ board: 1, period: periods[i].key });
+      if (res && res.status === 'EXACT' && typeof res.rank === 'number' && res.rank <= 20) {
+        if (!best || res.rank < best.rank) {
+          best = { period: periods[i].key, label: periods[i].label, rank: res.rank };
+        }
+      }
+    } catch (e) {}
+  }
+  return best;
+}
