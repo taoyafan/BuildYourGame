@@ -103,7 +103,8 @@ function postComment(content,image,intro=false,support=false) {
       return toast('请在小红书内打开评论区')
     }
     if(!mt.interactionOpenApi) throw Error('当前版本不支持评论，请升级小红书')
-    const payload={action:'post_comment',content,miniToolSnapshotInfo:JSON.stringify({draft:draftKey})}
+    const payload={action:'post_comment',miniToolSnapshotInfo:JSON.stringify({draft:draftKey})}
+    if(content) payload.content=content
     if(image) payload.media_bean=[{media_type:'image',cover_image_url:await temp(still('image/jpeg',.94))}]
     await preserve(support)
     try {
@@ -265,8 +266,7 @@ $('#photoNote').onclick=()=>busy(async()=>{
     await preserve()
     await mt.postNote({title:'放大看，笔画里全是小鱼',content:'我在海里撒了点鱼食，小鱼就排成了这幅画。换你来，你会让它们排成什么？'+tags,pageType:'photo_publish',mediaInfo:{image_resources:[{url}]}})
   })
-$('#post').onclick=()=>openPanel('晒到评论区','将附上最终作品图片，草稿可编辑。',mini()?'去评论区':'保存图片',
-  text=>postComment(text,true),'交作业啦🐟')
+$('#post').onclick=()=>postComment('',true)
 strokes.push(heart())
 populate('intro')
 const namespace=CHECK_FOLLOW?'tide-ink:release:':'tide-ink:dev:'
