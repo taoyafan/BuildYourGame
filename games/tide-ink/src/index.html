@@ -23,7 +23,15 @@ svg{stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:r
 #tone{color:#ffd685}
 #tone.cold{color:#8cffff}
 #tone svg{fill:currentColor;stroke:none;filter:drop-shadow(0 0 5px currentColor)}
-[hidden],.view nav,.view header,.view #hint{display:none}
+[hidden]{display:none}
+nav,header,#hint,#audio{transition:opacity .55s}
+.view nav,.view header,.view #hint,.view #audio{opacity:0;pointer-events:none}
+#audio{position:absolute;top:16%;left:4%;display:flex;flex-direction:column;gap:6px}
+#audio button{width:36px;height:36px;position:relative;background:#00234e70;border:1px solid #ffffff40;border-radius:50%}
+#audio button[aria-pressed=false]{color:#c9def0}
+#audio button[aria-pressed=false]::after{content:'';position:absolute;top:50%;left:5px;width:24px;height:1.5px;background:currentColor;transform:rotate(-45deg);box-shadow:0 1px 1px #00376c}
+#audio svg{width:18px;height:18px}
+#music{margin-top:4px}
 .view canvas{cursor:none}
 @media(max-height:490px){header,#hint{display:none}nav{bottom:2%}}
 </style>
@@ -31,6 +39,10 @@ svg{stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:r
 <canvas aria-label="在海里写字或画画"></canvas>
 <header><h1>鱼群来信</h1><small>LETTERS FROM THE SEA</small></header>
 <div id="hint">轻划海面，让鱼群追随你的笔迹</div>
+<div id="audio">
+<button id="water" aria-label="水声" title="水声" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 9q2-3 5 0t5 0 5 0 5 0M2 15q2-3 5 0t5 0 5 0 5 0"/></svg></button>
+<button id="music" aria-label="背景音乐" title="背景音乐" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 17V5l12-2v12M8 9l12-2"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></button>
+</div>
 <nav>
 <button id="tone" aria-label="切换鱼群颜色"><svg viewBox="0 0 24 24"><path d="M1 12Q8 1 18 11L23 7Q21 12 23 17L18 13Q8 23 1 12M5 11a1 1 0 1 0 2 0 1 1 0 1 0-2 0" fill-rule="evenodd"/></svg><span>暖金</span></button>
 <button id="undo"><svg viewBox="0 0 24 24"><path d="M4 10h11a5 5 0 0 1 0 10H9M9 5l-5 5 5 5"/></svg>撤销</button>

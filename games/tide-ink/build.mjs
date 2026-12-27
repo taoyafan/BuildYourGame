@@ -8,6 +8,10 @@ const html = readFileSync('src/index.html', 'utf8')
   .replaceAll('../assets/reef.png', 'reef.png')
 mkdirSync('dist', {recursive:true})
 copyFileSync('assets/reef.png', 'dist/reef.png')
-copyFileSync('src/ocean.js', 'dist/ocean.js')
+// Bundle local audio for offline decoding, including file:// previews.
+const tracks = ['sand','shoal'].map(id => readFileSync('assets/'+id+'.mp3','base64'))
+const bundled = 'const tracks = ' + JSON.stringify(tracks) + '\n' +
+  ['sound.js','ocean.js'].map(file => readFileSync('src/'+file,'utf8')).join('\n')
+writeFileSync('dist/ocean.js', bundled)
 writeFileSync('dist/index.html', html)
 console.log('鱼群来信',version,'dist/index.html')
