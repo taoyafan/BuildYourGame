@@ -200,7 +200,7 @@ function outputVideo(share,text) {
   })
 }
 $('#share').onclick=()=>openPanel('发布视频笔记',selection==='process'?'将分享绘制过程视频':'将分享最终动态效果',
-  mini()?'去发笔记':'导出视频',text=>outputVideo(true,text),'猜猜我画的是什么？')
+  mini()?'去发笔记':'导出视频',text=>outputVideo(true,text),selection==='process'?'先别看最后，猜猜我画了什么？':'让一群小鱼替我画了幅画🐟')
 $('#photoNote').onclick=()=>openPanel('发布图文笔记','将附上最终作品图片，文案可以修改。',mini()?'去发笔记':'保存图片',
   text=>busy(async()=>{
     const mt=mini()
@@ -209,13 +209,52 @@ $('#photoNote').onclick=()=>openPanel('发布图文笔记','将附上最终作�
     const url=await temp(canvas.toDataURL('image/jpeg',.94))
     await preserve()
     await mt.postNote({title:'鱼群来信',content:text,pageType:'photo_publish',mediaInfo:{image_resources:[{url}]}})
-  }),'用一群鱼，画了一幅画。')
+  }),'在海里画画，居然真的有鱼跟着我游！')
 $('#save').onclick=()=>outputVideo(false)
 $('#post').onclick=()=>openPanel('晒到评论区','将附上最终作品图片，草稿可编辑。',mini()?'去评论区':'保存图片',
-  text=>postComment(text,true),'这是我的鱼群来信')
+  text=>postComment(text,true),'交作业啦🐟')
 strokes.push(heart())
 populate('intro')
-const pollKey='tide-ink:poll:fireflies-stars'
+const pollKey='tide-ink:poll:sea'
+const ratingKey='tide-ink:appreciation'
+let activity={seconds:0,works:0,shown:false}, lastDrawing=null
+function markDrawing() {
+  const now=performance.now()
+  if(lastDrawing!==null) activity.seconds+=Math.min(5,(now-lastDrawing)/1000)
+  lastDrawing=now
+}
+document.addEventListener('visibilitychange',()=>{lastDrawing=null})
+async function loadActivity() {
+  try {
+    const mt=mini()
+    const raw=mt?(await mt.getStorage({key:ratingKey})).data:localStorage.getItem(ratingKey)
+    if(!raw) return
+    const saved=JSON.parse(raw)
+    activity.seconds+=Number(saved.seconds)||0
+    activity.works+=Number(saved.works)||0
+    activity.shown=activity.shown || !!saved.shown
+  } catch(_) {}
+}
+async function recordDrawing(newWork) {
+  if(lastDrawing!==null) markDrawing()
+  lastDrawing=null
+  if(activity.shown) return
+  if(newWork) activity.works++
+  if(activity.seconds>=90 || activity.works>=5) {
+    activity.shown=askAfterReplay=true
+  }
+  try {
+    const mt=mini(), data=JSON.stringify(activity)
+    if(mt) await mt.setStorage({key:ratingKey,data})
+    else localStorage.setItem(ratingKey,data)
+  } catch(_) {}
+}
+$('#skipLike').onclick=()=>{$('#like').hidden=true}
+$('#like').onclick=e=>{if(e.target===$('#like')) $('#skipLike').click()}
+$('#praise').onclick=()=>{
+  $('#skipLike').click()
+  postComment('小鱼跟着笔尖游，好治愈呀！',false)
+}
 let pollTimer
 function closePoll() {
   clearTimeout(pollTimer)
@@ -224,8 +263,9 @@ function closePoll() {
 }
 $('#dismiss').onclick=closePoll
 $('#poll').onclick=e=>{if(e.target===$('#poll')) closePoll()}
-$('#fireflies').onclick=()=>postComment('我想在萤火虫森林写字',false,true)
-$('#stars').onclick=()=>postComment('我想在星空下写字',false,true)
+for(const button of document.querySelectorAll('.choices button')) {
+  button.onclick=()=>postComment(button.textContent,false,true)
+}
 $('#answer').oninput=()=>{$('#custom button').disabled=!$('#answer').value.trim()}
 $('#custom').onsubmit=e=>{
   e.preventDefault()
@@ -234,6 +274,7 @@ $('#custom').onsubmit=e=>{
 }
 async function launch() {
   const mt=mini()
+  loadActivity()
   followStatus().then(status=>{if(status) unlocked=true})
   let seen=false
   try {

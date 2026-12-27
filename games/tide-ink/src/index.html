@@ -68,14 +68,17 @@ input[type=range]{width:50%;vertical-align:middle}
 .overlay{position:absolute;inset:0;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#00102d73;z-index:5}
 .overlay section{position:relative;width:88%;max-width:364px;background:linear-gradient(160deg,#0b4466f7,#031735fa);border-radius:26px;padding:26px 20px 22px;box-shadow:0 20px 48px #00102d66}
 .overlay button{max-width:none;width:auto;font-size:14px}
-#dismiss{position:absolute;right:6px;top:5px;width:40px;height:40px;font-size:17px;color:#ccecff}
+#dismiss,#follow #back{position:absolute;right:6px;top:5px;width:40px;height:40px;font-size:17px;color:#ccecff}
 #poll small{margin:0 0 12px;font:12px sans-serif;letter-spacing:3px;color:#95dffe}
 .overlay h2{font-size:21px;font-weight:600;margin:0 0 18px}
 .choices,#custom{display:flex;gap:10px}
-.choices button{flex:1;height:92px;border-radius:17px;border:1px solid #ffffff44;font-size:15px;font-weight:bold;position:relative;overflow:hidden;text-shadow:0 1px 4px #001029}
-#fireflies{color:#fff4bb;background:radial-gradient(circle at 24% 22%,#ffe99e 1px,#ffe86838 3px,transparent 14px),radial-gradient(circle at 78% 82%,#ffefac 1px,transparent 5px),linear-gradient(140deg,#19736c,#063b40)}
-#stars{color:#e5edff;background:radial-gradient(circle at 72% 20%,white 1px,#cdb3ff44 3px,transparent 16px),radial-gradient(circle at 14% 74%,white 1px,transparent 3px),linear-gradient(140deg,#233b87,#594891)}
-.choices button:before{content:'';position:absolute;left:12%;top:14%;width:2px;height:2px;border-radius:50%;background:currentColor;box-shadow:14px 57px,42px 9px,77px 48px,48px 67px,85px 4px,99px 55px,8px 10px;opacity:.72}
+.choices{flex-direction:column}
+.choices button{display:block;text-align:left;padding:13px 18px;border-radius:15px;border:1px solid #b8f5ff45;background:#55b4cd20;font-size:15px}
+.choices button:active{background:#68bade55}
+.choices span{margin-right:12px}
+#like .primary{margin:18px auto 10px;padding:12px 28px}
+#skipLike{margin:auto;color:#bce1ef}
+#followTitle{margin:10px 12px 18px}
 #custom{margin-top:15px}
 #answer{flex:1;min-width:0;background:#00182b80;color:white;border:1px solid #9ddcff40;border-radius:22px;font:inherit;padding:11px 13px;user-select:text;-webkit-user-select:text}
 #answer::placeholder{color:#a7c6d8}
@@ -86,7 +89,6 @@ input[type=range]{width:50%;vertical-align:middle}
 @keyframes point{to{transform:translateY(-7px)}}
 .steps{background:#00193399;color:#ffdfa0;border-radius:16px;padding:14px;line-height:1.7;text-align:left}
 .steps div+div{margin-top:8px}
-#back{margin:14px auto 0;color:#cbefff;text-decoration:underline;text-underline-offset:4px}
 @media(max-height:650px){#follow{align-items:flex-end;padding-bottom:4%}#follow section{max-height:68%}#result .row button{padding:6px 10px}#share{padding:9px}}
 </style>
 <main>
@@ -94,7 +96,7 @@ input[type=range]{width:50%;vertical-align:middle}
 <canvas aria-label="在海里写字或画画"></canvas>
 <img hidden id="guide" alt="临摹底稿"><div id="cursor" hidden></div>
 <header><h1>鱼群来信</h1><small>LETTERS FROM THE SEA</small></header>
-<div id="hint">轻划海面，让鱼群追随你的笔迹</div>
+<div id="hint">在海里写点什么吧，小鱼会跟着你游</div>
 <div id="audio">
 <button id="water" aria-label="水声" title="水声" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 9q2-3 5 0t5 0 5 0 5 0M2 15q2-3 5 0t5 0 5 0 5 0"/></svg></button>
 <button id="music" aria-label="背景音乐" title="背景音乐" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M8 17V5l12-2v12M8 9l12-2"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></button>
@@ -120,19 +122,30 @@ input[type=range]{width:50%;vertical-align:middle}
 <div id="poll" class="overlay" hidden>
 <section role="dialog" aria-modal="true" aria-labelledby="question">
 <button id="dismiss" aria-label="关闭" hidden>✕</button>
-<small>下一期 · 你来选</small>
-<h2 id="question">你想在哪里写字？</h2>
-<div class="choices"><button id="fireflies">萤火虫森林</button><button id="stars">璀璨星空</button></div>
-<form id="custom"><input id="answer" maxlength="60" placeholder="我有别的想法…" aria-label="自定义回答" autocomplete="off"><button disabled>去评论</button></form>
+<small>聊聊大海</small>
+<h2 id="question">你今年去看海了吗？</h2>
+<div class="choices">
+<button><span>🏖️</span>去啦，还想再去！</button>
+<button><span>🌊</span>还没去，好想去啊</button>
+<button><span>😌</span>没去，今年也没打算去</button>
+</div>
+<form id="custom"><input id="answer" maxlength="60" placeholder="我有话想说…" aria-label="自定义回答" autocomplete="off"><button disabled>去评论</button></form>
 <p id="pollHint" hidden role="status"></p>
 </section></div>
 <div id="follow" class="overlay" hidden>
 <div id="arrow"><b>↑</b><span></span></div>
 <section role="dialog" aria-modal="true" aria-labelledby="followTitle">
-<h2 id="followTitle">还想再画一幅？</h2>
-<p>这片海是我一个人做的。关注后就能一直画，也能看到下一期的写字小工具。喜欢的话，记得给笔记点赞、收藏呀。</p>
+<h2 id="followTitle">可以请你帮个小忙吗？</h2>
+<p>这片海是我一个人慢慢做出来的。如果你喜欢这里，愿意关注我吗？关注后就能一直画啦～</p>
 <div class="steps"><div id="step"></div><div>② 关注后点右上角的小圆点「·」退出，再重新打开小工具。</div></div>
-<button id="back">返回作品</button>
+<button id="back" aria-label="关闭">✕</button>
+</section></div>
+<div id="like" class="overlay" hidden>
+<section role="dialog" aria-modal="true" aria-labelledby="likeTitle">
+<h2 id="likeTitle">喜欢这片海吗？</h2>
+<p>如果画得开心，愿意给笔记点个赞、收藏一下，或在评论区夸夸小鱼吗？谢谢你来玩！</p>
+<button id="praise" class="primary">去评论区夸一句</button>
+<button id="skipLike">继续看作品</button>
 </section></div>
 <div id="panel" hidden><section role="dialog" aria-modal="true" aria-labelledby="subject">
 <h2 id="subject"></h2><div id="options" class="row"></div>

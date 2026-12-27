@@ -48,6 +48,7 @@ function eraseTo(point) {
 function append(e) {
   if(pointer!==e.pointerId) return
   const b=position(e)
+  markDrawing()
   if(eraser) return eraseTo(b)
   const s=last(strokes), a=last(s.points), dist=gap(a,b)
   if(dist<1.5 || b[0]<0 || b[0]>W || b[1]<0 || b[1]>H) return
@@ -80,6 +81,7 @@ canvas.onpointerdown=e=>{
 function beginStroke(e) {
   if(demo) {recycle();demo=false;strokes=[];routes.clear();spacing=3.6}
   if(strokes.length>=cap && !eraser) return toast('画布已满，可以擦除或完成作品')
+  markDrawing()
   autoAt=Infinity
   pointer=e.pointerId
   canvas.setPointerCapture(pointer)
@@ -139,7 +141,12 @@ $('#clear').onclick=()=>{
   if(!demo) remember()
   blank()
 }
+let askAfterReplay=false
 function showResult() {
+  if(askAfterReplay) {
+    askAfterReplay=false
+    $('#like').hidden=false
+  }
   stage.classList.remove('view')
   $('#result').hidden=false
   for(const id of ['process','final']) $('#'+id).setAttribute('aria-pressed',String(selection===id))
@@ -153,6 +160,7 @@ function playback(mode) {
 }
 $('#finish').onclick=()=>{
   if(!strokes.length || demo || done) return
+  recordDrawing(!counted)
   if(!counted) {completed++;counted=true}
   done=true
   playback('process')
@@ -220,7 +228,8 @@ $('#new').onclick=()=>{
 }
 document.onkeydown=e=>{
   if(e.key==='Escape') {
-    if(!$('#poll').hidden) closePoll()
+    if(!$('#like').hidden) $('#skipLike').click()
+    else if(!$('#poll').hidden) closePoll()
     else if(!$('#follow').hidden) $('#back').click()
     else if(panel) closePanel()
     else if(!replayEnd) wake()
@@ -265,8 +274,8 @@ function feedback(title,choices) {
   $('#words').placeholder='也可以自己写…'
   for(const text of choices) option(text,()=>{$('#words').value=text})
 }
-$('#wish').onclick=()=>feedback('我要许愿',['我想要新的鱼种','我想换个海底背景','我想要不同的画笔'])
-$('#issue').onclick=()=>feedback('我要吐槽',['画起来有点卡','操作不太方便','鱼群游动不自然','我遇到了问题：'])
+$('#wish').onclick=()=>feedback('我要许愿',['想用萤火虫写字','想在星空下写字','想要更多种类的小鱼'])
+$('#issue').onclick=()=>feedback('我要吐槽',['画起来有点卡','操作不太方便','保存或分享遇到了问题'])
 
 const patterns={
   '爱心':'M150 91C75 4-26 122 150 231C326 122 225 4 150 91Z',
