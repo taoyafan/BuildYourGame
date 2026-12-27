@@ -10,6 +10,8 @@ function toast(message) {
 function controls() {
   $('header').hidden=!demo
   $('#starter').hidden=done || !!guideName || (!demo && !!strokes.length)
+  $('#idea').hidden=done
+  $('#idea').classList.toggle('solo',$('#starter').hidden)
   $('#lockHint').hidden=done || demo || !strokes.length
   $('#hint').hidden=!demo && !!strokes.length
   $('#dock').hidden=done
@@ -27,7 +29,7 @@ function setTool(active) {
 }
 function remember(list=strokes) {
   discardReturnCopy()
-  history.push(list.slice())
+  history.push({lines:list.slice(),spacing,fish:school.map(f=>({...f}))})
   if(history.length>48) history.shift()
 }
 function position(e) {
@@ -70,7 +72,7 @@ let pendingPen=null
 canvas.onpointerdown=e=>{
   if(pointer!==null || e.button!==0 || exporting || panel || writing) return
   if(done) {
-    if(replayEnd) {populate();showResult()}
+    if(replayEnd) {tideAudio.cancel();populate();showResult()}
     else stage.classList.toggle('view')
     return
   }
@@ -93,9 +95,10 @@ function beginStroke(e) {
   const point=position(e)
   if(eraser) {dirty=false;eraseFrom=point;eraseTo(point);controls();return}
   tideAudio.start()
+  tideAudio.drop()
   tideAudio.stroke(100)
   remember()
-  const s={points:[point],distance:0,next:spacing,step:spacing}
+  const s={points:[point],distance:0,nib,next:spacing*density({nib}),step:spacing*density({nib})}
   strokes.push(s)
   seed(s)
   limitSchool()
@@ -116,23 +119,20 @@ function finish(e) {
   $('#cursor').hidden=true
   routes=connect(strokes)
   tideAudio.stop()
+  if(!eraser) tideAudio.lift()
   wake()
   controls()
 }
 canvas.onpointerup=e=>{append(e);finish(e)}
 canvas.onlostpointercapture=canvas.onpointercancel=finish
-$('#pen').onclick=()=>setTool(false)
+$('#pen').onclick=()=>{setTool(false);pickNib()}
 $('#erase').onclick=()=>setTool(true)
-$('#tone').onclick=()=>{
-  cold=!cold
-  $('#tone').classList.toggle('cold',cold)
-  $('#tone span').textContent=cold?'夜光':'暖金'
-}
+$('#tone').onclick=()=>pickStyle()
 $('#undo').onclick=()=>{
   if(!history.length) return
   discardReturnCopy()
-  strokes=history.pop()
-  populate()
+  undoStroke(history.pop())
+  controls()
   wake()
 }
 function blank() {
@@ -149,7 +149,7 @@ let askAfterReplay=false
 function showResult() {
   if(askAfterReplay) {
     askAfterReplay=false
-    $('#like').hidden=false
+    if(!gift) invite()
   }
   stage.classList.remove('view')
   $('#result').hidden=false
@@ -161,6 +161,7 @@ function playback(mode) {
   stage.classList.add('view')
   populate(mode)
   if(mode==='final') showResult()
+  else tideAudio.replay(replaySounds)
 }
 $('#finish').onclick=()=>{
   if(!strokes.length || demo || done || pointer!==null) return
@@ -242,6 +243,7 @@ for(const name of ['contextmenu','selectstart','gesturestart','touchstart','touc
 
 function closePanel() {
   $('#panel').hidden=true
+  $('#panel').className=''
   panel=false
   wake()
 }
@@ -262,6 +264,7 @@ function option(text,fn) {
   btn.textContent=text
   btn.onclick=fn
   $('#options').appendChild(btn)
+  return btn
 }
 $('#accept').onclick=()=>{
   const value=$('#words').value.trim()

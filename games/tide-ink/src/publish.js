@@ -10,12 +10,12 @@ function discardReturnCopy() {
   savedForReturn=false
   Promise.resolve().then(()=>mt.removeStorage({key:draftKey})).catch(()=>{})
 }
-async function preserve() {
+async function preserve(support=false) {
   const mt=mini()
-  if(!mt || demo) return
+  if(!mt || (demo && !support)) return
   if(!mt.setStorage) throw Error('当前环境不能保存画稿，已留在画布')
   // Photo guides, free-form comments and canvas pixels never enter the snapshot.
-  const data=JSON.stringify({lines:strokes.map(s=>s.points),cold,done,counted,completed,selection})
+  const data=JSON.stringify({lines:demo?[]:strokes.map(s=>s.points),widths:strokes.map(s=>s.nib??1),demo,moon,paletteIndex,nib,eraser,support,requested,done,counted,completed,selection})
   const res=await mt.setStorage({key:draftKey,data})
   if(!res || !/:ok$/.test(res.errMsg)) throw Error('保存画稿失败，已留在画布')
   savedForReturn=true
@@ -28,18 +28,22 @@ async function restore() {
     if(!res || !res.data || !demo) return
     const state=JSON.parse(res.data)
     if(!Array.isArray(state.lines) || state.lines.length>cap) return
-    const lines=state.lines.filter(line=>line.length).map(makeStroke)
-    if(cold!==state.cold) $('#tone').click()
+    const lines=state.lines.filter(line=>line.length).map((line,i)=>({...makeStroke(line),nib:state.widths?.[i]??1}))
+    applyStyle(state.paletteIndex??(state.cold?1:0))
+    moon=!!state.moon
+    nib=state.nib??1
+    eraser=!!state.eraser
     closePoll()
-    demo=false
-    strokes=lines
+    demo=!!state.demo
+    if(!demo) strokes=lines
     done=state.done && lines.length>0
     counted=state.counted
     completed=state.completed
     selection=state.selection
     populate()
     if(done) showResult()
-    if(CHECK_FOLLOW && done) savedForReturn=true
+    if(state.support && !gift) invite(state.requested,true)
+    if(CHECK_FOLLOW && done) {savedForReturn=true;if(state.support) await preserve()}
     else if(mt.removeStorage) await mt.removeStorage({key:draftKey})
   } catch(_) { /* No saved drawing on a first visit. */ }
 }
@@ -82,7 +86,7 @@ function download(url,name) {
   a.click()
   a.remove()
 }
-function postComment(content,image,intro=false) {
+function postComment(content,image,intro=false,support=false) {
   return busy(async()=>{
     const mt=mini()
     if(!mt) {
@@ -98,24 +102,38 @@ function postComment(content,image,intro=false) {
     if(!mt.interactionOpenApi) throw Error('当前版本不支持评论，请升级小红书')
     const payload={action:'post_comment',content,miniToolSnapshotInfo:JSON.stringify({draft:draftKey})}
     if(image) payload.media_bean=[{media_type:'image',cover_image_url:await temp(canvas.toDataURL('image/jpeg',.94))}]
-    await preserve()
-    const res=await mt.interactionOpenApi({payload,saveToAlbum:false})
-    if(!res || res.routed===false) throw Error('评论区未打开，画作已保留')
+    await preserve(support)
+    try {
+      const res=await mt.interactionOpenApi({payload,saveToAlbum:false})
+      if(!res || (support && res.routed!==true) || res.routed===false || (res.errMsg && !/:ok$/.test(res.errMsg))) throw Error('评论区未打开，画作已保留')
+    } catch(e) {
+      if(support) {
+        if(demo) discardReturnCopy()
+        else await preserve()
+      }
+      throw e
+    }
+    if(support) {
+      awaitingReturn=true
+      returnToStudio()
+    }
     if(intro) closePoll()
   })
 }
-function mux(w,h,fps) {
-  return new Muxer({target:new ArrayBufferTarget(),video:{codec:'avc',width:w,height:h,frameRate:fps},
+function mux(w,h,fps,track) {
+  const m=new Muxer({audio:track?{codec:"aac",sampleRate:44100,numberOfChannels:1}:undefined,target:new ArrayBufferTarget(),video:{codec:'avc',width:w,height:h,frameRate:fps},
     fastStart:'in-memory',firstTimestampBehavior:'offset'})
+  if(track) track(m)
+  return m
 }
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
-async function nativeMovie(draw,seconds) {
+async function nativeMovie(draw,seconds,track) {
   const width=640,height=1280,fps=24
   const tile=document.createElement('canvas')
   tile.width=width
   tile.height=height
   const c=tile.getContext('2d',{alpha:false})
-  const m=mux(width,height,fps)
+  const m=mux(width,height,fps,track)
   let error=null
   const encoder=new VideoEncoder({
     output:(chunk,meta)=>{try {m.addVideoChunk(chunk,meta)} catch(e) {error=e}},
@@ -157,15 +175,16 @@ async function movie() {
     return {draw,seconds}
   }
   try {
+    const prepared=prepare()
+    const track=await encodeTrack(await tideAudio.mix(prepared.seconds,replaySounds))
     if(typeof VideoEncoder==='function' && typeof VideoFrame==='function') {
       try {
-        const {draw,seconds}=prepare()
-        return await nativeMovie(draw,seconds)
+        return await nativeMovie(prepared.draw,prepared.seconds,track)
       } catch(_) { /* Device AVC unavailable. Render again with the CPU encoder. */ }
     }
     const {draw,seconds}=prepare()
     const fps=Math.min(12,Math.floor(72/seconds)), count=Math.ceil(fps*seconds)
-    return await encodeCompact({fps,count,draw:(c,i)=>draw(c,i/count)},(w,h)=>mux(w,h,fps))
+    return await encodeCompact({fps,count,draw:(c,i)=>draw(c,i/count)},(w,h)=>mux(w,h,fps,track))
   } finally {
     time=performance.now()/1000
     exporting=false
@@ -174,9 +193,11 @@ async function movie() {
     showResult()
   }
 }
+const tags='\n\n#小红书小工具 #鱼群来信 #治愈系 #解压'
 function outputVideo(share) {
   return busy(async()=>{
     const mt=mini()
+    render(0)
     const cover=canvas.toDataURL('image/jpeg',.92)
     if(mt && !(share?mt.postNote:mt.saveMediaToPhotosAlbum)) throw Error('请升级小红书后再试')
     const video=await movie()
@@ -192,8 +213,8 @@ function outputVideo(share) {
       await preserve()
       const process=selection==='process'
       await mt.postNote({
-        title:process?'你第几秒猜到我画的是什么？':'把这幅画放进海里，它就活了',
-        content:process?'用鱼食当画笔，小鱼追着我的手指游。先别拖到最后，看看你和朋友谁先猜出来🐟':'仔细看，每一笔都有小鱼在游。要是能把一句话留在海里，你想写什么？',
+        title:process?'原来海里也可以写字啊🐟':'把这幅画放进海里，它就活了',
+        content:(process?'我只是随手画了几笔，没想到小鱼真的跟着游过来了。':'仔细看，每一笔都有小鱼在游。')+'\n如果是你，会在海里写下什么？'+tags,
         pageType:'video_publish',
         mediaInfo:{video_resources:{video_url:filePath,cover_url:coverPath}}})
     } else {
@@ -209,9 +230,10 @@ $('#photoNote').onclick=()=>busy(async()=>{
     const mt=mini()
     if(!mt) return download(canvas.toDataURL('image/png'),'鱼群来信.png')
     if(!mt.postNote) throw Error('请升级小红书后再试')
+    render(0)
     const url=await temp(canvas.toDataURL('image/jpeg',.94))
     await preserve()
-    await mt.postNote({title:'放大看，笔画里全是小鱼',content:'我在海里撒了点鱼食，小鱼就排成了这幅画。换你来，你会让它们排成什么？',pageType:'photo_publish',mediaInfo:{image_resources:[{url}]}})
+    await mt.postNote({title:'放大看，笔画里全是小鱼',content:'我在海里撒了点鱼食，小鱼就排成了这幅画。换你来，你会让它们排成什么？'+tags,pageType:'photo_publish',mediaInfo:{image_resources:[{url}]}})
   })
 $('#save').onclick=()=>outputVideo(false)
 $('#post').onclick=()=>openPanel('晒到评论区','将附上最终作品图片，草稿可编辑。',mini()?'去评论区':'保存图片',
@@ -242,7 +264,7 @@ async function loadActivity() {
 async function recordDrawing(newWork) {
   if(lastDrawing!==null) markDrawing()
   lastDrawing=null
-  if(activity.shown) return
+  if(gift || activity.shown) return
   if(newWork) activity.works++
   if(activity.seconds>=90 || activity.works>=5) {
     activity.shown=askAfterReplay=true
@@ -253,12 +275,38 @@ async function recordDrawing(newWork) {
     else localStorage.setItem(ratingKey,data)
   } catch(_) {}
 }
-$('#skipLike').onclick=()=>{$('#like').hidden=true}
-$('#like').onclick=e=>{if(e.target===$('#like')) $('#skipLike').click()}
-$('#praise').onclick=()=>{
-  $('#skipLike').click()
-  postComment('小鱼跟着笔尖游，好治愈呀！',false)
+const giftKey=namespace+'gifts'
+async function loadGift() {
+  try {
+    const mt=mini()
+    gift=(mt?(await mt.getStorage({key:giftKey})).data:localStorage.getItem(giftKey))==='1'
+  } catch(_) {}
 }
+function dismissGift() {
+  $('#like').hidden=true
+  awaitingReturn=false
+  if(!$('#claim').hidden) {
+    if(done && CHECK_FOLLOW) preserve().catch(()=>{})
+    else discardReturnCopy()
+  }
+  wake()
+}
+$('#skipLike').onclick=dismissGift
+$('#like').onclick=e=>{if(e.target===$('#like')) dismissGift()}
+$('#complain').onclick=()=>{dismissGift();$('#issue').click()}
+$('#praise').onclick=()=>postComment('我来给小鱼投喂啦🐟',false,false,true)
+$('#claim').onclick=()=>busy(async()=>{
+  if($('#claim').hidden || $('#like').hidden) return
+  const mt=mini()
+  if(mt) {
+    const r=await mt.setStorage({key:giftKey,data:'1'})
+    if(!r || !/:ok$/.test(r.errMsg)) throw Error('未能保存解锁状态，请重试')
+  } else localStorage.setItem(giftKey,'1')
+  gift=true
+  if(requested!==null) applyStyle(requested)
+  dismissGift()
+  toast('三种新鱼群和月光浅海已解锁')
+})
 let pollTimer
 function closePoll() {
   clearTimeout(pollTimer)
@@ -279,6 +327,11 @@ $('#custom').onsubmit=e=>{
 async function launch() {
   const mt=mini()
   loadActivity()
+  if(mt?.getWindowInfo) Promise.resolve().then(()=>mt.getWindowInfo()).then(info=>{
+    const y=Math.max(info.safeArea?.top||0,info.menuButtons?.capsule?.bottom||0,info.menuButtons?.me?.bottom||0)
+    if(y) stage.style.setProperty('--top',(y+5)+'px')
+  }).catch(()=>{})
+  await Promise.race([loadGift(),new Promise(resolve=>setTimeout(resolve,900))])
   if(CHECK_FOLLOW) followStatus().then(status=>{if(status) unlocked=true})
   let seen=false
   try {
@@ -290,7 +343,7 @@ async function launch() {
       seen=!!(poll && poll.data)
     } else if(!mt) seen=localStorage.getItem(pollKey)==='1'
   } catch(_) {}
-  if(!demo || panel || seen) return
+  if(!demo || panel || seen || !$('#like').hidden) return
   $('#poll').hidden=false
   pollTimer=setTimeout(()=>$('#dismiss').hidden=false,5000)
   try {

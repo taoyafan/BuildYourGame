@@ -3,7 +3,7 @@ const stage = $('main'), canvas = $('canvas'), ctx = canvas.getContext('2d')
 const {sin, cos, PI, hypot, atan2, random} = Math
 const tau = 2 * PI
 const W = 400, H = 800, cap = 900
-let cold = false, demo = true, pointer = null
+let paletteIndex=0, moon=false, nib=1, demo = true, pointer = null
 let spacing = 3.6
 let strokes = [], school = [], time = performance.now()/1000
 function resize() {
@@ -17,7 +17,7 @@ else window.addEventListener('resize',resize)
 resize()
 
 // Cache curved body and fin poses so a school costs one draw call per fish.
-function sprite([light, mid, edge], bend) {
+function sprite([light, mid, edge], bend, koi) {
   const tile = document.createElement('canvas')
   tile.width = 144
   tile.height = 96
@@ -45,6 +45,17 @@ function sprite([light, mid, edge], bend) {
   g.bezierCurveTo(26,-14,2,-13,-22,bend*.5)
   g.bezierCurveTo(2,13,24,13,36,0)
   g.fill()
+  if(koi) {
+    g.save()
+    g.clip()
+    for(const [x,y,r,col] of [[17,-4,8,'#ff5019'],[-4,6,6,'#f54b20'],[2,-6,5,'#282837']]){
+      g.fillStyle=col
+      g.beginPath()
+      g.arc(x,y,r,0,tau)
+      g.fill()
+    }
+    g.restore()
+  }
   g.fillStyle=light+'bb'
   g.beginPath()
   g.moveTo(10,2)
@@ -59,8 +70,11 @@ function sprite([light, mid, edge], bend) {
 }
 const sprites = [
   [['#fff9d4','#ffbc47','#f65a0f'],['#fffdec','#fff095','#ff9c29'],['#fffbd6','#ff9576','#e84229']],
-  [['#ffffff','#64feff','#009fff'],['#e5ffff','#8bbfff','#555dfa'],['#ffffff','#c8b6ff','#9774ff']]
-].map(palette => palette.map(colors => [-9,-5,0,5,9].map(b=>sprite(colors,b))))
+  [['#ffffff','#64feff','#009fff'],['#e5ffff','#8bbfff','#555dfa'],['#ffffff','#c8b6ff','#9774ff']],
+  [['#fff5fd','#ff97be','#fd4289'],['#ffffff','#ffd7ee','#ff77b0'],['#fff5fe','#f69de7','#ae387a']],
+  [['#eefffa','#44ffd2','#00bdb2'],['#f4fbff','#7fbeff','#5f5aff'],['#fff4ff','#d89bff','#9953ff']],
+  [['#ffffff','#fff9da','#ffb988'],['#ffffff','#ffeaca','#e6856d'],['#fff7ee','#ffd693','#f67231']]
+].map((palette,i) => palette.map(colors => [-9,-5,0,5,9].map(b=>sprite(colors,b,i===4))))
 const plankton = Array.from({length:230},()=>[random()*W,random()*H,random(),random()*tau])
 
 function swim(x,y,a,size,shade,phase,opacity,bank=0) {
@@ -69,7 +83,7 @@ function swim(x,y,a,size,shade,phase,opacity,bank=0) {
   ctx.rotate(a)
   ctx.globalAlpha = opacity
   const pose = Math.min(4,Math.max(0,Math.round(2+2*sin(phase)-bank*2)))
-  ctx.drawImage(sprites[+cold][shade][pose],-size*.9,-size*.6,size*1.8,size*1.2)
+  ctx.drawImage(sprites[paletteIndex][paletteIndex===3?Math.min(2,Math.floor(1.5+1.48*sin(x/74+y/119))):shade][pose],-size*.9,-size*.6,size*1.8,size*1.2)
   ctx.restore()
 }
 const surface = $('#reef')
@@ -154,12 +168,12 @@ function garden(t) {
   }
   ctx.restore()
 }
-const farFish=Array.from({length:38},(_,i)=>({x:random()*440,y:120+random()*530,p:random()*tau,alpha:0}))
+const farFish=Array.from({length:65},(_,i)=>({x:random()*440,y:120+random()*530,p:random()*tau,alpha:0}))
 function distanceFish(dt) {
   for(const f of farFish) {
     const x=(f.x+time*9)%440-20,y=f.y+sin(time*.6+f.p)*7
     const close=school.some(g=>Math.abs(g.px-x)<34 && Math.abs(g.py-y)<30)
-    const alpha=close?0:strokes.length ? .12 : .32
+    const alpha=close?0:demo || !strokes.length ? .32 : .12
     f.alpha+=(alpha-f.alpha)*Math.min(1,dt*6)
     swim(x,y,.3*cos(time*.6+f.p),8+sin(f.p)*3,1,time*6+f.p,f.alpha)
   }
@@ -170,7 +184,7 @@ function wake() {
   autoAt=demo || !strokes.length || done ? Infinity : time+5
 }
 function idleFish() {
-  free=Array.from({length:36},(_,i)=>({
+  free=Array.from({length:52},(_,i)=>({
     x:random()*W,y:120+random()*510,size:11+random()*9,
     a:i%2?0:PI,shade:i%3,p:random()*tau
   }))
@@ -182,7 +196,7 @@ function release(fishes) {
   }
 }
 function recycle() {
-  // Reuse the nearest visible swimmers before calling more from beyond the edges.
+  // Reuse visible swimmers before recruiting from deeper water.
   const visible=school.filter(f=>f.px>0 && f.px<W && f.py>0 && f.py<H)
   free=visible.filter((f,i)=>i%Math.max(1,Math.ceil(visible.length/40))===0)
     .map(f=>({x:f.px,y:f.py,a:f.heading,size:f.size,shade:f.shade,p:f.p}))
@@ -195,15 +209,17 @@ function createFish(x,y,a,spread) {
     hypot(f.x-x,f.y-y)<hypot(free[best].x-x,free[best].y-y)?i:best,0),1)[0] : null
   // Most swimmers rise out of the water column behind the food.
   const group=Math.floor(school.length/7)
-  const deep=!nearest && random()<.94
-  const sx=nearest?nearest.x:deep?Math.max(18,Math.min(W-18,x+sin(group*7)*56+random()*30-15)):x<W/2?-30:W+30
-  const sy=nearest?nearest.y:deep?Math.max(24,Math.min(H-24,y+cos(group*7)*84+random()*46-23)):
-    Math.max(10,Math.min(H-10,y+random()*250-125))
+  const deep=!nearest
+  const theta=group*2.4+random()*.32
+  const reach=142+random()*68
+  const inside=(p,d,min,max)=>p+d<min || p+d>max?Math.max(min,Math.min(max,p-d)):p+d
+  const sx=nearest?nearest.x:inside(x,cos(theta)*reach,16,W-16)
+  const sy=nearest?nearest.y:inside(y,sin(theta)*reach,30,H-30)
   const distance=hypot(sx-x,sy-y)
   const f={x,y,a,z,sx,sy,deep,bank:0,reveal:time,offset:(random()+random()-1)*spread,
     shade:nearest?nearest.shade:z<.2?2:z<.52?1:0,
     p:nearest?nearest.p:random()*tau, size:nearest?nearest.size:7+random()**2*14,
-    start:time+(nearest?0:random()*.34),duration:(deep ? .96 : .64)+distance/205+random()*.25,
+    start:time+(nearest?0:random()*.34),duration:deep?1.24+distance/265+random()*.26:Math.min(2.4,.64+distance/205),
     bend:sin(group)*Math.min(72,distance*.35),
     foodX:x+(random()-.5)*6,foodY:y+(random()-.5)*5,r:.65+random()**2*1.4}
   school.push(f)
@@ -313,6 +329,7 @@ function follow(f,dt) {
   f.x+=dx*k
   f.y+=dy*k
 }
+let replaySounds=[]
 function schedule(animate) {
   const timeline=new Map()
   let clock=0,previous=0
@@ -322,6 +339,7 @@ function schedule(animate) {
     timeline.set(p,clock)
   }
   const scale=clock?Math.min(4,Math.max(2,Math.min(10,clock))/clock):1
+  replaySounds=animate?strokes.map(s=>s.points.map(p=>timeline.get(p)*scale)):[]
   replayStart=time
   revealEnd=animate?time+clock*scale:0
   replayEnd=animate?revealEnd+3.1:0
@@ -340,8 +358,10 @@ function schedule(animate) {
     } else {f.reveal=time-5;f.start=time-4}
   }
 }
+const density=s=>[1.32,1,.66][s.nib??1]
+const spread=s=>[5,12,22][s.nib??1]
 function seed(s) {
-  const f=createFish(s.points[0][0],s.points[0][1],0,6)
+  const f=createFish(s.points[0][0],s.points[0][1],0,spread(s)*.5)
   f.owner=f.stroke=s
   f.at=0
 }
@@ -349,10 +369,10 @@ function populate(mode='still') {
   school=[]
   free=[]
   departing=[]
-  const total=strokes.reduce((n,s)=>n+s.distance,0)
+  const total=strokes.reduce((n,s)=>n+s.distance/density(s),0)
   spacing=Math.max(demo?1.95:3.6,total/Math.max(1,cap*.76-strokes.length))
   for(const s of strokes) {
-    s.step=s.next=spacing
+    s.step=s.next=spacing*density(s)
     s.points[0][2]=0
     seed(s)
     for(let i=1;i<s.points.length;i++) feed(s.points[i-1],s.points[i],s)
@@ -371,7 +391,7 @@ function feed(a,b,stroke) {
   let d=stroke.next
   for(;d<=dist;d+=stroke.step) {
     const x=a[0]+dx*d/dist, y=a[1]+dy*d/dist
-    const f=createFish(x,y,angle,demo?30:12)
+    const f=createFish(x,y,angle,demo?30:spread(stroke))
     f.stroke=stroke
     f.at=a[2]+d
     f.backward=school.length%2===0
@@ -391,13 +411,14 @@ function limitSchool() {
   release(leave)
   school=keep
   spacing*=1.5
-  strokes[strokes.length-1].step=spacing
+  last(strokes).step=spacing*density(last(strokes))
 }
 function render(dt) {
   ctx.clearRect(0,0,W,H)
   if(surface.ready) ctx.drawImage(surface,0,0,W,H)
   light(time)
   garden(time)
+  if(moon) moonlight(time)
   distanceFish(dt)
   ctx.fillStyle='#bcfaff'
   for(const [x,y,z,p] of plankton) {
@@ -444,7 +465,7 @@ function render(dt) {
       f.px=tx
       f.py=ty
       f.heading=heading
-      swim(tx,ty,heading,f.size*(demo?1.13:.92),f.shade,time*10+f.p,.81+.18*cos(wave),f.bank)
+      swim(tx,ty,heading,f.size*(demo?1.13:.92),f.shade,time*10+f.p,(.81+.18*cos(wave))*(f.fadeIn?Math.min(1,(time-f.fadeIn)*5):1),f.bank)
       continue
     }
     // Curved approach, with direction derived from the trajectory tangent.
@@ -459,7 +480,7 @@ function render(dt) {
     f.px=x
     f.py=y
     f.heading=angle
-    const depth=f.deep ? .14+.86*u*u*(3-2*u) : 1
+    const depth=f.deep ? .24+.76*u*u*(3-2*u) : 1
     swim(x,y,angle,f.size*(demo?1.13:.92)*depth,f.shade,time*10+f.p,(.81+.18*cos(wave))*depth*depth)
   }
   if(!done && !eraser && !panel && settled && !departing.length && pointer===null && time>autoAt) {

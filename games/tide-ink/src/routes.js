@@ -91,7 +91,7 @@ function cut(paths,a,b,changes) {
     const pieces=[]
     let part=[],hit=false
     function savePart() {
-      if(part.length) pieces.push({from:part[0][2],to:last(part)[2],stroke:makeStroke(part)})
+      if(part.length) pieces.push({from:part[0][2],to:last(part)[2],stroke:{...makeStroke(part),nib:s.nib}})
       part=[]
     }
     function visit(p) {

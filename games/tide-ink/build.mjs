@@ -1,5 +1,7 @@
 import {readFileSync, mkdirSync, copyFileSync, writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
+import zopfli from '@gfx/zopfli'
+import {runInNewContext} from 'node:vm'
 import {buildSync} from 'esbuild'
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
@@ -12,12 +14,24 @@ const folder=production?'dist/release/pkg':'dist/pkg'
 const html = readFileSync('src/index.html', 'utf8').replace('{{version}}', version).replace('{{mode}}',mode)
 const base64 = name => readFileSync('assets/'+name,'base64')
 const tracks = ['sand','shoal'].map(id => base64(id+'.mp3'))
-const code = ['sound','routes','ocean','studio','publish'].map(id => readFileSync('src/'+id+'.js','utf8')).join('\n;\n')
+const code = ['sound','routes','ocean','studio','customize','audio-export','publish'].map(id => readFileSync('src/'+id+'.js','utf8')).join('\n;\n')
+// Isolate the single-file Emscripten module from the page, without a blob worker.
+const aac=readFileSync('node_modules/@mediabunny/aac-encoder/dist/modules/build/aac.js','utf8')
+  .replace('import.meta.url',"''")
+  .replace('!!globalThis.window','false').replace('!!globalThis.WorkerGlobalScope','false')
+// Compress the original inline WASM bytes before JS escaping inflates the bundle.
+const binary=aac.match(/function findWasmBinary\(\) \{ return binaryDecode\(.*\); \}/)
+const decoder=aac.match(/function binaryDecode\(bin\)[\s\S]*?return o; \}/)
+if(!binary || !decoder) throw Error('Unexpected AAC module layout')
+const bytes=runInNewContext(decoder[0]+';'+binary[0]+';findWasmBinary()')
+if(!WebAssembly.validate(bytes)) throw Error('Invalid AAC module')
+const payload=Buffer.from(await zopfli.deflateAsync(Buffer.from(bytes),{numiterations:14,blocksplittingmax:0})).toString('base64')
+const packed=aac.replace(binary[0],"function findWasmBinary(){return inflateSync(Uint8Array.from(atob('"+payload+"'),c=>c.charCodeAt(0)))}")
 const result=buildSync({
-  stdin:{contents:code,resolveDir:process.cwd()},bundle:true,write:false,format:'iife',
+  stdin:{contents:"import {inflateSync} from 'fflate';"+code+'\n;const createAac=(()=>{const exports={};'+packed+'\nreturn exports.default})()',resolveDir:process.cwd()},bundle:true,write:false,format:'iife',
   define:{CHECK_FOLLOW:JSON.stringify(production)},
-  target:['chrome61','es2017'],minify:true,
-  banner:{js:'/*! mp4-muxer\n'+readFileSync('node_modules/mp4-muxer/LICENSE','utf8')+'*/\nconst tracks='+JSON.stringify(tracks)+';'}
+  target:['chrome80','es2020'],minify:true,charset:"utf8",
+  banner:{js:'/*! AAC encoder via @mediabunny/aac-encoder 1.40.0, FFmpeg libavcodec (LGPL-2.1+). Sources and build instructions: https://www.npmjs.com/package/@mediabunny/aac-encoder/v/1.40.0 */\n/*! mp4-muxer\n'+readFileSync('node_modules/mp4-muxer/LICENSE','utf8')+'*/\nconst tracks='+JSON.stringify(tracks)+';'}
 })
 mkdirSync(folder,{recursive:true})
 copyFileSync('assets/reef.png',folder+'/reef.png')

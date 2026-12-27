@@ -1,7 +1,16 @@
 {
   "name": "tide-ink",
   "private": true,
-  "version": "0.2.3",
-  "scripts": { "build": "node build.mjs" },
-  "devDependencies": { "esbuild": "0.28.2", "mp4-muxer": "5.2.2" }
+  "version": "0.3.0",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@gfx/zopfli": "1.0.15",
+    "@mediabunny/aac-encoder": "1.40.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.2",
+    "mediabunny": "1.40.0",
+    "mp4-muxer": "5.2.2"
+  }
 }
