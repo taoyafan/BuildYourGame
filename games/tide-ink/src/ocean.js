@@ -248,7 +248,8 @@ function createFish(x,y,a,spread) {
   const f={x,y,a,z,sx,sy,deep,from:nearest?.a,bank:0,reveal:time,offset:(random()+random()-1)*spread,
     shade:nearest?nearest.shade:z<.2?2:z<.52?1:0,
     p:nearest?nearest.p:random()*tau, size:nearest?nearest.size:7+random()**2*14,
-    start:time+(nearest?0:random()*.34),duration:edge?Math.min(2.56,.78+distance/245):deep?1.24+distance/265+random()*.26:Math.min(2.4,.64+distance/205),
+    start:time+(nearest?0:random()*.34),
+    duration:edge?Math.min(2.56,.78+distance/245):deep?1.24+distance/265+random()*.26:Math.min(2.4,.26+distance/220),
     bend:sin(group)*Math.min(72,distance*.35),
     foodX:x+(random()-.5)*6,foodY:y+(random()-.5)*5,r:.65+random()**2*1.4}
   school.push(f)
@@ -336,15 +337,55 @@ function trimSchool(changes) {
   routes=connect(strokes)
   if(!strokes.length) {spacing=3.6;idleFish()}
 }
-function follow(f,dt) {
-  const s=f.stroke, route=routes.get(s)
-  if(!route || time<revealEnd) return
-  const {path,offset,flipped}=route
+// Read the same expanding tip from the live pointer or the replay's audio timeline.
+const lead=.5
+let replayIndex=0, tipDistance=0
+function writingStroke() {
+  if(!done) {
+    if(pointer===null || eraser) return
+    const s=last(strokes)
+    tipDistance=s.distance
+    return s
+  }
+  if(time>=revealEnd) return
+  const elapsed=time-replayStart+lead
+  while(replayIndex<replaySounds.length && last(replaySounds[replayIndex])<elapsed) replayIndex++
+  const times=replaySounds[replayIndex]
+  if(!times || elapsed<times[0] || times.length<2) return
+  const s=strokes[replayIndex]
+  let lo=0,hi=times.length-1
+  while(hi-lo>1) {
+    const mid=(lo+hi)>>1
+    if(times[mid]<=elapsed) lo=mid
+    else hi=mid
+  }
+  const fraction=(elapsed-times[lo])/(times[hi]-times[lo])
+  tipDistance=s.points[lo][2]+fraction*(s.points[hi][2]-s.points[lo][2])
+  return s
+}
+function follow(f,dt,active) {
+  const s=f.stroke
+  if(!s.distance) return
+  // Before the last stroke is revealed, a joined path may contain future ink.
+  const local=s===active || time<revealEnd
+  const route=local?null:routes.get(s)
+  const path=route?.path || s, flipped=route?.flipped
   const sign=(f.backward?-1:1)*(flipped?-1:1)
-  const origin=offset+(flipped?s.distance-f.at:f.at)
-  f.travel=(f.travel||0)+dt*(demo?15:9)
+  const origin=(route?.offset || 0)+(flipped?s.distance-f.at:f.at)
+  let aheadDistance
+  if(s===active) {
+    const room=Math.max(0,tipDistance-f.at)
+    // Leaders advance with the pen. The trailing half stays close to the food.
+    const reach=f.backward?Math.min(6,f.at*.4):Math.min(34,room*.52)
+    const speed=f.backward?5:17+7*f.z
+    f.travel=Math.min(reach,(f.travel||0)+dt*speed)
+    aheadDistance=sign*Math.min(4,f.backward?f.at-f.travel:room-f.travel)
+  } else {
+    f.travel=(f.travel||0)+dt*(demo?15:9)
+    aheadDistance=sign*4
+  }
   const dist=origin+sign*f.travel
-  const here=locate(path,dist), ahead=locate(path,dist+sign*4)
+  const here=locate(path,dist), ahead=locate(path,dist+aheadDistance)
   const target=atan2(ahead[1]-here[1],ahead[0]-here[0])
   const delta=atan2(sin(target-f.a),cos(target-f.a))
   const turn=Math.max(-3.9*dt,Math.min(3.9*dt,delta))
@@ -368,7 +409,7 @@ function schedule(animate) {
     timeline.set(p,clock)
   }
   const scale=clock?Math.min(4,Math.max(2,Math.min(10,clock))/clock):1
-  const lead=.5
+  replayIndex=0
   replaySounds=animate?strokes.map(s=>s.points.map(p=>lead+timeline.get(p)*scale)):[]
   replayStart=time+lead
   revealEnd=animate?replayStart+clock*scale:0
@@ -384,7 +425,7 @@ function schedule(animate) {
     }
     if(animate) {
       f.reveal=replayStart+t*scale
-      f.start=f.reveal+f.z*.13
+      f.start=f.reveal+(f.from===undefined?f.z*.13:0)
     } else {f.reveal=time-5;f.start=time-4}
   }
 }
@@ -493,6 +534,7 @@ function render(dt) {
     swim(f.x+cos(f.a)*t*drift,f.y+sin(f.a)*t*drift,f.a,f.size,f.shade,time*11+f.p,.65*(1-t))
     return true
   })
+  const active=writingStroke()
   for(const f of school) {
     if(time<f.start && f.from!==undefined) {
       const drift=9*Math.sin(time-f.start)
@@ -504,9 +546,7 @@ function render(dt) {
     const settle=Math.min(1,Math.max(0,(time-arrival)/.38))
     if(!settle) bait(f,u)
     if(time<f.start) continue
-    if(f.stroke && !(!eraser && pointer!==null && f.stroke===strokes[strokes.length-1])) {
-      if(u===1) follow(f,dt)
-    }
+    if(f.stroke && u===1) follow(f,dt,active)
     const wave=time*(.85+f.z*.45)+f.p
     const cross=f.offset+sin(wave*1.3)*(demo?5:2)
     const along=sin(wave)*(demo?3:1.4)
