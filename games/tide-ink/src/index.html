@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="version" content="{{version}}">
+<title>鱼群来信</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0,#094c74,#01122b 65%);color:#fff;display:grid;place-items:center;font:14px "PingFang SC","Microsoft YaHei",sans-serif}
+main{height:100vh;height:100dvh;width:min(100vw,65vh);width:min(100vw,65dvh);position:relative;isolation:isolate;overflow:hidden;background:#00194d url(../assets/reef.png) center/100% 100% no-repeat;box-shadow:0 0 110px #00132aa6}
+@media(orientation:portrait){main{width:100vw}}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+header,#hint{pointer-events:none;position:absolute;text-align:center;width:100%;text-shadow:0 2px 14px #004776}
+header{top:max(12%,env(safe-area-inset-top))}
+h1{font:normal clamp(23px,4dvh,38px) "Songti SC",STSong,SimSun,serif;letter-spacing:.28em;text-indent:.28em;margin:0}
+small{font:10px Georgia,serif;letter-spacing:4px;display:block;margin-top:9px;color:#cdfbff}
+#hint{bottom:21%;letter-spacing:2px;color:#f5faff;font-size:14px}
+nav{display:flex;position:absolute;bottom:max(4%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:5px 9px;border:1px solid #c9f8ff42;background:#021932a8;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:36px;box-shadow:0 8px 30px #00182c45}
+button{font:inherit;color:inherit;display:grid;place-items:center;gap:3px;font-size:11px;padding:6px 0;border:0;background:none;width:clamp(49px,16vw,68px);cursor:pointer;border-radius:35px;touch-action:manipulation}
+button:active{background:#dafdff35}
+button:disabled{opacity:.46;cursor:default}
+svg{stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none;width:22px;height:22px}
+#tone{color:#ffd685}
+#tone.cold{color:#8cffff}
+#tone svg{fill:currentColor;stroke:none;filter:drop-shadow(0 0 5px currentColor)}
+[hidden],.view nav,.view header,.view #hint{display:none}
+.view canvas{cursor:none}
+@media(max-height:490px){header,#hint{display:none}nav{bottom:2%}}
+</style>
+<main>
+<canvas aria-label="在海里写字或画画"></canvas>
+<header><h1>鱼群来信</h1><small>LETTERS FROM THE SEA</small></header>
+<div id="hint">轻划海面，让鱼群追随你的笔迹</div>
+<nav>
+<button id="tone" aria-label="切换鱼群颜色"><svg viewBox="0 0 24 24"><path d="M1 12Q8 1 18 11L23 7Q21 12 23 17L18 13Q8 23 1 12M5 11a1 1 0 1 0 2 0 1 1 0 1 0-2 0" fill-rule="evenodd"/></svg><span>暖金</span></button>
+<button id="undo"><svg viewBox="0 0 24 24"><path d="M4 10h11a5 5 0 0 1 0 10H9M9 5l-5 5 5 5"/></svg>撤销</button>
+<button id="clear"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>清空</button>
+<button id="again"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/><path d="M11 9l4 3-4 3z"/></svg>重聚</button>
+<button id="preview"><svg viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>预览</button>
+</nav>
+</main>
+<script src="ocean.js"></script>
+</html>
