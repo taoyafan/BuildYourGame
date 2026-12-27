@@ -201,13 +201,24 @@ function release(fishes) {
     departing.push({x:f.px,y:f.py,a:f.heading,size:f.size,shade:f.shade,p:f.p,start:time})
   }
 }
-function recycle() {
-  // Reuse visible swimmers before recruiting from deeper water.
-  const visible=school.filter(f=>f.px>0 && f.px<W && f.py>0 && f.py<H)
-  free=visible.filter((f,i)=>i%Math.max(1,Math.ceil(visible.length/40))===0)
-    .map(f=>({x:f.px,y:f.py,a:f.heading,size:f.size,shade:f.shade,p:f.p}))
-  release(visible.filter((f,i)=>i%Math.max(1,Math.ceil(visible.length/40))!==0))
-  school=[]
+function scatter(visible) {
+  // Match each free swimmer to a nearby heart fish, then fade out the others.
+  for(const f of free) {
+    if(!visible.length) break
+    let closest=0, best=Infinity
+    visible.forEach((v,i)=>{
+      const d=(v.px-f.x)**2+(v.py-f.y)**2
+      if(d<best) {closest=i;best=d}
+    })
+    const [v]=visible.splice(closest,1)
+    f.glide={x:v.px,y:v.py,toX:f.x,toY:f.y,start:time,duration:.55+Math.sqrt(best)/350}
+    f.x=v.px
+    f.y=v.py
+    f.a=atan2(f.glide.toY-f.y,f.glide.toX-f.x)
+    f.shade=v.shade
+    f.p=v.p
+  }
+  release(visible)
 }
 function createFish(x,y,a,spread) {
   const z=random()
@@ -357,9 +368,10 @@ function schedule(animate) {
     timeline.set(p,clock)
   }
   const scale=clock?Math.min(4,Math.max(2,Math.min(10,clock))/clock):1
-  replaySounds=animate?strokes.map(s=>s.points.map(p=>timeline.get(p)*scale)):[]
-  replayStart=time
-  revealEnd=animate?time+clock*scale:0
+  const lead=.5
+  replaySounds=animate?strokes.map(s=>s.points.map(p=>lead+timeline.get(p)*scale)):[]
+  replayStart=time+lead
+  revealEnd=animate?replayStart+clock*scale:0
   replayEnd=animate?revealEnd+3.1:0
   for(const f of school) {
     const s=f.stroke, points=s.points
@@ -371,7 +383,7 @@ function schedule(animate) {
       t=timeline.get(a)+(timeline.get(b)-timeline.get(a))*(f.at-a[2])/(b[2]-a[2])
     }
     if(animate) {
-      f.reveal=time+t*scale
+      f.reveal=replayStart+t*scale
       f.start=f.reveal+f.z*.13
     } else {f.reveal=time-5;f.start=time-4}
   }
@@ -458,11 +470,19 @@ function render(dt) {
     ctx.setTransform(w*scale/W,0,0,h*scale/H,(ctx.canvas.width-w*scale)/2,(ctx.canvas.height-h*scale)/2)
   }
   for(const f of free) {
-    f.x=(f.x+30+cos(f.a)*dt*17+460)%460-30
-    f.y+=cos(time+f.p)*dt*6
+    if(f.glide) {
+      const g=f.glide, u=Math.min(1,(time-g.start)/g.duration)
+      const k=u*(2-u)
+      f.x=g.x+(g.toX-g.x)*k
+      f.y=g.y+(g.toY-g.y)*k
+      if(u>=1) {delete f.glide;f.a=cos(f.a)>0?0:PI}
+    } else {
+      f.x=(f.x+30+cos(f.a)*dt*17+460)%460-30
+      f.y+=cos(time+f.p)*dt*6
+    }
     swim(f.x,f.y,f.a+.2*cos(time+f.p),f.size,f.shade,time*7+f.p,.65)
   }
-  if(strokes.length && free.length && pointer===null && (done || time>releaseAt)) {
+  if(strokes.length && free.length && pointer===null && (done?time>=replayStart:time>releaseAt)) {
     release(free.map(f=>({...f,px:f.x,py:f.y,heading:f.a})))
     free=[]
   }

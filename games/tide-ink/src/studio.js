@@ -8,13 +8,14 @@ function toast(message) {
   toastTimer=setTimeout(()=>$('#toast').hidden=true,3200)
 }
 function controls() {
-  $('#tools').hidden=done
+  $('#begin').hidden=!demo
+  $('#tools').hidden=demo || done
   $('#starter').hidden=done || !!guideName || (!demo && !!strokes.length)
   $('#idea').hidden=done
   $('#tools').classList.toggle('compact',$('#starter').hidden)
   $('#lockHint').hidden=done || demo || !strokes.length
-  $('#hint').hidden=!demo && !!strokes.length
-  $('#dock').hidden=done
+  $('#hint').hidden=demo || !!strokes.length
+  $('#dock').hidden=demo || done
   $('#undo').disabled=!history.length
   $('#clear').disabled=!strokes.length
   $('#finish').disabled=demo || !strokes.length || pointer!==null
@@ -81,13 +82,13 @@ canvas.onpointerdown=e=>{
     else stage.classList.toggle('view')
     return
   }
+  if(demo) return startDrawing()
   beginStroke(e)
 }
 function beginStroke(e) {
   $('#diagnostic').hidden=true
-  if(demo) {recycle();demo=false;strokes=[];routes.clear();spacing=3.6}
   if(strokes.length>=cap && !eraser) return toast('画布已满，可以擦除或完成作品')
-  if(!strokes.length && !eraser) openingFish=free.map(f=>({...f}))
+  if(!strokes.length && !eraser) openingFish=free.map(({x,y,a,size,shade,p})=>({x,y,a,size,shade,p}))
   markDrawing()
   releaseAt=Infinity
   pointer=e.pointerId
@@ -128,6 +129,14 @@ $('#undo').onclick=()=>{
   controls()
   wake()
 }
+function startDrawing() {
+  if(!demo) return
+  tideAudio.start()
+  const heartFish=school.filter(f=>Number.isFinite(f.px))
+  blank()
+  scatter(heartFish)
+}
+$('#begin').onclick=startDrawing
 function blank() {
   demo=false
   strokes=[]
