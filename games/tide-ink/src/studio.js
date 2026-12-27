@@ -87,6 +87,7 @@ function beginStroke(e) {
   $('#diagnostic').hidden=true
   if(demo) {recycle();demo=false;strokes=[];routes.clear();spacing=3.6}
   if(strokes.length>=cap && !eraser) return toast('画布已满，可以擦除或完成作品')
+  if(!strokes.length && !eraser) openingFish=free.map(f=>({...f}))
   markDrawing()
   releaseAt=Infinity
   pointer=e.pointerId

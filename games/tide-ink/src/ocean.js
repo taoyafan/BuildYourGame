@@ -184,7 +184,7 @@ function distanceFish(dt) {
     swim(x,y,.3*cos(time*.6+f.p),8+sin(f.p)*3,1,time*6+f.p,f.alpha)
   }
 }
-let free=[], departing=[], releaseAt=Infinity, lastMove=0
+let free=[], openingFish=[], departing=[], releaseAt=Infinity, lastMove=0
 function wake() {
   stage.classList.remove('view')
   releaseAt=demo || !strokes.length || done ? Infinity : time+1
@@ -215,17 +215,29 @@ function createFish(x,y,a,spread) {
     hypot(f.x-x,f.y-y)<hypot(free[best].x-x,free[best].y-y)?i:best,0),1)[0] : null
   // Most swimmers rise out of the water column behind the food.
   const group=Math.floor(school.length/7)
-  const deep=!nearest
+  const edge=!nearest && random()<.3
+  const deep=!nearest && !edge
   const theta=group*2.4+random()*.32
   const reach=142+random()*68
-  const inside=(p,d,min,max)=>p+d<min || p+d>max?Math.max(min,Math.min(max,p-d)):p+d
-  const sx=nearest?nearest.x:inside(x,cos(theta)*reach,16,W-16)
-  const sy=nearest?nearest.y:inside(y,sin(theta)*reach,30,H-30)
+  // Keep distant fish in the water column. Give arrivals from outside a long run-up.
+  const inside=(p,d,min,max)=>Math.max(min,Math.min(max,p+d<min || p+d>max?p-d:p+d))
+  let sx,sy
+  if(nearest) {
+    sx=nearest.x
+    sy=nearest.y
+  } else if(edge) {
+    const margin=36+random()*42
+    sx=x<110 || (x<=W-110 && cos(theta)>0)?W+margin:-margin
+    sy=Math.max(45,Math.min(H-45,y+sin(theta)*reach))
+  } else {
+    sx=inside(x,cos(theta)*reach,16,W-16)
+    sy=inside(y,sin(theta)*reach,30,H-30)
+  }
   const distance=hypot(sx-x,sy-y)
-  const f={x,y,a,z,sx,sy,deep,bank:0,reveal:time,offset:(random()+random()-1)*spread,
+  const f={x,y,a,z,sx,sy,deep,from:nearest?.a,bank:0,reveal:time,offset:(random()+random()-1)*spread,
     shade:nearest?nearest.shade:z<.2?2:z<.52?1:0,
     p:nearest?nearest.p:random()*tau, size:nearest?nearest.size:7+random()**2*14,
-    start:time+(nearest?0:random()*.34),duration:deep?1.24+distance/265+random()*.26:Math.min(2.4,.64+distance/205),
+    start:time+(nearest?0:random()*.34),duration:edge?Math.min(2.56,.78+distance/245):deep?1.24+distance/265+random()*.26:Math.min(2.4,.64+distance/205),
     bend:sin(group)*Math.min(72,distance*.35),
     foodX:x+(random()-.5)*6,foodY:y+(random()-.5)*5,r:.65+random()**2*1.4}
   school.push(f)
@@ -375,6 +387,10 @@ function populate(mode='still') {
   school=[]
   free=[]
   departing=[]
+  if(mode==='process') {
+    if(openingFish.length) free=openingFish.map(f=>({...f}))
+    else idleFish()
+  }
   const total=strokes.reduce((n,s)=>n+s.distance/density(s),0)
   spacing=Math.max(demo?1.95:3.6,total/Math.max(1,cap*.76-strokes.length))
   for(const s of strokes) {
@@ -458,6 +474,10 @@ function render(dt) {
     return true
   })
   for(const f of school) {
+    if(time<f.start && f.from!==undefined) {
+      const drift=9*Math.sin(time-f.start)
+      swim(f.sx+cos(f.from)*drift,f.sy+sin(f.from)*drift,f.from,f.size,f.shade,time*7+f.p,.65)
+    }
     if(time<f.reveal) continue
     const u=Math.min(1,Math.max(0,(time-f.start)/f.duration))
     const arrival=f.start+f.duration
@@ -488,7 +508,9 @@ function render(dt) {
     const mix=settle*settle*(3-2*settle)
     const x=(f.sx+dx*v-cos(aim)*f.size*.35*v)*(1-mix)+tx*mix
     const y=(f.sy+dy*v+arc*f.bend-sin(aim)*f.size*.35*v)*(1-mix)+ty*mix
-    const angle=aim+atan2(sin(heading-aim),cos(heading-aim))*mix
+    let angle=aim+atan2(sin(heading-aim),cos(heading-aim))*mix
+    if(f.from!==undefined && u<.24)
+      angle+=atan2(sin(f.from-aim),cos(f.from-aim))*(1-u/.24)
     f.px=x
     f.py=y
     f.heading=angle
