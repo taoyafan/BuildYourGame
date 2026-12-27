@@ -8,7 +8,7 @@
 | 收集选题 | [Dot 手册与日报目录](research/README.md) |
 | 发布后复盘 | [Dot 作品复盘工作流](workflow/复盘.md) |
 | 立项与制作 | [实验流程](workflow/README.md) · [宣发与关注](workflow/宣发运营.md) · [玩家成片](workflow/ugc.md) |
-| 工程支持 | [共享素材](shared/assets/README.md) · [本机环境](hosts/) |
+| 工程支持 | [小红书预检工具](tools/README.md) · [共享素材](shared/assets/README.md) · [本机环境](hosts/) |
 
 ## 作品索引
 
