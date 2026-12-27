@@ -6,4 +6,4 @@
 
 小红书预览构建使用 `node build.mjs` 输出的 `index.html`、外置 `ocean.js` 与 `reef.png`。按安装的打包技能审计并补齐清单。鱼群使用离屏画布缓存，不调用排行榜或其他需申请权限的接口。
 
-[立项与验收](docs/experiment.md) · [宣传资料](marketing/README.md) · [待验收](TODO.md)
+[立项与验收](docs/experiment.md) · [宣传资料](marketing/README.md) · [作品待办](TODO.md)
