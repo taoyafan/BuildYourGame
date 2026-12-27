@@ -8,7 +8,7 @@ function toast(message) {
   toastTimer=setTimeout(()=>$('#toast').hidden=true,3200)
 }
 function controls() {
-  $('header').hidden=$('#vote').hidden=!demo
+  $('header').hidden=!demo
   $('#hint').hidden=!demo && !!strokes.length
   $('#dock').hidden=done
   $('#undo').disabled=!history.length
@@ -159,7 +159,6 @@ $('#finish').onclick=()=>{
 }
 $('#process').onclick=()=>playback('process')
 $('#final').onclick=()=>playback('final')
-$('#again').onclick=()=>playback('process')
 $('#edit').onclick=()=>{
   done=false
   replayEnd=0
@@ -182,23 +181,48 @@ async function followStatus() {
     if(res && [0,1,2].includes(res.follow_status)) return res.follow_status
   } catch(_) { /* Continue if the client cannot verify the relationship. */ }
 }
+let unlocked=false
+async function showFollow() {
+  const mt=mini()
+  let buttons={}
+  try {
+    const info=await Promise.race([mt.getWindowInfo(),new Promise(resolve=>setTimeout(resolve,900))])
+    buttons=info.menuButtons || {}
+  } catch(_) {}
+  const visible=r=>r && r.width>0 && r.height>0
+  const capsule=visible(buttons.capsule) || !visible(buttons.me)
+  const r=capsule?buttons.capsule:buttons.me
+  const target=capsule?'「···」':'人物头像'
+  $('#arrow span').textContent='点这里'+target+'关注作者'
+  $('#step').textContent='① 点右上角'+target+' → 关注作者'
+  const arrow=$('#arrow')
+  arrow.removeAttribute('style')
+  $('#arrow b').removeAttribute('style')
+  if(visible(r)) {
+    const x=r.left+r.width*(capsule ? .25 : .5)
+    arrow.style.left=Math.max(0,Math.min(innerWidth-168,x-84))+'px'
+    arrow.style.top=(r.bottom||r.top+r.height)+8+'px'
+    $('#arrow b').style.position='relative'
+    $('#arrow b').style.left=(x-parseFloat(arrow.style.left)-84)+'px'
+  }
+  try {await preserve()} catch(_) {toast('画稿保存失败，请先保存作品再退出')}
+  $('#follow').hidden=false
+}
+$('#back').onclick=()=>{$('#follow').hidden=true}
 $('#new').onclick=()=>{
-  if(completed!==1) return newWork()
+  if(unlocked || completed<1) return newWork()
   busy(async()=>{
     const status=await followStatus()
-    const prompt=status===0?'关注作者后就能画第二幅。':status?'谢谢你的关注！':'喜欢这片海，欢迎关注作者。'
-    openPanel('下一幅，想画什么？',prompt+'也可以给笔记点个赞、收藏起来，方便下次再画。',status===0?'已关注，开始新画':'开始新画',()=>{
-      if(status!==0) return newWork()
-      busy(async()=>{
-        if(await followStatus()===0) return toast('还没检测到关注，关注后请再试一次')
-        newWork()
-      })
-    })
+    if(status===0) return showFollow()
+    if(status) unlocked=true
+    newWork()
   })
 }
 document.onkeydown=e=>{
   if(e.key==='Escape') {
-    if(panel) closePanel()
+    if(!$('#poll').hidden) closePoll()
+    else if(!$('#follow').hidden) $('#back').click()
+    else if(panel) closePanel()
     else if(!replayEnd) wake()
   }
 }
@@ -241,7 +265,6 @@ function feedback(title,choices) {
   $('#words').placeholder='也可以自己写…'
   for(const text of choices) option(text,()=>{$('#words').value=text})
 }
-$('#vote').onclick=()=>feedback('下一期想要萤火虫还是星空？',['萤火虫森林','星空写字'])
 $('#wish').onclick=()=>feedback('我要许愿',['我想要新的鱼种','我想换个海底背景','我想要不同的画笔'])
 $('#issue').onclick=()=>feedback('我要吐槽',['画起来有点卡','操作不太方便','鱼群游动不自然','我遇到了问题：'])
 

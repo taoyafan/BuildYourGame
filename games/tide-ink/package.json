@@ -1,7 +1,7 @@
 {
   "name": "tide-ink",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "scripts": { "build": "node build.mjs" },
   "devDependencies": { "esbuild": "0.28.2", "mp4-muxer": "5.2.2" }
 }

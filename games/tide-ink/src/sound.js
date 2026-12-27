@@ -1,7 +1,7 @@
 // Audio starts only inside a user gesture. A missing audio backend never blocks drawing.
 const tideAudio = (() => {
   let ac, brush, music, filter, stream, moving, lastBubble = -1
-  let wet = true, score = false
+  let wet = true, score = true
   const button = id => document.getElementById(id)
   function gain(value) {
     const g = ac.createGain()
@@ -16,7 +16,7 @@ const tideAudio = (() => {
         if (!Engine) return
         ac = new Engine()
         brush = gain(0)
-        music = gain(0)
+        music = gain(score ? .23 : 0)
         filter = ac.createBiquadFilter()
         filter.frequency.value = 1600
         filter.Q.value = -.8
@@ -61,6 +61,8 @@ const tideAudio = (() => {
       o.stop(t+.15)
     }
   }
+  document.addEventListener('pointerdown',start,true)
+  document.addEventListener('click',start,true)
   button('water').onclick=()=>{
     start()
     wet=!wet

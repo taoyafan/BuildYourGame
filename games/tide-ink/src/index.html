@@ -35,7 +35,6 @@ nav,header,#hint,#audio{transition:opacity .55s}
 .view canvas{cursor:none}
 @media(max-height:490px){header,#hint{display:none}nav{bottom:2%}}
 #hint{bottom:23%}
-#vote{position:absolute;left:50%;transform:translateX(-50%);bottom:17.5%;width:auto;max-width:96%;white-space:nowrap;font-size:13px;color:#b6f7ff;padding:8px;text-decoration:underline;text-underline-offset:4px}
 #dock,#result{position:absolute;bottom:8px;bottom:max(8px,env(safe-area-inset-bottom));width:100%;text-align:center;transition:opacity .4s}
 nav{position:relative;bottom:auto;display:inline-flex;left:auto;transform:none;padding:5px;width:94%;max-width:440px;justify-content:space-around}
 nav button{width:14%;padding:6px 1px}
@@ -44,7 +43,7 @@ button[aria-pressed=true]:not(#music):not(#water){color:#fff0be;background:#5695
 #finish:disabled{opacity:.7}
 .links{display:flex;justify-content:center;align-items:center}
 .links button{font-size:12px;text-decoration:underline;text-underline-offset:4px;width:auto;max-width:none;padding:9px 12px;text-shadow:0 1px 4px #00192c}
-.view #dock,.view #result,.view #vote,.view #guide{opacity:0!important;pointer-events:none}
+.view #dock,.view #result,.view #guide{opacity:0!important;pointer-events:none}
 #result{background:linear-gradient(transparent,#001635e6);padding:24px 8px 4px}
 .row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
 .row button,#panel button{display:block;width:auto;max-width:100%;padding:10px 14px;margin:4px;font-size:13px;border:1px solid #b6efff50}
@@ -62,7 +61,33 @@ input[type=range]{width:50%;vertical-align:middle}
 .busy>*:not(#progress){pointer-events:none}
 #guide{position:absolute;left:9%;top:18%;width:82%;height:60%;object-fit:contain;pointer-events:none}
 #cursor{position:absolute;border:1px solid white;box-shadow:0 0 7px #093560;pointer-events:none;width:7.5%;height:3.75%;border-radius:50%;transform:translate(-50%,-50%)}
-@media(max-height:650px){#vote{bottom:20%}#hint{display:none}#audio{top:10%}}
+@media(max-height:650px){#hint{display:none}#audio{top:10%}}
+#share{display:block;margin:6px auto 4px;width:80%;max-width:320px;padding:12px;font-size:16px;letter-spacing:1px;box-shadow:0 3px 20px #ffb54922}
+#result .secondary button{border:none;background:transparent;color:#daf8ff;font-size:14px;padding:6px 12px}
+#result .links button{color:#b1cadf}
+.overlay{position:absolute;inset:0;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#00102d73;z-index:5}
+.overlay section{position:relative;width:88%;max-width:364px;background:linear-gradient(160deg,#0b4466f7,#031735fa);border-radius:26px;padding:26px 20px 22px;box-shadow:0 20px 48px #00102d66}
+.overlay button{max-width:none;width:auto;font-size:14px}
+#dismiss{position:absolute;right:6px;top:5px;width:40px;height:40px;font-size:17px;color:#ccecff}
+#poll small{margin:0 0 12px;font:12px sans-serif;letter-spacing:3px;color:#95dffe}
+.overlay h2{font-size:21px;font-weight:600;margin:0 0 18px}
+.choices,#custom{display:flex;gap:10px}
+.choices button{flex:1;height:92px;border-radius:17px;border:1px solid #ffffff44;font-size:15px;font-weight:bold;position:relative;overflow:hidden;text-shadow:0 1px 4px #001029}
+#fireflies{color:#fff4bb;background:radial-gradient(circle at 24% 22%,#ffe99e 1px,#ffe86838 3px,transparent 14px),radial-gradient(circle at 78% 82%,#ffefac 1px,transparent 5px),linear-gradient(140deg,#19736c,#063b40)}
+#stars{color:#e5edff;background:radial-gradient(circle at 72% 20%,white 1px,#cdb3ff44 3px,transparent 16px),radial-gradient(circle at 14% 74%,white 1px,transparent 3px),linear-gradient(140deg,#233b87,#594891)}
+.choices button:before{content:'';position:absolute;left:12%;top:14%;width:2px;height:2px;border-radius:50%;background:currentColor;box-shadow:14px 57px,42px 9px,77px 48px,48px 67px,85px 4px,99px 55px,8px 10px;opacity:.72}
+#custom{margin-top:15px}
+#answer{flex:1;min-width:0;background:#00182b80;color:white;border:1px solid #9ddcff40;border-radius:22px;font:inherit;padding:11px 13px;user-select:text;-webkit-user-select:text}
+#answer::placeholder{color:#a7c6d8}
+#custom button{padding:0 12px;color:#ffe7af;border:1px solid #ffe7af55}
+#pollHint{margin-bottom:0}
+#arrow{position:fixed;top:60px;right:4%;width:168px;display:grid;text-align:center;color:#ffe398;font-weight:bold;text-shadow:0 2px 4px #031430;pointer-events:none}
+#arrow b{font-size:32px;animation:point 1s ease-in-out infinite alternate}
+@keyframes point{to{transform:translateY(-7px)}}
+.steps{background:#00193399;color:#ffdfa0;border-radius:16px;padding:14px;line-height:1.7;text-align:left}
+.steps div+div{margin-top:8px}
+#back{margin:14px auto 0;color:#cbefff;text-decoration:underline;text-underline-offset:4px}
+@media(max-height:650px){#follow{align-items:flex-end;padding-bottom:4%}#follow section{max-height:68%}#result .row button{padding:6px 10px}#share{padding:9px}}
 </style>
 <main>
 <img hidden id="reef" src="{{reef}}" alt="">
@@ -72,9 +97,8 @@ input[type=range]{width:50%;vertical-align:middle}
 <div id="hint">轻划海面，让鱼群追随你的笔迹</div>
 <div id="audio">
 <button id="water" aria-label="水声" title="水声" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 9q2-3 5 0t5 0 5 0 5 0M2 15q2-3 5 0t5 0 5 0 5 0"/></svg></button>
-<button id="music" aria-label="背景音乐" title="背景音乐" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 17V5l12-2v12M8 9l12-2"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></button>
+<button id="music" aria-label="背景音乐" title="背景音乐" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M8 17V5l12-2v12M8 9l12-2"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></button>
 </div>
-<button id="vote">下一期想要萤火虫还是星空？</button>
 <div id="dock">
 <nav>
 <button id="pen" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"/></svg>画笔</button>
@@ -88,10 +112,28 @@ input[type=range]{width:50%;vertical-align:middle}
 <div class="links"><button id="wish">我要许愿</button><button id="issue">我要吐槽</button></div>
 </div>
 <div id="result" hidden>
-<div class="row"><button id="process">绘制过程</button><button id="final">最终效果</button><button id="again">再看一次</button></div>
-<div class="row"><button id="share" class="primary">分享笔记</button><button id="save">保存视频</button><button id="post">晒到评论区</button></div>
-<div class="links"><button id="edit">继续修改</button><button id="new">再画一幅</button></div>
+<div class="row"><button id="process">绘制过程</button><button id="final">最终效果</button></div>
+<button id="share" class="primary">发布视频笔记</button>
+<div class="row secondary"><button id="photoNote">发布图文笔记</button><button id="post">晒到评论区</button></div>
+<div class="links"><button id="edit">继续修改</button><button id="save">保存视频</button><button id="new">再画一幅</button></div>
 </div>
+<div id="poll" class="overlay" hidden>
+<section role="dialog" aria-modal="true" aria-labelledby="question">
+<button id="dismiss" aria-label="关闭" hidden>✕</button>
+<small>下一期 · 你来选</small>
+<h2 id="question">你想在哪里写字？</h2>
+<div class="choices"><button id="fireflies">萤火虫森林</button><button id="stars">璀璨星空</button></div>
+<form id="custom"><input id="answer" maxlength="60" placeholder="我有别的想法…" aria-label="自定义回答" autocomplete="off"><button disabled>去评论</button></form>
+<p id="pollHint" hidden role="status"></p>
+</section></div>
+<div id="follow" class="overlay" hidden>
+<div id="arrow"><b>↑</b><span></span></div>
+<section role="dialog" aria-modal="true" aria-labelledby="followTitle">
+<h2 id="followTitle">还想再画一幅？</h2>
+<p>这片海是我一个人做的。关注后就能一直画，也能看到下一期的写字小工具。喜欢的话，记得给笔记点赞、收藏呀。</p>
+<div class="steps"><div id="step"></div><div>② 关注后点右上角的小圆点「·」退出，再重新打开小工具。</div></div>
+<button id="back">返回作品</button>
+</section></div>
 <div id="panel" hidden><section role="dialog" aria-modal="true" aria-labelledby="subject">
 <h2 id="subject"></h2><div id="options" class="row"></div>
 <textarea id="words" rows="3" maxlength="200" hidden></textarea>

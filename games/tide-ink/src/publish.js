@@ -30,6 +30,7 @@ async function restore() {
     if(!Array.isArray(state.lines) || state.lines.length>cap) return
     const lines=state.lines.filter(line=>line.length).map(makeStroke)
     if(cold!==state.cold) $('#tone').click()
+    closePoll()
     demo=false
     strokes=lines
     done=state.done && lines.length>0
@@ -80,10 +81,16 @@ function download(url,name) {
   a.click()
   a.remove()
 }
-function postComment(content,image) {
+function postComment(content,image,intro=false) {
   return busy(async()=>{
     const mt=mini()
     if(!mt) {
+      if(intro) {
+        $('#pollHint').hidden=false
+        $('#pollHint').textContent='浏览器预览 · 评论草稿「'+content+'」'
+        $('#dismiss').hidden=false
+        return
+      }
       if(image) download(canvas.toDataURL('image/png'),'鱼群来信.png')
       return toast('请在小红书内打开评论区')
     }
@@ -93,6 +100,7 @@ function postComment(content,image) {
     await preserve()
     const res=await mt.interactionOpenApi({payload,saveToAlbum:false})
     if(!res || res.routed===false) throw Error('评论区未打开，画作已保留')
+    if(intro) closePoll()
   })
 }
 function mux(w,h,fps) {
@@ -191,12 +199,59 @@ function outputVideo(share,text) {
     }
   })
 }
-$('#share').onclick=()=>openPanel('分享笔记',selection==='process'?'将分享绘制过程视频':'将分享最终动态效果',
+$('#share').onclick=()=>openPanel('发布视频笔记',selection==='process'?'将分享绘制过程视频':'将分享最终动态效果',
   mini()?'去发笔记':'导出视频',text=>outputVideo(true,text),'猜猜我画的是什么？')
+$('#photoNote').onclick=()=>openPanel('发布图文笔记','将附上最终作品图片，文案可以修改。',mini()?'去发笔记':'保存图片',
+  text=>busy(async()=>{
+    const mt=mini()
+    if(!mt) return download(canvas.toDataURL('image/png'),'鱼群来信.png')
+    if(!mt.postNote) throw Error('请升级小红书后再试')
+    const url=await temp(canvas.toDataURL('image/jpeg',.94))
+    await preserve()
+    await mt.postNote({title:'鱼群来信',content:text,pageType:'photo_publish',mediaInfo:{image_resources:[{url}]}})
+  }),'用一群鱼，画了一幅画。')
 $('#save').onclick=()=>outputVideo(false)
 $('#post').onclick=()=>openPanel('晒到评论区','将附上最终作品图片，草稿可编辑。',mini()?'去评论区':'保存图片',
   text=>postComment(text,true),'这是我的鱼群来信')
 strokes.push(heart())
 populate('intro')
-restore()
+const pollKey='tide-ink:poll:fireflies-stars'
+let pollTimer
+function closePoll() {
+  clearTimeout(pollTimer)
+  $('#answer').blur()
+  $('#poll').hidden=true
+}
+$('#dismiss').onclick=closePoll
+$('#poll').onclick=e=>{if(e.target===$('#poll')) closePoll()}
+$('#fireflies').onclick=()=>postComment('我想在萤火虫森林写字',false,true)
+$('#stars').onclick=()=>postComment('我想在星空下写字',false,true)
+$('#answer').oninput=()=>{$('#custom button').disabled=!$('#answer').value.trim()}
+$('#custom').onsubmit=e=>{
+  e.preventDefault()
+  const text=$('#answer').value.trim()
+  if(text) postComment(text,false,true)
+}
+async function launch() {
+  const mt=mini()
+  followStatus().then(status=>{if(status) unlocked=true})
+  let seen=false
+  try {
+    if(mt && mt.getStorage) {
+      const [poll]=await Promise.race([
+        Promise.all([mt.getStorage({key:pollKey}).catch(()=>null),restore()]),
+        new Promise(resolve=>setTimeout(()=>resolve([]),1500))
+      ])
+      seen=!!(poll && poll.data)
+    } else if(!mt) seen=localStorage.getItem(pollKey)==='1'
+  } catch(_) {}
+  if(!demo || panel || seen) return
+  $('#poll').hidden=false
+  pollTimer=setTimeout(()=>$('#dismiss').hidden=false,5000)
+  try {
+    if(mt && mt.setStorage) await mt.setStorage({key:pollKey,data:'1'})
+    else if(!mt) localStorage.setItem(pollKey,'1')
+  } catch(_) {}
+}
+launch()
 requestAnimationFrame(frame)
