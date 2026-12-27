@@ -36,7 +36,7 @@ nav,#hint,#audio{transition:opacity .55s}
 #music{margin-top:4px}
 .view canvas{cursor:none}
 @media(max-height:490px){#hint{display:none}}
-#dock,#result{position:absolute;bottom:8px;bottom:max(8px,env(safe-area-inset-bottom));width:100%;text-align:center;transition:opacity .4s}
+#dock,#result{position:absolute;bottom:0;padding-bottom:8px;padding-bottom:max(8px,env(safe-area-inset-bottom,0px));width:100%;text-align:center;transition:opacity .4s}
 nav{position:relative;display:inline-flex;padding:5px;width:94%;max-width:440px;justify-content:space-around}
 nav button{width:16%;padding:6px 1px}
 button[aria-pressed=true]:not(#music):not(#water){color:#fff0be;background:#5695b45e}
@@ -45,7 +45,7 @@ button[aria-pressed=true]:not(#music):not(#water){color:#fff0be;background:#5695
 .links{display:flex;justify-content:center;align-items:center}
 .links button{font-size:12px;text-decoration:underline;text-underline-offset:4px;width:auto;max-width:none;padding:9px 12px;text-shadow:0 1px 4px #00192c}
 .view #dock,.view #result,.view #guide{opacity:0!important;pointer-events:none}
-#result{background:linear-gradient(transparent,#001635ad 30%,#001635e6);padding:24px 8px 4px}
+#result{background:linear-gradient(transparent,#001635ad 30%,#001635e6);padding:24px 8px 12px;padding-bottom:calc(4px + max(8px,env(safe-area-inset-bottom,0px)))}
 .row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
 .row button,#panel button{display:block;width:auto;max-width:100%;padding:10px 14px;margin:4px;font-size:13px;border:1px solid #b6efff50}
 .row button:not(.primary){background:#06294cd9}
