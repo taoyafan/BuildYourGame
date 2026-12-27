@@ -1,12 +1,21 @@
-# 游戏工作室
+# 互动内容工作室
 
-用小成本 Demo 验证玩法，再决定是否追加制作和商业验证预算。
+主攻小红书小工具。以积累粉丝为核心目标，重视关注率，通过官方笔记互动和用户创作传播扩大触达。
+
+| 工作 | 入口 |
+| --- | --- |
+| 方向与投入 | [工作室战略](workflow/strategy.md) · [工作室待办](TODO.md) |
+| 收集选题 | [Dot 手册与日报目录](research/README.md) |
+| 发布后复盘 | [Dot 作品复盘工作流](workflow/复盘.md) |
+| 立项与制作 | [实验流程](workflow/README.md) · [宣发与关注](workflow/宣发运营.md) · [玩家成片](workflow/ugc.md) |
+| 工程支持 | [共享素材](shared/assets/README.md) · [本机环境](hosts/) |
+
+## 作品索引
 
 | 游戏 | 当前阶段 | 入口 | 宣传素材 |
 | --- | --- | --- | --- |
 | 造游工坊 | 维护 | [Cocos 项目与发布说明](games/studio-sim/README.md) | [素材索引](games/studio-sim/marketing/README.md) |
-| 微光守望 | 开发与联调 | [Three.js 原型与三端构建](games/ember-watch/README.md) | [素材索引](games/ember-watch/marketing/README.md) |
+| 微光守望 | 存量维护 | [Three.js 原型与三端构建](games/ember-watch/README.md) | [素材索引](games/ember-watch/marketing/README.md) |
 | 一笔复刻 | 实验验证 | [试玩与构建说明](games/one-stroke/README.md) | [素材索引](games/one-stroke/marketing/README.md) |
 | 踏云天梯 | 立项开发 | [3D 仙侠攀登与小红书实验](games/cloud-stair/README.md) | [素材索引](games/cloud-stair/marketing/README.md) |
-
-[工作室待办](TODO.md) · [开发与验证流程](workflow/README.md) · [共享素材](shared/assets/README.md) · [本机环境](hosts/)
+| 飞着下班系列 | 传播验证 | [系列入口](games/wing-flight/README.md) | [双手版](games/wing-flight/classic/marketing/README.md) · [单手版](games/wing-flight/lite/marketing/README.md) |
