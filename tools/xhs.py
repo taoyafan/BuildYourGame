@@ -16,7 +16,7 @@ SKILLS = Path(os.environ.get('XHS_SKILLS', Path.home()/'.workbuddy/skills'))
 SOURCE = 'thirdAgent'
 # Explicit expectations catch a missing adapter as well as a missing permission.
 PROJECTS = {
-    'tide-ink': ('鱼群来信', set()),
+    'tide-ink': ('鱼群来信', {'photos'}),
     'wing-flight/classic': ('我要飞着下班', {'apiCloudStore'}),
     'wing-flight/lite': ('老板，我先飞了（单手版）', {'apiCloudStore'}),
 }
@@ -57,7 +57,7 @@ def build(project):
     require(re.fullmatch(r'(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}', version), '版本号错误')
     if project == 'tide-ink':
         subprocess.run(['node', 'build.mjs'], cwd=game, check=True)
-        folder = game/'dist'
+        folder = game/'dist/pkg'
         files = ['index.html', 'ocean.js', 'reef.png']
     else:
         subprocess.run(['node', 'shared/tools/build.mjs', '--edition='+game.name,

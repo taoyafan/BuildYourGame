@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0,#094c74,#01122b 65%);color:#fff;display:grid;align-items:center;justify-items:center;font:14px "PingFang SC","Microsoft YaHei",sans-serif}
-main{height:100vh;height:100dvh;width:100vw;width:min(100vw,65vh);width:min(100vw,65dvh);position:relative;isolation:isolate;overflow:hidden;background:#00194d url(../assets/reef.png) center/100% 100% no-repeat;box-shadow:0 0 110px #00132aa6}
+main{height:100vh;height:100dvh;width:100vw;width:min(100vw,65vh);width:min(100vw,65dvh);position:relative;isolation:isolate;overflow:hidden;background:#00194d;box-shadow:0 0 110px #00132aa6}
 @media(orientation:portrait){main{width:100vw}}
 canvas{display:block;position:absolute;top:0;left:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
 header,#hint{pointer-events:none;position:absolute;text-align:center;width:100%;text-shadow:0 2px 14px #004776}
@@ -23,7 +23,7 @@ svg{stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:r
 #tone{color:#ffd685}
 #tone.cold{color:#8cffff}
 #tone svg{fill:currentColor;stroke:none;filter:drop-shadow(0 0 5px currentColor)}
-[hidden]{display:none}
+[hidden]{display:none!important}
 nav,header,#hint,#audio{transition:opacity .55s}
 .view nav,.view header,.view #hint,.view #audio{opacity:0;pointer-events:none}
 #audio{position:absolute;top:16%;left:4%;display:flex;flex-direction:column;gap:6px}
@@ -34,22 +34,74 @@ nav,header,#hint,#audio{transition:opacity .55s}
 #music{margin-top:4px}
 .view canvas{cursor:none}
 @media(max-height:490px){header,#hint{display:none}nav{bottom:2%}}
+#hint{bottom:23%}
+#vote{position:absolute;left:50%;transform:translateX(-50%);bottom:17.5%;width:auto;max-width:96%;white-space:nowrap;font-size:13px;color:#b6f7ff;padding:8px;text-decoration:underline;text-underline-offset:4px}
+#dock,#result{position:absolute;bottom:8px;bottom:max(8px,env(safe-area-inset-bottom));width:100%;text-align:center;transition:opacity .4s}
+nav{position:relative;bottom:auto;display:inline-flex;left:auto;transform:none;padding:5px;width:94%;max-width:440px;justify-content:space-around}
+nav button{width:14%;padding:6px 1px}
+button[aria-pressed=true]:not(#music):not(#water){color:#fff0be;background:#5695b45e}
+#finish,.primary{background:#ffdfa0;color:#082945;font-weight:bold}
+#finish:disabled{opacity:.7}
+.links{display:flex;justify-content:center;align-items:center}
+.links button{font-size:12px;text-decoration:underline;text-underline-offset:4px;width:auto;max-width:none;padding:9px 12px;text-shadow:0 1px 4px #00192c}
+.view #dock,.view #result,.view #vote,.view #guide{opacity:0!important;pointer-events:none}
+#result{background:linear-gradient(transparent,#001635e6);padding:24px 8px 4px}
+.row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
+.row button,#panel button{display:block;width:auto;max-width:100%;padding:10px 14px;margin:4px;font-size:13px;border:1px solid #b6efff50}
+.row button:not(.primary){background:#06294cd9}
+#result .row button[aria-pressed=true]{background:#176484}
+#panel{position:absolute;inset:0;left:0;top:0;height:100%;width:100%;display:flex;align-items:flex-end;background:#00112866;z-index:5}
+section{width:100%;padding:20px 14px 26px;padding-bottom:max(26px,env(safe-area-inset-bottom));background:#022341f5;border-radius:26px 26px 0 0;border:1px solid #7cdff846;max-height:88%;overflow:auto;text-align:center}
+h2{font-size:18px;font-weight:500;margin:4px 0 14px}
+p{font-size:13px;line-height:1.65;color:#c4ebff;margin:12px 8px}
+textarea{font:inherit;color:white;width:94%;border:1px solid #9ceeef59;background:#001b39;border-radius:14px;resize:none;user-select:text;-webkit-user-select:text;padding:12px;outline-color:#ffd084}
+input[type=range]{width:50%;vertical-align:middle}
+#panel #close{margin:10px auto 0;border:none;color:#abe9ef}
+#toast,#progress{pointer-events:none;position:absolute;left:50%;transform:translateX(-50%);top:23%;border-radius:16px;padding:12px 18px;background:#00203fe8;white-space:pre-line;text-align:center;width:max-content;max-width:85%;z-index:6}
+#progress{top:75%;pointer-events:auto}
+.busy>*:not(#progress){pointer-events:none}
+#guide{position:absolute;left:9%;top:18%;width:82%;height:60%;object-fit:contain;pointer-events:none}
+#cursor{position:absolute;border:1px solid white;box-shadow:0 0 7px #093560;pointer-events:none;width:7.5%;height:3.75%;border-radius:50%;transform:translate(-50%,-50%)}
+@media(max-height:650px){#vote{bottom:20%}#hint{display:none}#audio{top:10%}}
 </style>
 <main>
+<img hidden id="reef" src="{{reef}}" alt="">
 <canvas aria-label="在海里写字或画画"></canvas>
+<img hidden id="guide" alt="临摹底稿"><div id="cursor" hidden></div>
 <header><h1>鱼群来信</h1><small>LETTERS FROM THE SEA</small></header>
 <div id="hint">轻划海面，让鱼群追随你的笔迹</div>
 <div id="audio">
 <button id="water" aria-label="水声" title="水声" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 9q2-3 5 0t5 0 5 0 5 0M2 15q2-3 5 0t5 0 5 0 5 0"/></svg></button>
 <button id="music" aria-label="背景音乐" title="背景音乐" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 17V5l12-2v12M8 9l12-2"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></button>
 </div>
+<button id="vote">下一期想要萤火虫还是星空？</button>
+<div id="dock">
 <nav>
+<button id="pen" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"/></svg>画笔</button>
 <button id="tone" aria-label="切换鱼群颜色"><svg viewBox="0 0 24 24"><path d="M1 12Q8 1 18 11L23 7Q21 12 23 17L18 13Q8 23 1 12M5 11a1 1 0 1 0 2 0 1 1 0 1 0-2 0" fill-rule="evenodd"/></svg><span>暖金</span></button>
 <button id="undo"><svg viewBox="0 0 24 24"><path d="M4 10h11a5 5 0 0 1 0 10H9M9 5l-5 5 5 5"/></svg>撤销</button>
 <button id="clear"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>清空</button>
-<button id="again"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/><path d="M11 9l4 3-4 3z"/></svg>重聚</button>
-<button id="preview"><svg viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>预览</button>
+<button id="erase" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 20l-6-6L15 2l7 7-11 11H9zm-1-11 7 7m-6 4h12"/></svg>橡皮</button>
+<button id="idea"><svg viewBox="0 0 24 24"><path d="M10 3Q10 12 2 12Q10 12 10 21Q11 12 19 12Q11 12 10 3M19 2v6m-3-3h6"/></svg>灵感</button>
+<button id="finish"><svg viewBox="0 0 24 24"><path d="M4 13l5 5L21 6"/></svg>完成</button>
 </nav>
+<div class="links"><button id="wish">我要许愿</button><button id="issue">我要吐槽</button></div>
+</div>
+<div id="result" hidden>
+<div class="row"><button id="process">绘制过程</button><button id="final">最终效果</button><button id="again">再看一次</button></div>
+<div class="row"><button id="share" class="primary">分享笔记</button><button id="save">保存视频</button><button id="post">晒到评论区</button></div>
+<div class="links"><button id="edit">继续修改</button><button id="new">再画一幅</button></div>
+</div>
+<div id="panel" hidden><section role="dialog" aria-modal="true" aria-labelledby="subject">
+<h2 id="subject"></h2><div id="options" class="row"></div>
+<textarea id="words" rows="3" maxlength="200" hidden></textarea>
+<div id="opacity" hidden>底稿透明度 <input id="opacityInput" aria-label="底稿透明度" type="range" min="0" max="100" value="40"></div>
+<p id="desc"></p>
+<div class="row"><button id="accept" class="primary"></button></div>
+<button id="close">返回</button></section></div>
+<input hidden id="file" type="file" accept="image/*">
+<div id="toast" hidden role="status"></div>
+<div id="progress" hidden></div>
 </main>
 <script src="ocean.js"></script>
 </html>

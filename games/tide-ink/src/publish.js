@@ -1,0 +1,202 @@
+import { Muxer, ArrayBufferTarget } from 'mp4-muxer'
+import { encodeCompact } from './src/compact-avc.js'
+
+const mini=()=>window.xhs && window.xhs.miniTool
+const draftKey='tide-ink:comment-return'
+let savedForReturn=false
+function discardReturnCopy() {
+  const mt=mini()
+  if(!savedForReturn || !mt || !mt.removeStorage) return
+  savedForReturn=false
+  Promise.resolve().then(()=>mt.removeStorage({key:draftKey})).catch(()=>{})
+}
+async function preserve() {
+  const mt=mini()
+  if(!mt || demo) return
+  if(!mt.setStorage) throw Error('当前环境不能保存画稿，已留在画布')
+  // Photo guides, free-form comments and canvas pixels never enter the snapshot.
+  const data=JSON.stringify({lines:strokes.map(s=>s.points),cold,done,counted,completed,selection})
+  const res=await mt.setStorage({key:draftKey,data})
+  if(!res || !/:ok$/.test(res.errMsg)) throw Error('保存画稿失败，已留在画布')
+  savedForReturn=true
+}
+async function restore() {
+  const mt=mini()
+  if(!mt || !mt.getStorage) return
+  try {
+    const res=await mt.getStorage({key:draftKey})
+    if(!res || !res.data || !demo) return
+    const state=JSON.parse(res.data)
+    if(!Array.isArray(state.lines) || state.lines.length>cap) return
+    const lines=state.lines.filter(line=>line.length).map(makeStroke)
+    if(cold!==state.cold) $('#tone').click()
+    demo=false
+    strokes=lines
+    done=state.done && lines.length>0
+    counted=state.counted
+    completed=state.completed
+    selection=state.selection
+    populate()
+    if(done) showResult()
+    if(mt.removeStorage) await mt.removeStorage({key:draftKey})
+  } catch(_) { /* No saved drawing on a first visit. */ }
+}
+async function busy(fn) {
+  if(writing) return
+  writing=true
+  stage.classList.add('busy')
+  $('#progress').hidden=false
+  $('#progress').textContent='正在准备…'
+  try {await fn()}
+  catch(e) {
+    const message=e.errMsg || e.message || ''
+    toast(/cancel|取消/i.test(message)?'已取消，画作已保留':message || '操作未完成，请稍后再试')
+  } finally {
+    writing=false
+    stage.classList.remove('busy')
+    $('#progress').hidden=true
+  }
+}
+function readBlob(blob) {
+  return new Promise((resolve,reject)=>{
+    const r=new FileReader()
+    r.onload=()=>resolve(r.result)
+    r.onerror=()=>reject(Error('媒体读取失败'))
+    r.readAsDataURL(blob)
+  })
+}
+async function temp(data) {
+  const mt=mini()
+  if(!mt.writeTempFile) throw Error('当前版本无法写入媒体，请升级小红书')
+  const res=await mt.writeTempFile({data})
+  if(!res.filePath) throw Error('生成媒体文件失败')
+  return res.filePath
+}
+function download(url,name) {
+  const a=document.createElement('a')
+  a.download=name
+  a.href=url
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+function postComment(content,image) {
+  return busy(async()=>{
+    const mt=mini()
+    if(!mt) {
+      if(image) download(canvas.toDataURL('image/png'),'鱼群来信.png')
+      return toast('请在小红书内打开评论区')
+    }
+    if(!mt.interactionOpenApi) throw Error('当前版本不支持评论，请升级小红书')
+    const payload={action:'post_comment',content,miniToolSnapshotInfo:JSON.stringify({draft:draftKey})}
+    if(image) payload.media_bean=[{media_type:'image',cover_image_url:await temp(canvas.toDataURL('image/jpeg',.94))}]
+    await preserve()
+    const res=await mt.interactionOpenApi({payload,saveToAlbum:false})
+    if(!res || res.routed===false) throw Error('评论区未打开，画作已保留')
+  })
+}
+function mux(w,h,fps) {
+  return new Muxer({target:new ArrayBufferTarget(),video:{codec:'avc',width:w,height:h,frameRate:fps},
+    fastStart:'in-memory',firstTimestampBehavior:'offset'})
+}
+const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
+async function nativeMovie(draw,seconds) {
+  const width=640,height=1280,fps=24
+  const tile=document.createElement('canvas')
+  tile.width=width
+  tile.height=height
+  const c=tile.getContext('2d',{alpha:false})
+  const m=mux(width,height,fps)
+  let error=null
+  const encoder=new VideoEncoder({
+    output:(chunk,meta)=>{try {m.addVideoChunk(chunk,meta)} catch(e) {error=e}},
+    error:e=>{error=e}
+  })
+  try {
+    encoder.configure({codec:'avc1.42001f',width,height,framerate:fps,bitrate:2800000,
+      avc:{format:'avc'},latencyMode:'realtime'})
+    const count=Math.ceil(seconds*fps)
+    for(let i=0;i<count;i++) {
+      if(error) throw error
+      draw(c,i/count)
+      const frame=new VideoFrame(tile,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)})
+      try { encoder.encode(frame,{keyFrame:i%(fps*2)===0}) } finally { frame.close() }
+      if(encoder.encodeQueueSize>5) await encoder.flush()
+      if(i%4===0) await pause()
+    }
+    await encoder.flush()
+    if(error) throw error
+    m.finalize()
+    return new Blob([m.target.buffer],{type:'video/mp4'})
+  } finally { if(encoder.state!=='closed') encoder.close() }
+}
+async function movie() {
+  exporting=true
+  const original=time
+  function prepare() {
+    time=original
+    populate(selection)
+    const seconds=selection==='process'?Math.max(5,replayEnd-original+1.1):5
+    let previous=time
+    function draw(c,fraction) {
+      time=original+fraction*seconds
+      render(time-previous)
+      previous=time
+      c.drawImage(canvas,0,0,c.canvas.width,c.canvas.height)
+      $('#progress').textContent='生成视频 '+Math.round(fraction*100)+'%'
+    }
+    return {draw,seconds}
+  }
+  try {
+    if(typeof VideoEncoder==='function' && typeof VideoFrame==='function') {
+      try {
+        const {draw,seconds}=prepare()
+        return await nativeMovie(draw,seconds)
+      } catch(_) { /* Device AVC unavailable. Render again with the CPU encoder. */ }
+    }
+    const {draw,seconds}=prepare()
+    const fps=Math.min(12,Math.floor(72/seconds)), count=Math.ceil(fps*seconds)
+    return await encodeCompact({fps,count,draw:(c,i)=>draw(c,i/count)},(w,h)=>mux(w,h,fps))
+  } finally {
+    time=performance.now()/1000
+    exporting=false
+    populate()
+    render(0)
+    showResult()
+  }
+}
+function outputVideo(share,text) {
+  return busy(async()=>{
+    const mt=mini()
+    const cover=canvas.toDataURL('image/jpeg',.92)
+    if(mt && !(share?mt.postNote:mt.saveMediaToPhotosAlbum)) throw Error('请升级小红书后再试')
+    const video=await movie()
+    if(!mt) {
+      download(await readBlob(video),'鱼群来信-'+(selection==='process'?'绘制过程':'最终效果')+'.mp4')
+      if(share) toast('浏览器已导出视频，请在小红书内发笔记')
+      return
+    }
+    $('#progress').textContent=share?'正在打开笔记…':'正在保存…'
+    const filePath=await temp(await readBlob(video))
+    if(share) {
+      const coverPath=await temp(cover)
+      await preserve()
+      await mt.postNote({title:'鱼群来信',content:text,pageType:'video_publish',
+        mediaInfo:{video_resources:{video_url:filePath,cover_url:coverPath}}})
+    } else {
+      const res=await mt.saveMediaToPhotosAlbum({items:[{type:'video',filePath}]})
+      const item=res && res.results && res.results[0]
+      if(!item || item.errCode!==0) throw Error('保存未成功，请检查相册权限')
+      toast('视频已保存到相册')
+    }
+  })
+}
+$('#share').onclick=()=>openPanel('分享笔记',selection==='process'?'将分享绘制过程视频':'将分享最终动态效果',
+  mini()?'去发笔记':'导出视频',text=>outputVideo(true,text),'猜猜我画的是什么？')
+$('#save').onclick=()=>outputVideo(false)
+$('#post').onclick=()=>openPanel('晒到评论区','将附上最终作品图片，草稿可编辑。',mini()?'去评论区':'保存图片',
+  text=>postComment(text,true),'这是我的鱼群来信')
+strokes.push(heart())
+populate('intro')
+restore()
+requestAnimationFrame(frame)

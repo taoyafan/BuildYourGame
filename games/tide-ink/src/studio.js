@@ -1,0 +1,311 @@
+let done=false, counted=false, completed=0, eraser=false, panel=false, exporting=false
+let history=[], eraseFrom, dirty=false, selection='process', photo='', guideName='', writing=false
+let toastTimer, draftAction=null
+function toast(message) {
+  $('#toast').textContent=message
+  $('#toast').hidden=false
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>$('#toast').hidden=true,3200)
+}
+function controls() {
+  $('header').hidden=$('#vote').hidden=!demo
+  $('#hint').hidden=!demo && !!strokes.length
+  $('#dock').hidden=done
+  $('#undo').disabled=!history.length
+  $('#clear').disabled=!strokes.length
+  $('#finish').disabled=demo || !strokes.length || pointer!==null
+  $('#guide').hidden=done || !guideName
+  $('#pen').setAttribute('aria-pressed',String(!eraser))
+  $('#erase').setAttribute('aria-pressed',String(eraser))
+}
+function setTool(active) {
+  eraser=active
+  wake()
+  controls()
+}
+function remember(list=strokes) {
+  discardReturnCopy()
+  history.push(list.slice())
+  if(history.length>48) history.shift()
+}
+function position(e) {
+  const r=canvas.getBoundingClientRect()
+  return [W*(e.clientX-r.left)/r.width,H*(e.clientY-r.top)/r.height,0,performance.now()]
+}
+function eraseTo(point) {
+  const before=strokes
+  const after=cut(before,eraseFrom,point)
+  eraseFrom=point
+  $('#cursor').hidden=false
+  $('#cursor').style.left=point[0]/W*100+'%'
+  $('#cursor').style.top=point[1]/H*100+'%'
+  if(after.length>cap || (after.length===before.length && after.every((s,i)=>s===before[i]))) return
+  if(!dirty) remember()
+  dirty=true
+  strokes=after
+  populate()
+}
+function append(e) {
+  if(pointer!==e.pointerId) return
+  const b=position(e)
+  if(eraser) return eraseTo(b)
+  const s=last(strokes), a=last(s.points), dist=gap(a,b)
+  if(dist<1.5 || b[0]<0 || b[0]>W || b[1]<0 || b[1]>H) return
+  tideAudio.stroke(1000*dist/Math.max(5,e.timeStamp-lastMove))
+  lastMove=e.timeStamp
+  s.points.push(b)
+  s.distance+=dist
+  feed(a,b,s)
+  limitSchool()
+}
+stage.addEventListener('pointerdown',e=>{
+  if(e.target!==canvas && !stage.classList.contains('view')) wake()
+})
+let pendingPen=null
+canvas.onpointerdown=e=>{
+  if(pointer!==null || e.button!==0 || exporting || panel || writing) return
+  if(done) {
+    if(replayEnd) {populate();showResult()}
+    else stage.classList.toggle('view')
+    return
+  }
+  if(stage.classList.contains('view')) {
+    wake()
+    pendingPen=e
+    canvas.setPointerCapture(e.pointerId)
+    return
+  }
+  beginStroke(e)
+}
+function beginStroke(e) {
+  if(demo) {recycle();demo=false;strokes=[];routes.clear();spacing=3.6}
+  if(strokes.length>=cap && !eraser) return toast('画布已满，可以擦除或完成作品')
+  autoAt=Infinity
+  pointer=e.pointerId
+  canvas.setPointerCapture(pointer)
+  lastMove=e.timeStamp
+  const point=position(e)
+  if(eraser) {dirty=false;eraseFrom=point;eraseTo(point);controls();return}
+  tideAudio.start()
+  tideAudio.stroke(100)
+  remember()
+  const s={points:[point],distance:0,next:spacing,step:spacing}
+  strokes.push(s)
+  seed(s)
+  limitSchool()
+  controls()
+}
+canvas.onpointermove=e=>{
+  if(pendingPen && pendingPen.pointerId===e.pointerId) {
+    if(gap(position(e),position(pendingPen))<3) return
+    beginStroke(pendingPen)
+    pendingPen=null
+  }
+  append(e)
+}
+function finish(e) {
+  if(pendingPen && pendingPen.pointerId===e.pointerId) pendingPen=null
+  if(e.pointerId!==pointer) return
+  pointer=null
+  $('#cursor').hidden=true
+  routes=connect(strokes)
+  tideAudio.stop()
+  wake()
+  controls()
+}
+canvas.onpointerup=e=>{append(e);finish(e)}
+canvas.onlostpointercapture=canvas.onpointercancel=finish
+$('#pen').onclick=()=>setTool(false)
+$('#erase').onclick=()=>setTool(true)
+$('#tone').onclick=()=>{
+  cold=!cold
+  $('#tone').classList.toggle('cold',cold)
+  $('#tone span').textContent=cold?'夜光':'暖金'
+}
+$('#undo').onclick=()=>{
+  if(!history.length) return
+  discardReturnCopy()
+  strokes=history.pop()
+  populate()
+  wake()
+}
+function blank() {
+  demo=false
+  strokes=[]
+  setTool(false)
+  populate()
+}
+$('#clear').onclick=()=>{
+  if(!demo) remember()
+  blank()
+}
+function showResult() {
+  stage.classList.remove('view')
+  $('#result').hidden=false
+  for(const id of ['process','final']) $('#'+id).setAttribute('aria-pressed',String(selection===id))
+}
+function playback(mode) {
+  selection=mode
+  $('#result').hidden=true
+  stage.classList.add('view')
+  populate(mode)
+  if(mode==='final') showResult()
+}
+$('#finish').onclick=()=>{
+  if(!strokes.length || demo || done) return
+  if(!counted) {completed++;counted=true}
+  done=true
+  playback('process')
+}
+$('#process').onclick=()=>playback('process')
+$('#final').onclick=()=>playback('final')
+$('#again').onclick=()=>playback('process')
+$('#edit').onclick=()=>{
+  done=false
+  replayEnd=0
+  $('#result').hidden=true
+  setTool(false)
+}
+function newWork() {
+  discardReturnCopy()
+  done=counted=false
+  history=[]
+  clearGuide()
+  $('#result').hidden=true
+  blank()
+}
+async function followStatus() {
+  const mt=mini()
+  if(!mt || !mt.getFollowStatus) return
+  try {
+    const res=await Promise.race([mt.getFollowStatus({}),new Promise(resolve=>setTimeout(resolve,1500))])
+    if(res && [0,1,2].includes(res.follow_status)) return res.follow_status
+  } catch(_) { /* Continue if the client cannot verify the relationship. */ }
+}
+$('#new').onclick=()=>{
+  if(completed!==1) return newWork()
+  busy(async()=>{
+    const status=await followStatus()
+    const prompt=status===0?'关注作者后就能画第二幅。':status?'谢谢你的关注！':'喜欢这片海，欢迎关注作者。'
+    openPanel('下一幅，想画什么？',prompt+'也可以给笔记点个赞、收藏起来，方便下次再画。',status===0?'已关注，开始新画':'开始新画',()=>{
+      if(status!==0) return newWork()
+      busy(async()=>{
+        if(await followStatus()===0) return toast('还没检测到关注，关注后请再试一次')
+        newWork()
+      })
+    })
+  })
+}
+document.onkeydown=e=>{
+  if(e.key==='Escape') {
+    if(panel) closePanel()
+    else if(!replayEnd) wake()
+  }
+}
+for(const name of ['contextmenu','selectstart','gesturestart','touchstart','touchmove'])
+  canvas.addEventListener(name,e=>e.preventDefault(),{passive:false})
+
+function closePanel() {
+  $('#panel').hidden=true
+  panel=false
+  wake()
+}
+function openPanel(title,desc,label,action,words) {
+  panel=true
+  $('#panel').hidden=false
+  $('#subject').textContent=title
+  $('#desc').textContent=desc
+  $('#words').hidden=words===undefined
+  $('#words').value=words||''
+  $('#opacity').hidden=true
+  $('#options').textContent=''
+  $('#accept').textContent=label
+  draftAction=action
+}
+function option(text,fn) {
+  const btn=document.createElement('button')
+  btn.textContent=text
+  btn.onclick=fn
+  $('#options').appendChild(btn)
+}
+$('#accept').onclick=()=>{
+  const value=$('#words').value.trim()
+  if(!$('#words').hidden && !value) return toast('请先写点内容')
+  closePanel()
+  draftAction(value)
+}
+$('#close').onclick=closePanel
+$('#panel').onclick=e=>{if(e.target===$('#panel')) closePanel()}
+function feedback(title,choices) {
+  openPanel(title,'将前往公开评论区，草稿可以修改或取消。','去评论区',text=>postComment(text,false),'')
+  $('#words').placeholder='也可以自己写…'
+  for(const text of choices) option(text,()=>{$('#words').value=text})
+}
+$('#vote').onclick=()=>feedback('下一期想要萤火虫还是星空？',['萤火虫森林','星空写字'])
+$('#wish').onclick=()=>feedback('我要许愿',['我想要新的鱼种','我想换个海底背景','我想要不同的画笔'])
+$('#issue').onclick=()=>feedback('我要吐槽',['画起来有点卡','操作不太方便','鱼群游动不自然','我遇到了问题：'])
+
+const patterns={
+  '爱心':'M150 91C75 4-26 122 150 231C326 122 225 4 150 91Z',
+  '小鲸鱼':'M43 167Q48 80 136 111Q202 131 238 155Q234 114 264 89Q278 130 254 161Q281 162 291 190Q257 197 240 176Q155 249 60 186Q40 173 43 167 M115 176Q141 220 160 177 M58 168Q74 178 86 165 M87 143a4 4 0 1 1-8 0a4 4 0 1 1 8 0 M136 91Q141 44 105 60 M136 91Q170 40 183 69',
+  '星星':'M150 29L182 110L269 114L201 170L225 254L150 206L75 254L99 170L31 114L118 110Z',
+  '小猫':'M54 108L54 42L109 79Q150 65 191 79L246 42L246 108C302 287-2 287 54 108Z M91 146Q104 129 117 146 M183 146Q196 129 209 146 M125 174Q137 185 150 168Q163 185 175 174 M14 152L72 161 M16 188L73 181 M228 161L286 152 M227 181L284 188'
+}
+function clearGuide() {
+  guideName=''
+  $('#guide').hidden=true
+  $('#guide').removeAttribute('src')
+  $('#opacity').hidden=true
+}
+function guide(name) {
+  if(demo) blank()
+  guideName=name
+  if(patterns[name]) {
+    const tile=document.createElement('canvas')
+    tile.width=tile.height=600
+    const c=tile.getContext('2d')
+    c.scale(2,2)
+    c.strokeStyle='white'
+    c.lineWidth=2
+    c.setLineDash([4,4])
+    c.stroke(new Path2D(patterns[name]))
+    $('#guide').src=tile.toDataURL()
+  } else $('#guide').src=photo
+  $('#opacityInput').oninput()
+  $('#opacity').hidden=false
+  controls()
+}
+$('#opacityInput').oninput=()=>{$('#guide').style.opacity=1-Number($('#opacityInput').value)/100}
+$('#idea').onclick=()=>{
+  const prompts=['画一条鱼，让鱼群组成一条鱼','写一个字形容今天','画一个只有你们才懂的图案','写下你想见的人的名字']
+  openPanel('灵感与临摹',prompts[Math.floor(random()*prompts.length)]+'。底稿仅在画布上显示。','开始画',()=>setTool(false))
+  for(const name of Object.keys(patterns)) option(name,()=>guide(name))
+  option('导入照片',()=>$('#file').click())
+  if(photo) option('上次照片',()=>guide('照片'))
+  option('隐藏底稿',clearGuide)
+  $('#opacity').hidden=!guideName
+}
+$('#file').onchange=async e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(!file) return
+  if(!file.type.startsWith('image/')) return toast('请选择图片')
+  try {
+    const img=new Image()
+    await new Promise((ok,fail)=>{
+      img.onload=ok
+      img.onerror=fail
+      const reader=new FileReader()
+      reader.onload=()=>{img.src=reader.result}
+      reader.onerror=fail
+      reader.readAsDataURL(file)
+    })
+    const tile=document.createElement('canvas')
+    const scale=Math.min(1,1200/Math.max(img.width,img.height))
+    tile.width=Math.max(1,Math.round(img.width*scale))
+    tile.height=Math.max(1,Math.round(img.height*scale))
+    tile.getContext('2d').drawImage(img,0,0,tile.width,tile.height)
+    photo=tile.toDataURL('image/jpeg',.85)
+    guide('照片')
+  } catch(_) {toast('无法读取照片，请换一张图片')}
+}
