@@ -8,10 +8,10 @@ function toast(message) {
   toastTimer=setTimeout(()=>$('#toast').hidden=true,3200)
 }
 function controls() {
-  $('header').hidden=!demo
+  $('#tools').hidden=done
   $('#starter').hidden=done || !!guideName || (!demo && !!strokes.length)
   $('#idea').hidden=done
-  $('#idea').classList.toggle('solo',$('#starter').hidden)
+  $('#tools').classList.toggle('compact',$('#starter').hidden)
   $('#lockHint').hidden=done || demo || !strokes.length
   $('#hint').hidden=!demo && !!strokes.length
   $('#dock').hidden=done
@@ -68,7 +68,12 @@ function append(e) {
 stage.addEventListener('pointerdown',e=>{
   if(e.target!==canvas && !stage.classList.contains('view')) wake()
 })
-let pendingPen=null
+function fullScreen(active) {
+  stage.classList.toggle('immersive',active)
+  $('#full').setAttribute('aria-label',active?'退出全屏':'全屏创作')
+  $('#full path').setAttribute('d',active?'M9 3v6H3m12-6v6h6m0 6h-6v6m-6 0v-6H3':'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6')
+}
+$('#full').onclick=()=>{if(pointer===null) fullScreen(!stage.classList.contains('immersive'))}
 canvas.onpointerdown=e=>{
   if(pointer!==null || e.button!==0 || exporting || panel || writing) return
   if(done) {
@@ -76,19 +81,14 @@ canvas.onpointerdown=e=>{
     else stage.classList.toggle('view')
     return
   }
-  if(stage.classList.contains('view')) {
-    wake()
-    pendingPen=e
-    canvas.setPointerCapture(e.pointerId)
-    return
-  }
   beginStroke(e)
 }
 function beginStroke(e) {
+  $('#diagnostic').hidden=true
   if(demo) {recycle();demo=false;strokes=[];routes.clear();spacing=3.6}
   if(strokes.length>=cap && !eraser) return toast('画布已满，可以擦除或完成作品')
   markDrawing()
-  autoAt=Infinity
+  releaseAt=Infinity
   pointer=e.pointerId
   canvas.setPointerCapture(pointer)
   lastMove=e.timeStamp
@@ -104,16 +104,8 @@ function beginStroke(e) {
   limitSchool()
   controls()
 }
-canvas.onpointermove=e=>{
-  if(pendingPen && pendingPen.pointerId===e.pointerId) {
-    if(gap(position(e),position(pendingPen))<3) return
-    beginStroke(pendingPen)
-    pendingPen=null
-  }
-  append(e)
-}
+canvas.onpointermove=append
 function finish(e) {
-  if(pendingPen && pendingPen.pointerId===e.pointerId) pendingPen=null
   if(e.pointerId!==pointer) return
   pointer=null
   $('#cursor').hidden=true
@@ -169,7 +161,7 @@ $('#finish').onclick=()=>{
   if(!counted) {completed++;counted=true}
   done=true
   history=[]
-  if(CHECK_FOLLOW) preserve().catch(()=>toast('暂时无法保存画稿，请先保存视频再退出'))
+  if(CHECK_FOLLOW) preserve().catch(()=>toast('画稿暂存失败，退出后可能无法找回作品'))
   playback('process')
 }
 $('#process').onclick=()=>playback('process')
@@ -235,6 +227,7 @@ document.onkeydown=e=>{
     else if(!$('#poll').hidden) closePoll()
     else if(!$('#follow').hidden) $('#back').click()
     else if(panel) closePanel()
+    else if(stage.classList.contains('immersive')) fullScreen(false)
     else if(!replayEnd) wake()
   }
 }

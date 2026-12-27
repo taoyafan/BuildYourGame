@@ -1,9 +1,10 @@
 const $ = s => document.querySelector(s)
-const stage = $('main'), canvas = $('canvas'), ctx = canvas.getContext('2d')
+const stage = $('main'), canvas = $('canvas')
+let ctx = canvas.getContext('2d')
 const {sin, cos, PI, hypot, atan2, random} = Math
 const tau = 2 * PI
 const W = 400, H = 800, cap = 900
-let paletteIndex=0, moon=false, nib=1, demo = true, pointer = null
+let paletteIndex=0, glass=false, nib=1, demo = true, pointer = null
 let spacing = 3.6
 let strokes = [], school = [], time = performance.now()/1000
 function resize() {
@@ -17,17 +18,19 @@ else window.addEventListener('resize',resize)
 resize()
 
 // Cache curved body and fin poses so a school costs one draw call per fish.
-function sprite([light, mid, edge], bend, koi) {
+function sprite([light, mid, edge], bend, koi, bright) {
   const tile = document.createElement('canvas')
   tile.width = 144
   tile.height = 96
   const g = tile.getContext('2d')
   g.translate(72,48)
   const glow = g.createRadialGradient(5,0,2,5,0,48)
-  glow.addColorStop(0,mid+'77')
+  glow.addColorStop(0,bright?'#003275ed':mid+'77')
   glow.addColorStop(1,edge+'00')
   g.fillStyle = glow
   g.fillRect(-50,-48,110,96)
+  g.lineWidth=4
+  g.strokeStyle='#103668cb'
   const color = g.createLinearGradient(0,-10,2,11)
   color.addColorStop(0,edge)
   color.addColorStop(.4,mid)
@@ -39,11 +42,13 @@ function sprite([light, mid, edge], bend, koi) {
   g.quadraticCurveTo(-29,bend-11,-41,bend-12)
   g.quadraticCurveTo(-30,bend,-41,bend+12)
   g.quadraticCurveTo(-28,bend+9,-19,bend*.5)
+  if(bright) g.stroke()
   g.fill()
   g.beginPath()
   g.moveTo(36,0)
   g.bezierCurveTo(26,-14,2,-13,-22,bend*.5)
   g.bezierCurveTo(2,13,24,13,36,0)
+  if(bright) g.stroke()
   g.fill()
   if(koi) {
     g.save()
@@ -68,13 +73,14 @@ function sprite([light, mid, edge], bend, koi) {
   g.fill()
   return tile
 }
-const sprites = [
+const makeSprites = bright => [
   [['#fff9d4','#ffbc47','#f65a0f'],['#fffdec','#fff095','#ff9c29'],['#fffbd6','#ff9576','#e84229']],
   [['#ffffff','#64feff','#009fff'],['#e5ffff','#8bbfff','#555dfa'],['#ffffff','#c8b6ff','#9774ff']],
   [['#fff5fd','#ff97be','#fd4289'],['#ffffff','#ffd7ee','#ff77b0'],['#fff5fe','#f69de7','#ae387a']],
   [['#eefffa','#44ffd2','#00bdb2'],['#f4fbff','#7fbeff','#5f5aff'],['#fff4ff','#d89bff','#9953ff']],
   [['#ffffff','#fff9da','#ffb988'],['#ffffff','#ffeaca','#e6856d'],['#fff7ee','#ffd693','#f67231']]
-].map((palette,i) => palette.map(colors => [-9,-5,0,5,9].map(b=>sprite(colors,b,i===4))))
+].map((palette,i) => palette.map(colors => [-9,-5,0,5,9].map(b=>sprite(colors,b,i===4,bright))))
+const sprites=makeSprites(false), sunlit=makeSprites(true)
 const plankton = Array.from({length:230},()=>[random()*W,random()*H,random(),random()*tau])
 
 function swim(x,y,a,size,shade,phase,opacity,bank=0) {
@@ -83,7 +89,7 @@ function swim(x,y,a,size,shade,phase,opacity,bank=0) {
   ctx.rotate(a)
   ctx.globalAlpha = opacity
   const pose = Math.min(4,Math.max(0,Math.round(2+2*sin(phase)-bank*2)))
-  ctx.drawImage(sprites[paletteIndex][paletteIndex===3?Math.min(2,Math.floor(1.5+1.48*sin(x/74+y/119))):shade][pose],-size*.9,-size*.6,size*1.8,size*1.2)
+  ctx.drawImage((glass?sunlit:sprites)[paletteIndex][paletteIndex===3?Math.min(2,Math.floor(1.5+1.48*sin(x/74+y/119))):shade][pose],-size*.9,-size*.6,size*1.8,size*1.2)
   ctx.restore()
 }
 const surface = $('#reef')
@@ -178,10 +184,10 @@ function distanceFish(dt) {
     swim(x,y,.3*cos(time*.6+f.p),8+sin(f.p)*3,1,time*6+f.p,f.alpha)
   }
 }
-let free=[], departing=[], autoAt=Infinity, lastMove=0
+let free=[], departing=[], releaseAt=Infinity, lastMove=0
 function wake() {
   stage.classList.remove('view')
-  autoAt=demo || !strokes.length || done ? Infinity : time+5
+  releaseAt=demo || !strokes.length || done ? Infinity : time+1
 }
 function idleFish() {
   free=Array.from({length:52},(_,i)=>({
@@ -415,10 +421,12 @@ function limitSchool() {
 }
 function render(dt) {
   ctx.clearRect(0,0,W,H)
-  if(surface.ready) ctx.drawImage(surface,0,0,W,H)
-  light(time)
-  garden(time)
-  if(moon) moonlight(time)
+  if(glass && shore.naturalWidth) glasslight(ctx,time)
+  else {
+    if(surface.ready) ctx.drawImage(surface,0,0,W,H)
+    light(time)
+    garden(time)
+  }
   distanceFish(dt)
   ctx.fillStyle='#bcfaff'
   for(const [x,y,z,p] of plankton) {
@@ -427,12 +435,18 @@ function render(dt) {
     ctx.arc(x+6*sin(time*.5+p),((y-time*(2+z*5))%H+H)%H,.3+z**4*1.15,0,tau)
     ctx.fill()
   }
+  // Fill the export with water, but preserve the on-screen aspect of the drawing.
+  if(ctx.canvas!==canvas) {
+    const w=canvas.clientWidth,h=canvas.clientHeight
+    const scale=Math.min(ctx.canvas.width/w,ctx.canvas.height/h)
+    ctx.setTransform(w*scale/W,0,0,h*scale/H,(ctx.canvas.width-w*scale)/2,(ctx.canvas.height-h*scale)/2)
+  }
   for(const f of free) {
     f.x=(f.x+30+cos(f.a)*dt*17+460)%460-30
     f.y+=cos(time+f.p)*dt*6
     swim(f.x,f.y,f.a+.2*cos(time+f.p),f.size,f.shade,time*7+f.p,.65)
   }
-  if(strokes.length && free.length && pointer===null && (done || time>autoAt-4)) {
+  if(strokes.length && free.length && pointer===null && (done || time>releaseAt)) {
     release(free.map(f=>({...f,px:f.x,py:f.y,heading:f.a})))
     free=[]
   }
@@ -443,13 +457,11 @@ function render(dt) {
     swim(f.x+cos(f.a)*t*drift,f.y+sin(f.a)*t*drift,f.a,f.size,f.shade,time*11+f.p,.65*(1-t))
     return true
   })
-  let settled=true
   for(const f of school) {
-    if(time<f.reveal) {settled=false; continue}
+    if(time<f.reveal) continue
     const u=Math.min(1,Math.max(0,(time-f.start)/f.duration))
     const arrival=f.start+f.duration
     const settle=Math.min(1,Math.max(0,(time-arrival)/.38))
-    if(settle<1) settled=false
     if(!settle) bait(f,u)
     if(time<f.start) continue
     if(f.stroke && !(!eraser && pointer!==null && f.stroke===strokes[strokes.length-1])) {
@@ -483,10 +495,6 @@ function render(dt) {
     const depth=f.deep ? .24+.76*u*u*(3-2*u) : 1
     swim(x,y,angle,f.size*(demo?1.13:.92)*depth,f.shade,time*10+f.p,(.81+.18*cos(wave))*depth*depth)
   }
-  if(!done && !eraser && !panel && settled && !departing.length && pointer===null && time>autoAt) {
-    stage.classList.add('view')
-    autoAt=Infinity
-  }
   ctx.globalAlpha=1
 }
 function frame(ms) {
@@ -494,6 +502,8 @@ function frame(ms) {
     const dt=Math.min(.05,Math.max(0,ms/1000-time))
     time=ms/1000
     render(dt)
+    if(!$('#like').hidden) paintGifts(time)
+    if(!$('#celebrate').hidden) paintUnlock(time-unlockTime)
     if(done && replayEnd && time>=replayEnd) {
       replayEnd=0
       showResult()

@@ -1,5 +1,6 @@
-import {readFileSync, mkdirSync, copyFileSync, writeFileSync} from 'node:fs'
+import {readFileSync, mkdirSync, writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
+import sharp from 'sharp'
 import zopfli from '@gfx/zopfli'
 import {runInNewContext} from 'node:vm'
 import {buildSync} from 'esbuild'
@@ -13,7 +14,7 @@ const production=mode==='release'
 const folder=production?'dist/release/pkg':'dist/pkg'
 const html = readFileSync('src/index.html', 'utf8').replace('{{version}}', version).replace('{{mode}}',mode)
 const base64 = name => readFileSync('assets/'+name,'base64')
-const tracks = ['sand','shoal'].map(id => base64(id+'.mp3'))
+const tracks = ['water','shoal'].map(id => base64(id+'.mp3'))
 const code = ['sound','routes','ocean','studio','customize','audio-export','publish'].map(id => readFileSync('src/'+id+'.js','utf8')).join('\n;\n')
 // Isolate the single-file Emscripten module from the page, without a blob worker.
 const aac=readFileSync('node_modules/@mediabunny/aac-encoder/dist/modules/build/aac.js','utf8')
@@ -31,14 +32,14 @@ const result=buildSync({
   stdin:{contents:"import {inflateSync} from 'fflate';"+code+'\n;const createAac=(()=>{const exports={};'+packed+'\nreturn exports.default})()',resolveDir:process.cwd()},bundle:true,write:false,format:'iife',
   define:{CHECK_FOLLOW:JSON.stringify(production)},
   target:['chrome80','es2020'],minify:true,charset:"utf8",
-  banner:{js:'/*! AAC encoder via @mediabunny/aac-encoder 1.40.0, FFmpeg libavcodec (LGPL-2.1+). Sources and build instructions: https://www.npmjs.com/package/@mediabunny/aac-encoder/v/1.40.0 */\n/*! mp4-muxer\n'+readFileSync('node_modules/mp4-muxer/LICENSE','utf8')+'*/\nconst tracks='+JSON.stringify(tracks)+';'}
+  banner:{js:'/*! '+['LICENSE.md','THIRD_PARTY_LICENSES.md'].map(name=>readFileSync('node_modules/h264-mp4-encoder/'+name,'utf8').replaceAll('*/','* /')).join('\n')+' */\n/*! AAC encoder via @mediabunny/aac-encoder 1.40.0, FFmpeg libavcodec (LGPL-2.1+). Sources and build instructions: https://www.npmjs.com/package/@mediabunny/aac-encoder/v/1.40.0 */\n/*! mp4-muxer\n'+readFileSync('node_modules/mp4-muxer/LICENSE','utf8')+'*/\nconst tracks='+JSON.stringify(tracks)+';'}
 })
 mkdirSync(folder,{recursive:true})
-copyFileSync('assets/reef.png',folder+'/reef.png')
+for(const name of ['reef','glass']) await sharp('assets/'+name+'.png').webp({quality:94}).toFile(folder+'/'+name+'.webp')
 for(const dir of production?[folder]:['dist',folder]) {
   // Local file:// images taint an export canvas. Inline the backdrop only for local use.
-  const url=dir==='dist'?'data:image/png;base64,'+base64('reef.png'):'./reef.png'
-  writeFileSync(dir+'/index.html',html.replace('{{reef}}',url))
+  const url=name=>dir==='dist'?'data:image/webp;base64,'+readFileSync(folder+'/'+name+'.webp','base64'):'./'+name+'.webp'
+  writeFileSync(dir+'/index.html',html.replace('{{reef}}',url('reef')).replace('{{glass}}',url('glass')))
   writeFileSync(dir+'/ocean.js',result.outputFiles[0].contents)
 }
 console.log('鱼群来信',version,mode,folder)

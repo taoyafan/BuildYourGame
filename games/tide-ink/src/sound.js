@@ -72,7 +72,7 @@ const tideAudio=(()=>{
       for(const points of lines) {
         const t=base+points[0],end=base+points[points.length-1]
         if(t-prev>.075) {drop(t,false,bus);ripple(end,bus);prev=t}
-        envelope.gain.setTargetAtTime(.48,t,.025)
+        envelope.gain.setTargetAtTime(1.1,t,.025)
         for(let at=t+.3;at<end;at+=.63) drop(at,true,bus)
         envelope.gain.setTargetAtTime(0,end+.035,.075)
       }
@@ -98,9 +98,9 @@ const tideAudio=(()=>{
   function stroke(speed) {
     if(!live || !wet) return
     const t=ac.currentTime,v=Math.min(1,speed/750)
-    live.filter.frequency.setTargetAtTime(1050+v*1650,t,.09)
-    live.brush.gain.setTargetAtTime(.38+v*.44,t,.035)
-    live.stream.playbackRate.setTargetAtTime(.72+v*.39,t,.08)
+    live.filter.frequency.setTargetAtTime(2400+v*3200,t,.09)
+    live.brush.gain.setTargetAtTime(.76+v*.84,t,.035)
+    live.stream.playbackRate.setTargetAtTime(.85+v*.38,t,.08)
     clearTimeout(timer)
     timer=setTimeout(stop,100)
     if(t-lastBubble>.4 && Math.random()<.19) {live.drop(t,true);lastBubble=t}

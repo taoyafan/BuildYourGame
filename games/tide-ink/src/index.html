@@ -11,9 +11,11 @@ body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0,#094c7
 main{height:100vh;height:100dvh;width:100vw;width:min(100vw,65vh);width:min(100vw,65dvh);position:relative;isolation:isolate;overflow:hidden;background:#00194d;box-shadow:0 0 110px #00132aa6}
 @media(orientation:portrait){main{width:100vw}}
 canvas{display:block;position:absolute;top:0;left:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
-header,#hint{pointer-events:none;position:absolute;text-align:center;width:100%;text-shadow:0 2px 14px #004776}
-h1{font:normal 24px "Songti SC",STSong,SimSun,serif;letter-spacing:.28em;text-indent:.28em;margin:0}
-small{font:10px Georgia,serif;letter-spacing:4px;display:block;margin-top:9px;color:#cdfbff}
+#hint{pointer-events:none;position:absolute;text-align:center;width:100%;text-shadow:0 2px 14px #004776}
+#diagnostic{font-size:12px;color:white;text-shadow:0 1px 4px #00192c}
+#dock{background:linear-gradient(transparent,#00163599);padding-top:16px}
+#lockHint,#hint{text-shadow:0 1px 4px #00192c,0 1px 10px #012f4f}
+#lockHint{font-size:12px;margin-bottom:5px}
 #hint{bottom:23%;letter-spacing:2px;color:#f5faff;font-size:14px}
 nav{border:1px solid #c9f8ff42;background:#021932a8;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:36px;box-shadow:0 8px 30px #00182c45}
 button{font:inherit;color:inherit;display:grid;align-items:center;justify-items:center;grid-gap:3px;font-size:11px;padding:6px 0;border:0;background:none;width:16vw;max-width:68px;width:clamp(49px,16vw,68px);cursor:pointer;border-radius:35px;touch-action:manipulation}
@@ -21,18 +23,17 @@ button:active{background:#dafdff35}
 button:disabled{opacity:.46;cursor:default}
 svg{stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none;width:22px;height:22px}
 #tone{color:#ffd685}
-#tone svg{fill:currentColor;stroke:none;filter:drop-shadow(0 0 5px currentColor)}
 [hidden]{display:none!important}
-nav,header,#hint,#audio{transition:opacity .55s}
-.view nav,.view header,.view #hint,.view #audio{opacity:0;pointer-events:none}
-#audio{position:absolute;top:calc(var(--top,6%) + 102px);left:4%;display:flex;flex-direction:column;gap:6px}
+nav,#hint,#audio{transition:opacity .55s}
+.view nav,.view #hint,.view #audio{opacity:0;pointer-events:none}
+#audio{position:absolute;top:calc(var(--top,6%) + 48px);left:4%;display:flex;flex-direction:column;gap:6px}
 #audio button{width:36px;height:36px;position:relative;background:#00234e70;border:1px solid #ffffff40;border-radius:50%}
 #audio button[aria-pressed=false]{color:#c9def0}
 #audio button[aria-pressed=false]::after{content:'';position:absolute;top:50%;left:5px;width:24px;height:1.5px;background:currentColor;transform:rotate(-45deg);box-shadow:0 1px 1px #00376c}
 #audio svg{width:18px;height:18px}
 #music{margin-top:4px}
 .view canvas{cursor:none}
-@media(max-height:490px){header,#hint{display:none}}
+@media(max-height:490px){#hint{display:none}}
 #dock,#result{position:absolute;bottom:8px;bottom:max(8px,env(safe-area-inset-bottom));width:100%;text-align:center;transition:opacity .4s}
 nav{position:relative;display:inline-flex;padding:5px;width:94%;max-width:440px;justify-content:space-around}
 nav button{width:16%;padding:6px 1px}
@@ -42,7 +43,7 @@ button[aria-pressed=true]:not(#music):not(#water){color:#fff0be;background:#5695
 .links{display:flex;justify-content:center;align-items:center}
 .links button{font-size:12px;text-decoration:underline;text-underline-offset:4px;width:auto;max-width:none;padding:9px 12px;text-shadow:0 1px 4px #00192c}
 .view #dock,.view #result,.view #guide{opacity:0!important;pointer-events:none}
-#result{background:linear-gradient(transparent,#001635e6);padding:24px 8px 4px}
+#result{background:linear-gradient(transparent,#001635ad 30%,#001635e6);padding:24px 8px 4px}
 .row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
 .row button,#panel button{display:block;width:auto;max-width:100%;padding:10px 14px;margin:4px;font-size:13px;border:1px solid #b6efff50}
 .row button:not(.primary){background:#06294cd9}
@@ -55,7 +56,25 @@ textarea{font:inherit;color:white;width:94%;border:1px solid #9ceeef59;backgroun
 input[type=range]{width:50%;vertical-align:middle}
 #panel #close{margin:10px auto 0;border:none;color:#abe9ef}
 #toast,#progress{pointer-events:none;position:absolute;left:50%;transform:translateX(-50%);top:23%;border-radius:16px;padding:12px 18px;background:#00203fe8;white-space:pre-line;text-align:center;width:max-content;max-width:85%;z-index:6}
-#progress{top:75%;pointer-events:auto}
+#progress{top:auto;bottom:max(22px,env(safe-area-inset-bottom));pointer-events:auto;color:#fff}
+.busy #result{visibility:hidden}
+#progress.movie{width:88%;padding:20px;border:1px solid #bbeaff40;background:#041f39ed}
+#bar,#stats{display:none}
+.movie #bar{display:block;margin:21px 9px 10px;border-radius:8px;background:#fff2;height:5px}
+#fill{position:relative;height:100%;width:0;background:#ffda88;border-radius:8px}
+#fill i{position:absolute;right:-10px;top:-3px;width:17px;height:10px;border-radius:50%;background:#ffdf91;box-shadow:0 0 12px #ffda88}
+#fill i:before{content:'';position:absolute;left:-6px;top:-1px;border-left:8px solid #ffdf91;border-top:6px solid transparent;border-bottom:6px solid transparent;animation:wag .36s alternate infinite}
+#fill i:after{content:'';position:absolute;right:3px;top:3px;background:#002040;width:2px;height:2px}
+@keyframes wag{to{transform:scaleY(.55)}}
+.movie #stats{display:block;font-size:11px;color:#a8dcec;margin-top:14px}
+#celebrate{position:absolute;inset:0;z-index:7;background:#001b30;display:grid;align-items:center;text-align:center}
+#celebrate div{position:relative;opacity:0;animation:appear .7s 1.7s forwards;text-shadow:0 2px 12px #001d33}
+#celebrate button{width:140px;max-width:none;margin:auto;font-size:16px;padding:12px}
+@keyframes appear{to{opacity:1}}
+.gifts canvas{position:static;width:100%;height:auto;pointer-events:none}
+.gifts{font-size:12px}
+.gifts div{display:flex;justify-content:space-around;color:white}
+
 .busy>*:not(#progress){pointer-events:none}
 #guide{position:absolute;left:9%;top:18%;width:82%;height:60%;object-fit:contain;pointer-events:none}
 #cursor{position:absolute;border:1px solid white;box-shadow:0 0 7px #093560;pointer-events:none;width:7.5%;height:3.75%;border-radius:50%;transform:translate(-50%,-50%)}
@@ -64,7 +83,7 @@ input[type=range]{width:50%;vertical-align:middle}
 #result .secondary button{border:none;background:transparent;color:#daf8ff;font-size:14px;padding:6px 12px}
 #result .links button{color:#b1cadf}
 .overlay{position:absolute;inset:0;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#00102d73;z-index:5}
-.overlay section{position:relative;width:88%;max-width:364px;background:linear-gradient(160deg,#0b4466f7,#031735fa);border-radius:26px;padding:26px 20px 22px;box-shadow:0 20px 48px #00102d66}
+.overlay section{position:relative;max-height:94%;overflow-y:auto;width:88%;max-width:364px;background:linear-gradient(160deg,#0b4466f7,#031735fa);border-radius:26px;padding:26px 20px 22px;box-shadow:0 20px 48px #00102d66}
 .overlay button{max-width:none;width:auto;font-size:14px}
 #dismiss,#follow #back{position:absolute;right:6px;top:5px;width:40px;height:40px;font-size:17px;color:#ccecff}
 #poll small{margin:0 0 12px;font:12px sans-serif;letter-spacing:3px;color:#95dffe}
@@ -88,20 +107,22 @@ input[type=range]{width:50%;vertical-align:middle}
 .steps{background:#00193399;color:#ffdfa0;border-radius:16px;padding:14px;line-height:1.7;text-align:left}
 .steps div+div{margin-top:8px}
 @media(max-height:650px){#follow{align-items:flex-end;padding-bottom:4%}#follow section{max-height:68%}#result .row button{padding:6px 10px}#share{padding:9px}}
-#starter{position:absolute;display:flex;align-items:center;justify-content:space-between;background:#01234cc7;border:1px solid #afe9ff50;border-radius:22px;box-shadow:0 3px 20px #00152e44}
-#starter button{font-size:12px;color:#ffdfa0;padding:6px 2px;width:60px;flex-shrink:0;background:#ffdfa016}
-#lockHint{color:#d0eaff;font-size:11px;letter-spacing:1px;text-shadow:0 1px 5px #002448;margin:0 auto 6px;pointer-events:none}
-@media(max-height:680px){header small{display:none}}
-header{top:var(--top,6%);padding:0 42px}
-header small{font-size:9px;margin-top:4px}
-#starter,#idea{top:calc(var(--top,6%) + 54px);height:38px}
-#starter{left:5%;width:calc(90% - 50px);padding:3px 4px 3px 11px}
-#starter span{font-size:12px;cursor:pointer}
-@media(max-width:350px){#starter span{font-size:11px}#starter button{width:48px}}
-#idea{position:absolute;right:5%;width:42px;background:#01234cb0;border:1px solid #afe9ff50;font-size:0;display:flex;justify-content:center}
-#idea svg{width:19px;height:19px;color:#ffdfa0}
-#idea.solo{top:var(--top,6%)}
-.view #idea,.view #starter{visibility:hidden}
+#tools{position:absolute;top:var(--top,max(12px,env(safe-area-inset-top)));left:4%;width:92%;display:flex;align-items:center;gap:6px}
+#starter,#idea,#full{display:flex;align-items:center;border-radius:22px;background:#01203cc7;border:1px solid #b0ebff52;height:38px;color:white}
+#starter{flex:1;min-width:0;justify-content:space-between;padding:0 3px 0 11px}
+#starter span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#starter button,#idea,#full{flex:none;justify-content:center;font-size:13px;width:50px}
+#starter button{background:#fff2;color:#ffdfa0;font-size:11px}
+#full{width:38px}
+#full svg{width:18px}
+#tools.compact{justify-content:flex-end}
+.immersive #tools>:not(#full),.immersive #audio,.immersive #dock,.immersive #hint,.immersive #guide{display:none}
+.immersive #full{opacity:.55;margin-left:auto}
+#pen,#tone{position:relative}
+#pen:after,#tone:after{content:'';position:absolute;top:7px;right:7px;width:5px;height:5px;transform:rotate(45deg);border-top:1.5px solid;border-left:1.5px solid}
+#tone canvas{position:static;width:34px;height:22px;pointer-events:none}
+@media(max-width:360px){#starter span{font-size:11px}#starter button{width:40px}#idea{width:44px}}
+
 #like .links button{margin:0;padding:10px 16px;font-size:13px}
 .gifts{padding:12px;color:#ffe4af;line-height:1.8;background:#001d36a0;border-radius:16px}
 #panel.styles #options button{position:relative;width:29%;padding:5px;border-radius:15px;overflow:hidden;background:#05203e}
@@ -110,15 +131,14 @@ header small{font-size:9px;margin-top:4px}
 #panel.styles [data-lock]:after{content:attr(data-lock);display:block;color:#ffdda1;font-size:10px;margin-top:4px}
 #panel.styles #options button:nth-child(n+6){width:44%}
 #panel.styles #options button:nth-child(n+6) canvas{height:60px;object-fit:cover;border-radius:10px;margin-bottom:4px}
-@media(max-height:680px){#starter,#idea{top:calc(var(--top,6%) + 35px)}#audio{top:calc(var(--top,6%) + 80px)}}
 </style>
 <main>
 <img hidden id="reef" src="{{reef}}" alt="">
+<img hidden id="glass" src="{{glass}}" alt="">
 <canvas aria-label="在海里写字或画画"></canvas>
 <img hidden id="guide" alt="临摹底稿"><div id="cursor" hidden></div>
-<header><h1>鱼群来信</h1><small>LETTERS FROM THE SEA</small></header>
-<button id="idea" aria-label="灵感与临摹"><svg viewBox="0 0 24 24"><path d="M10 3Q10 12 2 12Q10 12 10 21Q11 12 19 12Q11 12 10 3M19 2v6m-3-3h6"/></svg>灵感</button>
-<div id="starter"><span id="prompt"></span><button id="more">换一个</button></div>
+<div id="tools"><div id="starter"><span id="prompt"></span><button id="more">换一个</button></div>
+<button id="idea">灵感</button><button id="full" aria-label="全屏创作"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div>
 <div id="hint">在海里写点什么吧，小鱼会跟着你游</div>
 <div id="audio">
 <button id="water" aria-label="水声" title="水声" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 9q2-3 5 0t5 0 5 0 5 0M2 15q2-3 5 0t5 0 5 0 5 0"/></svg></button>
@@ -128,7 +148,7 @@ header small{font-size:9px;margin-top:4px}
 <div id="lockHint" hidden>点「完成」后作品将定稿</div>
 <nav>
 <button id="pen" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"/></svg>画笔</button>
-<button id="tone" aria-label="鱼群与海景"><svg viewBox="0 0 24 24"><path d="M1 12Q8 1 18 11L23 7Q21 12 23 17L18 13Q8 23 1 12M5 11a1 1 0 1 0 2 0 1 1 0 1 0-2 0" fill-rule="evenodd"/></svg><span>鱼群</span></button>
+<button id="tone" aria-label="鱼群与海景"><canvas width="86" height="56"></canvas><span>鱼群</span></button>
 <button id="erase" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 20l-6-6L15 2l7 7-11 11H9zm-1-11 7 7m-6 4h12"/></svg>橡皮</button>
 <button id="undo"><svg viewBox="0 0 24 24"><path d="M4 10h11a5 5 0 0 1 0 10H9M9 5l-5 5 5 5"/></svg>撤销</button>
 <button id="clear"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>清空</button>
@@ -137,11 +157,11 @@ header small{font-size:9px;margin-top:4px}
 </nav>
 <div class="links"><button id="wish">我要许愿</button><button id="issue">我要吐槽</button></div>
 </div>
-<div id="result" hidden>
+<div id="result" hidden><small id="diagnostic" hidden></small>
 <div class="row"><button id="process">绘制过程</button><button id="final">最终效果</button></div>
 <button id="share" class="primary">发布视频笔记</button>
 <div class="row secondary"><button id="photoNote">发布图文笔记</button><button id="post">晒到评论区</button></div>
-<div class="links"><button id="save">保存视频</button><button id="new">再画一幅</button></div>
+<div class="links"><button id="new">再画一幅</button></div>
 </div>
 <div id="poll" class="overlay" hidden>
 <section role="dialog" aria-modal="true" aria-labelledby="question">
@@ -168,8 +188,8 @@ header small{font-size:9px;margin-top:4px}
 <section role="dialog" aria-modal="true" aria-labelledby="likeTitle">
 <h2 id="likeTitle">喜欢这片海吗？</h2>
 <p id="giftText"></p>
-<div class="gifts">樱花粉 · 极光渐变 · 锦鲤<br>月光浅海背景</div>
-<button id="praise" class="primary">去三连</button>
+<div class="gifts">3 种新鱼群 + 1 个新场景<canvas width="640" height="160"></canvas><div><span>樱花鱼群</span><span>极光鱼群</span><span>锦鲤鱼群</span><span>玻璃海</span></div></div>
+<button id="praise" class="primary">去三连，解锁全部</button>
 <button id="claim" class="primary" hidden>我已三连，确认解锁</button>
 <div class="links"><button id="complain">我要吐槽</button><button id="skipLike">残忍拒绝</button></div>
 </section></div>
@@ -182,7 +202,8 @@ header small{font-size:9px;margin-top:4px}
 <button id="close">返回</button></section></div>
 <input hidden id="file" type="file" accept="image/*">
 <div id="toast" hidden role="status"></div>
-<div id="progress" hidden></div>
+<div id="progress" hidden role="status"><div id="status"></div><div id="bar"><div id="fill"><i></i></div></div><div id="stats"></div></div>
+<div id="celebrate" hidden><canvas width="800" height="1600"></canvas><div><h2>新的海洋已解锁</h2><button class="primary" id="tryGift">立即体验</button></div></div>
 </main>
 <script src="ocean.js"></script>
 </html>
