@@ -12,7 +12,8 @@ function resize() {
   canvas.height = Math.round(canvas.clientHeight * ratio)
   ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
 }
-new ResizeObserver(resize).observe(canvas)
+if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(canvas)
+else window.addEventListener('resize',resize)
 resize()
 
 // Cache curved body and fin poses so a school costs one draw call per fish.
@@ -142,7 +143,7 @@ function populate(quick=false) {
     first[2]=0
     createFish(first[0],first[1],0,6,quick)
     for(let i=1;i<s.points.length;i++) feed(s.points[i-1],s.points[i],s,quick)
-    s.distance=s.points.at(-1)[2]
+    s.distance=s.points[s.points.length-1][2]
   }
   controls()
 }
@@ -154,7 +155,7 @@ function position(e) {
 }
 function append(e) {
   if(pointer!==e.pointerId) return
-  const s=strokes.at(-1), a=s.points.at(-1), b=position(e)
+  const s=strokes[strokes.length-1], a=s.points[s.points.length-1], b=position(e)
   const dist=hypot(b[0]-a[0],b[1]-a[1])
   if(dist<1.5 || b[0]<0 || b[0]>W || b[1]<0 || b[1]>H) return
   s.points.push(b)
@@ -180,7 +181,7 @@ canvas.onpointerdown=e=>{
 canvas.onpointermove=append
 function finish(e) {
   if(e.pointerId!==pointer) return
-  strokes.at(-1).finished=time
+  strokes[strokes.length-1].finished=time
   pointer=null
 }
 canvas.onpointerup=e=>{append(e); finish(e)}
@@ -227,7 +228,7 @@ function frame(ms) {
   for(const f of school) {
     const u=Math.min(1,Math.max(0,(time-f.start)/f.duration))
     // Keep the target still until the pen lifts, even during a long stroke.
-    if(f.stroke && !(pointer!==null && f.stroke===strokes.at(-1))) {
+    if(f.stroke && !(pointer!==null && f.stroke===strokes[strokes.length-1])) {
       follow(f,Math.max(0,time-Math.max(f.start+1,f.stroke.finished||0)))
     }
     const approach=(1-u)**2
