@@ -50,14 +50,15 @@ def permissions(js, expected):
     return sorted(found)
 
 
-def build(project):
+def build(project, release=False):
+    mode = 'release' if release else 'dev'
     name, expected = PROJECTS[project]
     game = ROOT/'games'/project
     version = (game/'VERSION').read_text(encoding='utf-8-sig').strip()
     require(re.fullmatch(r'(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}', version), '版本号错误')
     if project == 'tide-ink':
-        subprocess.run(['node', 'build.mjs'], cwd=game, check=True)
-        folder = game/'dist/pkg'
+        subprocess.run(['node', 'build.mjs', mode], cwd=game, check=True)
+        folder = game/('dist/release/pkg' if release else 'dist/pkg')
         files = ['index.html', 'ocean.js', 'reef.png']
     else:
         subprocess.run(['node', 'shared/tools/build.mjs', '--edition='+game.name,
@@ -68,13 +69,16 @@ def build(project):
     require(f'content="{version}"' in html, '包内版本与 VERSION 不同')
     require(not re.search(r'<script\b(?![^>]*\bsrc\s*=)', html, re.I), '禁止内联脚本')
     js = (folder/files[1]).read_text(encoding='utf-8')
+    if project == 'tide-ink':
+        require(f'name="build-mode" content="{mode}"' in html, '构建模式不符')
+        require(('getFollowStatus' in js) == release, '关注校验与构建模式不符')
     codes = permissions(js, expected)
     # Current projects use cached offscreen fish sprites or Three.js respectively.
     scripts = SKILLS/'minitool-zip-builder/scripts'
     subprocess.run(['node', scripts/'write_manifest.mjs', folder, 'true'], check=True)
     require(read(folder/'mini_tool.json') == {'is_high_consumption_scene': True}, '能力标记错误')
     files.append('mini_tool.json')
-    slug = project.replace('/', '-') + '-xhs-' + version + '-dev'
+    slug = project.replace('/', '-') + '-xhs-' + version + '-' + mode
     out = game/'workspace/xhs'
     out.mkdir(exist_ok=True, parents=True)
     package = out/(slug+'.zip')
@@ -85,14 +89,15 @@ def build(project):
     raw = package.read_bytes()
     require(len(raw) <= 10*1024**2, '包体过大')
     digest = hashlib.sha256(raw).hexdigest()
-    result = dict(appName=name, version=version, authorizations=codes,
+    result = dict(appName=name, version=version, mode=mode, authorizations=codes,
                   sha256=digest, md5=hashlib.md5(raw).hexdigest())
-    save(out/'check.json', result)
-    print(package, name, version, '权限', codes, '高消耗，Android 默认 13+', digest)
+    save(out/('check-release.json' if release else 'check.json'), result)
+    print(package, name, version, mode, '权限', codes, '高消耗，Android 默认 13+', digest)
     return package, result
 
 
 def compare(info, draft, preview):
+    require(info['mode'] == 'release', '禁止使用测试包送审')
     codes = draft.get('authorizations')
     require(isinstance(codes, list) and sorted(codes) == info['authorizations'],
             '送审权限必须为 '+str(info['authorizations']))
@@ -172,13 +177,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('project', choices=PROJECTS)
     commands = parser.add_subparsers(dest='action', required=True)
-    commands.add_parser('check', help='仅本地构建、审计和识别权限')
-    commands.add_parser('preview', help='上传开发包并生成二维码').add_argument('--icon-file-id')
+    check = commands.add_parser('check', help='仅本地构建、审计和识别权限')
+    scan = commands.add_parser('preview', help='上传并生成二维码')
+    scan.add_argument('--icon-file-id')
+    for action in [check, scan]:
+        action.add_argument('--release', action='store_true', help='构建送审候选包，鱼群来信启用关注检查')
     submit = commands.add_parser('check-submit', help='只核对送审参数，不提交')
     submit.add_argument('draft', type=Path)
     submit.add_argument('preview', type=Path)
     args = parser.parse_args()
-    package, info = build(args.project)
+    release = args.action == 'check-submit' or args.release
+    if args.project == 'tide-ink' and args.action == 'preview' and args.icon_file_id:
+        require(release, '带送审图标预览请明确使用 --release')
+    package, info = build(args.project, release)
     if args.action == 'preview':
         preview(package, info, args.icon_file_id)
     if args.action == 'check-submit':

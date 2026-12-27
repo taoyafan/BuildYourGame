@@ -2,7 +2,7 @@ import { Muxer, ArrayBufferTarget } from 'mp4-muxer'
 import { encodeCompact } from './src/compact-avc.js'
 
 const mini=()=>window.xhs && window.xhs.miniTool
-const draftKey='tide-ink:comment-return'
+const draftKey=CHECK_FOLLOW?'tide-ink:release:draft':'tide-ink:dev:draft'
 let savedForReturn=false
 function discardReturnCopy() {
   const mt=mini()
@@ -39,7 +39,8 @@ async function restore() {
     selection=state.selection
     populate()
     if(done) showResult()
-    if(mt.removeStorage) await mt.removeStorage({key:draftKey})
+    if(CHECK_FOLLOW && done) savedForReturn=true
+    else if(mt.removeStorage) await mt.removeStorage({key:draftKey})
   } catch(_) { /* No saved drawing on a first visit. */ }
 }
 async function busy(fn) {
@@ -173,7 +174,7 @@ async function movie() {
     showResult()
   }
 }
-function outputVideo(share,text) {
+function outputVideo(share) {
   return busy(async()=>{
     const mt=mini()
     const cover=canvas.toDataURL('image/jpeg',.92)
@@ -189,7 +190,11 @@ function outputVideo(share,text) {
     if(share) {
       const coverPath=await temp(cover)
       await preserve()
-      await mt.postNote({title:'鱼群来信',content:text,pageType:'video_publish',
+      const process=selection==='process'
+      await mt.postNote({
+        title:process?'你第几秒猜到我画的是什么？':'把这幅画放进海里，它就活了',
+        content:process?'用鱼食当画笔，小鱼追着我的手指游。先别拖到最后，看看你和朋友谁先猜出来🐟':'仔细看，每一笔都有小鱼在游。要是能把一句话留在海里，你想写什么？',
+        pageType:'video_publish',
         mediaInfo:{video_resources:{video_url:filePath,cover_url:coverPath}}})
     } else {
       const res=await mt.saveMediaToPhotosAlbum({items:[{type:'video',filePath}]})
@@ -199,24 +204,23 @@ function outputVideo(share,text) {
     }
   })
 }
-$('#share').onclick=()=>openPanel('发布视频笔记',selection==='process'?'将分享绘制过程视频':'将分享最终动态效果',
-  mini()?'去发笔记':'导出视频',text=>outputVideo(true,text),selection==='process'?'先别看最后，猜猜我画了什么？':'让一群小鱼替我画了幅画🐟')
-$('#photoNote').onclick=()=>openPanel('发布图文笔记','将附上最终作品图片，文案可以修改。',mini()?'去发笔记':'保存图片',
-  text=>busy(async()=>{
+$('#share').onclick=()=>outputVideo(true)
+$('#photoNote').onclick=()=>busy(async()=>{
     const mt=mini()
     if(!mt) return download(canvas.toDataURL('image/png'),'鱼群来信.png')
     if(!mt.postNote) throw Error('请升级小红书后再试')
     const url=await temp(canvas.toDataURL('image/jpeg',.94))
     await preserve()
-    await mt.postNote({title:'鱼群来信',content:text,pageType:'photo_publish',mediaInfo:{image_resources:[{url}]}})
-  }),'在海里画画，居然真的有鱼跟着我游！')
+    await mt.postNote({title:'放大看，笔画里全是小鱼',content:'我在海里撒了点鱼食，小鱼就排成了这幅画。换你来，你会让它们排成什么？',pageType:'photo_publish',mediaInfo:{image_resources:[{url}]}})
+  })
 $('#save').onclick=()=>outputVideo(false)
 $('#post').onclick=()=>openPanel('晒到评论区','将附上最终作品图片，草稿可编辑。',mini()?'去评论区':'保存图片',
   text=>postComment(text,true),'交作业啦🐟')
 strokes.push(heart())
 populate('intro')
-const pollKey='tide-ink:poll:sea'
-const ratingKey='tide-ink:appreciation'
+const namespace=CHECK_FOLLOW?'tide-ink:release:':'tide-ink:dev:'
+const pollKey=namespace+'poll:sea'
+const ratingKey=namespace+'appreciation'
 let activity={seconds:0,works:0,shown:false}, lastDrawing=null
 function markDrawing() {
   const now=performance.now()
@@ -275,7 +279,7 @@ $('#custom').onsubmit=e=>{
 async function launch() {
   const mt=mini()
   loadActivity()
-  followStatus().then(status=>{if(status) unlocked=true})
+  if(CHECK_FOLLOW) followStatus().then(status=>{if(status) unlocked=true})
   let seen=false
   try {
     if(mt && mt.getStorage) {

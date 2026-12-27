@@ -9,6 +9,8 @@ function toast(message) {
 }
 function controls() {
   $('header').hidden=!demo
+  $('#starter').hidden=done || !!guideName || (!demo && !!strokes.length)
+  $('#lockHint').hidden=done || demo || !strokes.length
   $('#hint').hidden=!demo && !!strokes.length
   $('#dock').hidden=done
   $('#undo').disabled=!history.length
@@ -34,7 +36,8 @@ function position(e) {
 }
 function eraseTo(point) {
   const before=strokes
-  const after=cut(before,eraseFrom,point)
+  const changes=new Map()
+  const after=cut(before,eraseFrom,point,changes)
   eraseFrom=point
   $('#cursor').hidden=false
   $('#cursor').style.left=point[0]/W*100+'%'
@@ -43,7 +46,8 @@ function eraseTo(point) {
   if(!dirty) remember()
   dirty=true
   strokes=after
-  populate()
+  trimSchool(changes)
+  controls()
 }
 function append(e) {
   if(pointer!==e.pointerId) return
@@ -159,29 +163,27 @@ function playback(mode) {
   if(mode==='final') showResult()
 }
 $('#finish').onclick=()=>{
-  if(!strokes.length || demo || done) return
+  if(!strokes.length || demo || done || pointer!==null) return
   recordDrawing(!counted)
   if(!counted) {completed++;counted=true}
   done=true
+  history=[]
+  if(CHECK_FOLLOW) preserve().catch(()=>toast('暂时无法保存画稿，请先保存视频再退出'))
   playback('process')
 }
 $('#process').onclick=()=>playback('process')
 $('#final').onclick=()=>playback('final')
-$('#edit').onclick=()=>{
-  done=false
-  replayEnd=0
-  $('#result').hidden=true
-  setTool(false)
-}
 function newWork() {
   discardReturnCopy()
   done=counted=false
   history=[]
   clearGuide()
+  nextPrompt()
   $('#result').hidden=true
   blank()
 }
 async function followStatus() {
+  if(!CHECK_FOLLOW) return
   const mt=mini()
   if(!mt || !mt.getFollowStatus) return
   try {
@@ -218,7 +220,7 @@ async function showFollow() {
 }
 $('#back').onclick=()=>{$('#follow').hidden=true}
 $('#new').onclick=()=>{
-  if(unlocked || completed<1) return newWork()
+  if(!CHECK_FOLLOW || unlocked || completed<1) return newWork()
   busy(async()=>{
     const status=await followStatus()
     if(status===0) return showFollow()
@@ -308,9 +310,17 @@ function guide(name) {
   controls()
 }
 $('#opacityInput').oninput=()=>{$('#guide').style.opacity=1-Number($('#opacityInput').value)/100}
+const prompts=['写下想一起看海的人的名字','画颗心，送给今天的自己','只用一个字形容今天','画一条鱼，让小鱼排成它','给朋友画个专属表情包','写下你最想吃的东西']
+let promptIndex=0
+function nextPrompt() {
+  promptIndex=(promptIndex+1)%prompts.length
+  $('#prompt').textContent=prompts[promptIndex]
+}
+$('#prompt').textContent=prompts[0]
+$('#more').onclick=nextPrompt
+$('#prompt').onclick=()=>$('#idea').click()
 $('#idea').onclick=()=>{
-  const prompts=['画一条鱼，让鱼群组成一条鱼','写一个字形容今天','画一个只有你们才懂的图案','写下你想见的人的名字']
-  openPanel('灵感与临摹',prompts[Math.floor(random()*prompts.length)]+'。底稿仅在画布上显示。','开始画',()=>setTool(false))
+  openPanel('灵感与临摹',prompts[promptIndex]+'。底稿仅在画布上显示。','开始画',()=>setTool(false))
   for(const name of Object.keys(patterns)) option(name,()=>guide(name))
   option('导入照片',()=>$('#file').click())
   if(photo) option('上次照片',()=>guide('照片'))

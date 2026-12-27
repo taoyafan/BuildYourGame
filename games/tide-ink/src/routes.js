@@ -80,7 +80,7 @@ function locate(path,distance) {
 }
 
 // Split only the area swept by the eraser, retaining timing for every surviving piece.
-function cut(paths,a,b) {
+function cut(paths,a,b,changes) {
   const dx=b[0]-a[0],dy=b[1]-a[1],length2=dx*dx+dy*dy
   const inside=p=>{
     const u=length2?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/length2)):0
@@ -90,24 +90,28 @@ function cut(paths,a,b) {
   for(const s of paths) {
     const pieces=[]
     let part=[],hit=false
+    function savePart() {
+      if(part.length) pieces.push({from:part[0][2],to:last(part)[2],stroke:makeStroke(part)})
+      part=[]
+    }
     function visit(p) {
       if(!inside(p)) {part.push(p);return}
       hit=true
-      if(part.length) pieces.push(makeStroke(part))
-      part=[]
+      savePart()
     }
     visit(s.points[0])
     for(let i=1;i<s.points.length;i++) {
       const p=s.points[i-1], q=s.points[i], n=Math.ceil(gap(p,q)/4)
       for(let j=1;j<=n;j++) {
         const t=j/n
-        visit(j===n?q:[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,0,p[3]+(q[3]-p[3])*t])
+        visit(j===n?q:[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,p[3]+(q[3]-p[3])*t])
       }
     }
     if(!hit) kept.push(s)
     else {
-      kept.push(...pieces)
-      if(part.length) kept.push(makeStroke(part))
+      savePart()
+      changes.set(s,pieces)
+      for(const piece of pieces) kept.push(piece.stroke)
     }
   }
   return kept

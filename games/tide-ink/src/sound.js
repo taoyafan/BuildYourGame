@@ -16,7 +16,7 @@ const tideAudio = (() => {
         if (!Engine) return
         ac = new Engine()
         brush = gain(0)
-        music = gain(score ? .23 : 0)
+        music = gain(score ? .46 : 0)
         filter = ac.createBiquadFilter()
         filter.frequency.value = 1600
         filter.Q.value = -.8
@@ -44,7 +44,7 @@ const tideAudio = (() => {
     if (!ac || !wet || !brush) return
     const t = ac.currentTime, v = Math.min(1,speed/750)
     filter.frequency.setTargetAtTime(1050+v*1650,t,.09)
-    brush.gain.setTargetAtTime(.19+v*.22,t,.035)
+    brush.gain.setTargetAtTime(.38+v*.44,t,.035)
     if (stream) stream.playbackRate.setTargetAtTime(.72+v*.39,t,.08)
     clearTimeout(moving)
     moving=setTimeout(stop,100)
@@ -53,7 +53,7 @@ const tideAudio = (() => {
       const o=ac.createOscillator(), g=gain(0), base=440+Math.random()*340
       o.frequency.setValueAtTime(base,t)
       o.frequency.exponentialRampToValueAtTime(base*1.65,t+.09)
-      g.gain.linearRampToValueAtTime(.016,t+.009)
+      g.gain.linearRampToValueAtTime(.032,t+.009)
       g.gain.exponentialRampToValueAtTime(.0001,t+.14)
       o.connect(g)
       o.onended=()=>g.disconnect()
@@ -74,7 +74,7 @@ const tideAudio = (() => {
     start()
     if (!music) return
     score=!score
-    music.gain.setTargetAtTime(score ? .23 : 0,ac.currentTime,.28)
+    music.gain.setTargetAtTime(score ? .46 : 0,ac.currentTime,.28)
     button('music').setAttribute('aria-pressed',String(score))
   }
   document.addEventListener('visibilitychange',()=>{

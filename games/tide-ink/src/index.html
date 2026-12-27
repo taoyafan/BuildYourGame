@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="version" content="{{version}}">
+<meta name="build-mode" content="{{mode}}">
 <title>鱼群来信</title>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -90,18 +91,27 @@ input[type=range]{width:50%;vertical-align:middle}
 .steps{background:#00193399;color:#ffdfa0;border-radius:16px;padding:14px;line-height:1.7;text-align:left}
 .steps div+div{margin-top:8px}
 @media(max-height:650px){#follow{align-items:flex-end;padding-bottom:4%}#follow section{max-height:68%}#result .row button{padding:6px 10px}#share{padding:9px}}
+header{top:9%}
+#starter{position:absolute;left:52%;top:18%;transform:translateX(-50%);width:74%;max-width:380px;display:flex;align-items:center;justify-content:space-between;padding:4px 5px 4px 14px;background:#01234cc7;border:1px solid #afe9ff50;border-radius:22px;box-shadow:0 3px 20px #00152e44}
+#starter span{font-size:13px;letter-spacing:.3px;cursor:pointer}
+@media(max-width:360px){#starter{left:55%;padding-left:9px}#starter span{font-size:12px}#starter button{width:50px}}
+#starter button{font-size:12px;color:#ffdfa0;padding:9px 5px;width:60px;flex-shrink:0;background:#ffdfa016}
+#lockHint{color:#d0eaff;font-size:11px;letter-spacing:1px;text-shadow:0 1px 5px #002448;margin:0 auto 6px;pointer-events:none}
+@media(max-height:680px){header small{display:none}header{top:7%}#starter{top:14%;width:74%}#starter span{font-size:12px}}
 </style>
 <main>
 <img hidden id="reef" src="{{reef}}" alt="">
 <canvas aria-label="在海里写字或画画"></canvas>
 <img hidden id="guide" alt="临摹底稿"><div id="cursor" hidden></div>
 <header><h1>鱼群来信</h1><small>LETTERS FROM THE SEA</small></header>
+<div id="starter"><span id="prompt"></span><button id="more">换一个</button></div>
 <div id="hint">在海里写点什么吧，小鱼会跟着你游</div>
 <div id="audio">
 <button id="water" aria-label="水声" title="水声" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 9q2-3 5 0t5 0 5 0 5 0M2 15q2-3 5 0t5 0 5 0 5 0"/></svg></button>
 <button id="music" aria-label="背景音乐" title="背景音乐" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M8 17V5l12-2v12M8 9l12-2"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></button>
 </div>
 <div id="dock">
+<div id="lockHint" hidden>点「完成」后作品将定稿</div>
 <nav>
 <button id="pen" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"/></svg>画笔</button>
 <button id="tone" aria-label="切换鱼群颜色"><svg viewBox="0 0 24 24"><path d="M1 12Q8 1 18 11L23 7Q21 12 23 17L18 13Q8 23 1 12M5 11a1 1 0 1 0 2 0 1 1 0 1 0-2 0" fill-rule="evenodd"/></svg><span>暖金</span></button>
@@ -117,7 +127,7 @@ input[type=range]{width:50%;vertical-align:middle}
 <div class="row"><button id="process">绘制过程</button><button id="final">最终效果</button></div>
 <button id="share" class="primary">发布视频笔记</button>
 <div class="row secondary"><button id="photoNote">发布图文笔记</button><button id="post">晒到评论区</button></div>
-<div class="links"><button id="edit">继续修改</button><button id="save">保存视频</button><button id="new">再画一幅</button></div>
+<div class="links"><button id="save">保存视频</button><button id="new">再画一幅</button></div>
 </div>
 <div id="poll" class="overlay" hidden>
 <section role="dialog" aria-modal="true" aria-labelledby="question">

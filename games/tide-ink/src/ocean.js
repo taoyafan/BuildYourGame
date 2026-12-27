@@ -190,19 +190,20 @@ function recycle() {
   school=[]
 }
 function createFish(x,y,a,spread) {
-  const z=random(),side=x+W*(random()-.5)<W/2?-1:1
+  const z=random()
   const nearest=free.length && (school.length<3 || random()<.23) ? free.splice(free.reduce((best,f,i)=>
     hypot(f.x-x,f.y-y)<hypot(free[best].x-x,free[best].y-y)?i:best,0),1)[0] : null
-  const deep=!nearest && random()<.72
-  const group=Math.floor(school.length/8)
-  const sx=nearest?nearest.x:deep?x+sin(group*7)*102+random()*36-18:side<0?-28:W+28
-  const sy=nearest?nearest.y:deep?y+cos(group*7)*85+random()*40-20:
-    Math.max(10,Math.min(H-10,y+random()*300-150))
+  // Most swimmers rise out of the water column behind the food.
+  const group=Math.floor(school.length/7)
+  const deep=!nearest && random()<.94
+  const sx=nearest?nearest.x:deep?Math.max(18,Math.min(W-18,x+sin(group*7)*56+random()*30-15)):x<W/2?-30:W+30
+  const sy=nearest?nearest.y:deep?Math.max(24,Math.min(H-24,y+cos(group*7)*84+random()*46-23)):
+    Math.max(10,Math.min(H-10,y+random()*250-125))
   const distance=hypot(sx-x,sy-y)
   const f={x,y,a,z,sx,sy,deep,bank:0,reveal:time,offset:(random()+random()-1)*spread,
     shade:nearest?nearest.shade:z<.2?2:z<.52?1:0,
     p:nearest?nearest.p:random()*tau, size:nearest?nearest.size:7+random()**2*14,
-    start:time+(nearest?0:random()*.34),duration:.58+distance/290+random()*.26,
+    start:time+(nearest?0:random()*.34),duration:(deep ? .96 : .64)+distance/205+random()*.25,
     bend:sin(group)*Math.min(72,distance*.35),
     foodX:x+(random()-.5)*6,foodY:y+(random()-.5)*5,r:.65+random()**2*1.4}
   school.push(f)
@@ -241,6 +242,55 @@ function heart() {
 
 // The route map is rebuilt on pen-up, never while a stroke is being sampled.
 let routes=new Map(), replayEnd=0, revealEnd=0, replayStart=0
+function trimSchool(changes) {
+  // Convert the moving position back to a stroke before splitting its route.
+  const affected=new Set([...changes.keys()].map(s=>routes.get(s)?.path))
+  const segments=new Map()
+  for(const [stroke,r] of routes) {
+    if(!affected.has(r.path)) continue
+    if(!segments.has(r.path)) segments.set(r.path,[])
+    segments.get(r.path).push({...r,stroke})
+  }
+  const occupied=new Set()
+  school=school.filter(f=>{
+    const r=routes.get(f.stroke)
+    if(r && affected.has(r.path)) {
+      const {path,offset,flipped}=r
+      const sign=(f.backward?-1:1)*(flipped?-1:1)
+      const period=path.distance*(path.closed?1:2)
+      const d=offset+(flipped?f.stroke.distance-f.at:f.at)+sign*(f.travel||0)
+      const wrap=((d%period)+period)%period
+      const pos=wrap>path.distance?period-wrap:wrap
+      const spans=segments.get(path)
+      const span=spans.find(p=>pos<=p.offset+p.stroke.distance) || last(spans)
+      f.stroke=span.stroke
+      const local=Math.max(0,Math.min(f.stroke.distance,pos-span.offset))
+      f.at=span.flipped?f.stroke.distance-local:local
+      f.backward=sign*(wrap>path.distance?-1:1)*(span.flipped?-1:1)<0
+      f.travel=0
+    }
+    const parts=changes.get(f.stroke)
+    if(parts) {
+      const part=parts.find(p=>f.at>=p.from && f.at<=p.to)
+      if(!part) {
+        if(f.px!==undefined) departing.push({x:f.px,y:f.py,a:f.heading,size:f.size,shade:f.shade,p:f.p,start:time,erased:true})
+        return false
+      }
+      f.stroke=part.stroke
+      f.at-=part.from
+    }
+    f.owner=occupied.has(f.stroke)?null:f.stroke
+    occupied.add(f.stroke)
+    return true
+  })
+  for(const s of strokes) if(!occupied.has(s)) {
+    seed(s)
+    const f=last(school)
+    f.start=f.reveal=time-5
+  }
+  routes=connect(strokes)
+  if(!strokes.length) {spacing=3.6;idleFish()}
+}
 function follow(f,dt) {
   const s=f.stroke, route=routes.get(s)
   if(!route || time<revealEnd) return
@@ -366,9 +416,10 @@ function render(dt) {
     free=[]
   }
   departing=departing.filter(f=>{
-    const t=(time-f.start)/.7
+    const t=(time-f.start)/(f.erased ? .26 : .7)
     if(t>=1) return false
-    swim(f.x+cos(f.a)*t*64,f.y+sin(f.a)*t*64,f.a,f.size,f.shade,time*11+f.p,.65*(1-t))
+    const drift=f.erased?2:32
+    swim(f.x+cos(f.a)*t*drift,f.y+sin(f.a)*t*drift,f.a,f.size,f.shade,time*11+f.p,.65*(1-t))
     return true
   })
   let settled=true
@@ -380,7 +431,7 @@ function render(dt) {
     if(settle<1) settled=false
     if(!settle) bait(f,u)
     if(time<f.start) continue
-    if(f.stroke && !(pointer!==null && f.stroke===strokes[strokes.length-1])) {
+    if(f.stroke && !(!eraser && pointer!==null && f.stroke===strokes[strokes.length-1])) {
       if(u===1) follow(f,dt)
     }
     const wave=time*(.85+f.z*.45)+f.p
@@ -408,7 +459,7 @@ function render(dt) {
     f.px=x
     f.py=y
     f.heading=angle
-    const depth=f.deep ? .18+.82*v : 1
+    const depth=f.deep ? .14+.86*u*u*(3-2*u) : 1
     swim(x,y,angle,f.size*(demo?1.13:.92)*depth,f.shade,time*10+f.p,(.81+.18*cos(wave))*depth*depth)
   }
   if(!done && !eraser && !panel && settled && !departing.length && pointer===null && time>autoAt) {
