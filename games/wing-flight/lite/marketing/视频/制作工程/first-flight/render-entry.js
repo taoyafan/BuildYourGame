@@ -106,9 +106,10 @@ function replay(state) {
 }
 
 const trail = [];
-function drawTouch(ctx, input) {
+function drawTouch(ctx, input, origin) {
   // 触点提示放在画面底部，俯冲仍有下移空间，不改回放给物理引擎的指针。
-  const point = { x: input.x, y: 846 + (input.y - 758) * 0.58 };
+  const center = { x: origin.x, y: 846 };
+  const point = { x: input.x, y: center.y + (input.y - origin.y) * 0.58 };
   trail.push(point);
   if (trail.length > 12) trail.shift();
   ctx.save();
@@ -122,7 +123,7 @@ function drawTouch(ctx, input) {
     ctx.lineWidth = i * 1.3;
     ctx.stroke();
   }
-  // 横向零点来自按下位置。短线跟随触点升降，回中时上下两端仍露在白圈外。
+  // 两个轴都以本局按下点为原点，连线指向实时触点。
   function guide(x1, y1, x2, y2, color, width) {
     ctx.beginPath();
     ctx.moveTo(x1, y1);
@@ -134,13 +135,7 @@ function drawTouch(ctx, input) {
     ctx.strokeStyle = color;
     ctx.stroke();
   }
-  ctx.translate(0, point.y);
-  const dx = point.x - touchOriginX;
-  if (Math.abs(dx) > 9) {
-    guide(touchOriginX, 0, point.x - Math.sign(dx) * 9, 0, '#ffe575', 4);
-  }
-  guide(touchOriginX, -33, touchOriginX, 33, '#ffffffcf', 3);
-  ctx.translate(point.x, 0);
+  ctx.translate(point.x, point.y);
   ctx.beginPath();
   ctx.arc(0, 0, 23, 0, 2*Math.PI);
   ctx.fillStyle = '#08274460';
@@ -155,6 +150,24 @@ function drawTouch(ctx, input) {
   ctx.arc(0, 0, 9, 0, 2*Math.PI);
   ctx.fillStyle = '#ffffffed';
   ctx.fill();
+
+  const cx = center.x - point.x;
+  const cy = center.y - point.y;
+  const distance = Math.hypot(cx, cy);
+  if (distance > 9) {
+    guide(cx, cy, cx * 9 / distance, cy * 9 / distance, '#ffe575', 4);
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx - 13, cy);
+  ctx.lineTo(cx + 13, cy);
+  ctx.moveTo(cx, cy - 13);
+  ctx.lineTo(cx, cy + 13);
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#06264ce6';
+  ctx.stroke();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -221,7 +234,7 @@ async function main() {
 
     if (innerWidth < 440) throw new Error('渲染视口过窄');
     let frameIdx = 0;
-    let point = touch(takes[0].points, takes[0].preRoll * DT);
+    let origin, point;
     const cues = [];
     const keyframes = {};
 
@@ -230,7 +243,7 @@ async function main() {
       compCtx.drawImage(stageCanvas, 0, 0, W, H);
       compCtx.drawImage(uiCanvas, 0, 0, W, H);
       drawCaption(compCtx, caption, subCaption, 1, accent);
-      drawTouch(compCtx, point);
+      drawTouch(compCtx, point, origin);
       if (frameIdx === 23) keyframes.act1_jump = compCanvas.toDataURL('image/png');
       if (frameIdx === 163) keyframes.act2_miss = compCanvas.toDataURL('image/png');
       if (frameIdx === 376) keyframes.act3_surge = compCanvas.toDataURL('image/png');
@@ -256,6 +269,8 @@ async function main() {
       scene3d.rebuildCourseMeshes(state.course);
       const input = replay(state);
       trail.length = 0;
+      origin = touch(take.points, 0);
+      point = origin;
       let miss = Infinity;
       const events = {
         onFlap() { if (flyingShot) cues.push([frameIdx, 'flap']); },
@@ -290,7 +305,7 @@ async function main() {
       }
 
       let flyingShot = false;
-      input('pointerdown', touch(take.points, 0));
+      input('pointerdown', origin);
       let crashFrame = -1;
       for (let f = 0; f < 15 * FPS; f++) {
         const t = f * DT;
