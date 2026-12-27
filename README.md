@@ -14,6 +14,7 @@
 
 | 游戏 | 当前阶段 | 入口 | 宣传素材 |
 | --- | --- | --- | --- |
+| 鱼群来信 | 画风与交互验证 | [深海鱼群手绘](games/tide-ink/README.md) | [素材索引](games/tide-ink/marketing/README.md) |
 | 造游工坊 | 维护 | [Cocos 项目与发布说明](games/studio-sim/README.md) | [素材索引](games/studio-sim/marketing/README.md) |
 | 微光守望 | 存量维护 | [Three.js 原型与三端构建](games/ember-watch/README.md) | [素材索引](games/ember-watch/marketing/README.md) |
 | 一笔复刻 | 实验验证 | [试玩与构建说明](games/one-stroke/README.md) | [素材索引](games/one-stroke/marketing/README.md) |
