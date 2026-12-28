@@ -1,0 +1,20 @@
+{
+  "appName": "我要飞着下班",
+  "slogan": "双翼控制准点飞出写字楼",
+  "categories": ["casual_game"],
+  "highConsumption": true,
+  "authorizations": ["apiCloudStore"],
+  "advancedAbilities": ["apiCloudStore"],
+  "dev": {
+    "build": ["node", "shared/tools/build.mjs", "--edition=classic", "--platform=xiaohongshu"],
+    "cwd": "..",
+    "dir": "dist/pkg",
+    "files": ["index.html", "app.js", "ui.css"]
+  },
+  "release": {
+    "build": ["node", "shared/tools/build.mjs", "--edition=classic", "--platform=xiaohongshu"],
+    "cwd": "..",
+    "dir": "dist/pkg",
+    "files": ["index.html", "app.js", "ui.css"]
+  }
+}

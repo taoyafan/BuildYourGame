@@ -1,0 +1,24 @@
+{
+  "appId": "6b31291f8eb43600151240e5",
+  "appName": "鱼群来信",
+  "slogan": "撒下鱼食，让鱼群替你写字",
+  "categories": ["image_creation"],
+  "highConsumption": true,
+  "authorizations": [],
+  "advancedAbilities": [],
+  "requireReleaseForIcon": true,
+  "dev": {
+    "build": ["node", "build.mjs", "dev"],
+    "dir": "dist/pkg",
+    "files": ["index.html", "ocean.js", "reef.webp", "glass.webp"],
+    "checkBuildMode": true,
+    "jsMustNotContain": ["getFollowStatus"]
+  },
+  "release": {
+    "build": ["node", "build.mjs", "release"],
+    "dir": "dist/release/pkg",
+    "files": ["index.html", "ocean.js", "reef.webp", "glass.webp"],
+    "checkBuildMode": true,
+    "jsMustContain": ["getFollowStatus"]
+  }
+}

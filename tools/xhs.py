@@ -1,4 +1,4 @@
-"""Build and check studio packages. Only the preview subcommand writes to redapp."""
+"""Build and check studio Xiaohongshu packages driven by per-game xhs.config.json."""
 import argparse
 import hashlib
 import json
@@ -12,19 +12,35 @@ from datetime import datetime
 from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = Path(os.environ.get('XHS_SKILLS', Path.home()/'.workbuddy/skills'))
 SOURCE = 'thirdAgent'
-# Explicit expectations catch a missing adapter as well as a missing permission.
-PROJECTS = {
-    'tide-ink': ('鱼群来信', set()),
-    'wing-flight/classic': ('我要飞着下班', {'apiCloudStore'}),
-    'wing-flight/lite': ('老板，我先飞了（单手版）', {'apiCloudStore'}),
-}
 RULES = {
     'apiCloudStore': r'\b(?:getRankList|getMyRank|submitScore)\b',
-    'photos': r'\b(?:saveImageToPhotosAlbum|saveMediaToPhotosAlbum)\b|saveToAlbum\s*:\s*(?:true|!0)',
+    'photos': r'\b(?:saveImageToPhotosAlbum|saveVideoToPhotosAlbum|saveMediaToPhotosAlbum)\b|saveToAlbum\s*:\s*(?:true|!0)',
     'location': r'\bgetLocation\b',
 }
+
+
+def resolve_skills():
+    env = os.environ.get('XHS_SKILLS')
+    if env:
+        return Path(env)
+    for candidate in [Path.home()/'.copilot/skills', Path.home()/'.workbuddy/skills']:
+        if (candidate/'minitool-zip-builder').is_dir():
+            return candidate
+    return Path.home()/'.copilot/skills'
+
+
+SKILLS = resolve_skills()
+
+
+def discover_projects():
+    projects = {}
+    for cfg in sorted((ROOT/'games').rglob('xhs.config.json')):
+        if any(p in cfg.parts for p in ('node_modules', 'dist', 'workspace', 'releases')):
+            continue
+        rel = cfg.parent.relative_to(ROOT/'games').as_posix()
+        projects[rel] = cfg
+    return projects
 
 
 def require(ok, message):
@@ -42,42 +58,60 @@ def save(path, data):
     tmp.replace(path)
 
 
+def load_config(project):
+    cfg_path = ROOT/'games'/project/'xhs.config.json'
+    require(cfg_path.is_file(), f'缺少配置文件：{cfg_path}')
+    return read(cfg_path)
+
+
 def permissions(js, expected):
     found = {code for code, pattern in RULES.items() if re.search(pattern, js)}
     require(not re.search(r'\b(?:getUserMedia|chooseMedia|chooseImage|createCameraContext)\b', js),
             '检测到媒体采集，请人工核实相机、相册与麦克风权限并更新规则')
-    require(found == expected, f'项目权限 {sorted(expected)} 与实际包 {sorted(found)} 不符，请复核')
+    require(found == expected, f'xhs.config.json 声明权限 {sorted(expected)} 与代码实际扫描权限 {sorted(found)} 不符，请更新配置或核查代码')
     return sorted(found)
+
+
+def audit_package(folder, package):
+    scripts = SKILLS/'minitool-zip-builder/scripts'
+    py_audit = scripts/'audit_artifact.py'
+    js_audit = scripts/'audit_artifact.mjs'
+    if py_audit.is_file():
+        subprocess.run([sys.executable, py_audit, package], check=True)
+    elif js_audit.is_file():
+        subprocess.run(['node', js_audit, folder], check=True)
+    else:
+        raise ValueError(f'未找到审计脚本（已查 {scripts}），请通过 XHS_SKILLS 指定技能目录')
 
 
 def build(project, release=False):
     mode = 'release' if release else 'dev'
-    name, expected = PROJECTS[project]
+    cfg = load_config(project)
+    profile = cfg[mode]
     game = ROOT/'games'/project
     version = (game/'VERSION').read_text(encoding='utf-8-sig').strip()
     require(re.fullmatch(r'(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}', version), '版本号错误')
-    if project == 'tide-ink':
-        subprocess.run(['node', 'build.mjs', mode], cwd=game, check=True)
-        folder = game/('dist/release/pkg' if release else 'dist/pkg')
-        files = ['index.html', 'ocean.js', 'reef.webp', 'glass.webp']
-    else:
-        subprocess.run(['node', 'shared/tools/build.mjs', '--edition='+game.name,
-                        '--platform=xiaohongshu'], cwd=game.parent, check=True)
-        folder = game/'dist/pkg'
-        files = ['index.html', 'app.js', 'ui.css']
+    cwd = (game/profile.get('cwd', '.')).resolve()
+    subprocess.run(profile['build'], cwd=cwd, check=True)
+    folder = game/profile['dir']
+    files = list(profile['files'])
     html = (folder/'index.html').read_text(encoding='utf-8')
     require(f'content="{version}"' in html, '包内版本与 VERSION 不同')
     require(not re.search(r'<script\b(?![^>]*\bsrc\s*=)', html, re.I), '禁止内联脚本')
-    js = (folder/files[1]).read_text(encoding='utf-8')
-    if project == 'tide-ink':
+    if profile.get('checkBuildMode'):
         require(f'name="build-mode" content="{mode}"' in html, '构建模式不符')
-        require(('getFollowStatus' in js) == release, '关注校验与构建模式不符')
+    js_texts = [(folder/f).read_text(encoding='utf-8') for f in files if f.endswith('.js')]
+    js = '\n'.join(js_texts)
+    for token in profile.get('jsMustContain', []):
+        require(token in js, f'{mode} 包缺少预期标识：{token}')
+    for token in profile.get('jsMustNotContain', []):
+        require(token not in js, f'{mode} 包不应包含标识：{token}')
+    expected = set(profile.get('authorizations', cfg.get('authorizations', [])))
     codes = permissions(js, expected)
-    # Current projects use cached offscreen fish sprites or Three.js respectively.
-    scripts = SKILLS/'minitool-zip-builder/scripts'
-    subprocess.run(['node', scripts/'write_manifest.mjs', folder, 'true'], check=True)
-    require(read(folder/'mini_tool.json') == {'is_high_consumption_scene': True}, '能力标记错误')
-    files.append('mini_tool.json')
+    if cfg.get('highConsumption'):
+        save(folder/'mini_tool.json', {'is_high_consumption_scene': True})
+        if 'mini_tool.json' not in files:
+            files.append('mini_tool.json')
     slug = project.replace('/', '-') + '-xhs-' + version + '-' + mode
     out = game/'workspace/xhs'
     out.mkdir(exist_ok=True, parents=True)
@@ -85,15 +119,42 @@ def build(project, release=False):
     with ZipFile(package, 'w') as z:
         for filename in files:
             z.writestr(ZipInfo(filename), (folder/filename).read_bytes(), compress_type=ZIP_DEFLATED)
-    subprocess.run([sys.executable, scripts/'audit_artifact.py', package], check=True)
+    audit_package(folder, package)
     raw = package.read_bytes()
     require(len(raw) <= 10*1024**2, '包体过大')
     digest = hashlib.sha256(raw).hexdigest()
-    result = dict(appName=name, version=version, mode=mode, authorizations=codes,
-                  sha256=digest, md5=hashlib.md5(raw).hexdigest())
+    result = dict(
+        appName=cfg['appName'], version=version, mode=mode, authorizations=codes,
+        advancedAbilities=sorted(profile.get('advancedAbilities', cfg.get('advancedAbilities', []))),
+        sha256=digest, md5=hashlib.md5(raw).hexdigest()
+    )
     save(out/('check-release.json' if release else 'check.json'), result)
-    print(package, name, version, mode, '权限', codes, '高消耗，Android 默认 13+', digest)
-    return package, result
+    print(package, cfg['appName'], version, mode, '权限', codes, '高消耗=' + str(bool(cfg.get('highConsumption'))), digest)
+    return package, result, cfg
+
+
+def make_submit(info, cfg, preview_data, cover_file_id, out_path):
+    require(info['mode'] == 'release', '禁止使用测试包生成送审配置')
+    require(preview_data.get('md5') == info['md5'], 'preview.json 的 md5 与当前 release 包不一致，请重新预览')
+    require(preview_data.get('pkgFileId') and preview_data.get('iconFileId'), 'preview.json 缺少 pkgFileId 或 iconFileId')
+    draft = {
+        'appName': cfg['appName'],
+        'slogan': cfg['slogan'],
+        'iconFileId': preview_data['iconFileId'],
+        'coverFileId': cover_file_id,
+        'version': info['version'],
+        'pkgFileId': preview_data['pkgFileId'],
+        'md5': info['md5'],
+        'categories': cfg['categories'],
+        'authorizations': info['authorizations'],
+    }
+    if cfg.get('appId'):
+        draft['appId'] = cfg['appId']
+    if info['advancedAbilities']:
+        draft['advancedAbilities'] = info['advancedAbilities']
+    save(out_path, draft)
+    print('已生成送审配置：', out_path, '权限：', draft['authorizations'])
+    return draft
 
 
 def compare(info, draft, preview):
@@ -174,24 +235,32 @@ def preview(package, info, icon):
 
 
 def main():
+    projects = discover_projects()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('project', choices=PROJECTS)
+    parser.add_argument('project', choices=sorted(projects))
     commands = parser.add_subparsers(dest='action', required=True)
-    check = commands.add_parser('check', help='仅本地构建、审计和识别权限')
+    check = commands.add_parser('check', help='仅本地构建、审计并强制比对 xhs.config.json 权限')
     scan = commands.add_parser('preview', help='上传并生成二维码')
     scan.add_argument('--icon-file-id')
     for action in [check, scan]:
-        action.add_argument('--release', action='store_true', help='构建送审候选包，鱼群来信启用关注检查')
+        action.add_argument('--release', action='store_true', help='构建送审候选包')
+    mk = commands.add_parser('make-submit', help='由 xhs.config.json 与 preview.json 自动生成 submit.json')
+    mk.add_argument('preview', type=Path)
+    mk.add_argument('--cover-file-id', required=True)
+    mk.add_argument('--out', type=Path, required=True)
     submit = commands.add_parser('check-submit', help='只核对送审参数，不提交')
     submit.add_argument('draft', type=Path)
     submit.add_argument('preview', type=Path)
     args = parser.parse_args()
-    release = args.action == 'check-submit' or args.release
-    if args.project == 'tide-ink' and args.action == 'preview' and args.icon_file_id:
+    release = args.action in ('check-submit', 'make-submit') or args.release
+    cfg_peek = load_config(args.project)
+    if cfg_peek.get('requireReleaseForIcon') and args.action == 'preview' and args.icon_file_id:
         require(release, '带送审图标预览请明确使用 --release')
-    package, info = build(args.project, release)
+    package, info, cfg = build(args.project, release)
     if args.action == 'preview':
         preview(package, info, args.icon_file_id)
+    if args.action == 'make-submit':
+        make_submit(info, cfg, read(args.preview), args.cover_file_id, args.out)
     if args.action == 'check-submit':
         compare(info, read(args.draft), read(args.preview))
 
