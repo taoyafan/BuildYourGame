@@ -1,6 +1,6 @@
 # 微光守望（Ember Watch）
 
-[设计与实验](docs/) · [宣传素材](marketing/README.md) · [归档规则](../../AGENTS.md#游戏目录与素材归档)
+[设计与实验](docs/) · [宣传素材](marketing/README.md) · [归档规则](../../workflow/归档与发布.md)
 
 3D 风格化 Low-Poly 迎面暗影兽潮 + 按住蓄力抛物线投掷原型（Three.js）。  
 实验假设、指标与停止规则见 [experiment.md](docs/experiment.md)。

@@ -1,39 +1,21 @@
 ﻿# 工作室待办
 
-[战略与投入](workflow/strategy.md) · [Dot 选题日报](research/README.md) · [成片验收](workflow/ugc.md) · [Dot 作品复盘](workflow/复盘.md)
+[战略与投入](workflow/strategy.md) · [作品索引](README.md) · [Dot 选题日报](research/README.md) · [成片验收](workflow/ugc.md) · [Dot 作品复盘](workflow/复盘.md)
 
-各游戏的缺陷和设计待办在项目内维护，例如[造游工坊待办](games/studio-sim/TODO.md)。
+各游戏的缺陷和设计待办在各自作品根目录的 `TODO.md` 中维护。
 
 ## 待实现
 
-- [ ] **Dot 负责作品发布后的复盘**。先按[复盘工作流](workflow/复盘.md)补充[飞着下班双手版复盘](games/wing-flight/classic/docs/复盘.md)。查看教程卡关反馈和玩家分享样例，核对涨粉来源，给出一条最值得改的建议。完成后移至待验收。
-
-## 当前实验
-
-- 鱼群来信（[立项与验收](games/tide-ink/docs/experiment.md)）：在深海沿笔画投喂，观察鱼群成字和自由绘画时的美感与可读性。
-
-- 一笔复刻（[experiment.md](games/one-stroke/docs/experiment.md)）：验证首笔完成、主动下一题和玩家实际晒图传播，再决定继续、改一次或停止。
-- 飞着下班系列（[系列实验](games/wing-flight/docs/experiment.md)）：观察玩家是否主动发布有个人特色的翻车和穿环回放，比较玩家传播、官方互动和新增关注。
-- 踏云天梯（[experiment.md](games/cloud-stair/docs/experiment.md)）：面向小红书的 3D 仙侠单指攀登游戏，验证仙境攀登的险过或失误能否形成值得发布的玩家高光，观察传播与官方笔记互动。
-
-## 存量维护
-
-- 微光守望（[项目入口](games/ember-watch/README.md)）：保留各端工程与发行资料，按需维护。
+- [ ] **Dot 负责作品发布后的复盘**。先按[复盘工作流](workflow/复盘.md)补充[飞着下班双手版复盘](games/wing-flight/classic/docs/复盘.md)。查看教程卡关反馈和玩家分享样例，核对涨粉来源，给出一条最值得改的建议。
 
 ## 通用优化
 
 - 结算评价：在结算页提供「好评」和「差评」两个选项。
-- 反馈入口：按[宣发运营](workflow/宣发运营.md)提供「我要许愿」「我要吐槽」两个轻量文字入口，由 Dot 在复盘中汇总需求和问题。
+- 反馈入口：按[互动模式库](workflow/互动模式库.md)提供「我要许愿」「我要吐槽」两个轻量文字入口，由 Dot 在复盘中汇总需求和问题。
 
 ## 基础设施待办
 
 - 在另一台 E:/G: 盘电脑上，按实际主机名（`$env:COMPUTERNAME`）核对 [hosts 目录](hosts/) 中的主机文档并补全本地工具路径。
-
-## 待验收
-
-- 工作室战略、玩家成片验收和 Dot 选题流程。沿根目录索引走读一次选题，检查能否区分玩家传播、官方互动和涨粉。
-
-- 四款游戏的文档、宣传素材与本机发行包已分类。从仓库 README 打开各游戏素材索引，核对常用图片、视频和本机归档入口。
 
 ## 候选创意
 

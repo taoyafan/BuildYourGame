@@ -10,11 +10,12 @@
 
 ## 文档与规范
 
-- [实验计划](./docs/experiment.md)
+- [立项实验卡](./docs/experiment.md)
+- [设计与互动细则](./docs/design.md)
 - [B 站 Toy 互动设计与构建](./docs/bilibili-toy.md)
 - [待办清单](./TODO.md)
 - [宣传资料](./marketing/README.md)
-- [小红书超短局心理与设计参考](../../../workflow/xiaohongshu-game-design.md)
+- [小红书超短局心理与设计参考](../../../workflow/短局设计参考.md)
 
 ## 游戏配乐
 

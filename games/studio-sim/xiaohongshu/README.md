@@ -1,6 +1,6 @@
 # 小红书小工具
 
-把 Cocos 的 web-mobile 产物适配成小红书小工具并发上去。**游戏源码不动，只改构建产物。**
+把 Cocos 的 web-mobile 产物适配成小红书小工具并发上去。**游戏源码不动，只改构建产物。**小红书容器的通用 CSP、白名单、顶部避让与排查原则见[小红书技术手册](../../../platforms/xiaohongshu.md)，本页仅记录 Cocos 产物补丁与本作专属配置；未完成事项统一在[造游工坊待办](../TODO.md)维护。
 
 ## 目录
 
@@ -76,15 +76,6 @@ python xiaohongshu/build_minitool.py
 
 发售页「分享成绩」和重大时刻横幅上的「分享」用容器的 `postNote` 打开发布页，带入标题、正文和一张 3:4 的分享图（`ShareCard.ts` 用 2D canvas 画，有 `writeTempFile` 时先转成临时文件）。要求客户端 9.43 或更新，不需要额外授权。真机预览要点一次分享，确认发布页带入了图片和文字。
 
-## 排查顺序（踩过的坑）
+## 排查顺序（Cocos 适配补充）
 
-1. **不要在本地用宽松 CSP 验证**。带 `script-src 'self' 'unsafe-inline'` 的模拟器会放行内联脚本，本地一切正常、真机黑屏。用 `node xiaohongshu/serve-csp.js build/minitool 8811 strict`。
-2. 分不清是包的问题还是容器的问题时，先发一个纯静态自检页，把真机能力打在屏幕上测：外置脚本、`eval`、`new Function`、WebGL、fetch/XHR/arrayBuffer、动态插 script。
-3. 仍黑屏就发一个带错误覆盖层的包：`window.onerror` + `unhandledrejection` + `console.error` 全打到 DOM 上，再用 `gl.readPixels` 采样 5 个点判断“是真没画出来还是画了没显示”。本地校准过：正常画面返回 `亮5/5`。
-4. `status --app-id` 在未送审前返回“小工具不存在”是正常的，不代表预览失败。
-5. `mini-app-simulator: blocked` 的 rejection 来自容器自身，预览环境常见，无害。
-
-## 待办
-
-- [ ] 音效恢复：白名单无音频后缀，需换加载通路（如把音频塞进 json/base64 用 WebAudio 播），工作量不小
-- [ ] 送审发布
+通用排查顺序（严格 CSP 验证、容器能力隔离、错误覆盖层与无害噪音说明）见[小红书技术手册](../../../platforms/xiaohongshu.md#常见真机排查顺序)。本项目本地严格 CSP 服务命令：`node xiaohongshu/serve-csp.js build/minitool 8811 strict`；WebGL 采样校准基准为正常画面返回 `亮5/5`。
