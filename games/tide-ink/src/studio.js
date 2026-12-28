@@ -316,30 +316,54 @@ function photoToSketch(img) {
   const ctx=tile.getContext('2d',{willReadFrequently:true})
   ctx.drawImage(img,0,0,w,h)
   const rgba=ctx.getImageData(0,0,w,h).data
-  const r=new Float32Array(n), g=new Float32Array(n), b=new Float32Array(n)
-  for(let i=0;i<n;i++) {const k=i*4;r[i]=rgba[k];g[i]=rgba[k+1];b[i]=rgba[k+2]}
-  function bilateral(sr,sg,sb,sigmaS,sigmaR) {
-    const dr=new Float32Array(n), dg=new Float32Array(n), db=new Float32Array(n)
-    const inv2S=1/(2*sigmaS*sigmaS), inv2R=1/(2*sigmaR*sigmaR), sw=[]
-    for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) sw.push([dx,dy,Math.exp(-(dx*dx+dy*dy)*inv2S)])
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
-      const idx=y*w+x, cr=sr[idx], cg=sg[idx], cb=sb[idx]
-      let sumR=0, sumG=0, sumB=0, wsum=0
-      for(let t=0;t<sw.length;t++) {
-        const nx=x+sw[t][0], ny=y+sw[t][1]
-        if(nx<0||nx>=w||ny<0||ny>=h) continue
-        const ni=ny*w+nx, vr=sr[ni], vg=sg[ni], vb=sb[ni]
-        const d2=((vr-cr)*(vr-cr)+(vg-cg)*(vg-cg)+(vb-cb)*(vb-cb))/3
-        const wt=sw[t][2]*Math.exp(-d2*inv2R)
-        sumR+=vr*wt; sumG+=vg*wt; sumB+=vb*wt; wsum+=wt
-      }
-      dr[idx]=sumR/wsum; dg[idx]=sumG/wsum; db[idx]=sumB/wsum
-    }
-    return [dr,dg,db]
+  const r=new Float32Array(n), g=new Float32Array(n), b=new Float32Array(n), lum=new Float32Array(n)
+  for(let i=0;i<n;i++) {
+    const k=i*4
+    r[i]=rgba[k]/255; g[i]=rgba[k+1]/255; b[i]=rgba[k+2]/255
+    lum[i]=.299*r[i]+.587*g[i]+.114*b[i]
   }
-  let [sr,sg,sb]=bilateral(r,g,b,2,26)
-  ;[sr,sg,sb]=bilateral(sr,sg,sb,2,22)
-  const mag=new Float32Array(n), dir=new Uint8Array(n)
+  function blur(src,sigma) {
+    const rad=Math.max(1,Math.ceil(sigma*2.5)), kernel=new Float32Array(rad*2+1), inv=1/(2*sigma*sigma)
+    let ksum=0
+    for(let i=-rad;i<=rad;i++) {const v=Math.exp(-i*i*inv);kernel[i+rad]=v;ksum+=v}
+    for(let i=0;i<kernel.length;i++) kernel[i]/=ksum
+    const tmp=new Float32Array(n), dst=new Float32Array(n)
+    for(let y=0;y<h;y++) {
+      const row=y*w
+      for(let x=0;x<w;x++) {
+        let s=0
+        for(let k=-rad;k<=rad;k++) {const nx=x+k<0?0:x+k>=w?w-1:x+k;s+=src[row+nx]*kernel[k+rad]}
+        tmp[row+x]=s
+      }
+    }
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+      let s=0
+      for(let k=-rad;k<=rad;k++) {const ny=y+k<0?0:y+k>=h?h-1:y+k;s+=tmp[ny*w+x]*kernel[k+rad]}
+      dst[y*w+x]=s
+    }
+    return dst
+  }
+  // Branch A: local-normalized XDoG preserves subtle facial features (eyes, brows, nose wings, smile)
+  const gentleL=new Float32Array(n), sw=[]
+  for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) sw.push([dx,dy,Math.exp(-(dx*dx+dy*dy)/(2*2.2*2.2))])
+  const inv2R=1/(2*.095*.095)
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    const idx=y*w+x, c=lum[idx]
+    let sum=0, wsum=0
+    for(let t=0;t<sw.length;t++) {
+      const nx=x+sw[t][0], ny=y+sw[t][1]
+      if(nx<0||nx>=w||ny<0||ny>=h) continue
+      const v=lum[ny*w+nx], diff=v-c, wt=sw[t][2]*Math.exp(-diff*diff*inv2R)
+      sum+=v*wt; wsum+=wt
+    }
+    gentleL[idx]=sum/wsum
+  }
+  const localMean=blur(gentleL,18), normL=new Float32Array(n)
+  for(let i=0;i<n;i++) normL[i]=Math.min(1.5,gentleL[i]/(localMean[i]+.12))
+  const g1=blur(normL,1.2), g2=blur(normL,3), xdog=new Float32Array(n)
+  for(let i=0;i<n;i++) {const d=g2[i]-g1[i];if(d>.034) xdog[i]=Math.min(1,(d-.034)/.085)}
+  // Branch B: smooth RGB dominant-channel Sobel + NMS + Canny preserves clean outer & color contours
+  const sr=blur(r,1.8), sg=blur(g,1.8), sb=blur(b,1.8), mag=new Float32Array(n), dir=new Uint8Array(n)
   function sobel(ch,i) {
     const gx=-ch[i-w-1]+ch[i-w+1]-2*ch[i-1]+2*ch[i+1]-ch[i+w-1]+ch[i+w+1]
     const gy=-ch[i-w-1]-2*ch[i-w]-ch[i-w+1]+ch[i+w-1]+2*ch[i+w]+ch[i+w+1]
@@ -358,14 +382,14 @@ function photoToSketch(img) {
   const nms=new Float32Array(n), nonZero=[]
   for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
     const i=y*w+x, m=mag[i]
-    if(m<8) continue
+    if(m<.035) continue
     const d=dir[i]
     const a=d===0?mag[i-1]:d===1?mag[i-w-1]:d===2?mag[i-w]:mag[i-w+1]
     const b2=d===0?mag[i+1]:d===1?mag[i+w+1]:d===2?mag[i+w]:mag[i+w-1]
     if(m>=a && m>=b2) {nms[i]=m;nonZero.push(m)}
   }
   nonZero.sort((a,b2)=>a-b2)
-  const high=nonZero.length?nonZero[Math.floor(nonZero.length*.76)]:60, low=high*.4
+  const high=nonZero.length?nonZero[Math.floor(nonZero.length*.78)]:.25, low=high*.42
   const edge=new Uint8Array(n), queue=[]
   for(let i=0;i<n;i++) {
     if(nms[i]>=high) {edge[i]=2;queue.push(i)}
@@ -381,10 +405,20 @@ function photoToSketch(img) {
       if(edge[ni]===1) {edge[ni]=2;queue.push(ni)}
     }
   }
+  const merged=new Float32Array(n), mask=new Uint8Array(n)
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
+    const i=y*w+x
+    let c=0
+    if(edge[i]===2) c=.85
+    else if(edge[i-1]===2||edge[i+1]===2||edge[i-w]===2||edge[i+w]===2) c=.45
+    const v=Math.max(xdog[i],c)
+    merged[i]=v
+    if(v>.14) mask[i]=1
+  }
   const visited=new Uint8Array(n), kept=new Uint8Array(n)
-  const minPixels=Math.max(14,Math.round(Math.max(w,h)*.042))
+  const minComp=Math.max(20,Math.round(Math.max(w,h)*.055))
   for(let i=0;i<n;i++) {
-    if(edge[i]!==2||visited[i]) continue
+    if(!mask[i]||visited[i]) continue
     const comp=[i]; visited[i]=1
     for(let head=0;head<comp.length;head++) {
       const cur=comp[head], x=cur%w, y=(cur-x)/w
@@ -392,19 +426,16 @@ function photoToSketch(img) {
         const nx=x+dx, ny=y+dy
         if(nx<0||nx>=w||ny<0||ny>=h) continue
         const ni=ny*w+nx
-        if(edge[ni]===2&&!visited[ni]) {visited[ni]=1;comp.push(ni)}
+        if(mask[ni]&&!visited[ni]) {visited[ni]=1;comp.push(ni)}
       }
     }
-    if(comp.length>=minPixels) for(const p of comp) kept[p]=1
+    if(comp.length>=minComp) for(const p of comp) kept[p]=1
   }
   const out=ctx.createImageData(w,h), d=out.data
-  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
-    const i=y*w+x
-    let a=0
-    if(kept[i]) a=245
-    else if(kept[i-1]||kept[i+1]||kept[i-w]||kept[i+w]) a=155
-    else if(kept[i-w-1]||kept[i-w+1]||kept[i+w-1]||kept[i+w+1]) a=65
-    if(a) {const k=i*4;d[k]=255;d[k+1]=255;d[k+2]=255;d[k+3]=a}
+  for(let i=0;i<n;i++) {
+    if(!kept[i]) continue
+    const k=i*4
+    d[k]=255; d[k+1]=255; d[k+2]=255; d[k+3]=Math.round(50+205*Math.pow(merged[i],.7))
   }
   ctx.putImageData(out,0,0)
   return tile.toDataURL('image/png')
