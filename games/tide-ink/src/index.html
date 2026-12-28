@@ -109,7 +109,8 @@ input[type=range]{width:50%;vertical-align:middle}
 .steps{background:#00193399;color:#ffdfa0;border-radius:16px;padding:14px;line-height:1.7;text-align:left}
 .steps div+div{margin-top:8px}
 @media(max-height:650px){#follow{align-items:flex-end;padding-bottom:4%}#follow section{max-height:68%}#result .row button{padding:6px 10px}#share{padding:9px}}
-#tools{position:absolute;top:var(--top,max(12px,env(safe-area-inset-top)));left:4%;width:92%;display:flex;align-items:center;gap:6px}
+#tools{position:absolute;top:var(--top,max(12px,env(safe-area-inset-top)));left:4%;width:92%;display:flex;align-items:center;gap:6px;pointer-events:none}
+#tools>*{pointer-events:auto}
 #starter,#idea,#full{display:flex;align-items:center;border-radius:22px;background:#01203cc7;border:1px solid #b0ebff52;height:38px;color:white}
 #starter{flex:1;min-width:0;justify-content:space-between;padding:0 3px 0 11px}
 #starter span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
@@ -161,7 +162,7 @@ input[type=range]{width:50%;vertical-align:middle}
 <div class="links"><button id="wish">我要许愿</button><button id="issue">我要吐槽</button></div>
 </div>
 <div id="result" hidden><small id="diagnostic" hidden></small>
-<div class="row"><button id="process">绘制过程</button><button id="final">最终效果</button></div>
+<div class="row"><button id="process">绘制过程</button><button id="final">最终效果</button><button id="resultStyle">鱼群·海景</button></div>
 <button id="share" class="primary">发布视频笔记</button>
 <div class="row secondary"><button id="photoNote">发布图文笔记</button><button id="post">晒到评论区</button></div>
 <div class="links"><button id="new">再画一幅</button></div>

@@ -74,9 +74,13 @@ function fullScreen(active) {
   $('#full').setAttribute('aria-label',active?'退出全屏':'全屏创作')
   $('#full path').setAttribute('d',active?'M9 3v6H3m12-6v6h6m0 6h-6v6m-6 0v-6H3':'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6')
 }
-$('#full').onclick=()=>{if(pointer===null) fullScreen(!stage.classList.contains('immersive'))}
+$('#full').onclick=()=>{endStroke();fullScreen(!stage.classList.contains('immersive'))}
 canvas.onpointerdown=e=>{
-  if(pointer!==null || e.button!==0 || exporting || panel || writing) return
+  if(e.button!==0 || exporting || panel || writing) return
+  if(pointer!==null) {
+    if(!e.isPrimary) return
+    endStroke()
+  }
   if(done) {
     if(replayEnd) {tideAudio.cancel();populate();showResult()}
     else stage.classList.toggle('view')
@@ -92,7 +96,7 @@ function beginStroke(e) {
   markDrawing()
   releaseAt=Infinity
   pointer=e.pointerId
-  canvas.setPointerCapture(pointer)
+  try {canvas.setPointerCapture(pointer)} catch(_) {}
   lastMove=e.timeStamp
   const point=position(e)
   if(eraser) {dirty=false;eraseFrom=point;eraseTo(point);controls();return}
@@ -107,8 +111,8 @@ function beginStroke(e) {
   controls()
 }
 canvas.onpointermove=append
-function finish(e) {
-  if(e.pointerId!==pointer) return
+function endStroke() {
+  if(pointer===null) return
   pointer=null
   $('#cursor').hidden=true
   routes=connect(strokes)
@@ -117,11 +121,18 @@ function finish(e) {
   wake()
   controls()
 }
+function finish(e) {
+  if(e.pointerId!==pointer) return
+  endStroke()
+}
 canvas.onpointerup=e=>{append(e);finish(e)}
 canvas.onlostpointercapture=canvas.onpointercancel=finish
+window.addEventListener('blur',endStroke)
+document.addEventListener('visibilitychange',()=>{if(document.hidden) endStroke()})
 $('#pen').onclick=()=>{setTool(false);pickNib()}
 $('#erase').onclick=()=>setTool(true)
 $('#tone').onclick=()=>pickStyle()
+$('#resultStyle').onclick=()=>pickStyle()
 $('#undo').onclick=()=>{
   if(!history.length) return
   discardReturnCopy()

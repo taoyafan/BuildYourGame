@@ -338,9 +338,15 @@ $('#claim').onclick=()=>busy(async()=>{
 })
 $('#tryGift').onclick=()=>{
   $('#celebrate').hidden=true
-  applyStyle(requested>=2 && requested<=4?requested:2)
-  applyStyle(6)
-  if(done && CHECK_FOLLOW) preserve().catch(()=>{})
+  if(done) {
+    if(requested!==null) applyStyle(requested)
+    if(CHECK_FOLLOW) preserve().catch(()=>{})
+    wake()
+    pickStyle()
+    return
+  }
+  if(requested!==null) applyStyle(requested)
+  else {applyStyle(2);applyStyle(6)}
   wake()
 }
 let pollTimer
