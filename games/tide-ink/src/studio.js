@@ -1,5 +1,5 @@
 let done=false, counted=false, completed=0, eraser=false, panel=false, exporting=false
-let history=[], eraseFrom, dirty=false, selection='process', photo='', guideName='', writing=false
+let history=[], eraseFrom, dirty=false, selection='process', photo='', photoSketch='', guideName='', writing=false
 let toastTimer, draftAction=null
 function toast(message) {
   $('#toast').textContent=message
@@ -308,6 +308,107 @@ function clearGuide() {
   $('#guide').removeAttribute('src')
   $('#opacity').hidden=true
 }
+function photoToSketch(img) {
+  const scale=Math.min(1,420/Math.max(img.width,img.height))
+  const w=Math.max(8,Math.round(img.width*scale)), h=Math.max(8,Math.round(img.height*scale)), n=w*h
+  const tile=document.createElement('canvas')
+  tile.width=w; tile.height=h
+  const ctx=tile.getContext('2d',{willReadFrequently:true})
+  ctx.drawImage(img,0,0,w,h)
+  const rgba=ctx.getImageData(0,0,w,h).data
+  const r=new Float32Array(n), g=new Float32Array(n), b=new Float32Array(n)
+  for(let i=0;i<n;i++) {const k=i*4;r[i]=rgba[k];g[i]=rgba[k+1];b[i]=rgba[k+2]}
+  function bilateral(sr,sg,sb,sigmaS,sigmaR) {
+    const dr=new Float32Array(n), dg=new Float32Array(n), db=new Float32Array(n)
+    const inv2S=1/(2*sigmaS*sigmaS), inv2R=1/(2*sigmaR*sigmaR), sw=[]
+    for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) sw.push([dx,dy,Math.exp(-(dx*dx+dy*dy)*inv2S)])
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+      const idx=y*w+x, cr=sr[idx], cg=sg[idx], cb=sb[idx]
+      let sumR=0, sumG=0, sumB=0, wsum=0
+      for(let t=0;t<sw.length;t++) {
+        const nx=x+sw[t][0], ny=y+sw[t][1]
+        if(nx<0||nx>=w||ny<0||ny>=h) continue
+        const ni=ny*w+nx, vr=sr[ni], vg=sg[ni], vb=sb[ni]
+        const d2=((vr-cr)*(vr-cr)+(vg-cg)*(vg-cg)+(vb-cb)*(vb-cb))/3
+        const wt=sw[t][2]*Math.exp(-d2*inv2R)
+        sumR+=vr*wt; sumG+=vg*wt; sumB+=vb*wt; wsum+=wt
+      }
+      dr[idx]=sumR/wsum; dg[idx]=sumG/wsum; db[idx]=sumB/wsum
+    }
+    return [dr,dg,db]
+  }
+  let [sr,sg,sb]=bilateral(r,g,b,2,26)
+  ;[sr,sg,sb]=bilateral(sr,sg,sb,2,22)
+  const mag=new Float32Array(n), dir=new Uint8Array(n)
+  function sobel(ch,i) {
+    const gx=-ch[i-w-1]+ch[i-w+1]-2*ch[i-1]+2*ch[i+1]-ch[i+w-1]+ch[i+w+1]
+    const gy=-ch[i-w-1]-2*ch[i-w]-ch[i-w+1]+ch[i+w-1]+2*ch[i+w]+ch[i+w+1]
+    return [gx,gy,Math.hypot(gx,gy)]
+  }
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
+    const i=y*w+x, gr=sobel(sr,i), gg=sobel(sg,i), gb=sobel(sb,i)
+    let best=gr
+    if(gg[2]>best[2]) best=gg
+    if(gb[2]>best[2]) best=gb
+    mag[i]=best[2]
+    let angle=Math.atan2(best[1],best[0])*(180/Math.PI)
+    if(angle<0) angle+=180
+    dir[i]=angle<22.5||angle>=157.5?0:angle<67.5?1:angle<112.5?2:3
+  }
+  const nms=new Float32Array(n), nonZero=[]
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
+    const i=y*w+x, m=mag[i]
+    if(m<8) continue
+    const d=dir[i]
+    const a=d===0?mag[i-1]:d===1?mag[i-w-1]:d===2?mag[i-w]:mag[i-w+1]
+    const b2=d===0?mag[i+1]:d===1?mag[i+w+1]:d===2?mag[i+w]:mag[i+w-1]
+    if(m>=a && m>=b2) {nms[i]=m;nonZero.push(m)}
+  }
+  nonZero.sort((a,b2)=>a-b2)
+  const high=nonZero.length?nonZero[Math.floor(nonZero.length*.76)]:60, low=high*.4
+  const edge=new Uint8Array(n), queue=[]
+  for(let i=0;i<n;i++) {
+    if(nms[i]>=high) {edge[i]=2;queue.push(i)}
+    else if(nms[i]>=low) edge[i]=1
+  }
+  while(queue.length) {
+    const i=queue.pop(), x=i%w, y=(i-x)/w
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+      if(!dx&&!dy) continue
+      const nx=x+dx, ny=y+dy
+      if(nx<=0||nx>=w-1||ny<=0||ny>=h-1) continue
+      const ni=ny*w+nx
+      if(edge[ni]===1) {edge[ni]=2;queue.push(ni)}
+    }
+  }
+  const visited=new Uint8Array(n), kept=new Uint8Array(n)
+  const minPixels=Math.max(14,Math.round(Math.max(w,h)*.042))
+  for(let i=0;i<n;i++) {
+    if(edge[i]!==2||visited[i]) continue
+    const comp=[i]; visited[i]=1
+    for(let head=0;head<comp.length;head++) {
+      const cur=comp[head], x=cur%w, y=(cur-x)/w
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+        const nx=x+dx, ny=y+dy
+        if(nx<0||nx>=w||ny<0||ny>=h) continue
+        const ni=ny*w+nx
+        if(edge[ni]===2&&!visited[ni]) {visited[ni]=1;comp.push(ni)}
+      }
+    }
+    if(comp.length>=minPixels) for(const p of comp) kept[p]=1
+  }
+  const out=ctx.createImageData(w,h), d=out.data
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
+    const i=y*w+x
+    let a=0
+    if(kept[i]) a=245
+    else if(kept[i-1]||kept[i+1]||kept[i-w]||kept[i+w]) a=155
+    else if(kept[i-w-1]||kept[i-w+1]||kept[i+w-1]||kept[i+w+1]) a=65
+    if(a) {const k=i*4;d[k]=255;d[k+1]=255;d[k+2]=255;d[k+3]=a}
+  }
+  ctx.putImageData(out,0,0)
+  return tile.toDataURL('image/png')
+}
 function guide(name) {
   if(demo) blank()
   guideName=name
@@ -321,7 +422,7 @@ function guide(name) {
     c.setLineDash([4,4])
     c.stroke(new Path2D(patterns[name]))
     $('#guide').src=tile.toDataURL()
-  } else $('#guide').src=photo
+  } else $('#guide').src=name==='照片线稿'?(photoSketch||photo):photo
   $('#opacityInput').oninput()
   $('#opacity').hidden=false
   controls()
@@ -340,7 +441,8 @@ $('#idea').onclick=()=>{
   openPanel('灵感与临摹',prompts[promptIndex]+'。底稿仅在画布上显示。','开始画',()=>setTool(false))
   for(const name of Object.keys(patterns)) option(name,()=>guide(name))
   option('导入照片',()=>$('#file').click())
-  if(photo) option('上次照片',()=>guide('照片'))
+  if(photoSketch) option('照片线稿',()=>guide('照片线稿'))
+  if(photo) option('照片原图',()=>guide('照片原图'))
   option('隐藏底稿',clearGuide)
   $('#opacity').hidden=!guideName
 }
@@ -365,6 +467,7 @@ $('#file').onchange=async e=>{
     tile.height=Math.max(1,Math.round(img.height*scale))
     tile.getContext('2d').drawImage(img,0,0,tile.width,tile.height)
     photo=tile.toDataURL('image/jpeg',.85)
-    guide('照片')
+    photoSketch=photoToSketch(img)
+    guide('照片线稿')
   } catch(_) {toast('无法读取照片，请换一张图片')}
 }
