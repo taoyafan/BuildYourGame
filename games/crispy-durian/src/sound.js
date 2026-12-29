@@ -237,9 +237,9 @@ function createSound(offline) {
       else window.setTimeout(playGoldClink, 90);
       return;
     }
-    var count = Math.max(1, Math.min(5, outcome.pods || 1));
+    var count = offline ? (outcome.pods || 1) : 1;
     for (var p = 0; p < count; p++) {
-      var d = p * 0.065;
+      var d = p * 0.26;
       spawnTone(c, now + d, 0.08, 240 + p * 45, 520 + p * 65, 'sine', 0.22);
     }
     if (outcome.tier === 'legend' || outcome.tier === 'ssr' || outcome.tier === 'sr' || outcome.tier === 'egg') {

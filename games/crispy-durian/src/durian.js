@@ -362,8 +362,18 @@ var DurianEngine = (function () {
     else this.charge(0.18);
   };
   Engine.prototype.onPointerMove = function (x, y) {
+    if (this.phase === 'revealed') {
+      const item = this.items.find(p => Math.hypot(x - this.cx - p.x * this.size, y - this.cy - p.y * this.size) < p.w * this.size / 2);
+      if (item && item.poke < 0.55) { item.poke = 1; Sound.playSquishPop(1); }
+      return;
+    }
     if (!this.pressDown) return;
     const d = Math.hypot(x - this.x, y - this.y);
+    if (this.phase === 'squeeze' && d > 5) {
+      this.x = x;
+      this.y = y;
+      this.charge(Math.min(0.048, d / this.size * 0.27));
+    }
     if (d > 12 && this.hitTimer >= 0.05 && this.phase === 'crack') {
       this.x = x;
       this.y = y;
@@ -408,12 +418,16 @@ var DurianEngine = (function () {
     this.pulse = Math.max(0, this.pulse - dt * 10);
     if (this.phase === 'revealed') {
       this.opened += dt;
+      if (!this.replay && this.opened < this.items.length * 0.26) {
+        const i = Math.floor(this.opened / 0.26);
+        if (i > 0 && this.opened - dt < i * 0.26) Sound.playSquishPop(1 + i * 0.11);
+      }
       for (const item of this.items) item.poke = Math.max(0, item.poke - dt * 2.3);
     } else if (this.pressDown) {
       if (this.phase === 'crack') {
         this.hitTimer += dt;
         if (this.hitTimer >= 0.115 - this.hits * 0.0018) this.impact();
-      } else this.charge(dt * 1.38);
+      } else this.charge(dt * 0.92);
     } else if (!this.replay && this.squeeze > 0) {
       this.squeeze = Math.max(0, this.squeeze - dt * 0.12);
       this.notify();
@@ -465,7 +479,7 @@ var DurianEngine = (function () {
     ctx.drawImage(art.fruit, 28, 641, 578, 609, -0.47, -0.49, 0.94, 0.95);
     ctx.restore();
     items.forEach((item, i) => {
-      const k = clamp((t - 0.065 * i) / 0.48);
+      const k = clamp((t - 0.26 * i) / 0.48);
       if (!k) return;
       const hop = Math.sin(k * Math.PI);
       const stretch = 0.22 * item.poke * Math.sin(item.poke * 12);
@@ -546,6 +560,22 @@ var DurianEngine = (function () {
       ctx.scale(1 + push * 0.72 - breathe, 1 - push + breathe);
       if (this.hits) ctx.drawImage(art.fruit, 665, 9, 538, 610, -0.485, -0.67, 0.97, 1.10);
       if (this.phase === 'crack') ctx.drawImage(this.shell, -0.5, -0.67, 1, 1.11);
+    }
+    if (this.phase === 'squeeze' && this.squeeze > 0.08) {
+      const k = this.squeeze;
+      ctx.save();
+      ctx.rotate(-0.18 + Math.sin(t * 26) * 0.035);
+      ctx.beginPath();
+      ctx.ellipse(0, 0.03, k * 0.19, k * 0.36, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#714316';
+      ctx.fill();
+      ctx.lineWidth = 0.024;
+      ctx.strokeStyle = '#fff0b0';
+      ctx.stroke();
+      if (this.outcome.pods || this.outcome.egg) {
+        ctx.drawImage(art.fruit, 639,665,591,531, -0.26*k, -0.26*k, 0.52*k, 0.48*k);
+      }
+      ctx.restore();
     }
     glints(ctx, t);
     ctx.restore();

@@ -87,7 +87,7 @@
         title.appendChild(span);
       }
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
-      guide.textContent = phase === 'crack' ? '戳一戳，或按住榴莲不放' : '继续按住，把惊喜挤出来！';
+      guide.textContent = phase === 'crack' ? '戳一戳，或按住榴莲不放' : '左右揉一揉，或按住挤出果肉！';
       if (revealed) {
         btnAgain.textContent = '出售 +' + st.outcome.value + ' 币';
         if (!found.includes(st.outcome.id)) {
