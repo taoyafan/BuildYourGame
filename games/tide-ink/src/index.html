@@ -70,6 +70,12 @@ input[type=range]{width:50%;vertical-align:middle}
 .floatBar .bar-row{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;flex-wrap:wrap}
 .floatBar label{display:flex;align-items:center;gap:6px;font-size:12px;color:#d6f2ff;flex:1;min-width:140px;justify-content:center}
 .floatBar input[type=range]{flex:1;max-width:150px;width:auto}
+#photoRow input{min-width:0}
+#lineCount{min-width:39px}
+#photoTip{width:100%;font-size:12px;color:#ceecff;line-height:1.6}
+#photoTip summary{cursor:pointer}
+#photoTip span{color:#ffdfa0}
+#photoTip p{margin:5px;text-align:left;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 #nibDots{display:flex;align-items:center;gap:4px;flex:none}
 #nibDots button{width:30px;height:30px;min-width:0;max-width:none;padding:0;border-radius:50%;display:grid;place-items:center;background:transparent}
 #nibDots button[aria-pressed=true]{background:#5695b45e}
@@ -202,7 +208,11 @@ input[type=range]{width:50%;vertical-align:middle}
 </div>
 <div id="patternBar" class="floatBar" hidden></div>
 <div id="guideBar" class="floatBar" hidden>
-<div id="photoRow" class="bar-row" hidden><label>简繁 <input id="detailInput" aria-label="线条简繁" type="range" min="0" max="100" value="50"></label><button id="togglePhotoMode">原图</button></div>
+<div id="photoRow" class="bar-row" hidden>
+<label>简 <input id="detailInput" aria-label="线条数量" type="range" min="1" max="100"> 繁 <output id="lineCount" for="detailInput"></output></label><button id="togglePhotoMode">原图</button>
+<details id="photoTip"><summary>先用 AI 生成简笔画再导入，<span>查看提示词</span></summary>
+<p>把这张图画成白底黑线的极简简笔画。保留主体或主要景物最有辨识度的轮廓，用少量连续流畅的细线表达，省略杂乱背景、阴影、填色、文字和密集纹理。</p></details>
+</div>
 <div id="textRow" class="bar-row" hidden><span></span><button id="orientation"></button></div>
 <div class="bar-row actions">
 <button id="eye" aria-label="显隐底稿"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
