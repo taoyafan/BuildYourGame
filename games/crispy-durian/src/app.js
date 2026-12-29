@@ -331,7 +331,7 @@
     byId('free').textContent = wallet.berry ? '免费捏限定蓝莓榴莲' : '领一颗免费果';
     byId('shop').hidden = false;
     byId('buy').disabled = true;
-    byId('buy').textContent = '先挑一颗';
+    byId('buy').textContent = '点榴莲挑选下一颗';
     byId('clue').textContent = '轻敲听声 · 空响更容易出厚肉';
     const shelf = byId('shelf');
     shelf.textContent = '';
@@ -360,6 +360,11 @@
   btnAgain.addEventListener('click', () => {
     if (busyAction) return;
     const out = engine.outcome;
+    if (wallet.sold === out.serial) {
+      openShop();
+      return;
+    }
+    const before = wallet.coins;
     if (wallet.sold !== out.serial) {
       wallet.coins += out.value;
       wallet.peak = Math.max(wallet.peak || 500, wallet.coins);
@@ -367,7 +372,9 @@
       wallet.sold = out.serial;
       saveWallet();
     }
-    openShop();
+    Sound.playGoldClink();
+    byId('quote').textContent = '已售出 +' + out.value + ' 币 · 余额 ' + before + ' → ' + wallet.coins;
+    btnAgain.textContent = '去挑下一颗';
   });
 
   var WISH_TAGS = ['想加更多脑洞彩蛋（比如烤地瓜/小狗）', '想要一颗星空脆皮榴莲', '想加自己藏一句祝福给朋友捏', '想要更夸张的流心爆浆效果'];
@@ -419,7 +426,11 @@
     engine.start();
     window.addEventListener('resize', () => engine.resize());
     bootFallback.hidden = true;
-    Publish.loadSnapshot().then(saved => { if (saved && saved.outcome && wallet.sold === saved.outcome.serial) openShop(); else engine.restoreResult(saved); });
+    Publish.loadSnapshot().then(saved => { engine.restoreResult(saved);
+      if (engine.phase === 'revealed' && wallet.sold === engine.outcome.serial) {
+        byId('quote').textContent = '已售出 · 余额 ' + wallet.coins + ' 币';
+        btnAgain.textContent = '去挑下一颗';
+      } });
   }).catch(() => {
     bootFallback.textContent = '榴莲加载失败，点这里重试';
     bootFallback.addEventListener('click', () => window.location.reload());

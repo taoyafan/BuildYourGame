@@ -751,7 +751,7 @@ var DurianEngine = (function () {
     ctx.save();
     ctx.translate(540, 645);
     ctx.scale(740, 740);
-    drawReward(ctx, this.outcome, this.items.map(p => Object.assign({}, p, { poke: 0 })), 2, 0);
+    drawReward(ctx, this.outcome, this.items.map(p => Object.assign({}, p, { poke: 0, flatten: 0, dragx: 0, dragy: 0 })), 2, 0);
     glints(ctx, 0.5);
     ctx.restore();
     ctx.textAlign = 'center';
