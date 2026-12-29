@@ -262,6 +262,8 @@ var DurianEngine = (function () {
   Engine.prototype.reset = function (offer) {
     this.phase = 'crack';
     this.flavor = this.flavor ? flavors[(flavors.indexOf(this.flavor) + 1 + random(3)) % 4] : flavors[0];
+    this.dent = this.speed = this.dx = this.dy = 0;
+    this.grab = null;
     this.path = [];
     if (this.replay) this.flavor = this.replay.flavor;
     if (offer) this.flavor = offer.flavor;
@@ -363,10 +365,15 @@ var DurianEngine = (function () {
 
   Engine.prototype.onPointerDown = function (x, y) {
     Sound.unlock();
+    this.touchX = x;
+    this.touchY = y;
+    this.speed = 8;
     if (this.phase === 'revealed') {
       const item = this.items.slice().reverse().find(p =>
         Math.hypot(x - this.cx - p.x * this.size, y - this.cy - p.y * this.size) < p.w * this.size * 0.56);
       if (item) {
+        this.grab = item;
+        this.origin = {x,y};
         item.poke = 1;
         if (this.outcome.egg === 'cat') Sound.playMeow();
         else if (this.outcome.egg === 'gold') Sound.playGoldClink();
@@ -381,6 +388,9 @@ var DurianEngine = (function () {
     else this.charge(0.18);
   };
   Engine.prototype.onPointerMove = function (x, y) {
+    this.touchX = x;
+    this.touchY = y;
+    if (this.grab) return;
     if (this.phase === 'revealed') {
       const item = this.items.find(p => Math.hypot(x - this.cx - p.x * this.size, y - this.cy - p.y * this.size) < p.w * this.size / 2);
       if (item && item.poke < 0.55) { item.poke = 1; Sound.playSquishPop(1); }
@@ -399,7 +409,10 @@ var DurianEngine = (function () {
       this.impact();
     }
   };
-  Engine.prototype.onPointerUp = function () { this.pressDown = false; };
+  Engine.prototype.onPointerUp = function () {
+    this.pressDown = false;
+    this.grab = null;
+  };
   Engine.prototype.charge = function (amount) {
     this.squeeze = clamp(this.squeeze + amount);
     if (this.squeeze >= 1) this.reveal(false);
@@ -434,6 +447,27 @@ var DurianEngine = (function () {
 
   Engine.prototype.update = function (dt) {
     this.time += dt;
+    // 小步长阻尼弹簧让快速点按也会下陷并产生余震。
+    const drive = this.pressDown ? (this.phase === 'crack' ? 0.62 : 1) : 0;
+    for (let left = dt; left > 0; left -= 0.01) {
+      const step = Math.min(left, 0.01);
+      this.speed += (340 * (drive - this.dent) - 18 * this.speed) * step;
+      this.dent += this.speed * step;
+    }
+    if (this.pressDown) {
+      this.dx = clamp((this.touchX - this.cx) / this.size + 0.5) - 0.5;
+      this.dy = clamp((this.touchY - this.cy) / this.size + 0.5) - 0.5;
+    }
+    for (const item of this.items) {
+      const held = item === this.grab;
+      const k = Math.min(1, dt * 21);
+      item.flatten = (item.flatten || 0) * (1-k) + (held ? 0.38*k : 0);
+      for (const axis of ['x','y']) {
+        const offset = held ? this['touch' + axis.toUpperCase()] - this.origin[axis] : 0;
+        const field = 'drag' + axis;
+        item[field] = (item[field] || 0) * (1-k) + 0.22 * Math.tanh(offset / (this.size * 0.22)) * k;
+      }
+    }
     this.pulse = Math.max(0, this.pulse - dt * 10);
     if (this.phase === 'revealed') {
       this.opened += dt;
@@ -501,10 +535,10 @@ var DurianEngine = (function () {
       const k = clamp((t - 0.26 * i) / 0.48);
       if (!k) return;
       const hop = Math.sin(k * Math.PI);
-      const stretch = 0.22 * item.poke * Math.sin(item.poke * 12);
+      const stretch = (item.flatten || 0) + 0.22 * item.poke * Math.sin(item.poke * 12);
       const size = item.w * (1 - (1 - k) ** 3 + 0.22 * hop);
       ctx.save();
-      ctx.translate(item.x * k, item.y * k - hop * 0.29);
+      ctx.translate(item.x * k + (item.dragx || 0), item.y * k + (item.dragy || 0) - hop * 0.29);
       ctx.rotate(item.angle + (i % 2 ? -1 : 1) * hop * 0.42 + stretch);
       ctx.scale(size * (1 + stretch), size * (1 - stretch));
       ctx.shadowColor = 'rgba(118,47,0,0.37)';
@@ -553,6 +587,47 @@ var DurianEngine = (function () {
     });
   }
 
+  // 分两次沿触点所在横带、纵带压缩纹理。距落点越远位移越小，另一侧轮廓保持稳定。
+  function drawBody(engine, ctx) {
+    function layers(c) {
+      if (engine.hits) c.drawImage(art.fruit, 665, 9, 538, 610, -0.485, -0.67, 0.97, 1.10);
+      if (engine.phase === 'crack') c.drawImage(engine.shell, -0.5, -0.67, 1, 1.11);
+    }
+    if (Math.abs(engine.dent) < 0.006) return layers(ctx);
+    const n = 480;
+    const a = engine.skin || (engine.skin = surface(n,n));
+    const b = engine.bent || (engine.bent = surface(n,n));
+    const src = a.getContext('2d'), dst = b.getContext('2d');
+    src.setTransform(1,0,0,1,0,0);
+    src.clearRect(0,0,n,n);
+    dst.clearRect(0,0,n,n);
+    src.setTransform(n,0,0,n/1.11,n/2,n*0.67/1.11);
+    layers(src);
+    const x = engine.dx + 0.5, y = (engine.dy + 0.67) / 1.11;
+    const shade = src.createRadialGradient(engine.dx,engine.dy,0,engine.dx,engine.dy,0.23);
+    shade.addColorStop(0,'rgba(59,19,4,0.48)');
+    shade.addColorStop(0.7,'rgba(121,61,0,0.12)');
+    shade.addColorStop(1,'rgba(255,255,235,0)');
+    src.save();
+    src.globalCompositeOperation = 'source-atop';
+    src.globalAlpha = clamp(engine.dent);
+    src.fillStyle = shade;
+    src.fillRect(-0.5,-0.67,1,1.11);
+    src.restore();
+    const falloff = d => Math.exp(-d*d*32);
+    for (let j=0; j<n; j+=4) {
+      const cut = engine.dent * 0.23 * n * falloff(j/n-y);
+      dst.drawImage(a,0,j,n,4,cut*(1-x),j,n-cut,4);
+    }
+    src.setTransform(1,0,0,1,0,0);
+    src.clearRect(0,0,n,n);
+    for (let j=0; j<n; j+=4) {
+      const cut = engine.dent * 0.21 * n * falloff(j/n-x);
+      src.drawImage(b,j,0,4,n,j,cut*(1-y),4,n-cut);
+    }
+    ctx.drawImage(a,-0.5,-0.67,1,1.11);
+  }
+
   Engine.prototype.render = function () {
     const ctx = this.ctx;
     const t = this.time;
@@ -579,13 +654,12 @@ var DurianEngine = (function () {
       }
       drawReward(ctx, this.outcome, this.items, this.opened, t);
     } else {
-      const push = this.squeeze * 0.255 + this.pulse * 0.048 + (this.pressDown ? 0.045 : 0);
+      const push = this.squeeze * 0.105 + this.pulse * 0.048 + (this.pressDown ? 0.045 : 0);
       const breathe = this.pressDown ? 0 : Math.sin(t * 2.9) * 0.009;
       ctx.translate(this.squeeze * Math.sin(t * 59) * 0.018, (push - breathe) * 0.44);
       ctx.rotate(Math.sin(t * 2.2) * 0.013 + this.pulse * (this.hits % 2 ? -0.025 : 0.025));
       ctx.scale(1 + push * 0.72 - breathe, 1 - push + breathe);
-      if (this.hits) ctx.drawImage(art.fruit, 665, 9, 538, 610, -0.485, -0.67, 0.97, 1.10);
-      if (this.phase === 'crack') ctx.drawImage(this.shell, -0.5, -0.67, 1, 1.11);
+      drawBody(this,ctx);
     }
     if (this.phase === 'squeeze' && this.squeeze > 0.08) {
       const k = this.squeeze;
