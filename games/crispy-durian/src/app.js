@@ -241,7 +241,7 @@
       moviePreview.poster = engine.exportPosterDataUrl('image/jpeg', 0.86);
       moviePreview.hidden = sendMovie.hidden = false;
       movieProgress.hidden = true;
-      movieStatus.textContent = Sound.isEnabled() ? '成片预览 · 6 秒' : '成片预览 · 6 秒 · 静音';
+      movieStatus.textContent = '成片预览 · ' + DurianVideo.seconds + ' 秒' + (Sound.isEnabled() ? '' : ' · 静音');
       sendMovie.textContent = '下载视频';
       cancelMovie.textContent = '返回结果';
       Promise.resolve(moviePreview.play()).catch(() => {});

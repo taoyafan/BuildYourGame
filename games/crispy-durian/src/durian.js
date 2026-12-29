@@ -651,7 +651,7 @@ var DurianEngine = (function () {
     ctx.fillText(this.outcome.title, 540, 185);
     ctx.fillStyle = '#613717';
     ctx.font = 'bold 49px sans-serif';
-    ctx.fillText(this.outcome.desc, 540, 1210, 978);
+    ctx.fillText('买入 ' + this.outcome.cost + ' · 估价 ' + this.outcome.value + ' · ' + profit(this.outcome), 540, 1210, 978);
     ctx.font = 'bold 38px sans-serif';
     ctx.fillText('脆皮榴莲  ·  ' + this.flavor.name + '  /  ' + this.outcome.serial, 540, 1330);
     return poster.toDataURL(mime, quality);

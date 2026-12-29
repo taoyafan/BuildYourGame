@@ -1,9 +1,9 @@
 // 导出固定时长的竖屏重放。手势按落点顺序采样，音画共用时间轴。
 var DurianVideo = (function () {
-  const seconds = 6;
+  const seconds = 8;
   const breakAt = 2.7;
   const openAt = 3.55;
-  const pokeAt = 4.85;
+  const pokeAt = 5.8;
   const hitTime = (index, count) => {
     const u = index / Math.max(1, count - 1);
     return 0.32 + (breakAt - 0.32) * (1.25 * u - 0.25 * u * u);
@@ -82,7 +82,13 @@ var DurianVideo = (function () {
     ctx.strokeStyle = '#fffbe3';
     ctx.lineWidth = 6;
     ctx.fillStyle = '#633314';
-    const caption = opened ? '你的榴莲里藏着什么？' : t >= breakAt ? '再用力一挤！' : '这一颗，能开出几房？';
+    const out = round.outcome;
+    const n = Math.floor((t - openAt) / 0.26) + 1;
+    const subtotal = out.lots.slice(0, n).reduce((sum, lot) => sum + lot.value, 0);
+    let caption = out.cost ? '买入 ' + out.cost + ' 币，能回本吗？' : '免费榴莲能值多少币？';
+    if (t >= breakAt) caption = '再用力一挤！';
+    if (opened) caption = '估价 ' + subtotal + ' 币';
+    if (t >= openAt + 1.55) caption = '估值 ' + out.value + ' · ' + DurianEngine.profit(out);
     ctx.strokeText(caption, 180, 543);
     ctx.fillText(caption, 180, 543);
     ctx.restore();
@@ -122,5 +128,5 @@ var DurianVideo = (function () {
     check();
     return window.encodeDurianMovie(() => makeRenderer(round), seconds, pcm, report, check);
   }
-  return { render };
+  return { render, seconds };
 })();

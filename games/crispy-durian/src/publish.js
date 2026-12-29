@@ -11,7 +11,7 @@ var Publish = (function () {
     return {
       title: '捏开脆皮榴莲，竟然是' + out.title,
       content: '咔嚓咔嚓，捏碎' + status.flavor.name + '，开出了「' + out.title + '」！' +
-        out.desc + ' 你的榴莲里藏着什么？ #脆皮榴莲 #开榴莲盲盒 #解压'
+        out.desc + ' ' + DurianEngine.profit(out) + '！你的榴莲里藏着什么？ #脆皮捏捏 #脆皮榴莲 #开榴莲盲盒 #解压'
     };
   }
 
