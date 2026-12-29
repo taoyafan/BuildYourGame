@@ -211,7 +211,13 @@ input[type=range]{width:50%;vertical-align:middle}
 <div id="photoRow" class="bar-row" hidden>
 <label>简 <input id="detailInput" aria-label="线条数量" type="range" min="1" max="100"> 繁 <output id="lineCount" for="detailInput"></output></label><button id="togglePhotoMode">原图</button>
 <details id="photoTip"><summary>先用 AI 生成简笔画再导入，<span>查看提示词</span></summary>
-<p>把这张图画成白底黑线的极简简笔画。保留主体或主要景物最有辨识度的轮廓，用少量连续流畅的细线表达，省略杂乱背景、阴影、填色、文字和密集纹理。</p></details>
+<p>请将这张照片转换成极简黑白线条画。<br>
+只保留主要主体，保持原图的姿态、比例和神态，去除无关背景。如果是风景，只保留主要景物。<br>
+整幅画控制在 50 笔以内，最多不超过 100 笔。<br>
+优先保留主体轮廓和最具辨识度的特征，使用流畅、连续的线条。<br>
+省略树叶、浪花、毛发纹理、衣服褶皱等琐碎细节。<br>
+眼睛用清晰的空心轮廓表示，不使用实心黑块。<br>
+纯白背景，均匀黑色细线，无阴影、无填色、无文字。</p></details>
 </div>
 <div id="textRow" class="bar-row" hidden><span></span><button id="orientation"></button></div>
 <div class="bar-row actions">
