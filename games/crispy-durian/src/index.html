@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="version" content="{{version}}">
+  <meta name="build-mode" content="{{mode}}">
+  <title>脆皮榴莲</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="stage" class="stage">
+    <canvas id="canvas" class="stage-canvas" aria-label="脆皮榴莲互动画布"></canvas>
+
+    <header class="top-bar">
+      <button id="btnSound" class="icon-btn" type="button" aria-label="开关声音">
+        <span id="soundIcon" class="sound-icon">🔊</span>
+        <span id="soundLabel" class="icon-label">脆响开</span>
+      </button>
+      <div id="chipStatus" class="status-chip">
+        <span id="chipDot" class="status-dot"></span>
+        <span id="chipText">焦糖琥珀脆 · 100%</span>
+      </div>
+    </header>
+
+    <div id="bootFallback" class="boot-fallback">
+      <div class="boot-title">脆皮榴莲</div>
+      <div class="boot-sub">正在准备晶莹脆壳…</div>
+    </div>
+
+    <section id="playPanel" class="bottom-play">
+      <div id="flavorRow" class="flavor-row" role="radiogroup" aria-label="脆皮口味">
+        <button class="flavor-btn is-active" type="button" data-flavor="caramel">
+          <span class="flavor-swatch swatch-caramel"></span>
+          <span class="flavor-name">焦糖脆</span>
+        </button>
+        <button class="flavor-btn" type="button" data-flavor="strawberry">
+          <span class="flavor-swatch swatch-strawberry"></span>
+          <span class="flavor-name">草莓冰</span>
+        </button>
+        <button class="flavor-btn" type="button" data-flavor="matcha">
+          <span class="flavor-swatch swatch-matcha"></span>
+          <span class="flavor-name">抹茶釉</span>
+        </button>
+        <button class="flavor-btn" type="button" data-flavor="cocoa">
+          <span class="flavor-swatch swatch-cocoa"></span>
+          <span class="flavor-name">生巧脆</span>
+        </button>
+      </div>
+      <p id="hintText" class="hint-text">点按敲裂 · 按住揉捏碎掉整层脆皮</p>
+    </section>
+
+    <section id="resultPanel" class="bottom-result" hidden>
+      <div class="result-card">
+        <div class="result-head">
+          <span id="resBadge" class="res-badge">报恩榴莲</span>
+          <span id="resYield" class="res-yield">出肉率 78%</span>
+        </div>
+        <div id="resTitle" class="res-title">五房爆浆金枕</div>
+        <p id="resDesc" class="res-desc">每一房都沉甸甸挤到溢出来，今天的脆皮没白敲。</p>
+      </div>
+
+      <button id="btnPostNote" class="btn-primary" type="button">发布图文笔记</button>
+
+      <div class="btn-row">
+        <button id="btnComment" class="btn-sub" type="button">晒到评论区</button>
+        <button id="btnSave" class="btn-sub" type="button">保存相册</button>
+        <button id="btnAgain" class="btn-sub btn-again" type="button">再敲一颗</button>
+      </div>
+
+      <div class="foot-links">
+        <button id="btnWish" class="text-link" type="button">我要许愿</button>
+        <span class="foot-sep">·</span>
+        <button id="btnFeedback" class="text-link" type="button">我要吐槽</button>
+      </div>
+    </section>
+
+    <div id="feedbackModal" class="modal-mask" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <span id="modalTitle" class="modal-title">我要许愿</span>
+          <button id="btnModalClose" class="modal-close" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div id="modalTags" class="modal-tags"></div>
+        <textarea id="modalInput" class="modal-input" rows="2" maxlength="120" placeholder="也可以直接写下你的想法…"></textarea>
+        <p class="modal-note">将前往公开评论区，草稿可修改或取消，当前榴莲会自动保留。</p>
+        <button id="btnModalSend" class="btn-primary modal-send" type="button">去评论区发布</button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

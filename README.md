@@ -15,6 +15,7 @@
 
 | 作品 | 当前阶段 | 入口 | 宣传素材 |
 | --- | --- | --- | --- |
+| 脆皮榴莲 | 立项开发 | [脆皮解压盲盒](games/crispy-durian/README.md) | [素材索引](games/crispy-durian/marketing/README.md) |
 | 鱼群来信 | 送审验证 | [深海鱼群手绘](games/tide-ink/README.md) | [素材索引](games/tide-ink/marketing/README.md) |
 | 飞着下班系列 | 传播验证 | [系列入口](games/wing-flight/README.md) | [双手版](games/wing-flight/classic/marketing/README.md) · [单手版](games/wing-flight/lite/marketing/README.md) |
 | 踏云天梯 | 立项开发 | [3D 仙侠攀登](games/cloud-stair/README.md) | [素材索引](games/cloud-stair/marketing/README.md) |
