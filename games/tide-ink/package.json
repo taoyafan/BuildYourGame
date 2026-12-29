@@ -1,7 +1,7 @@
 {
   "name": "tide-ink",
   "private": true,
-  "version": "0.5.8",
+  "version": "0.5.9",
   "scripts": {
     "build": "node build.mjs"
   },

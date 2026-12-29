@@ -237,7 +237,7 @@ function pickStyle() {
       if(locked) {closePanel();invite(i);return}
       applyStyle(i)
       if(done && IS_RELEASE) preserve().catch(()=>{})
-      pickStyle()
+      closePanel()
     })
     if(locked) b.dataset.lock='关注解锁'
     b.setAttribute('aria-pressed',String(i===paletteIndex || i===(glass?6:5)))
