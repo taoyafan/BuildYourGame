@@ -264,6 +264,8 @@ var DurianEngine = (function () {
     this.flavor = this.flavor ? flavors[(flavors.indexOf(this.flavor) + 1 + random(3)) % 4] : flavors[0];
     this.dent = this.speed = this.dx = this.dy = 0;
     this.grab = null;
+    this.podsOut = [];
+    this.waitRelease = false;
     this.path = [];
     if (this.replay) this.flavor = this.replay.flavor;
     if (offer) this.flavor = offer.flavor;
@@ -287,7 +289,7 @@ var DurianEngine = (function () {
   };
 
   Engine.prototype.getStatus = function () {
-    return { phase: this.phase, flavor: this.flavor, outcome: this.outcome };
+    return { count: this.podsOut.length, waitRelease: this.waitRelease, phase: this.phase, flavor: this.flavor, outcome: this.outcome };
   };
   Engine.prototype.getSnapshot = function () {
     return { path: this.path, phase: this.phase, flavorId: this.flavor.id, outcome: this.outcome };
@@ -307,8 +309,8 @@ var DurianEngine = (function () {
     this.reveal(true);
   };
   Engine.prototype.notify = function () {
-    const pct = this.phase === 'crack' ? Math.round(75 * (1 - this.remaining / this.tiles.length)) :
-      this.phase === 'squeeze' ? 75 + Math.floor(25 * this.squeeze) : 100;
+    const pct = this.phase === 'crack' ? Math.round(100 * (1 - this.remaining / this.tiles.length)) :
+      this.phase === 'squeeze' ? Math.floor(100 * this.squeeze) : 100;
     if (this.lastPct === pct && this.lastPhase === this.phase) return;
     this.lastPct = pct;
     this.lastPhase = this.phase;
@@ -411,11 +413,32 @@ var DurianEngine = (function () {
   };
   Engine.prototype.onPointerUp = function () {
     this.pressDown = false;
+    if (this.grab) this.grab.poke = 0.84;
     this.grab = null;
+    if (this.waitRelease) {
+      this.waitRelease = false;
+      this.lastPct = -1;
+      this.notify();
+    }
   };
   Engine.prototype.charge = function (amount) {
+    if (this.waitRelease) return;
     this.squeeze = clamp(this.squeeze + amount);
-    if (this.squeeze >= 1) this.reveal(false);
+    if (this.squeeze >= 1) {
+      const index = this.podsOut.length;
+      if (index + 1 >= (this.outcome.pods || 1)) {
+        this.reveal(false);
+        return;
+      }
+      this.podsOut.push({ at: this.time, x: [-0.34, 0.34, -0.115, 0.115][index] });
+      this.scatter(this.cx, this.cy, 14, true);
+      this.squeeze = 0;
+      this.waitRelease = true;
+      this.pressDown = false;
+      this.lastPct = -1;
+      Sound.playSquishPop(1 + index * 0.12);
+      this.notify();
+    }
     else {
       Sound.playSqueezeCreak(this.squeeze);
       this.notify();
@@ -471,18 +494,15 @@ var DurianEngine = (function () {
     this.pulse = Math.max(0, this.pulse - dt * 10);
     if (this.phase === 'revealed') {
       this.opened += dt;
-      if (!this.replay && this.opened < this.items.length * 0.26) {
-        const i = Math.floor(this.opened / 0.26);
-        if (i > 0 && this.opened - dt < i * 0.26) Sound.playSquishPop(1 + i * 0.11);
-      }
+
       for (const item of this.items) item.poke = Math.max(0, item.poke - dt * 2.3);
     } else if (this.pressDown) {
       if (this.phase === 'crack') {
         this.hitTimer += dt;
         if (this.hitTimer >= 0.115 - this.hits * 0.0018) this.impact();
-      } else this.charge(dt * 0.92);
+      } else this.charge(dt * 1.78);
     } else if (!this.replay && this.squeeze > 0) {
-      this.squeeze = Math.max(0, this.squeeze - dt * 0.12);
+      this.squeeze = Math.max(0, this.squeeze - dt * 0.64);
       this.notify();
     }
     for (const p of this.shards) {
@@ -524,7 +544,7 @@ var DurianEngine = (function () {
     ctx.restore();
   }
 
-  function drawReward(ctx, outcome, items, t, time) {
+  function drawReward(ctx, outcome, items, t, time, tray) {
     const opening = clamp(t / 0.27);
     const pop = 1 + Math.sin(Math.PI * opening) * 0.13;
     ctx.save();
@@ -532,13 +552,15 @@ var DurianEngine = (function () {
     ctx.drawImage(art.fruit, 28, 641, 578, 609, -0.47, -0.49, 0.94, 0.95);
     ctx.restore();
     items.forEach((item, i) => {
-      const k = clamp((t - 0.26 * i) / 0.48);
+      const previous = tray && tray[i];
+      const k = clamp((t - (tray ? 0 : 0.26 * i)) / 0.48);
       if (!k) return;
       const hop = Math.sin(k * Math.PI);
       const stretch = (item.flatten || 0) + 0.22 * item.poke * Math.sin(item.poke * 12);
-      const size = item.w * (1 - (1 - k) ** 3 + 0.22 * hop);
+      const size = previous ? 0.29 + (item.w - 0.29)*k : item.w * (1 - (1 - k) ** 3 + 0.22 * hop);
       ctx.save();
-      ctx.translate(item.x * k + (item.dragx || 0), item.y * k + (item.dragy || 0) - hop * 0.29);
+      ctx.translate(item.x * k + (item.dragx || 0) + (previous ? previous.x * (1-k) : 0),
+        item.y * k + (item.dragy || 0) - hop * 0.29 + (previous ? 0.42*(1-k) : 0));
       ctx.rotate(item.angle + (i % 2 ? -1 : 1) * hop * 0.42 + stretch);
       ctx.scale(size * (1 + stretch), size * (1 - stretch));
       ctx.shadowColor = 'rgba(118,47,0,0.37)';
@@ -652,7 +674,7 @@ var DurianEngine = (function () {
         }
         ctx.restore();
       }
-      drawReward(ctx, this.outcome, this.items, this.opened, t);
+      drawReward(ctx, this.outcome, this.items, this.opened, t, this.replay ? null : this.podsOut);
     } else {
       const push = this.squeeze * 0.105 + this.pulse * 0.048 + (this.pressDown ? 0.045 : 0);
       const breathe = this.pressDown ? 0 : Math.sin(t * 2.9) * 0.009;
@@ -678,6 +700,22 @@ var DurianEngine = (function () {
       ctx.restore();
     }
     glints(ctx, t);
+    ctx.restore();
+    ctx.save();
+    if (this.phase === 'squeeze') {
+      ctx.translate(this.cx, this.cy);
+      ctx.scale(s,s);
+      this.podsOut.forEach((p,i) => {
+        const k = clamp((t-p.at)/0.43);
+        const r = 0.29 + Math.sin(k*Math.PI)*0.16;
+        ctx.save();
+        shadow(ctx,p.x,0.5,0.17,0.046);
+        ctx.translate(p.x*k, 0.42*k*k - 0.20*Math.sin(k*Math.PI));
+        ctx.rotate(0.45 + (i%2 ? -1 : 1)*Math.sin(k*Math.PI));
+        ctx.drawImage(art.fruit,639,665,591,531,-r/2,-r*0.45,r,r*0.9);
+        ctx.restore();
+      });
+    }
     ctx.restore();
     for (const p of this.shards) {
       const alpha = clamp((0.94 - p.age) * 2.3);

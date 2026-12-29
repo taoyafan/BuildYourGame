@@ -93,23 +93,9 @@
       if (revealed) {
         const out = st.outcome;
         btnComment.textContent = out.egg ? '晒彩蛋' : out.value < out.cost ? '晒翻车' : '晒收益';
-        const lots = out.lots;
-        let shown = 0;
-        btnAgain.disabled = true;
-        btnAgain.textContent = '正在估价…';
-        function nextLot() {
-          const lot = lots[shown++];
-          if (lot && engine.opened < 2) {
-            const total = lots.slice(0,shown).reduce((sum,p) => sum + p.value,0);
-            byId('quote').textContent = lot.name + (out.egg ? '' : ' ' + lot.grams + 'g') + ' · 估价 ' + total + ' 币';
-            setTimeout(nextLot, 260);
-          } else {
-            byId('quote').textContent = '买入 ' + out.cost + ' · ' + DurianEngine.profit(out);
-            btnAgain.textContent = '出售 +' + out.value + ' 币';
-            btnAgain.disabled = false;
-          }
-        }
-        nextLot();
+        byId('quote').textContent = '买入 ' + out.cost + ' · ' + DurianEngine.profit(out);
+        btnAgain.textContent = '出售 +' + out.value + ' 币';
+        btnAgain.disabled = false;
         if (!found.includes(st.outcome.id)) {
           found.push(st.outcome.id);
           try { localStorage.setItem(bookKey, JSON.stringify(found)); } catch (err) {}
@@ -119,6 +105,16 @@
       }
     }
     hint.textContent = phase === 'crack' ? (pct ? '咔嚓！  ' + pct + '%' : '按住捏碎') : '用力挤！  ' + pct + '%';
+    if (phase === 'squeeze') {
+      const lots = st.outcome.lots.slice(0,st.count);
+      if (lots.length) {
+        const lot = lots[lots.length-1];
+        const total = lots.reduce((sum,p) => sum+p.value,0);
+        subtitle.textContent = lot.name + ' ' + lot.grams + 'g · 共 ' + total + ' 币';
+      }
+      hint.textContent = st.waitRelease ? '松手再捏' : pct ? '挤一挤 ' + pct + '%' : '再捏一房';
+      guide.textContent = st.count ? '已挤出 ' + st.count + ' 房，里面还有！' : '揉捏果壳，挤出第一房';
+    }
     fill.style.transform = 'scaleX(' + pct / 100 + ')';
   }
 
