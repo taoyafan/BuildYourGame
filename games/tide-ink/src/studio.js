@@ -338,7 +338,15 @@ const patterns={
   '爱心':'M150 91C75 4-26 122 150 231C326 122 225 4 150 91Z',
   '小鲸鱼':'M43 167Q48 80 136 111Q202 131 238 155Q234 114 264 89Q278 130 254 161Q281 162 291 190Q257 197 240 176Q155 249 60 186Q40 173 43 167 M115 176Q141 220 160 177 M58 168Q74 178 86 165 M87 143a4 4 0 1 1-8 0a4 4 0 1 1 8 0 M136 91Q141 44 105 60 M136 91Q170 40 183 69',
   '星星':'M150 29L182 110L269 114L201 170L225 254L150 206L75 254L99 170L31 114L118 110Z',
-  '小猫':'M54 108L54 42L109 79Q150 65 191 79L246 42L246 108C302 287-2 287 54 108Z M91 146Q104 129 117 146 M183 146Q196 129 209 146 M125 174Q137 185 150 168Q163 185 175 174 M14 152L72 161 M16 188L73 181 M228 161L286 152 M227 181L284 188'
+  '小猫':'M54 108L54 42L109 79Q150 65 191 79L246 42L246 108C302 287-2 287 54 108Z M91 146Q104 129 117 146 M183 146Q196 129 209 146 M125 174Q137 185 150 168Q163 185 175 174 M14 152L72 161 M16 188L73 181 M228 161L286 152 M227 181L284 188',
+  '月亮':'M186 46C106 54 58 134 94 206C124 260 198 272 246 232C186 236 142 192 146 132C148 96 164 66 186 46Z M224 72L232 94L254 102L232 110L224 132L216 110L194 102L216 94Z',
+  '蝴蝶':'M150 118C122 52 34 42 46 120C54 156 104 166 146 156C94 172 64 218 96 244C126 266 148 220 150 176 M150 118C178 52 266 42 254 120C246 156 196 166 154 156C206 172 236 218 204 244C174 266 152 220 150 176 M150 96L150 208 M150 98Q136 66 118 58 M150 98Q164 66 182 58',
+  '四叶草':'M150 144C116 92 116 36 150 48C184 36 184 92 150 144 M150 144C202 110 258 110 246 144C258 178 202 178 150 144 M150 144C184 196 184 252 150 240C116 252 116 196 150 144 M150 144C98 178 42 178 54 144C42 110 98 110 150 144 M150 156Q152 224 124 274',
+  '小鱼':'M52 150Q114 78 202 146Q238 112 264 102Q252 150 264 198Q238 188 202 154Q114 222 52 150Z M98 138a5 5 0 1 1-10 0a5 5 0 1 1 10 0 M34 114a7 7 0 1 1-14 0a7 7 0 1 1 14 0 M48 84a5 5 0 1 1-10 0a5 5 0 1 1 10 0',
+  '花朵':'M150 112C122 54 178 54 150 112 M182 134C244 108 244 166 182 152 M168 176C218 226 164 258 150 192 M132 176C82 226 136 258 150 192 M118 134C56 108 56 166 118 152 M176 150A26 26 0 1 1 124 150A26 26 0 1 1 176 150',
+  '皇冠':'M46 210L34 102L104 152L150 76L196 152L266 102L254 210Z M46 234L254 234',
+  '音符':'M110 212V82L236 58V186 M110 118L236 94 M110 212A26 20 0 1 1 58 212A26 20 0 1 1 110 212 M236 186A26 20 0 1 1 184 186A26 20 0 1 1 236 186',
+  '纸飞机':'M34 148L264 58L192 240L138 178Z M264 58L138 178L136 232L166 196 M28 216Q62 204 88 224'
 }
 function clearGuide() {
   guide=null
@@ -618,7 +626,7 @@ function autoDrawPaths() {
     if(!mapped.length) continue
     const pts=mapped.map(([x,y],idx)=>[x,y,0,ms+idx*12])
     ms+=pts.length*12+35
-    built.push({...makeStroke(pts),nib:guide.nib??nib})
+    built.push({...makeStroke(pts),nib})
   }
   if(!built.length) return toast('画布已满，可以擦除或清空后重试')
   if(!built.some(s=>s.points.some(([x,y])=>x>=0 && x<=W && y>=0 && y<=H)))
@@ -704,24 +712,24 @@ function toggleHelperBar() {
 }
 $('#helper').onclick=toggleHelperBar
 function openPatternBar() {
-  const bar=$('#patternBar')
-  if(!bar.hidden) {hideFloatBars();return}
-  hideFloatBars()
-  setAdjustingGuide(false)
-  bar.textContent=''
-  for(const name of Object.keys(patterns)) {
-    const b=document.createElement('button')
-    b.textContent=name
+  openPanel('选择图案','点选图案放到海面上，可以调位置、自己描或让小鱼自动画。','',()=>{})
+  $('#panel').className='patterns'
+  for(const [name,d] of Object.entries(patterns)) {
+    const b=option('',()=>{closePanel();selectGuide('pattern',{name,...patternPaths(name)})})
     b.setAttribute('aria-pressed',String(guide?.name===name))
-    b.onclick=()=>selectGuide('pattern',{name,...patternPaths(name)})
-    bar.appendChild(b)
+    const pic=document.createElement('canvas')
+    pic.width=136; pic.height=136
+    const g=pic.getContext('2d')
+    g.scale(136/300,136/300)
+    g.strokeStyle='#fff4d6'
+    g.lineWidth=8
+    g.lineCap='round'
+    g.lineJoin='round'
+    g.stroke(new Path2D(d))
+    const label=document.createElement('span')
+    label.textContent=name
+    b.append(pic,label)
   }
-  const close=document.createElement('button')
-  close.textContent='✕'
-  close.setAttribute('aria-label','收起')
-  close.onclick=closeGuideBar
-  bar.appendChild(close)
-  bar.hidden=false
 }
 function validText(text) {
   if(text && Array.from(text.replace(/[\ufe0e\ufe0f]/g,'')).length<=6 && !/\s/.test(text)) return true

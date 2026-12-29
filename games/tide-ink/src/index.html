@@ -100,7 +100,7 @@ input[type=range]{width:50%;vertical-align:middle}
 #guide{position:absolute;left:9%;top:18%;width:82%;height:60%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 1px 2px #00163473)}
 #cursor{position:absolute;border:1px solid white;box-shadow:0 0 7px #093560;pointer-events:none;width:7.5%;height:3.75%;border-radius:50%;transform:translate(-50%,-50%)}
 @media(max-height:650px){#hint{display:none}}
-#result #share{flex:2;padding:12px 4px;font-size:16px;letter-spacing:1px;box-shadow:0 3px 20px #ffb54922}
+#result #share{flex:none;width:82%;max-width:320px;margin:6px auto 4px;padding:13px 18px;font-size:16px;letter-spacing:1px;border-radius:28px;box-shadow:0 3px 20px #ffb54922}
 #result .secondary button{border:none;background:transparent;color:#daf8ff;font-size:14px;padding:6px 12px}
 #result .links button{color:#b1cadf}
 .overlay{position:absolute;inset:0;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#00102d73;z-index:5}
@@ -137,7 +137,10 @@ input[type=range]{width:50%;vertical-align:middle}
 #pen[aria-expanded=true]:after{transform:rotate(225deg);top:5px}
 #tone canvas{position:static;width:34px;height:22px;pointer-events:none}
 .adjusting canvas{cursor:grab}
-.adjusting #guide{outline:1.5px dashed #ffe6a399;outline-offset:4px}
+#panel.patterns #options{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 2px}
+#panel.patterns #options button{width:100%;margin:0;padding:8px 4px 6px;border-radius:16px;background:#052444d9;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}
+#panel.patterns #options button[aria-pressed=true]{border-color:#ffe6a3;color:#ffe6a3;background:#0d3c63}
+#panel.patterns canvas{position:static;width:68px;height:68px;pointer-events:none}
 #tools #writeBtn.featured{background:#ffdfa0;color:#082945;font-weight:bold;box-shadow:0 0 18px #ffc97544}
 #dock.guiding #finish{background:#173958;color:#deefff}
 #guideBar .actions{flex-wrap:nowrap;gap:0;justify-content:space-between}
