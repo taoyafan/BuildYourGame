@@ -8,4 +8,4 @@
 
 浏览器可下载静态图和带 AAC 音轨的 MP4（两个声音开关都关闭时导出静音视频），小红书评论和发笔记需在客户端验证。视频导出采用独立画布：优先设备编码器 1080×1920@30fps（`mp4-muxer`），兼容模式 `h264-mp4-encoder` 720×1280@24fps + [@mediabunny/aac-encoder](https://www.npmjs.com/package/@mediabunny/aac-encoder/v/1.40.0)（依赖版本见 `package-lock.json`）。
 
-[立项实验卡](docs/experiment.md) · [设计与互动细则](docs/design.md) · [宣传资料](marketing/README.md) · [作品待办](TODO.md) · [归档规则](../../workflow/归档与发布.md)
+[立项实验卡](docs/experiment.md) · [设计与互动细则](docs/design.md) · [运营复盘](docs/复盘.md) · [宣传资料](marketing/README.md) · [作品待办](TODO.md) · [归档规则](../../workflow/归档与发布.md)

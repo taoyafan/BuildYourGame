@@ -10,7 +10,7 @@
 
 起飞前显示「↕ 升降」和「↔ 左右倾斜」，触摸后直接进入正式挑战。小红书使用开场投票和视频笔记续飞，B 站直接起飞、分享战绩续飞。免费挑战用完后检测关注。小红书和 B 站分别使用各自的平台排行榜。
 
-- [构建入口](../README.md) · [实验目标](docs/experiment.md) · [验收](TODO.md) · [宣传资料](marketing/README.md)
+- [构建入口](../README.md) · [实验目标](docs/experiment.md) · [运营复盘](docs/复盘.md) · [验收](TODO.md) · [宣传资料](marketing/README.md)
 - 从系列目录运行 `npm run build:lite:web`，打开 `lite/dist/wing-flight-lite-web-preview.html`。
 - 小红书包为 `dist/wing-flight-lite-xhs.zip`，B 站包为 `dist/wing-flight-lite-bilibili.zip`，路径从本版目录算起。
 - 原创器乐《晴空下班》由 Sound 生成，32 秒循环。运行音轨为 [flight.mp3](assets/audio/flight.mp3)，本机原录和循环母带位于 YAFAN 的 `lite/art/audio/本机/`。
