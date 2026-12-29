@@ -1,5 +1,5 @@
 let done=false, counted=false, completed=0, eraser=false, panel=false, exporting=false
-let history=[], eraseFrom, dirty=false, selection='process', photo='', photoSketch='', sketchCache=null, sketchPaths=null, writing=false
+let history=[], eraseFrom, dirty=false, selection='process', writing=false
 let guide=null, guideVisible=true, nextGroup=1, editingReplay=false, watched=false
 const guideButtons={text:'write',photo:'photo',pattern:'pattern'}
 let adjustingGuide=false, guideTx=0, guideTy=0, guideScale=1, guidePtrs=new Map(), guidePinch=null
@@ -39,6 +39,7 @@ function controls() {
   const helperOpen=!$('#helperBar').hidden || !$('#patternBar').hidden || !$('#guideBar').hidden
   $('#helper').setAttribute('aria-expanded',String(helperOpen))
   $('#helper').setAttribute('aria-pressed',String(!!guide || helperOpen))
+  $('#autoGuide').hidden=guide?.type==='photo' && !adjustingGuide
   $('#autoGuide').textContent=adjustingGuide?'确认位置':'小鱼帮我画'
   $('#pen').setAttribute('aria-pressed',String(!eraser))
   $('#erase').setAttribute('aria-pressed',String(eraser))
@@ -351,199 +352,9 @@ const patterns={
 }
 function clearGuide() {
   guide=null
-  photo=photoSketch=''
-  sketchCache=sketchPaths=null
   closeGuideBar()
   resetGuideTransform()
   $('#guide').removeAttribute('src')
-}
-function preparePhotoSketch(img) {
-  const scale=Math.min(1,420/Math.max(img.width,img.height))
-  const w=Math.max(8,Math.round(img.width*scale)), h=Math.max(8,Math.round(img.height*scale)), n=w*h
-  const tile=document.createElement('canvas')
-  tile.width=w; tile.height=h
-  const ctx=tile.getContext('2d',{willReadFrequently:true})
-  ctx.fillStyle='#fff'
-  ctx.fillRect(0,0,w,h)
-  ctx.drawImage(img,0,0,w,h)
-  const rgba=ctx.getImageData(0,0,w,h).data
-  const r=new Float32Array(n), g=new Float32Array(n), b=new Float32Array(n), lum=new Float32Array(n)
-  let white=0, black=0
-  for(let i=0;i<n;i++) {
-    const k=i*4
-    r[i]=rgba[k]/255; g[i]=rgba[k+1]/255; b[i]=rgba[k+2]/255
-    lum[i]=.299*r[i]+.587*g[i]+.114*b[i]
-    if(Math.min(r[i],g[i],b[i])>.92) white++
-    if(Math.max(r[i],g[i],b[i])<.08) black++
-  }
-  // Trace ink itself, not the two edges of each stroke.
-  if(Math.max(white,black)>.7*n && white+black>.87*n) {
-    const ink=Uint8Array.from(lum,v=>white>black?v<.78:v>.22)
-    const paths=traceMask(thinMask(ink,w,h),w,h,3)
-    return {w,h,paths:paths.sort((a,b)=>b.length-a.length),drawing:true}
-  }
-  function blur(src,sigma) {
-    const rad=Math.max(1,Math.ceil(sigma*2.5)), kernel=new Float32Array(rad*2+1), inv=1/(2*sigma*sigma)
-    let ksum=0
-    for(let i=-rad;i<=rad;i++) {const v=Math.exp(-i*i*inv);kernel[i+rad]=v;ksum+=v}
-    for(let i=0;i<kernel.length;i++) kernel[i]/=ksum
-    const tmp=new Float32Array(n), dst=new Float32Array(n)
-    for(let y=0;y<h;y++) {
-      const row=y*w
-      for(let x=0;x<w;x++) {
-        let s=0
-        for(let k=-rad;k<=rad;k++) {const nx=x+k<0?0:x+k>=w?w-1:x+k;s+=src[row+nx]*kernel[k+rad]}
-        tmp[row+x]=s
-      }
-    }
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
-      let s=0
-      for(let k=-rad;k<=rad;k++) {const ny=y+k<0?0:y+k>=h?h-1:y+k;s+=tmp[ny*w+x]*kernel[k+rad]}
-      dst[y*w+x]=s
-    }
-    return dst
-  }
-  const sigma=1.25
-  const coarse=blur(lum,4)
-  const warmth=blur(Float32Array.from(r,(v,i)=>v-b[i]),3)
-  const sr=blur(r,sigma), sg=blur(g,sigma), sb=blur(b,sigma), mag=new Float32Array(n), dir=new Uint8Array(n)
-  function sobel(ch,i) {
-    const gx=-ch[i-w-1]+ch[i-w+1]-2*ch[i-1]+2*ch[i+1]-ch[i+w-1]+ch[i+w+1]
-    const gy=-ch[i-w-1]-2*ch[i-w]-ch[i-w+1]+ch[i+w-1]+2*ch[i+w]+ch[i+w+1]
-    return [gx,gy,Math.hypot(gx,gy)]
-  }
-  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
-    const i=y*w+x, gr=sobel(sr,i), gg=sobel(sg,i), gb=sobel(sb,i)
-    let best=gr
-    if(gg[2]>best[2]) best=gg
-    if(gb[2]>best[2]) best=gb
-    mag[i]=best[2]
-    let angle=Math.atan2(best[1],best[0])*(180/Math.PI)
-    if(angle<0) angle+=180
-    dir[i]=angle<22.5||angle>=157.5?0:angle<67.5?1:angle<112.5?2:3
-  }
-  const nms=new Float32Array(n), nonZero=[], peaks=new Float32Array(n)
-  const texture=blur(mag,7)
-  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
-    const i=y*w+x, m=mag[i]
-    if(m<.03) continue
-    const d=dir[i]
-    const a=d===0?mag[i-1]:d===1?mag[i-w-1]:d===2?mag[i-w]:mag[i-w+1]
-    const b2=d===0?mag[i+1]:d===1?mag[i+w+1]:d===2?mag[i+w]:mag[i+w-1]
-    if(m>=a && m>b2) {
-      // Fine gradients locate the edge. Broad contrast favours silhouettes over
-      // repeated texture, without discarding faint edges on a plain background.
-      const broad=sobel(coarse,i)[2], color=sobel(warmth,i)[2]
-      nms[i]=(m*.48+Math.min(m,3*broad)*.52+Math.min(m,color*2))/(.42+texture[i]*1.6)
-      peaks[i]=Math.min(1,m*4)
-    }
-  }
-  const crowd=blur(peaks,8)
-  for(let i=0;i<n;i++) if(nms[i]) {
-    nms[i]/=1+Math.max(0,crowd[i]-.075)*6
-    nonZero.push(nms[i])
-  }
-  nonZero.sort((a,b)=>a-b)
-  const percentile=nonZero[Math.floor(nonZero.length*.975)]||0
-  const high=Math.max(.09,Math.min(1,percentile))*.55
-  const edge=new Uint8Array(n), queue=[]
-  for(let i=0;i<n;i++) {
-    const m=nms[i]
-    if(m>=high) {edge[i]=2;queue.push(i)}
-    else if(m>=high*.23) edge[i]=1
-  }
-  while(queue.length) {
-    const i=queue.pop(), x=i%w, y=(i-x)/w
-    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
-      if(!dx&&!dy) continue
-      const nx=x+dx, ny=y+dy
-      if(nx<=0||nx>=w-1||ny<=0||ny>=h-1) continue
-      const ni=ny*w+nx
-      if(edge[ni]===1) {edge[ni]=2;queue.push(ni)}
-    }
-  }
-  for(let i=0;i<n;i++) edge[i]=edge[i]===2?1:0
-  const paths=joinContours(traceMask(thinMask(edge,w,h),w,h,3),w,nms,high)
-  return {w,h,paths,drawing:false}
-}
-function renderPhotoSketch(count) {
-  const {w,h}=sketchCache
-  const paths=sketchCache.paths.slice(0,count)
-  $('#lineCount').textContent=paths.length+' 条'
-  sketchPaths={w,h,paths}
-  const tile=document.createElement('canvas')
-  tile.width=w*2; tile.height=h*2
-  const c2=tile.getContext('2d')
-  c2.scale(2,2)
-  c2.strokeStyle='rgba(255,255,255,.92)'
-  c2.lineWidth=1.6
-  c2.lineCap='round'
-  c2.lineJoin='round'
-  for(const pts of paths) {
-    if(pts.length<2) continue
-    c2.beginPath()
-    c2.moveTo(pts[0][0],pts[0][1])
-    for(let i=1;i<pts.length;i++) c2.lineTo(pts[i][0],pts[i][1])
-    c2.stroke()
-  }
-  photoSketch=tile.toDataURL('image/png')
-  return photoSketch
-}
-// Join short breaks along the tangent, never across adjacent parallel contours.
-function joinContours(paths,w,nms,high) {
-  const ends=[], cells=new Map(), pairs=[]
-  const radius=8
-  for(const path of paths) {
-    for(const reverse of [false,true]) {
-      const far=Math.min(5,path.length-1)
-      const [x,y]=path[reverse?0:path.length-1], [u,v]=path[reverse?far:path.length-1-far]
-      const len=Math.hypot(x-u,y-v)||1
-      const a={path,reverse,x,y,dx:(x-u)/len,dy:(y-v)/len}
-      const key=Math.floor(x/radius)+Math.floor(y/radius)*100
-      for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) {
-        const bucket=cells.get(key+i+100*j)
-        if(!bucket) continue
-        for(const b of bucket) {
-          const dx=b.x-x, dy=b.y-y, dist=Math.hypot(dx,dy)
-          if(path===b.path||dist>radius) continue
-          const along=(a.dx*dx+a.dy*dy)/dist, back=-(b.dx*dx+b.dy*dy)/dist
-          if(Math.min(along,back)<(dist<=2?-.1:.45)) continue
-          pairs.push({a,b,cost:dist+4*(2-along-back)})
-        }
-      }
-      if(!cells.has(key)) cells.set(key,[])
-      cells.get(key).push(a)
-      ends.push(a)
-    }
-  }
-  for(const {a,b} of pairs.sort((a,b)=>a.cost-b.cost)) {
-    if(a.link||b.link) continue
-    a.link=b; b.link=a
-  }
-  const other=new Map()
-  for(let i=0;i<ends.length;i++) other.set(ends[i],ends[i^1])
-  const joined=[]
-  for(const start of ends.sort((a,b)=>Number(!!a.link)-Number(!!b.link))) {
-    if(start.used) continue
-    const line=[]
-    for(let a=start;a&&!a.used;a=other.get(a).link) {
-      a.used=other.get(a).used=true
-      if(!a.reverse) a.path.reverse()
-      for(const p of a.path) line.push(p)
-    }
-    const strength=line.reduce((s,[x,y])=>s+nms[y*w+x],0)/line.length
-    if(line.length<9 || strength<high*.65*Math.min(1,Math.sqrt(48/line.length))) continue
-    for(let pass=0;pass<3;pass++) {
-      let prev=line[0]
-      for(let i=1;i<line.length-1;i++) {
-        const p=line[i], q=line[i+1]
-        line[i]=[(prev[0]+2*p[0]+q[0])/4,(prev[1]+2*p[1]+q[1])/4]
-        prev=p
-      }
-    }
-    joined.push({line,score:line.length*Math.sqrt(strength)})
-  }
-  return joined.sort((a,b)=>b.score-a.score).map(item=>item.line)
 }
 function thinMask(mask,w,h) {
   const img=new Uint8Array(mask), toZero=[]
@@ -621,25 +432,19 @@ function guideBoxInCanvas(sw,sh) {
 }
 function layoutSnapshot() {
   return {group:guide.group,tx:guideTx,ty:guideTy,scale:guideScale,vertical:guide.vertical,
-    detail:$('#detailInput').value,original:guide.original,generated:!!guide.generated}
+    generated:!!guide.generated}
 }
 function restoreLayout(layout) {
   guideTx=layout.tx; guideTy=layout.ty; guideScale=layout.scale
   guide.generated=layout.generated?layout:null
   if(guide.type==='text') Object.assign(guide,textLayout(guide.text,layout.vertical?'vertical':'horizontal'))
-  if(guide.type==='photo') {
-    $('#detailInput').value=layout.detail
-    guide.original=layout.original
-    renderPhotoSketch(Number(layout.detail))
-    Object.assign(guide,sketchPaths)
-  }
   applyGuideTransform()
   renderGuide()
 }
 function autoDrawPaths() {
-  if(!guide || done || pointer!==null) return
+  if(!guide || guide.type==='photo' || done || pointer!==null) return
   const {paths:rawPaths,w:sw,h:sh}=guide
-  if(!rawPaths.length) return toast('当前线稿过少，可以调高简繁再试')
+  if(!rawPaths.length) return toast('没有可绘制的笔画，请换个底稿')
   const box=guideBoxInCanvas(sw,sh)
   if(!box) return toast('画布还未就绪，请稍后重试')
   let ms=performance.now()
@@ -699,12 +504,11 @@ function selectGuide(type,data) {
 }
 function renderGuide() {
   guideVisible=true
-  const {type,w,h,original}=guide
+  const {type,w,h}=guide
   $('#photoRow').hidden=type!=='photo'
   $('#textRow').hidden=type!=='text'
   if(type==='photo') {
-    $('#guide').src=original?photo:photoSketch
-    $('#togglePhotoMode').textContent=original?'线稿':'原图'
+    $('#guide').src=guide.src
   } else {
     const tile=document.createElement('canvas')
     const scale=900/Math.max(w,h)
@@ -726,7 +530,7 @@ function renderGuide() {
     }
     $('#guide').src=tile.toDataURL()
   }
-  $('#guide').style.opacity=original?.48:.6
+  $('#guide').style.opacity=type==='photo' ? $('#photoOpacity').value/100 : .6
   controls()
 }
 function closeGuideBar() {
@@ -797,15 +601,10 @@ $('#orientation').onclick=()=>{
   Object.assign(guide,textLayout(guide.text,guide.vertical?'horizontal':'vertical'))
   renderGuide()
 }
-$('#detailInput').oninput=()=>{
-  if(!sketchCache) return
-  renderPhotoSketch(Number($('#detailInput').value))
-  Object.assign(guide,sketchPaths,{original:false})
-  renderGuide()
-}
-$('#togglePhotoMode').onclick=()=>{
-  guide.original=!guide.original
-  renderGuide()
+$('#photoOpacity').oninput=e=>{
+  $('#guide').style.opacity=e.target.value/100
+  guideVisible=true
+  controls()
 }
 $('#moveGuide').onclick=()=>setAdjustingGuide(true)
 $('#autoGuide').onclick=()=>adjustingGuide?setAdjustingGuide(false):autoDrawPaths()
@@ -836,24 +635,6 @@ $('#file').onchange=async e=>{
     ctx.fillStyle='#fff'
     ctx.fillRect(0,0,tile.width,tile.height)
     ctx.drawImage(img,0,0,tile.width,tile.height)
-    const sketch=preparePhotoSketch(tile)
-    if(!sketch.paths.length) return toast('没有找到清晰线条，请换一张对比更明显的图片')
-    photo=tile.toDataURL('image/jpeg',.85)
-    sketchCache=sketch
-    const slider=$('#detailInput')
-    slider.max=Math.min(100,sketch.paths.length)
-    slider.disabled=sketch.paths.length===1
-    let count=Number(slider.max)
-    if(!sketch.drawing) {
-      const budget=4*Math.max(sketch.w,sketch.h)
-      let length=0
-      const limit=Math.min(count,20)
-      count=0
-      while(count<limit && (count<14 || length<budget)) length+=sketch.paths[count++].length
-    }
-    slider.value=count
-    $('#photoTip').open=false
-    renderPhotoSketch(count)
-    selectGuide('photo',sketchPaths)
+    selectGuide('photo',{src:tile.toDataURL('image/jpeg',.85)})
   } catch(_) {toast('无法读取照片，请换一张图片')}
 }

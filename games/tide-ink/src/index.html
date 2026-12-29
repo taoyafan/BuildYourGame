@@ -71,11 +71,7 @@ input[type=range]{width:50%;vertical-align:middle}
 .floatBar label{display:flex;align-items:center;gap:6px;font-size:12px;color:#d6f2ff;flex:1;min-width:140px;justify-content:center}
 .floatBar input[type=range]{flex:1;max-width:150px;width:auto}
 #photoRow input{min-width:0}
-#lineCount{min-width:39px}
-#photoTip{width:100%;font-size:12px;color:#ceecff;line-height:1.6}
-#photoTip summary{cursor:pointer}
-#photoTip span{color:#ffdfa0}
-#photoTip p{margin:5px;text-align:left;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+#photoRow small{width:100%;color:#ceecff;font-size:12px}
 #nibDots{display:flex;align-items:center;gap:4px;flex:none}
 #nibDots button{width:30px;height:30px;min-width:0;max-width:none;padding:0;border-radius:50%;display:grid;place-items:center;background:transparent}
 #nibDots button[aria-pressed=true]{background:#5695b45e}
@@ -209,15 +205,8 @@ input[type=range]{width:50%;vertical-align:middle}
 <div id="patternBar" class="floatBar" hidden></div>
 <div id="guideBar" class="floatBar" hidden>
 <div id="photoRow" class="bar-row" hidden>
-<label>简 <input id="detailInput" aria-label="线条数量" type="range" min="1" max="100"> 繁 <output id="lineCount" for="detailInput"></output></label><button id="togglePhotoMode">原图</button>
-<details id="photoTip"><summary>先用 AI 生成简笔画再导入，<span>查看提示词</span></summary>
-<p>请将这张照片转换成极简黑白线条画。<br>
-只保留主要主体，保持原图的姿态、比例和神态，去除无关背景。如果是风景，只保留主要景物。<br>
-整幅画控制在 50 笔以内，最多不超过 100 笔。<br>
-优先保留主体轮廓和最具辨识度的特征，使用流畅、连续的线条。<br>
-省略树叶、浪花、毛发纹理、衣服褶皱等琐碎细节。<br>
-眼睛用清晰的空心轮廓表示，不使用实心黑块。<br>
-纯白背景，均匀黑色细线，无阴影、无填色、无文字。</p></details>
+<label>底图淡 <input id="photoOpacity" aria-label="底图不透明度" type="range" min="10" max="100" value="48"> 浓</label>
+<small>沿照片描画，成片只保留鱼群。简笔画更容易临摹。</small>
 </div>
 <div id="textRow" class="bar-row" hidden><span></span><button id="orientation"></button></div>
 <div class="bar-row actions">
