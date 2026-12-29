@@ -23,10 +23,10 @@ var DurianEngine = (function () {
   ];
   const random = n => Math.floor(Math.random() * n);
   const clamp = n => Math.max(0, Math.min(1, n));
-  function rollOutcome() {
+  function rollOutcome(quality = 0) {
     const n = random(100);
     const index = n < 22 ? random(4) : n < 36 ? 4 + random(2) : n < 94 ? 6 + random(4) : 10;
-    const item = results[index];
+    const item = results[index >= 4 && index < 10 ? Math.min(10,index + quality) : index];
     return Object.assign({ tier: item.egg ? 'egg' : 'regular', serial: 'NO.' + (1000 + random(9000)) }, item);
   }
 
@@ -242,12 +242,17 @@ var DurianEngine = (function () {
     this.cy = this.floor - this.size * 0.44;
   };
 
-  Engine.prototype.reset = function () {
+  Engine.prototype.reset = function (offer) {
     this.phase = 'crack';
     this.flavor = this.flavor ? flavors[(flavors.indexOf(this.flavor) + 1 + random(3)) % 4] : flavors[0];
     this.path = [];
     if (this.replay) this.flavor = this.replay.flavor;
-    this.outcome = this.replay ? this.replay.outcome : rollOutcome();
+    if (offer) this.flavor = offer.flavor;
+    this.outcome = this.replay ? this.replay.outcome : rollOutcome(offer ? offer.quality : 0);
+    if (!this.replay) {
+      this.outcome.cost = offer ? offer.cost : 0;
+      this.outcome.value = Math.round(Math.max(60, this.outcome.cost) * (this.outcome.egg ? 2 : 0.25 + this.outcome.pods * 0.24));
+    }
     this.tiles = createTiles();
     this.remaining = this.tiles.length;
     this.pressDown = false;
@@ -276,6 +281,8 @@ var DurianEngine = (function () {
     if (Array.isArray(saved.path)) {
       this.path = saved.path.slice(0, this.tiles.length).filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
     }
+    this.outcome.cost = saved.outcome.cost || 0;
+    this.outcome.value = saved.outcome.value || 60;
     this.reveal(true);
   };
   Engine.prototype.notify = function () {
@@ -600,5 +607,16 @@ var DurianEngine = (function () {
     const slots = result.egg ? [[0, -0.065, 0.68, 0]] : positions[result.pods];
     drawReward(ctx, result, slots.map(([x,y,w,angle]) => ({x,y,w,angle,poke:0})), 2, 0);
   }
-  return { Engine, loadArt, results, thumbnail };
+  function offers() {
+    return [100,300,900].map((cost,i) => {
+      const quality = random(3) === 0 ? 0 : i;
+      return { cost, quality, flavor: flavors[random(4)], round: Math.random() < 0.36 + quality * 0.23 };
+    });
+  }
+  function displayOffer(tile, offer) {
+    const coat = surface(540,600);
+    glaze(coat, offer.flavor);
+    tile.getContext('2d').drawImage(coat, offer.round ? 4 : 20, 6, offer.round ? 152 : 120, 158);
+  }
+  return { Engine, loadArt, results, thumbnail, offers, displayOffer };
 })();

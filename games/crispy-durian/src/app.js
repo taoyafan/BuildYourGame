@@ -89,6 +89,7 @@
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
       guide.textContent = phase === 'crack' ? '戳一戳，或按住榴莲不放' : '继续按住，把惊喜挤出来！';
       if (revealed) {
+        btnAgain.textContent = '出售 +' + st.outcome.value + ' 币';
         if (!found.includes(st.outcome.id)) {
           found.push(st.outcome.id);
           try { localStorage.setItem(bookKey, JSON.stringify(found)); } catch (err) {}
@@ -287,12 +288,60 @@
       .then(function () { busyAction = false; });
   });
 
-  btnAgain.addEventListener('click', function () {
-    if (busyAction) return;
+  const walletKey = 'durian-wallet-' + IS_RELEASE;
+  let wallet = { coins: 500, best: 0 };
+  try { wallet = JSON.parse(localStorage.getItem(walletKey)) || wallet; } catch (err) {}
+  function saveWallet() {
+    try { localStorage.setItem(walletKey, JSON.stringify(wallet)); } catch (err) {}
+  }
+  function startFruit(offer) {
+    wallet.coins -= offer ? offer.cost : 0;
+    saveWallet();
+    byId('shop').hidden = true;
     Publish.clearSnapshot();
     release();
-    engine.reset();
+    engine.reset(offer);
     Sound.playSquishPop(1.2);
+  }
+  function openShop() {
+    byId('coins').textContent = wallet.coins + ' 金币';
+    byId('shop').hidden = false;
+    byId('buy').disabled = true;
+    byId('buy').textContent = '先挑一颗';
+    byId('clue').textContent = '轻敲听声 · 空响更容易出厚肉';
+    const shelf = byId('shelf');
+    shelf.textContent = '';
+    for (const offer of DurianEngine.offers()) {
+      const item = document.createElement('button');
+      const tile = document.createElement('canvas');
+      tile.width = 160;
+      tile.height = 174;
+      DurianEngine.displayOffer(tile,offer);
+      item.appendChild(tile);
+      item.appendChild(document.createTextNode(offer.cost + ' 币'));
+      shelf.appendChild(item);
+      item.onclick = () => {
+        for (const other of shelf.children) other.classList.remove('selected');
+        item.className = 'selected';
+        const echo = offer.quality > 0 || offer.round && offer.cost === 100;
+        Sound.playSquishPop(echo ? 0.76 : 1.35);
+        byId('clue').textContent = offer.flavor.name + (echo ? ' · 咚咚空响' : ' · 笃笃实响');
+        byId('buy').disabled = wallet.coins < offer.cost;
+        byId('buy').textContent = byId('buy').disabled ? '金币不足' : '花 ' + offer.cost + ' 币开捏';
+        byId('buy').onclick = () => startFruit(offer);
+      };
+    }
+  }
+  byId('free').onclick = () => startFruit(null);
+  btnAgain.addEventListener('click', () => {
+    if (busyAction) return;
+    const out = engine.outcome;
+    if (wallet.sold !== out.serial) {
+      wallet.coins += out.value;
+      wallet.sold = out.serial;
+      saveWallet();
+    }
+    openShop();
   });
 
   var WISH_TAGS = ['想加更多脑洞彩蛋（比如烤地瓜/小狗）', '想加摇一摇听果肉晃动声', '想加自己藏一句祝福给朋友捏', '想要更夸张的流心爆浆效果'];
@@ -344,7 +393,7 @@
     engine.start();
     window.addEventListener('resize', () => engine.resize());
     bootFallback.hidden = true;
-    Publish.loadSnapshot().then(saved => engine.restoreResult(saved));
+    Publish.loadSnapshot().then(saved => { if (saved && saved.outcome && wallet.sold === saved.outcome.serial) openShop(); else engine.restoreResult(saved); });
   }).catch(() => {
     bootFallback.textContent = '榴莲加载失败，点这里重试';
     bootFallback.addEventListener('click', () => window.location.reload());

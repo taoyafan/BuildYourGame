@@ -348,3 +348,15 @@ h1.reward { font-size: 4.9vh; animation: pop .38s ease-out; }
 .heading {top:14.1%}
 h1 {font-size:5.8vh}
 @media(max-aspect-ratio:1/2){ h1 {font-size:12vw} }
+
+#shelf {display:flex; margin:18px 0}
+#shelf button {width:33.33%;font-size:13px;border:2px solid transparent;border-radius:16px;padding:8px 0;font-weight:bold}
+#shelf button.selected {background:#fff2b6;border-color:#f5a624}
+#shelf canvas {display:block;width:100%}
+#shop {text-align:center}
+#clue,#free {padding:12px 0;font-weight:bold;font-size:14px}
+#buy:disabled {opacity:.5}
+#toast {top:30%;font-size:13px}
+#book {top:84px}
+.sound {top:84px}
+@media(max-height:740px){#book,.sound{top:22%}}
