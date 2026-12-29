@@ -178,13 +178,23 @@
     try {
       movieBlob = await DurianVideo.render(engine, report, check);
       check();
+      if (window.xhs && window.xhs.miniTool) {
+        movieStatus.textContent = '正在打开小红书…';
+        cancelMovie.disabled = true;
+        try {
+          await Publish.postVideoNote(engine, movieBlob);
+        } catch (err) {
+          showToast(/cancel|取消/i.test(err.errMsg || err.message || '') ? '已取消发布' : '打开失败，可重试或发图文');
+        } finally { closeMovie(); }
+        return;
+      }
       movieUrl = URL.createObjectURL(movieBlob);
       moviePreview.src = movieUrl;
       moviePreview.poster = engine.exportPosterDataUrl('image/jpeg', 0.86);
       moviePreview.hidden = sendMovie.hidden = false;
       movieProgress.hidden = true;
       movieStatus.textContent = Sound.isEnabled() ? '成片预览 · 6 秒' : '成片预览 · 6 秒 · 静音';
-      sendMovie.textContent = window.xhs && window.xhs.miniTool ? '去小红书发布' : '下载视频';
+      sendMovie.textContent = '下载视频';
       cancelMovie.textContent = '返回结果';
       Promise.resolve(moviePreview.play()).catch(() => {});
     } catch (err) {
