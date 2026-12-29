@@ -1,4 +1,4 @@
-// 主交互控制、iOS 防长按选区三层防护、UI 同步与相册保存手势直调
+// 主交互控制、iOS 防长按选区三层防护、四阶段 UI 同步与相册保存手势直调
 (function initApp() {
   var canvas = document.getElementById('canvas');
   var bootFallback = document.getElementById('bootFallback');
@@ -8,14 +8,19 @@
   var chipDot = document.getElementById('chipDot');
   var chipText = document.getElementById('chipText');
 
+  var pickPanel = document.getElementById('pickPanel');
+  var pickTip = document.getElementById('pickTip');
+  var btnConfirmPick = document.getElementById('btnConfirmPick');
+  var btnShuffle = document.getElementById('btnShuffle');
+
   var playPanel = document.getElementById('playPanel');
-  var flavorRow = document.getElementById('flavorRow');
-  var flavorBtns = document.querySelectorAll('.flavor-btn');
+  var squeezeMeter = document.getElementById('squeezeMeter');
+  var squeezeFill = document.getElementById('squeezeFill');
   var hintText = document.getElementById('hintText');
 
   var resultPanel = document.getElementById('resultPanel');
   var resBadge = document.getElementById('resBadge');
-  var resYield = document.getElementById('resYield');
+  var resFinance = document.getElementById('resFinance');
   var resTitle = document.getElementById('resTitle');
   var resDesc = document.getElementById('resDesc');
 
@@ -43,12 +48,9 @@
     toastEl.textContent = msg;
     toastEl.hidden = false;
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(function () {
-      toastEl.hidden = true;
-    }, 2200);
+    toastTimer = window.setTimeout(function () { toastEl.hidden = true; }, 2200);
   }
 
-  // 全局防长按选区 / 放大镜（仅放行 textarea）
   function blockSelection(e) {
     var tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -58,60 +60,62 @@
   document.addEventListener('contextmenu', blockSelection);
   document.addEventListener('gesturestart', blockSelection);
 
-  function updateFlavorButtons(key) {
-    for (var i = 0; i < flavorBtns.length; i++) {
-      var b = flavorBtns[i];
-      if (b.getAttribute('data-flavor') === key) {
-        b.classList.add('is-active');
-      } else {
-        b.classList.remove('is-active');
-      }
-    }
-  }
-
   var engine = new DurianEngine.Engine(canvas, {
     onStatus: function (st) {
       chipDot.style.background = st.flavor.dot;
-      if (st.phase === 'crack') {
-        chipText.textContent = st.flavor.name + ' · 脆壳 ' + st.remainPct + '%';
-        if (st.tapCount > 0) {
-          flavorRow.classList.add('is-dim');
-        } else {
-          flavorRow.classList.remove('is-dim');
+      if (st.phase === 'pick') {
+        chipText.textContent = '水果摊挑果 · 3选1';
+        if (st.candidate) {
+          btnConfirmPick.textContent = '就捏这颗（¥' + st.candidate.price + ' · ' + st.candidate.flavor.shortName + '）';
+          pickTip.textContent = st.candidate.knocked
+            ? ('已试敲：' + st.candidate.shape.tag + ' · 可继续敲别颗对比')
+            : '轻点榴莲敲壳听声 · 看圆屁股与宽刺';
         }
-      } else if (st.phase === 'split') {
-        chipText.textContent = st.flavor.name + ' · 脆壳已碎';
+      } else if (st.phase === 'crack') {
+        chipText.textContent = st.flavor.name + ' · 脆壳 ' + st.remainPct + '%';
+      } else if (st.phase === 'squeeze') {
+        chipText.textContent = '用力捏扁挤爆 · ' + st.squeezePct + '%';
+        squeezeFill.style.width = st.squeezePct + '%';
       } else {
         chipText.textContent = st.flavor.shortName + ' · ' + st.outcome.serial;
       }
     },
-    onPhaseChange: function (phase, outcome) {
-      if (phase === 'crack') {
+    onPhaseChange: function (phase, data) {
+      if (phase === 'pick') {
+        pickPanel.hidden = false;
+        playPanel.hidden = true;
+        resultPanel.hidden = true;
+      } else if (phase === 'crack') {
+        pickPanel.hidden = true;
         playPanel.hidden = false;
         resultPanel.hidden = true;
-        flavorRow.classList.remove('is-dim');
-        hintText.textContent = '点按敲裂 · 按住揉捏碎掉整层脆皮';
-      } else if (phase === 'split') {
+        squeezeMeter.hidden = true;
+        hintText.textContent = '按住不放或揉捏 · 咔嚓压碎整层脆皮';
+      } else if (phase === 'squeeze') {
+        pickPanel.hidden = true;
         playPanel.hidden = false;
         resultPanel.hidden = true;
-        flavorRow.classList.add('is-dim');
-        hintText.textContent = '脆皮碎啦！沿中缝往下划开揭晓果肉';
+        squeezeMeter.hidden = false;
+        squeezeFill.style.width = '6%';
+        hintText.textContent = '脆皮碎啦！按住用力捏扁，把果肉挤出来';
       } else if (phase === 'revealed') {
+        pickPanel.hidden = true;
         playPanel.hidden = true;
         resultPanel.hidden = false;
-        resBadge.textContent = outcome.badge;
+        resBadge.textContent = data.badge;
         resBadge.className = 'res-badge' +
-          (outcome.tier === 'revenge' ? ' is-revenge' : '') +
-          (outcome.tier === 'legend' ? ' is-legend' : '');
-        resYield.textContent = '出肉率 ' + outcome.yieldPct + '% · ' + outcome.pods + ' 房';
-        resTitle.textContent = outcome.title;
-        resDesc.textContent = outcome.desc;
+          (data.tier === 'revenge' ? ' is-revenge' : '') +
+          (data.tier === 'legend' ? ' is-legend' : '') +
+          (data.tier === 'egg' ? ' is-egg' : '');
+        resFinance.textContent = '实付 ¥' + data.price + ' · 估价 ' + data.valueText + '（' + data.verdict + '）';
+        resTitle.textContent = data.title;
+        resDesc.textContent = data.desc;
         Publish.saveSnapshot(engine.getSnapshot());
       }
     }
   });
 
-  // Canvas 触控 + 鼠标统一绑定（严格防 iOS 滚动与选区）
+  // Canvas 触控 + 鼠标统一绑定
   var activeTouchId = null;
   function getCanvasPoint(clientX, clientY) {
     var rect = canvas.getBoundingClientRect();
@@ -166,7 +170,6 @@
     engine.onPointerUp();
   });
 
-  // 声音开关
   btnSound.addEventListener('click', function () {
     var next = !Sound.isEnabled();
     Sound.setEnabled(next);
@@ -175,36 +178,29 @@
     if (next) Sound.playTapCrack(0.5);
   });
 
-  // 口味切换
-  for (var i = 0; i < flavorBtns.length; i++) {
-    flavorBtns[i].addEventListener('click', function () {
-      var key = this.getAttribute('data-flavor');
-      updateFlavorButtons(key);
-      engine.setFlavor(key);
-      Sound.unlock();
-      Sound.playTapCrack(0.45);
-    });
-  }
+  btnConfirmPick.addEventListener('click', function () {
+    engine.confirmPick();
+  });
 
-  // 发布图文笔记
+  btnShuffle.addEventListener('click', function () {
+    Sound.unlock();
+    Sound.playKnock('hollow');
+    engine.resetToPick();
+  });
+
   btnPostNote.addEventListener('click', function () {
     if (busyAction) return;
     busyAction = true;
-    Publish.postImageNote(engine, showToast).then(function () {
-      busyAction = false;
-    });
+    Publish.postImageNote(engine, showToast).then(function () { busyAction = false; });
   });
 
-  // 晒到评论区
   btnComment.addEventListener('click', function () {
     if (busyAction) return;
     busyAction = true;
-    Publish.postComment(engine, '', true, showToast).then(function () {
-      busyAction = false;
-    });
+    Publish.postComment(engine, '', true, showToast).then(function () { busyAction = false; });
   });
 
-  // 保存相册（严格按 JS-MEDIA-001 要求，将 saveImageToPhotosAlbum 直接写在点击手势回调词法作用域内）
+  // 保存相册（严格按 JS-MEDIA-001 要求，直接写在点击手势回调词法作用域内）
   btnSave.addEventListener('click', function () {
     if (busyAction) return;
     var dataUrl = engine.exportPosterDataUrl('image/png', 1);
@@ -219,29 +215,22 @@
       .then(function (filePath) {
         return mt.saveImageToPhotosAlbum({ filePath: filePath });
       })
-      .then(function () {
-        showToast('已保存到系统相册');
-      })
+      .then(function () { showToast('已保存到系统相册'); })
       .catch(function (err) {
         var msg = (err && (err.errMsg || err.message)) || '';
         showToast(/cancel|取消/i.test(msg) ? '已取消保存' : '保存失败，请检查相册权限');
       })
-      .then(function () {
-        busyAction = false;
-      });
+      .then(function () { busyAction = false; });
   });
 
-  // 再敲一颗
   btnAgain.addEventListener('click', function () {
     Publish.clearSnapshot();
-    engine.reset(engine.flavorKey);
-    updateFlavorButtons(engine.flavorKey);
-    Sound.playTapCrack(0.5);
+    engine.resetToPick();
+    Sound.playKnock('hollow');
   });
 
-  // 许愿与吐槽弹层
-  var WISH_TAGS = ['想加芝士流心脆皮', '想要敲开掉出猫山王', '想加自己写字藏在壳里', '想要更多奇葩报仇榴莲'];
-  var FEEDBACK_TAGS = ['脆壳碎得太快了想多敲几下', '希望脆响声音再清脆一点', '想要更明显的裂纹反馈', '掰开时有点滑不动'];
+  var WISH_TAGS = ['想加更多脑洞彩蛋（比如烤地瓜/小狗）', '想加摇一摇听果肉晃动声', '想加自己藏一句祝福给朋友捏', '想要更夸张的流心爆浆效果'];
+  var FEEDBACK_TAGS = ['脆壳碎得太快了想多捏几下', '敲壳听声的区分度可以再明显点', '希望挤爆的时候震感更强', '想看更详细的挑果小提示'];
 
   function openFeedbackModal(mode) {
     modalMode = mode;
@@ -283,17 +272,13 @@
     Publish.postComment(engine, prefix + txt, false, showToast);
   });
 
-  window.addEventListener('resize', function () {
-    engine.resize();
-  });
+  window.addEventListener('resize', function () { engine.resize(); });
 
-  // 启动渲染并尝试恢复评论区/发布页返回前的成品
   engine.start();
   bootFallback.classList.add('is-hidden');
   Publish.loadSnapshot().then(function (saved) {
-    if (saved && saved.phase === 'revealed' && saved.outcome) {
+    if (saved && saved.phase === 'revealed' && saved.outcome && saved.outcome.price !== undefined && saved.outcome.valueText) {
       engine.restoreResult(saved);
-      updateFlavorButtons(engine.flavorKey);
     }
   });
 })();

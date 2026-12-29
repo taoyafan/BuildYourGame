@@ -127,13 +127,49 @@ button:active {
   color: #936b45;
 }
 
+/* 挑果底栏 */
+.bottom-pick {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 18px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 12;
+}
+
+.bottom-pick[hidden] {
+  display: none;
+}
+
+.pick-tip {
+  margin-bottom: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 252, 245, 0.88);
+  border: 1px solid rgba(139, 94, 46, 0.14);
+  color: #6b4728;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.pick-confirm {
+  max-width: 280px;
+}
+
+.pick-shuffle {
+  margin-top: 8px;
+}
+
 /* 游玩态底栏 */
 .bottom-play {
   position: absolute;
   left: 16px;
   right: 16px;
-  bottom: 20px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  bottom: 22px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -141,72 +177,50 @@ button:active {
   pointer-events: none;
 }
 
-.flavor-row {
-  pointer-events: auto;
+.bottom-play[hidden] {
+  display: none;
+}
+
+.squeeze-meter {
+  width: 240px;
+  margin-bottom: 10px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 6px 8px;
-  border-radius: 999px;
-  background: rgba(255, 252, 245, 0.88);
-  border: 1px solid rgba(139, 94, 46, 0.14);
-  box-shadow: 0 8px 24px rgba(92, 58, 22, 0.1);
-  transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
-.flavor-row.is-dim {
-  opacity: 0;
-  transform: translateY(10px);
-  pointer-events: none;
+.squeeze-meter[hidden] {
+  display: none;
 }
 
-.flavor-btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 10px;
-  margin: 0 2px;
+.squeeze-track {
+  width: 100%;
+  height: 10px;
   border-radius: 999px;
+  background: rgba(96, 62, 24, 0.16);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+}
+
+.squeeze-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f5c044 0%, #e67c1e 100%);
+  transition: width 0.06s linear;
+}
+
+.squeeze-label {
+  margin-top: 6px;
   font-size: 12px;
-  font-weight: 600;
-  color: #6b4b30;
-  transition: background 0.18s ease, color 0.18s ease;
-}
-
-.flavor-btn.is-active {
-  background: #4e311b;
-  color: #fff8eb;
-}
-
-.flavor-swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  margin-right: 5px;
-  border: 1.5px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-}
-
-.swatch-caramel {
-  background: linear-gradient(135deg, #f7bd5c 0%, #c86419 100%);
-}
-
-.swatch-strawberry {
-  background: linear-gradient(135deg, #ff9fb8 0%, #e04f7a 100%);
-}
-
-.swatch-matcha {
-  background: linear-gradient(135deg, #a8d26d 0%, #4e8332 100%);
-}
-
-.swatch-cocoa {
-  background: linear-gradient(135deg, #8b5a3c 0%, #3d2115 100%);
+  font-weight: 700;
+  color: #6e441f;
 }
 
 .hint-text {
-  margin-top: 12px;
-  padding: 6px 14px;
+  padding: 7px 15px;
   border-radius: 999px;
-  background: rgba(74, 46, 24, 0.72);
+  background: rgba(74, 46, 24, 0.78);
   color: #fff8ee;
   font-size: 13px;
   font-weight: 500;
@@ -269,6 +283,11 @@ button:active {
 .res-badge.is-legend {
   background: linear-gradient(135deg, #ffd464 0%, #e8891c 100%);
   color: #421f04;
+}
+
+.res-badge.is-egg {
+  background: linear-gradient(135deg, #ff8ab4 0%, #9b6dff 100%);
+  color: #ffffff;
 }
 
 .res-yield {

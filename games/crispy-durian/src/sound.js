@@ -85,6 +85,25 @@ var Sound = (function () {
     osc.stop(when + dur + 0.015);
   }
 
+  // 挑榴莲试敲声：hollow=空响咚咚(熟透)，dull=实闷笃笃(厚壳)，weird=微带叮铃(容易出脑洞)
+  function playKnock(kind) {
+    var c = ensureContext();
+    haptic(8);
+    if (!c) return;
+    var now = c.currentTime;
+    if (kind === 'hollow') {
+      spawnTone(c, now, 0.14, 235, 145, 'sine', 0.34);
+      spawnTone(c, now + 0.09, 0.12, 225, 140, 'sine', 0.24);
+      if (noiseBuf) spawnNoiseSnap(c, now, 0.015, 2200, 2.0, 0.18, 900);
+    } else if (kind === 'weird') {
+      spawnTone(c, now, 0.12, 320, 240, 'triangle', 0.26);
+      spawnTone(c, now + 0.04, 0.18, 1280, 1560, 'sine', 0.12);
+    } else {
+      spawnTone(c, now, 0.07, 130, 78, 'triangle', 0.3);
+      spawnTone(c, now + 0.08, 0.06, 125, 74, 'triangle', 0.22);
+    }
+  }
+
   // 轻敲裂纹声：清脆的“咔—哒”
   function playTapCrack(intensity) {
     var c = ensureContext();
@@ -125,16 +144,17 @@ var Sound = (function () {
     spawnTone(c, now, 0.05, 220 + Math.random() * 45, 95, 'sine', 0.2 * p);
   }
 
-  // 按住揉捏连续吱嘎脆响（节流，不吵耳）
-  function playSqueezeCreak() {
+  // 按住揉捏脆皮或蓄力挤压时的咯吱声
+  function playSqueezeCreak(progress) {
     var ts = Date.now();
-    if (ts - lastCreakAt < 58) return;
+    if (ts - lastCreakAt < 65) return;
     lastCreakAt = ts;
     var c = ensureContext();
     if (!c || !noiseBuf) return;
     var now = c.currentTime;
-    spawnNoiseSnap(c, now, 0.014, 4200 + Math.random() * 2600, 3.2, 0.22, 2400);
-    spawnNoiseSnap(c, now + 0.011, 0.012, 6400 + Math.random() * 2000, 2.5, 0.16, 3600);
+    var p = progress || 0.3;
+    spawnNoiseSnap(c, now, 0.018, 2800 + p * 2800 + Math.random() * 1200, 2.8, 0.22, 1600);
+    spawnTone(c, now, 0.03, 170 + p * 120, 130 + p * 80, 'triangle', 0.08);
   }
 
   // 全壳酥碎收官：“咔啦啦啦——”
@@ -151,36 +171,91 @@ var Sound = (function () {
     spawnTone(c, now + 0.17, 0.22, 990, 1320, 'sine', 0.1);
   }
 
-  // 掰开中缝时的撕裂声
-  function playSplitTick(progress) {
+  // 软糯 Q 弹「噗叽 / 啵」音效（挤爆弹出 & 戳果肉）
+  function playSquishPop(pitchShift) {
     var c = ensureContext();
-    if (!c || !noiseBuf) return;
-    var now = c.currentTime;
-    var f = 1400 + progress * 1600;
-    spawnNoiseSnap(c, now, 0.035, f, 1.4, 0.2, 700);
-    spawnTone(c, now, 0.03, 180 + progress * 90, 140, 'triangle', 0.08);
-  }
-
-  // 揭晓结果音效
-  function playReveal(tier) {
-    var c = ensureContext();
-    haptic(tier === 'revenge' ? 20 : 30);
+    haptic(12);
     if (!c) return;
     var now = c.currentTime;
-    // 先来一声饱满的“啵！”
-    spawnTone(c, now, 0.09, 260, 560, 'sine', 0.22);
-    if (tier === 'legend' || tier === 'ssr' || tier === 'sr') {
-      var notes = tier === 'legend' ? [523, 659, 784, 1046, 1318] : [523, 659, 784, 1046];
+    var base = pitchShift || 1;
+    spawnTone(c, now, 0.085, 220 * base, 520 * base, 'sine', 0.26);
+    spawnTone(c, now + 0.03, 0.07, 460 * base, 280 * base, 'triangle', 0.12);
+  }
+
+  // 小猫彩蛋「喵~」
+  function playMeow() {
+    var c = ensureContext();
+    haptic(12);
+    if (!c) return;
+    var now = c.currentTime;
+    var osc = c.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(580, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.11);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.32);
+    var g = c.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.22, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+    osc.connect(g);
+    g.connect(c.destination);
+    osc.start(now);
+    osc.stop(now + 0.36);
+  }
+
+  // 金砖彩蛋「叮当！」
+  function playGoldClink() {
+    var c = ensureContext();
+    haptic(14);
+    if (!c) return;
+    var now = c.currentTime;
+    spawnTone(c, now, 0.26, 1568, 1560, 'sine', 0.18);
+    spawnTone(c, now + 0.06, 0.34, 2093, 2085, 'sine', 0.16);
+  }
+
+  // 空壳空气包漏气「噗嗤——」
+  function playAirPuff() {
+    var c = ensureContext();
+    haptic(16);
+    if (!c || !noiseBuf) return;
+    var now = c.currentTime;
+    spawnNoiseSnap(c, now, 0.24, 1600, 0.9, 0.34, 600);
+    spawnTone(c, now + 0.06, 0.36, 360, 130, 'triangle', 0.14);
+  }
+
+  // 挤爆揭晓总音效
+  function playReveal(outcome) {
+    var c = ensureContext();
+    haptic(outcome.tier === 'revenge' ? 20 : 30);
+    if (!c) return;
+    var now = c.currentTime;
+    if (outcome.id === 'revenge_empty') {
+      playAirPuff();
+      return;
+    }
+    if (outcome.egg === 'cat') {
+      playSquishPop(1.1);
+      window.setTimeout(playMeow, 120);
+      return;
+    }
+    if (outcome.egg === 'gold') {
+      playSquishPop(1.15);
+      window.setTimeout(playGoldClink, 90);
+      return;
+    }
+    var count = Math.max(1, Math.min(5, outcome.pods || 1));
+    for (var p = 0; p < count; p++) {
+      var d = p * 0.065;
+      spawnTone(c, now + d, 0.08, 240 + p * 45, 520 + p * 65, 'sine', 0.22);
+    }
+    if (outcome.tier === 'legend' || outcome.tier === 'ssr' || outcome.tier === 'sr' || outcome.tier === 'egg') {
+      var notes = [523, 659, 784, 1046];
       for (var i = 0; i < notes.length; i++) {
-        spawnTone(c, now + 0.06 + i * 0.065, 0.34, notes[i], notes[i] * 1.005, 'triangle', 0.14);
+        spawnTone(c, now + 0.14 + i * 0.06, 0.3, notes[i], notes[i] * 1.005, 'triangle', 0.12);
       }
-    } else if (tier === 'revenge') {
-      // 搞笑报仇榴莲：下行滑稽音
-      spawnTone(c, now + 0.08, 0.22, 420, 290, 'triangle', 0.16);
-      spawnTone(c, now + 0.28, 0.38, 280, 145, 'sawtooth', 0.09);
-    } else {
-      spawnTone(c, now + 0.07, 0.22, 440, 440, 'triangle', 0.13);
-      spawnTone(c, now + 0.16, 0.26, 554, 554, 'triangle', 0.12);
+    } else if (outcome.tier === 'revenge') {
+      spawnTone(c, now + 0.14, 0.22, 410, 270, 'triangle', 0.15);
+      spawnTone(c, now + 0.32, 0.36, 260, 138, 'sawtooth', 0.08);
     }
   }
 
@@ -197,11 +272,15 @@ var Sound = (function () {
     unlock: ensureContext,
     setEnabled: setEnabled,
     isEnabled: isEnabled,
+    playKnock: playKnock,
     playTapCrack: playTapCrack,
     playShellShatter: playShellShatter,
     playSqueezeCreak: playSqueezeCreak,
     playAllCracked: playAllCracked,
-    playSplitTick: playSplitTick,
+    playSquishPop: playSquishPop,
+    playMeow: playMeow,
+    playGoldClink: playGoldClink,
+    playAirPuff: playAirPuff,
     playReveal: playReveal
   };
 })();
