@@ -733,8 +733,9 @@ function openPatternBar() {
   }
 }
 function validText(text) {
-  if(text && Array.from(text.replace(/[\ufe0e\ufe0f]/g,'')).length<=6 && !/\s/.test(text)) return true
-  toast('请输入 1～6 个字，不含空格或换行')
+  const count=Array.from(text.replace(/[\s\ufe0e\ufe0f]/g,'')).length
+  if(count>=1 && count<=12) return true
+  toast('请输入 1～12 个字')
   return false
 }
 function chooseText(text) {
@@ -748,7 +749,7 @@ function openText() {
   $('#panel').className='text'
   for(const word of ['想你','2027','平安','暴富','睡','新年快乐','上岸'])
     option(word,()=>{closePanel();chooseText(word)})
-  $('#words').placeholder='输入 1～6 个字…'
+  $('#words').placeholder='输入想写的字（最多 12 字，可空格换行）'
 }
 const pickGuide={text:openText,pattern:openPatternBar,photo:()=>$('#file').click()}
 for(const [type,id] of Object.entries(guideButtons))

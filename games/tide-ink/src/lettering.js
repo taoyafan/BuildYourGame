@@ -80,35 +80,62 @@ const letterPresets={
 }
 
 function textLayout(text,orientation='auto') {
-  const chars=Array.from(text.replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0))
-    .replace(/[\s\ufe0e\ufe0f]/g,'')).slice(0,6)
-  if(!chars.length) return {paths:[],w:128,h:128,nib:0,vertical:false}
-  const word=chars.join(''), preset=letterPresets[word]
+  const normalized=text.replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).replace(/[\ufe0e\ufe0f]/g,'').trim()
+  const rawLines=normalized.split(/\s+/).filter(Boolean)
+  const allChars=Array.from(rawLines.join('')).slice(0,12)
+  if(!allChars.length) return {paths:[],w:128,h:128,nib:0,vertical:false}
+  const word=allChars.join(''), preset=letterPresets[word]
   const western=/[a-z0-9]/i.test(word)
-  const vertical=orientation==='auto'?(preset?preset[0]:!western&&chars.length>1&&chars.length<=3):orientation==='vertical'
+  const hasManualSplit=rawLines.length>1
+  const vertical=orientation==='auto'?(preset?preset[0]:!hasManualSplit&&!western&&allChars.length>1&&allChars.length<=3):orientation==='vertical'
   const gap=preset?preset[2]:western?4:10, margin=preset?preset[3]:6
-  const glyphs=chars.map(letterGlyph)
-  let groups=[glyphs]
-  if(!vertical) {
-    // Keep a run such as “2027” together, and centre the shorter row.
+  let lineChars=[]
+  if(hasManualSplit) {
+    let left=12
+    for(const seg of rawLines) {
+      if(left<=0) break
+      const arr=Array.from(seg).slice(0,left)
+      if(arr.length) {lineChars.push(arr);left-=arr.length}
+    }
+  } else if(!vertical) {
     const mixed=word.match(/^([a-z0-9]+)[\u3400-\u9fff]+$|^([\u3400-\u9fff]+)[a-z0-9]+$/i)
-    const split=mixed?(mixed[1]||mixed[2]).length:!western?Math.ceil(chars.length/2):0
-    if(split&&chars.length>=4) groups=[glyphs.slice(0,split),glyphs.slice(split)]
+    const split=mixed?(mixed[1]||mixed[2]).length:(allChars.length>=6||(!western&&allChars.length>=4))?Math.ceil(allChars.length/2):0
+    lineChars=split?[allChars.slice(0,split),allChars.slice(split)]:[allChars]
+  } else {
+    lineChars=[allChars]
   }
-  const widths=groups.map(row=>vertical?128:row.reduce((w,g)=>w+g.width+gap,-gap))
-  const w=Math.max(...widths)+2*margin
-  const h=(vertical?chars.length:groups.length)*(128+gap)-gap+2*margin
+  const groups=lineChars.map(row=>row.map(letterGlyph))
   const paths=[]
-  let density=0
-  groups.forEach((row,i)=>{
-    let x=(w-widths[i])/2
-    row.forEach((glyph,j)=>{
-      const ox=vertical?(w-glyph.width)/2:x, oy=margin+(vertical?j:i)*(128+gap)
-      for(const p of glyph.paths) paths.push(p.map(([u,v])=>[ox+u,oy+v]))
-      density=Math.max(density,glyph.paths.length)
-      x+=glyph.width+gap
+  let density=0, w, h
+  if(vertical) {
+    const cols=groups.length
+    const maxLen=Math.max(...groups.map(col=>col.length))
+    w=cols*(128+gap)-gap+2*margin
+    h=maxLen*(128+gap)-gap+2*margin
+    groups.forEach((col,ci)=>{
+      const cx=margin+(cols-1-ci)*(128+gap)
+      const colH=col.length*(128+gap)-gap
+      const startY=(h-colH)/2
+      col.forEach((glyph,j)=>{
+        const ox=cx+(128-glyph.width)/2, oy=startY+j*(128+gap)
+        for(const p of glyph.paths) paths.push(p.map(([u,v])=>[ox+u,oy+v]))
+        density=Math.max(density,glyph.paths.length)
+      })
     })
-  })
+  } else {
+    const widths=groups.map(row=>row.reduce((acc,g)=>acc+g.width+gap,-gap))
+    w=Math.max(...widths)+2*margin
+    h=groups.length*(128+gap)-gap+2*margin
+    groups.forEach((row,i)=>{
+      let x=(w-widths[i])/2
+      row.forEach(glyph=>{
+        const ox=x, oy=margin+i*(128+gap)
+        for(const p of glyph.paths) paths.push(p.map(([u,v])=>[ox+u,oy+v]))
+        density=Math.max(density,glyph.paths.length)
+        x+=glyph.width+gap
+      })
+    })
+  }
   const scale=Math.min(328/w,480/h)
   const nib=preset&&vertical===preset[0]?preset[1]:density<=3&&scale>1.8?2:density<=7*scale&&scale>=.8?1:0
   return {paths,w,h,nib,vertical}
