@@ -5,13 +5,15 @@ const {sin, cos, PI, hypot, atan2, random} = Math
 const tau = 2 * PI
 const W = 400, H = 800, cap = 900
 let paletteIndex=0, glass=false, nib=2, demo = true, pointer = null
-let spacing = 3.6
+let spacing = 3.6, nibSample=null
+const cruisingSpeed=9
 let strokes = [], school = [], time = performance.now()/1000
 function resize() {
   const ratio = Math.min(devicePixelRatio, 2)
   canvas.width = Math.round(canvas.clientWidth * ratio)
   canvas.height = Math.round(canvas.clientHeight * ratio)
   ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
+  if(nibSample) drawNibPreview()
 }
 if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(canvas)
 else window.addEventListener('resize',resize)
@@ -83,14 +85,14 @@ const makeSprites = bright => [
 const sprites=makeSprites(false), sunlit=makeSprites(true)
 const plankton = Array.from({length:230},()=>[random()*W,random()*H,random(),random()*tau])
 
-function swim(x,y,a,size,shade,phase,opacity,bank=0) {
-  ctx.save()
-  ctx.translate(x,y)
-  ctx.rotate(a)
-  ctx.globalAlpha = opacity
+function swim(x,y,a,size,shade,phase,opacity,bank=0,g=ctx) {
+  g.save()
+  g.translate(x,y)
+  g.rotate(a)
+  g.globalAlpha = opacity
   const pose = Math.min(4,Math.max(0,Math.round(2+2*sin(phase)-bank*2)))
-  ctx.drawImage((glass?sunlit:sprites)[paletteIndex][paletteIndex===3?Math.min(2,Math.floor(1.5+1.48*sin(x/74+y/119))):shade][pose],-size*.9,-size*.6,size*1.8,size*1.2)
-  ctx.restore()
+  g.drawImage((glass?sunlit:sprites)[paletteIndex][paletteIndex===3?Math.min(2,Math.floor(1.5+1.48*sin(x/74+y/119))):shade][pose],-size*.9,-size*.6,size*1.8,size*1.2)
+  g.restore()
 }
 const surface = $('#reef')
 const crest = document.createElement('canvas')
@@ -220,8 +222,15 @@ function scatter(visible) {
   }
   release(visible)
 }
-function createFish(x,y,a,spread,scale=1) {
+function swimmer(x,y,a,spread,scale,nearest) {
   const z=random()
+  // Opposing rows periodically overlap, leaving twice the usual gap between fish.
+  const size=nearest && scale>=.85 ? nearest.size : Math.max(5.6,(7+random()**2*14)*scale)
+  return {x,y,a,z,bank:0,offset:(random()+random()-1)*spread,
+    shade:nearest?nearest.shade:z<.2?2:z<.52?1:0,
+    p:nearest?nearest.p:random()*tau,size}
+}
+function createFish(x,y,a,spread,scale=1) {
   const nearest=free.length && (school.length<3 || random()<.23) ? free.splice(free.reduce((best,f,i)=>
     hypot(f.x-x,f.y-y)<hypot(free[best].x-x,free[best].y-y)?i:best,0),1)[0] : null
   // Most swimmers rise out of the water column behind the food.
@@ -245,10 +254,7 @@ function createFish(x,y,a,spread,scale=1) {
     sy=inside(y,sin(theta)*reach,30,H-30)
   }
   const distance=hypot(sx-x,sy-y)
-  const baseSize=nearest && scale>=.85 ? nearest.size : (7+random()**2*14)*scale
-  const f={x,y,a,z,sx,sy,deep,from:nearest?.a,bank:0,reveal:time,offset:(random()+random()-1)*spread,
-    shade:nearest?nearest.shade:z<.2?2:z<.52?1:0,
-    p:nearest?nearest.p:random()*tau, size:baseSize,
+  const f={...swimmer(x,y,a,spread,scale,nearest),sx,sy,deep,from:nearest?.a,reveal:time,
     start:time+(nearest?0:random()*.34),
     duration:edge?Math.min(2.56,.78+distance/245):deep?1.24+distance/265+random()*.26:Math.min(2.4,.26+distance/220),
     bend:sin(group)*Math.min(72,distance*.35),
@@ -382,7 +388,7 @@ function follow(f,dt,active) {
     f.travel=Math.min(reach,(f.travel||0)+dt*speed)
     aheadDistance=sign*Math.min(4,f.backward?f.at-f.travel:room-f.travel)
   } else {
-    f.travel=(f.travel||0)+dt*(demo?15:9)
+    f.travel=(f.travel||0)+dt*(demo?15:cruisingSpeed)
     aheadDistance=sign*4
   }
   const dist=origin+sign*f.travel
@@ -431,7 +437,7 @@ function schedule(animate) {
   }
 }
 const density=s=>[.65,.95,1,.66][s.nib??2]
-const spread=s=>[.7,4.5,12,22][s.nib??2]
+const spread=s=>[0,4.5,12,22][s.nib??2]
 const fishScale=s=>[.38,.78,1,1.15][s.nib??2]
 function seed(s) {
   const f=createFish(s.points[0][0],s.points[0][1],0,spread(s)*.5,fishScale(s))
@@ -489,6 +495,38 @@ function limitSchool() {
   school=keep
   spacing*=1.5
   last(strokes).step=spacing*density(last(strokes))
+}
+function drawStrokeFish(f,settle,u,g=ctx) {
+  const wave=time*(.85+f.z*.45)+f.p
+  const sway=!demo && f.stroke?.nib===0 ? .08 : 1
+  const cross=f.offset+sin(wave*1.3)*(demo?5:2)*sway
+  const along=sin(wave)*(demo?3:1.4)*sway
+  const tx=f.x+cos(f.a)*along-sin(f.a)*cross
+  const ty=f.y+sin(f.a)*along+cos(f.a)*cross
+  const heading=f.a+(.23*sin(wave*2)+.11*sin(wave*5))*sway
+  if(settle===1) {
+    f.px=tx
+    f.py=ty
+    f.heading=heading
+    swim(tx,ty,heading,f.size*(demo?1.13:.92),f.shade,time*10+f.p,(.81+.18*cos(wave))*(f.fadeIn?Math.min(1,(time-f.fadeIn)*5):1),f.bank,g)
+    return
+  }
+  // Curved approach, with direction derived from the trajectory tangent.
+  const v=u*(1.55-.55*u), arc=4*v*(1-v)
+  const dx=(f.biteX===undefined?f.x:f.biteX)-f.sx
+  const dy=(f.biteY===undefined?f.y:f.biteY)-f.sy
+  const aim=atan2(dy+4*(1-2*v)*f.bend,dx)
+  const mix=settle*settle*(3-2*settle)
+  const x=(f.sx+dx*v-cos(aim)*f.size*.35*v)*(1-mix)+tx*mix
+  const y=(f.sy+dy*v+arc*f.bend-sin(aim)*f.size*.35*v)*(1-mix)+ty*mix
+  let angle=aim+atan2(sin(heading-aim),cos(heading-aim))*mix
+  if(f.from!==undefined && u<.24)
+    angle+=atan2(sin(f.from-aim),cos(f.from-aim))*(1-u/.24)
+  f.px=x
+  f.py=y
+  f.heading=angle
+  const depth=f.deep ? .24+.76*u*u*(3-2*u) : 1
+  swim(x,y,angle,f.size*(demo?1.13:.92)*depth,f.shade,time*10+f.p,(.81+.18*cos(wave))*depth*depth,0,g)
 }
 function render(dt) {
   ctx.clearRect(0,0,W,H)
@@ -549,37 +587,10 @@ function render(dt) {
     if(!settle) bait(f,u)
     if(time<f.start) continue
     if(f.stroke && u===1) follow(f,dt,active)
-    const wave=time*(.85+f.z*.45)+f.p
-    const cross=f.offset+sin(wave*1.3)*(demo?5:2)
-    const along=sin(wave)*(demo?3:1.4)
-    const tx=f.x+cos(f.a)*along-sin(f.a)*cross
-    const ty=f.y+sin(f.a)*along+cos(f.a)*cross
-    const heading=f.a+.23*sin(wave*2)+.11*sin(wave*5)
-    if(settle===1) {
-      f.px=tx
-      f.py=ty
-      f.heading=heading
-      swim(tx,ty,heading,f.size*(demo?1.13:.92),f.shade,time*10+f.p,(.81+.18*cos(wave))*(f.fadeIn?Math.min(1,(time-f.fadeIn)*5):1),f.bank)
-      continue
-    }
-    // Curved approach, with direction derived from the trajectory tangent.
-    const v=u*(1.55-.55*u), arc=4*v*(1-v)
-    const dx=(f.biteX===undefined?f.x:f.biteX)-f.sx
-    const dy=(f.biteY===undefined?f.y:f.biteY)-f.sy
-    const aim=atan2(dy+4*(1-2*v)*f.bend,dx)
-    const mix=settle*settle*(3-2*settle)
-    const x=(f.sx+dx*v-cos(aim)*f.size*.35*v)*(1-mix)+tx*mix
-    const y=(f.sy+dy*v+arc*f.bend-sin(aim)*f.size*.35*v)*(1-mix)+ty*mix
-    let angle=aim+atan2(sin(heading-aim),cos(heading-aim))*mix
-    if(f.from!==undefined && u<.24)
-      angle+=atan2(sin(f.from-aim),cos(f.from-aim))*(1-u/.24)
-    f.px=x
-    f.py=y
-    f.heading=angle
-    const depth=f.deep ? .24+.76*u*u*(3-2*u) : 1
-    swim(x,y,angle,f.size*(demo?1.13:.92)*depth,f.shade,time*10+f.p,(.81+.18*cos(wave))*depth*depth)
+    drawStrokeFish(f,settle,u)
   }
   ctx.globalAlpha=1
+  if(nibSample && ctx.canvas===canvas) paintNibSample(dt)
 }
 function frame(ms) {
   if(!exporting) {

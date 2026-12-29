@@ -106,41 +106,42 @@ function applyStyle(id) {
 applyStyle(0)
 function drawNibPreview() {
   const pic=$('#nibPreview')
-  if(!pic) return
-  const g=pic.getContext('2d'), w=pic.width, h=pic.height
+  if(!pic || !pic.clientWidth || !pic.clientHeight || !canvas.clientWidth || !canvas.clientHeight) return
+  const ratio=Math.min(devicePixelRatio,2)
+  pic.width=Math.round(pic.clientWidth*ratio)
+  pic.height=Math.round(pic.clientHeight*ratio)
+  const g=pic.getContext('2d')
+  const w=pic.clientWidth*W/canvas.clientWidth, h=pic.clientHeight*H/canvas.clientHeight
+  g.setTransform(pic.width/w,0,0,pic.height/h,0,0)
+  const stroke={nib}, step=spacing*density(stroke), fish=[]
+  for(let x=0;x<w;x+=step) {
+    const f=swimmer(x,h/2,fish.length%2?PI:0,spread(stroke),fishScale(stroke))
+    f.stroke=stroke
+    fish.push(f)
+  }
+  nibSample={g,w,h,fish}
+  paintNibSample(0)
+}
+function paintNibSample(dt) {
+  const {g,w,h,fish}=nibSample
   g.clearRect(0,0,w,h)
-  // Match main canvas logical units (W=400) so preview width equals actual painted fish width 1:1.
-  const pxPerLogical=canvas.clientWidth?pic.width/(pic.clientWidth||190)*(canvas.clientWidth/W):1.8
-  const logicalW=w/pxPerLogical, logicalH=h/pxPerLogical
-  const sp=spread({nib}), den=density({nib}), sc=fishScale({nib})
-  const step=Math.max(2.6,3.6*den), pad=16
-  const saved=ctx
-  ctx=g
-  try {
-    g.save()
-    g.setTransform(pxPerLogical,0,0,pxPerLogical,0,0)
-    for(let x=pad, j=0; x<=logicalW-pad; x+=step, j++) {
-      const r1=((j*37)%11)/10, r2=((j*53)%11)/10
-      const off=(r1+r2-1)*sp
-      const y=logicalH/2+off
-      const size=(7+(((j*17)%10)/10)**2*14)*sc
-      const a=j%2===0?PI:0
-      swim(x,y,a,size,j%3,(j+1)*1.3,1,0)
-    }
-    g.restore()
-  } finally {ctx=saved}
+  for(const f of fish) {
+    f.x=(f.x+cos(f.a)*cruisingSpeed*dt+w)%w
+    drawStrokeFish(f,1,1,g)
+  }
+}
+function setNibOpen(open) {
+  $('#nibBar').hidden=!open
+  $('#pen').setAttribute('aria-expanded',String(open))
+  if(open) drawNibPreview()
+  else nibSample=null
 }
 function hideNibBar() {
-  const bar=$('#nibBar')
-  if(bar) bar.hidden=true
-  $('#pen')?.setAttribute('aria-expanded','false')
+  setNibOpen(false)
 }
 function hideFloatBars() {
   hideNibBar()
-  if($('#patternBar')) $('#patternBar').hidden=true
-  if($('#photoBar')) $('#photoBar').hidden=true
-  $('#patternBtn')?.setAttribute('aria-pressed','false')
-  $('#photoBtn')?.setAttribute('aria-pressed','false')
+  closeGuideBar()
 }
 function toggleNibBar() {
   const bar=$('#nibBar'), dots=$('#nibDots')
@@ -164,9 +165,7 @@ function toggleNibBar() {
     }
     dots.appendChild(b)
   })
-  bar.hidden=false
-  $('#pen').setAttribute('aria-expanded','true')
-  drawNibPreview()
+  setNibOpen(true)
 }
 function pickStyle() {
   openPanel('鱼群与海景','点选款式，试试不同的搭配。',done?'完成':'继续画',()=>{})
@@ -176,10 +175,10 @@ function pickStyle() {
     const b=option(name,()=>{
       if(locked) {closePanel();invite(i);return}
       applyStyle(i)
-      if(done && CHECK_FOLLOW) preserve().catch(()=>{})
+      if(done && IS_RELEASE) preserve().catch(()=>{})
       pickStyle()
     })
-    if(locked) b.dataset.lock='三连解锁'
+    if(locked) b.dataset.lock='关注 + 三连'
     b.setAttribute('aria-pressed',String(i===paletteIndex || i===(glass?6:5)))
     const pic=document.createElement('canvas')
     pic.width=174
@@ -198,8 +197,8 @@ function invite(id=null,confirm=false) {
   if(gift) return
   requested=id
   $('#like').hidden=false
-  $('#likeTitle').textContent=confirm?'请确认你已关注并完成三连':'送你一份海底小礼物'
-  $('#giftText').textContent=confirm?'完成后点下方按钮，立即解锁全部限定款式。':'关注作者，并为笔记点赞、收藏、留一句评论，即可解锁全部限定鱼群与玻璃海～'
+  $('#likeTitle').textContent=confirm?'已关注工作室并完成三连？':'关注 + 三连，解锁限定款'
+  $('#giftHint').textContent=confirm?'完成后请自行确认，即可解锁全部限定款。':'将打开公开评论区，草稿可修改或取消。'
   $('#praise').hidden=confirm
   $('#claim').hidden=!confirm
   $('#complain').hidden=confirm
