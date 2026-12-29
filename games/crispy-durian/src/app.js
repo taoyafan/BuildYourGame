@@ -89,7 +89,24 @@
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
       guide.textContent = phase === 'crack' ? '戳一戳，或按住榴莲不放' : '左右揉一揉，或按住挤出果肉！';
       if (revealed) {
-        btnAgain.textContent = '出售 +' + st.outcome.value + ' 币';
+        const out = st.outcome;
+        const lots = out.lots;
+        let shown = 0;
+        btnAgain.disabled = true;
+        btnAgain.textContent = '正在估价…';
+        function nextLot() {
+          const lot = lots[shown++];
+          if (lot && engine.opened < 2) {
+            const total = lots.slice(0,shown).reduce((sum,p) => sum + p.value,0);
+            byId('quote').textContent = lot.name + (out.egg ? '' : ' ' + lot.grams + 'g') + ' · 估价 ' + total + ' 币';
+            setTimeout(nextLot, 260);
+          } else {
+            byId('quote').textContent = '买入 ' + out.cost + ' · ' + DurianEngine.profit(out);
+            btnAgain.textContent = '出售 +' + out.value + ' 币';
+            btnAgain.disabled = false;
+          }
+        }
+        nextLot();
         if (!found.includes(st.outcome.id)) {
           found.push(st.outcome.id);
           try { localStorage.setItem(bookKey, JSON.stringify(found)); } catch (err) {}
@@ -305,6 +322,7 @@
   }
   function openShop() {
     byId('coins').textContent = wallet.coins + ' 金币';
+    byId('record').textContent = '最高净赚 ' + wallet.best + ' · 资产峰值 ' + (wallet.peak || 500);
     byId('shop').hidden = false;
     byId('buy').disabled = true;
     byId('buy').textContent = '先挑一颗';
@@ -338,6 +356,8 @@
     const out = engine.outcome;
     if (wallet.sold !== out.serial) {
       wallet.coins += out.value;
+      wallet.peak = Math.max(wallet.peak || 500, wallet.coins);
+      wallet.best = Math.max(wallet.best, out.value - out.cost);
       wallet.sold = out.serial;
       saveWallet();
     }

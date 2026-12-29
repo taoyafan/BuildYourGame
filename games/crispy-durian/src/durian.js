@@ -30,6 +30,23 @@ var DurianEngine = (function () {
     return Object.assign({ tier: item.egg ? 'egg' : 'regular', serial: 'NO.' + (1000 + random(9000)) }, item);
   }
 
+  function appraise(out, quality) {
+    const base = Math.max(60, out.cost);
+    out.lots = [];
+    for (let i = 0; i < (out.egg ? 1 : out.pods); i++) {
+      const grams = 65 + random(165);
+      const roll = random(100) + quality;
+      const grade = roll >= 99 ? 3 : roll >= 94 ? 2 : roll >= 64 ? 1 : 0;
+      const name = out.egg ? '隐藏彩蛋' : ['软糯','奶油','黄金','钻石'][grade];
+      const value = Math.round(base * (out.egg ? 1.5 + random(4) : grams / 670 * [1,1.4,3,10][grade]));
+      out.lots.push({ name, grams, grade, value });
+    }
+    out.value = out.lots.reduce((sum,p) => sum + p.value, 0);
+  }
+  function profit(out) {
+    const net = out.value - out.cost;
+    return net > 0 ? '净赚 ' + net + ' 币' : net < 0 ? '亏了 ' + (-net) + ' 币' : '刚好回本';
+  }
   function loadArt() {
     return Promise.all(Object.keys(urls).map(key => new Promise((resolve, reject) => {
       const img = new Image();
@@ -251,7 +268,7 @@ var DurianEngine = (function () {
     this.outcome = this.replay ? this.replay.outcome : rollOutcome(offer ? offer.quality : 0);
     if (!this.replay) {
       this.outcome.cost = offer ? offer.cost : 0;
-      this.outcome.value = Math.round(Math.max(60, this.outcome.cost) * (this.outcome.egg ? 2 : 0.25 + this.outcome.pods * 0.24));
+      appraise(this.outcome, offer ? offer.quality : 0);
     }
     this.tiles = createTiles();
     this.remaining = this.tiles.length;
@@ -282,7 +299,8 @@ var DurianEngine = (function () {
       this.path = saved.path.slice(0, this.tiles.length).filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
     }
     this.outcome.cost = saved.outcome.cost || 0;
-    this.outcome.value = saved.outcome.value || 60;
+    this.outcome.value = Number.isFinite(saved.outcome.value) ? saved.outcome.value : 60;
+    this.outcome.lots = saved.outcome.lots || [];
     this.reveal(true);
   };
   Engine.prototype.notify = function () {
@@ -491,6 +509,13 @@ var DurianEngine = (function () {
       ctx.shadowColor = 'rgba(118,47,0,0.37)';
       ctx.shadowBlur = 8;
       ctx.shadowOffsetY = 5;
+      const lot = outcome.lots && outcome.lots[i];
+      if (lot && lot.grade >= 2) {
+        ctx.shadowColor = lot.grade === 3 ? '#04eafa' : '#ff9800';
+        ctx.shadowBlur = 26;
+        star(ctx, 0.35, -0.3, 0.19);
+        star(ctx, -0.28, 0.25, 0.11);
+      }
       if (outcome.egg) {
         const cell = ['cat', 'gold', 'mini', 'banana'].indexOf(outcome.egg);
         ctx.drawImage(art.surprises, (cell % 2) * 627, Math.floor(cell / 2) * 627, 627, 627, -0.5, -0.54, 1, 1);
@@ -648,5 +673,5 @@ var DurianEngine = (function () {
     glaze(coat, offer.flavor);
     tile.getContext('2d').drawImage(coat, offer.round ? 4 : 20, 6, offer.round ? 152 : 120, 158);
   }
-  return { Engine, loadArt, results, thumbnail, offers, displayOffer };
+  return { Engine, loadArt, profit, results, thumbnail, offers, displayOffer };
 })();

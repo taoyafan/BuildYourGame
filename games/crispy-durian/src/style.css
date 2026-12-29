@@ -360,3 +360,7 @@ h1 {font-size:5.8vh}
 #book {top:84px}
 .sound {top:84px}
 @media(max-height:740px){#book,.sound{top:22%}}
+
+#quote { position:absolute;bottom:calc(100% + 2.3vh); width:100%;font-size:1.9vh;font-weight:900;color:#6b340f;text-shadow:0 1px 3px white }
+#record { margin-top:9px;font-size:13px;color:#88603a }
+#resultPanel { bottom:3%;bottom:max(3%,env(safe-area-inset-bottom,0px)) }
