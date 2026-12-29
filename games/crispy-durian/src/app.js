@@ -57,13 +57,13 @@
       resultPanel.hidden = !revealed;
       title.className = revealed ? 'reward' : '';
       title.textContent = '';
-      const label = revealed ? st.outcome.title : '脆皮榴莲';
+      const label = revealed ? st.outcome.title : '脆皮捏捏';
       for (const letter of label) {
         const span = document.createElement('span');
         span.textContent = letter;
         title.appendChild(span);
       }
-      subtitle.textContent = revealed ? st.outcome.desc : st.flavor.name;
+      subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
       guide.textContent = phase === 'crack' ? '戳一戳，或按住榴莲不放' : '继续按住，把惊喜挤出来！';
       if (revealed) Publish.saveSnapshot(engine.getSnapshot());
     }

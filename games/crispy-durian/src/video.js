@@ -55,7 +55,7 @@ var DurianVideo = (function () {
 
   function drawText(ctx, round, t) {
     const opened = t >= openAt;
-    const title = opened ? round.outcome.title : '脆皮榴莲';
+    const title = opened ? round.outcome.title : '脆皮捏捏开榴莲';
     const line = opened ? round.outcome.desc : round.flavor.name;
     ctx.save();
     ctx.scale(ctx.canvas.width / 360, ctx.canvas.height / 640);
@@ -64,7 +64,7 @@ var DurianVideo = (function () {
     ctx.scale(1 + bounce * 0.12, 1 + bounce * 0.12);
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
-    ctx.font = '900 ' + (opened ? 34 : 43) + 'px sans-serif';
+    ctx.font = '900 ' + (opened ? 34 : 38) + 'px sans-serif';
     ctx.strokeStyle = '#603116';
     ctx.lineWidth = 8;
     ctx.strokeText(title, 0, 0);
