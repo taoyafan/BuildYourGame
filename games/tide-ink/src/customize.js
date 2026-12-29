@@ -226,7 +226,7 @@ function toggleNibBar() {
   setNibOpen(true)
 }
 function pickStyle() {
-  openPanel('鱼群与海景','点选款式，试试不同的搭配。',done?'完成':'继续画',()=>{})
+  openPanel('鱼群与海景','',done?'完成':'继续画',()=>{})
   $('#panel').className='styles'
   names.forEach((name,i)=>{
     const locked=!gift && (i===6 || (i>=2 && i<=4))

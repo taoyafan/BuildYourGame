@@ -302,6 +302,7 @@ function openPanel(title,desc,label,action,words) {
   panel=true
   $('#panel').hidden=false
   $('#subject').textContent=title
+  $('#desc').hidden=!desc
   $('#desc').textContent=desc
   $('#words').hidden=words===undefined
   $('#words').value=words||''
@@ -712,7 +713,7 @@ function toggleHelperBar() {
 }
 $('#helper').onclick=toggleHelperBar
 function openPatternBar() {
-  openPanel('选择图案','点选图案放到海面上，可以调位置、自己描或让小鱼自动画。','',()=>{})
+  openPanel('选择图案','','',()=>{})
   $('#panel').className='patterns'
   for(const [name,d] of Object.entries(patterns)) {
     const b=option('',()=>{closePanel();selectGuide('pattern',{name,...patternPaths(name)})})
@@ -743,7 +744,7 @@ function chooseText(text) {
   return true
 }
 function openText() {
-  openPanel('打字草稿','输入 1～6 个字，或选常用词放到海面上调整位置。','放到海面',text=>chooseText(text),guide?.text||'')
+  openPanel('打字草稿','','放到海面',text=>chooseText(text),guide?.text||'')
   $('#panel').className='text'
   for(const word of ['想你','2027','平安','暴富','睡','新年快乐','上岸'])
     option(word,()=>{closePanel();chooseText(word)})
