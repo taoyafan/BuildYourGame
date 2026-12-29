@@ -7,23 +7,11 @@ var Publish = (function () {
   }
 
   function pickCopy(status) {
-    var fl = status.flavor ? status.flavor.name : '焦糖脆皮';
     var out = status.outcome;
-    if (out.tier === 'egg') {
-      return {
-        title: '救命！从脆皮榴莲里捏出了' + out.title,
-        content: '在摊位上挑了一颗 ¥' + out.price + ' 的' + fl + '榴莲，按住把脆皮捏碎后用力一挤，居然噗叽挤出了「' + out.title + '」（估价 ' + out.valueText + '）！点左下角也能自己挑一颗敲声开捏，看看你能挤出什么离谱东西。#脆皮榴莲 #开榴莲盲盒 #解压小工具 #脑洞'
-      };
-    }
-    if (out.tier === 'revenge') {
-      return {
-        title: '花 ¥' + out.price + ' 挑的脆皮榴莲，挤出个' + out.title,
-        content: '前面按住压碎' + fl + '的时候咔嚓声有多解压，用力一挤看到「' + out.title + '」（估价 ' + out.valueText + '）的那一秒就有多沉默。今天的水果摊慈善家我先认了，点左下角也能来测测你的挑榴莲眼光。#脆皮榴莲 #报仇榴莲 #开榴莲盲盒 #搞笑日常'
-      };
-    }
     return {
-      title: '凭敲声挑的脆皮榴莲，一捏挤出' + out.title,
-      content: '在摊位上专挑圆屁股咚咚响的那颗，实付 ¥' + out.price + '，按住压碎整层' + fl + '再一挤，噗叽弹出' + out.pods + '房饱满果肉（估价 ' + out.valueText + '，' + out.verdict + '）！戳一下果肉还会 DuangDuang 晃，点左下角也能亲手挑一颗试试。#脆皮榴莲 #报恩榴莲 #解压 #开榴莲'
+      title: '捏开脆皮榴莲，竟然是' + out.title,
+      content: '咔嚓咔嚓，捏碎' + status.flavor.name + '，开出了「' + out.title + '」！' +
+        out.desc + ' 你的榴莲里藏着什么？ #脆皮榴莲 #开榴莲盲盒 #解压'
     };
   }
 

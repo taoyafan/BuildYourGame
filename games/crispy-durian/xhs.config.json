@@ -1,20 +1,46 @@
 {
   "appName": "脆皮榴莲",
-  "slogan": "敲碎晶莹脆皮，掰开报恩还是报仇榴莲",
-  "categories": ["casual_game"],
+  "slogan": "按住捏碎冰糖脆壳，看看榴莲里藏着什么",
+  "categories": [
+    "casual_game"
+  ],
   "highConsumption": true,
-  "authorizations": ["photos"],
+  "authorizations": [
+    "photos"
+  ],
   "advancedAbilities": [],
   "dev": {
-    "build": ["node", "build.mjs", "dev"],
+    "build": [
+      "node",
+      "build.mjs",
+      "dev"
+    ],
     "dir": "dist/pkg",
-    "files": ["index.html", "style.css", "app.js"],
+    "files": [
+      "index.html",
+      "style.css",
+      "app.js",
+      "fruit.webp",
+      "surprises.webp",
+      "table.webp"
+    ],
     "checkBuildMode": true
   },
   "release": {
-    "build": ["node", "build.mjs", "release"],
+    "build": [
+      "node",
+      "build.mjs",
+      "release"
+    ],
     "dir": "dist/release/pkg",
-    "files": ["index.html", "style.css", "app.js"],
+    "files": [
+      "index.html",
+      "style.css",
+      "app.js",
+      "fruit.webp",
+      "surprises.webp",
+      "table.webp"
+    ],
     "checkBuildMode": true
   }
 }

@@ -30,7 +30,18 @@ for (const dir of dirs) {
   mkdirSync(dir, { recursive: true })
   writeFileSync(dir + '/index.html', html, 'utf8')
   writeFileSync(dir + '/style.css', css, 'utf8')
-  writeFileSync(dir + '/app.js', bundledJs, 'utf8')
+  // 直接双击本地预览也能导出画布。平台包使用独立资源，避免大段内嵌数据。
+  const art = {}
+  for (const key of ['fruit', 'surprises', 'table']) {
+    const name = key + '.webp'
+    if (dir === 'dist') {
+      art[key] = 'data:image/webp;base64,' + readFileSync('src/art/' + name).toString('base64')
+    } else {
+      writeFileSync(dir + '/' + name, readFileSync('src/art/' + name))
+      art[key] = './' + name
+    }
+  }
+  writeFileSync(dir + '/app.js', bundledJs.replace('ART_URLS', JSON.stringify(art)), 'utf8')
 }
 
 console.log('脆皮榴莲', version, mode, targetDir, 'js=' + bundledJs.length + 'B')

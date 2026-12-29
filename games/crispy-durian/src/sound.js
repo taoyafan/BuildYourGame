@@ -33,9 +33,17 @@ var Sound = (function () {
     return ctx;
   }
 
+  var lastBuzz = 0;
   function haptic(ms) {
+    var now = Date.now();
+    if (ms < 20 && now - lastBuzz < 240) return;
+    lastBuzz = now;
     try {
-      if (navigator && typeof navigator.vibrate === 'function') {
+      var mt = window.xhs && window.xhs.miniTool;
+      if (mt && typeof mt.vibrateShort === 'function') {
+        var type = ms >= 25 ? 'heavy' : ms >= 16 ? 'medium' : 'light';
+        Promise.resolve(mt.vibrateShort({ type: type })).catch(function () {});
+      } else if (typeof navigator.vibrate === 'function') {
         navigator.vibrate(ms);
       }
     } catch (e) {}
@@ -85,25 +93,6 @@ var Sound = (function () {
     osc.stop(when + dur + 0.015);
   }
 
-  // 挑榴莲试敲声：hollow=空响咚咚(熟透)，dull=实闷笃笃(厚壳)，weird=微带叮铃(容易出脑洞)
-  function playKnock(kind) {
-    var c = ensureContext();
-    haptic(8);
-    if (!c) return;
-    var now = c.currentTime;
-    if (kind === 'hollow') {
-      spawnTone(c, now, 0.14, 235, 145, 'sine', 0.34);
-      spawnTone(c, now + 0.09, 0.12, 225, 140, 'sine', 0.24);
-      if (noiseBuf) spawnNoiseSnap(c, now, 0.015, 2200, 2.0, 0.18, 900);
-    } else if (kind === 'weird') {
-      spawnTone(c, now, 0.12, 320, 240, 'triangle', 0.26);
-      spawnTone(c, now + 0.04, 0.18, 1280, 1560, 'sine', 0.12);
-    } else {
-      spawnTone(c, now, 0.07, 130, 78, 'triangle', 0.3);
-      spawnTone(c, now + 0.08, 0.06, 125, 74, 'triangle', 0.22);
-    }
-  }
-
   // 轻敲裂纹声：清脆的“咔—哒”
   function playTapCrack(intensity) {
     var c = ensureContext();
@@ -131,12 +120,12 @@ var Sound = (function () {
     haptic(16);
     if (!c || !noiseBuf) return;
     var now = c.currentTime;
-    var layers = 4 + Math.floor(Math.random() * 3);
+    var layers = 3 + Math.floor(Math.random() * 3);
     for (var i = 0; i < layers; i++) {
       var delay = i * (0.007 + Math.random() * 0.008);
       var f = 2000 + Math.random() * 6200;
       var dur = 0.018 + Math.random() * 0.026;
-      var amp = (0.48 - i * 0.06) * p;
+      var amp = (0.39 - i * 0.055) * p;
       spawnNoiseSnap(c, now + delay, dur, f, 1.7 + Math.random() * 1.4, Math.max(0.12, amp), 1400);
     }
     // 糖壳晶莹微叮声
@@ -160,7 +149,7 @@ var Sound = (function () {
   // 全壳酥碎收官：“咔啦啦啦——”
   function playAllCracked() {
     var c = ensureContext();
-    haptic(28);
+    haptic(18);
     if (!c || !noiseBuf) return;
     var now = c.currentTime;
     for (var i = 0; i < 8; i++) {
@@ -272,7 +261,6 @@ var Sound = (function () {
     unlock: ensureContext,
     setEnabled: setEnabled,
     isEnabled: isEnabled,
-    playKnock: playKnock,
     playTapCrack: playTapCrack,
     playShellShatter: playShellShatter,
     playSqueezeCreak: playSqueezeCreak,
