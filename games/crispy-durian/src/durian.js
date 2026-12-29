@@ -594,5 +594,11 @@ var DurianEngine = (function () {
     ctx.fillText('脆皮榴莲  ·  ' + this.flavor.name + '  /  ' + this.outcome.serial, 540, 1330);
     return poster.toDataURL(mime, quality);
   };
-  return { Engine, loadArt };
+  function thumbnail(canvas, result) {
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(150, 0, 0, 150, 80, 80);
+    const slots = result.egg ? [[0, -0.065, 0.68, 0]] : positions[result.pods];
+    drawReward(ctx, result, slots.map(([x,y,w,angle]) => ({x,y,w,angle,poke:0})), 2, 0);
+  }
+  return { Engine, loadArt, results, thumbnail };
 })();

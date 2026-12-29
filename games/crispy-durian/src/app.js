@@ -47,6 +47,29 @@
   document.addEventListener('contextmenu', blockSelection);
   document.addEventListener('gesturestart', blockSelection);
 
+  const byId = id => document.getElementById(id);
+  const bookKey = 'durian-album-' + IS_RELEASE;
+  let found = [];
+  try { found = DurianEngine.results.filter(r => JSON.parse(localStorage.getItem(bookKey) || '[]').includes(r.id)).map(r => r.id); } catch (err) {}
+  byId('book').onclick = () => {
+    release();
+    byId('collection').textContent = '我的图鉴  ' + found.length + ' / ' + DurianEngine.results.length;
+    const entries = byId('entries');
+    entries.textContent = '';
+    for (const r of DurianEngine.results) {
+      const seen = found.includes(r.id);
+      const item = document.createElement('div');
+      const icon = document.createElement('canvas');
+      icon.width = icon.height = 160;
+      DurianEngine.thumbnail(icon, r);
+      if (!seen) icon.className = 'locked';
+      item.appendChild(icon);
+      item.appendChild(document.createTextNode(seen ? r.title : '？'));
+      entries.appendChild(item);
+    }
+    byId('album').hidden = false;
+  };
+  byId('closeBook').onclick = () => { byId('album').hidden = true; };
   let engine;
   let phase;
   function updateUI(st, pct) {
@@ -65,7 +88,14 @@
       }
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
       guide.textContent = phase === 'crack' ? '戳一戳，或按住榴莲不放' : '继续按住，把惊喜挤出来！';
-      if (revealed) Publish.saveSnapshot(engine.getSnapshot());
+      if (revealed) {
+        if (!found.includes(st.outcome.id)) {
+          found.push(st.outcome.id);
+          try { localStorage.setItem(bookKey, JSON.stringify(found)); } catch (err) {}
+          showToast('新图鉴点亮 · ' + st.outcome.title);
+        }
+        Publish.saveSnapshot(engine.getSnapshot());
+      }
     }
     hint.textContent = phase === 'crack' ? (pct ? '咔嚓！  ' + pct + '%' : '按住捏碎') : '用力挤！  ' + pct + '%';
     fill.style.transform = 'scaleX(' + pct / 100 + ')';
@@ -310,6 +340,7 @@
 
   DurianEngine.loadArt().then(() => {
     engine = new DurianEngine.Engine(canvas, updateUI);
+    byId('book').hidden = false;
     engine.start();
     window.addEventListener('resize', () => engine.resize());
     bootFallback.hidden = true;

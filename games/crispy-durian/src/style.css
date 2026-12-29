@@ -338,3 +338,13 @@ h1.reward { font-size: 4.9vh; animation: pop .38s ease-out; }
 .movie-card video { display: block; height: 47vh; max-width: 100%; margin: 14px auto; border-radius: 15px; }
 .movie-card .post { margin: 0; }
 #cancelMovie { padding: 14px 20px 4px; }
+
+#book { left:auto; right:3%; width:54px; height:34px; border-radius:18px; font-size:14px; font-weight:800 }
+#entries { display:flex; flex-wrap:wrap; text-align:center; font-weight:bold; font-size:12px }
+#entries div { width:33.33%; padding:5px 0 }
+#entries canvas { width:90%; display:block; margin:auto }
+#entries .locked { filter:brightness(0) opacity(.34) }
+#album .modal-card { max-height:74%; touch-action:pan-y }
+.heading {top:14.1%}
+h1 {font-size:5.8vh}
+@media(max-aspect-ratio:1/2){ h1 {font-size:12vw} }
