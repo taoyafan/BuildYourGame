@@ -36,10 +36,10 @@ function controls() {
   $('#guide').hidden=done || !guide || !guideVisible
   $('#eye').setAttribute('aria-pressed',String(guideVisible))
   $('#dock').classList.toggle('guiding',!$('#guideBar').hidden)
-  $('#writeBtn').classList.toggle('featured',!demo && !strokes.length && !guide)
-  for(const [type,id] of Object.entries(guideButtons))
-    $('#'+id+'Btn').setAttribute('aria-pressed',String(guide?.type===type))
-  $('#autoGuide').textContent=adjustingGuide?'确认位置':guide?.generated?'重新生成':'小鱼自动画'
+  const helperOpen=!$('#helperBar').hidden || !$('#patternBar').hidden || !$('#guideBar').hidden
+  $('#helper').setAttribute('aria-expanded',String(helperOpen))
+  $('#helper').setAttribute('aria-pressed',String(!!guide || helperOpen))
+  $('#autoGuide').textContent=adjustingGuide?'确认位置':'小鱼帮我画'
   $('#pen').setAttribute('aria-pressed',String(!eraser))
   $('#erase').setAttribute('aria-pressed',String(eraser))
 }
@@ -231,7 +231,6 @@ function showResult() {
     wake()
     return
   }
-  updateVideoMode()
   if(askAfterReplay) {
     askAfterReplay=false
     if(!gift) invite()
@@ -246,13 +245,6 @@ function playback(mode) {
   if(mode==='final') showResult()
   else tideAudio.replay(replaySounds)
 }
-function updateVideoMode() {
-  $('#videoMode').textContent=(selection==='final'?'最终效果':'绘制过程')+' ⇄'
-}
-$('#videoMode').onclick=()=>{
-  selection=selection==='process'?'final':'process'
-  updateVideoMode()
-}
 $('#replay').onclick=()=>playback('process')
 function finishWork() {
   if(!strokes.length || demo || done || pointer!==null) return
@@ -261,7 +253,7 @@ function finishWork() {
   recordDrawing(!counted)
   if(!counted) {completed++;counted=true}
   done=true
-  playback(watched?'final':'process')
+  playback('process')
 }
 $('#finish').onclick=finishWork
 $('#editBack').onclick=()=>{
@@ -312,7 +304,6 @@ function openPanel(title,desc,label,action,words) {
   $('#subject').textContent=title
   $('#desc').textContent=desc
   $('#words').hidden=words===undefined
-  $('#previewText').hidden=true
   $('#words').value=words||''
   $('#options').textContent=''
   $('#accept').hidden=!label
@@ -446,12 +437,11 @@ function renderPhotoSketch(level=50) {
   if(!sketchCache) return ''
   const {w,h,xdogDiff,nms,nonZero}=sketchCache, n=w*h
   const t=Math.max(0,Math.min(1,level/100))
-  // level 0 = ultra-minimal clean outlines, level 50 = balanced default, level 100 = rich detail
-  const xThresh=.068-t*.036
-  const pct=.88-t*.22
+  // Wide dynamic range: 0 = ultra-clean main outline, 50 = balanced portrait, 100 = rich fine detail.
+  const xThresh=.115-t*.095
+  const pct=.96-t*.44
   const percentile=nonZero.length?nonZero[Math.floor(nonZero.length*pct)]:.25
-  // 平坦背景设噪声下限，复杂背景限制强边阈值，避免眉眼被背景纹理挤掉。
-  const high=Math.max(.15-t*.08,Math.min(.52-t*.24,percentile)), low=high*.42
+  const high=Math.max(.05,Math.min(.68-t*.56,percentile)), low=high*.40
   const edge=new Uint8Array(n), queue=[]
   for(let i=0;i<n;i++) {
     if(nms[i]>=high) {edge[i]=2;queue.push(i)}
@@ -474,7 +464,7 @@ function renderPhotoSketch(level=50) {
     if(contour || xdogDiff[i]>xThresh) mask[i]=1
   }
   const visited=new Uint8Array(n), kept=new Uint8Array(n)
-  const minComp=Math.max(10,Math.round(Math.max(w,h)*(.085-t*.055)))
+  const minComp=Math.max(4,Math.round(Math.max(w,h)*(.14-t*.128)))
   for(let i=0;i<n;i++) {
     if(!mask[i]||visited[i]) continue
     const comp=[i]; visited[i]=1
@@ -601,14 +591,12 @@ function restoreLayout(layout) {
   applyGuideTransform()
   renderGuide()
 }
-function autoDrawPaths(quick=false) {
+function autoDrawPaths() {
   if(!guide || done || pointer!==null) return
-  const {paths:rawPaths,w:sw,h:sh,group}=guide
+  const {paths:rawPaths,w:sw,h:sh}=guide
   if(!rawPaths.length) return toast('当前线稿过少，可以调高简繁再试')
-  const keep=strokes.filter(s=>s.group!==group)
   const box=guideBoxInCanvas(sw,sh)
   if(!box) return toast('画布还未就绪，请稍后重试')
-  const replacing=!!guide.generated
   let ms=performance.now()
   function resample(pts,step) {
     const out=[pts[0]]; let acc=0
@@ -625,32 +613,25 @@ function autoDrawPaths(quick=false) {
   }
   const built=[]
   for(const raw of rawPaths) {
-    if(keep.length+built.length>=cap) break
+    if(strokes.length+built.length>=cap) break
     const mapped=resample(raw.map(([x,y])=>[box.ox+x*box.sx,box.oy+y*box.sy]),4)
     if(!mapped.length) continue
     const pts=mapped.map(([x,y],idx)=>[x,y,0,ms+idx*12])
     ms+=pts.length*12+35
-    built.push({...makeStroke(pts),nib:guide.nib??nib,group})
+    built.push({...makeStroke(pts),nib:guide.nib??nib})
   }
   if(!built.length) return toast('画布已满，可以擦除或清空后重试')
   if(!built.some(s=>s.points.some(([x,y])=>x>=0 && x<=W && y>=0 && y<=H)))
     return toast('请将底稿移回画布')
   hideFloatBars()
-  remember()
-  last(history).layout=guide.generated||layoutSnapshot()
-  guide.generated={...layoutSnapshot(),generated:true}
-  guideVisible=false
   if(!strokes.length) openingFish=free.map(({x,y,a,size,shade,p})=>({x,y,a,size,shade,p}))
-  strokes=keep.concat(built)
+  // Whole auto-draw group is saved as a single undo step and appended without resetting existing fish.
+  remember()
+  guideVisible=false
   setTool(false)
   tideAudio.start()
-  if(quick) finishWork()
-  else {
-    editingReplay=done=true
-    playback('process')
-  }
-  watched=true
-  if(replacing) toast('已重新生成，可撤销恢复')
+  appendAnimated(built)
+  wake()
 }
 function patternPaths(name) {
   const d=patterns[name]
@@ -704,6 +685,7 @@ function renderGuide() {
   controls()
 }
 function closeGuideBar() {
+  if($('#helperBar')) $('#helperBar').hidden=true
   $('#patternBar').hidden=$('#guideBar').hidden=true
   setAdjustingGuide(false)
 }
@@ -712,6 +694,15 @@ function openGuideBar() {
   $('#guideBar').hidden=false
   controls()
 }
+function toggleHelperBar() {
+  const open=!$('#helperBar').hidden || !$('#patternBar').hidden || !$('#guideBar').hidden
+  if(open) {hideFloatBars();controls();return}
+  hideFloatBars()
+  if(guide) $('#guideBar').hidden=false
+  else $('#helperBar').hidden=false
+  controls()
+}
+$('#helper').onclick=toggleHelperBar
 function openPatternBar() {
   const bar=$('#patternBar')
   if(!bar.hidden) {hideFloatBars();return}
@@ -737,34 +728,24 @@ function validText(text) {
   toast('请输入 1～6 个字，不含空格或换行')
   return false
 }
-function chooseText(text,draw) {
+function chooseText(text) {
   const layout=textLayout(text,'auto')
   if(!layout.paths.length) return toast('未能识别文字，请换个字试试')
-  const quick=!strokes.length
   selectGuide('text',{text,...layout})
-  if(draw) autoDrawPaths(quick)
   return true
 }
 function openText() {
-  openPanel('让小鱼写字','输入 1～6 个字，或选一句喜欢的话。','直接写',text=>chooseText(text,true),guide?.text||'')
+  openPanel('打字草稿','输入 1～6 个字，或选常用词放到海面上调整位置。','放到海面',text=>chooseText(text),guide?.text||'')
   $('#panel').className='text'
-  $('#previewText').hidden=false
   for(const word of ['想你','2027','平安','暴富','睡','新年快乐','上岸'])
-    option(word,()=>{closePanel();chooseText(word,!strokes.length)})
-  $('#words').placeholder='例如：冰糖、2027、暴富…'
-}
-$('#previewText').onclick=()=>{
-  const value=$('#words').value.trim()
-  if(!validText(value)) return
-  closePanel()
-  if(chooseText(value,false)) setAdjustingGuide(true)
+    option(word,()=>{closePanel();chooseText(word)})
+  $('#words').placeholder='输入 1～6 个字…'
 }
 const pickGuide={text:openText,pattern:openPatternBar,photo:()=>$('#file').click()}
 for(const [type,id] of Object.entries(guideButtons))
   $('#'+id+'Btn').onclick=()=>{
     if(demo) startDrawing()
-    if(guide?.type===type) openGuideBar()
-    else pickGuide[type]()
+    pickGuide[type]()
   }
 $('#orientation').onclick=()=>{
   Object.assign(guide,textLayout(guide.text,guide.vertical?'horizontal':'vertical'))

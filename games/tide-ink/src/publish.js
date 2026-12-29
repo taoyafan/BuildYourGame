@@ -232,7 +232,32 @@ async function movie(mode) {
     showResult()
   }
 }
-const tags='\n\n#小红书小工具 #鱼群来信 #治愈系 #解压'
+const tags='\n\n#鱼群来信 #海底写字 #治愈系 #解压'
+const pickOne=list=>list[Math.floor(Math.random()*list.length)]
+const videoCopyPool=[
+  {title:'在海里撒了一把鱼食，没想到小鱼游成了这样',content:'今天心情有点乱，随手在深海里撒了一把鱼食，看着成百上千条发光的小鱼从远处游过来，慢慢聚成我想写下的笔画，听着淡淡的水声突然就平静下来了。原来浪漫和治愈真的可以这么简单。点左下角就能自己试试，看看你想让小鱼替你写下哪几个字。'},
+  {title:'把 2027 的心愿，悄悄托付给了这片海',content:'新的一年不想立太多做不到的 flag 了，只想把心里最真挚的一个愿望写进海里。看着发光的小鱼一笔一画游出来，莫名觉得这片海真的会替我记住这个心愿。接住 2027 所有的平安、顺遂和好睡眠，点下方入口也可以把你的新年愿望写进海里，评论区一起接好运。'},
+  {title:'有些不好意思当面说的话，让小鱼替我说吧',content:'总有一些字，打在聊天框里删了又改，最后还是没发出去。试着把它们撒进这片蓝色的海里，看着小鱼追着光点游成字的样子，好像连思念都变得温柔起来。想把心里的话也写进海里的话，点左下角就能直接开始画。'},
+  {title:'没有雪的冬天，我在手机里养了一群会写字的鱼',content:'刷到好多人在雪地里写字，没有雪干脆在深海里用鱼食写。每一笔落下去，远处的小鱼就会循着光游过来排队，连随手画的笔画被它们游出来都变得很好看。放大看每一条鱼都在认真摆尾，感兴趣的话点左下角就能自己画，换你来想让小鱼排成什么？'},
+  {title:'放大看，这幅画的每一笔居然都是游动的小鱼',content:'远看是一幅发光的深海手绘，凑近看才发现，组成线条的全是成群结队的小鱼在摆尾巡游。阳光从海面透下来的时候，整幅画就像真的活过来了一样。本来只是想随便涂两笔试试，结果盯着它们游来游去看了好久，点左下角就能亲手撒一把鱼食试试。'}
+]
+const photoCopyPool=[
+  {title:'定格了一片只属于今天的发光深海',content:'把心里想到的话画进深海里，等小鱼都游到位的那一秒截了下来。深蓝海水配着暖金色的鱼群，安静又温柔，拿来当壁纸或者发个心情记录都刚刚好。点左下角也可以画一张自己的深海图，你最想写什么字？'},
+  {title:'原来用鱼群画画，定格下来这么温柔',content:'随手涂出来的几笔，被这群发光的小鱼一排布，竟然变成了一张像插画一样的深海明信片。没有复杂的构图，就是简简单单的一点微光和几百条认真游动的小鱼，点下方入口就能自己试着画一幅，送给想送的人。'},
+  {title:'这群小鱼排出来的字也太治愈了',content:'本来以为手指随便画画肯定不好看，结果小鱼一聚拢，整幅画瞬间就有了氛围感。把这幅深海鱼群画存下来留作纪念，点左下角就能直接开始创作，试试看小鱼会把你的字排成什么样。'}
+]
+const unlockCommentPool=[
+  '这片海的光影和小鱼游动的手感太治愈了，来给小鱼投喂一下，期待更多好看的海景',
+  '刚试着画了一幅，看着小鱼追着鱼食排成字好解压，蹲作者下期继续做这么浪漫的小工具',
+  '被鱼群聚拢的那一下美到了，听着水声画画莫名很放松，解锁玻璃海再去画一幅',
+  '本来只想随便点开看看，结果玩着玩着画了好几遍，暖金鱼群在深海里发光的样子很戳我',
+  '太有意思了，第一次见用鱼群写字的，连写歪了都被小鱼游得很好看',
+  '画面和配乐都好安静温柔，下班刷到这个顺手画了两个字，感觉一天都松弛下来了',
+  '放大看每条小鱼都在认真摆尾，细节做得很用心，赞藏支持一下作者',
+  '写了个新年愿望在海里，看着小鱼慢慢游成字的时候突然觉得好浪漫，祝大家 2027 都顺顺利利',
+  '挺解压的一个小工具，画完自己都舍不得清掉，解锁一下新鱼群换个配色试试',
+  '刚把玻璃海解锁来看看，深海和浅海两种氛围都很好看，希望以后能出更多鱼群款式'
+]
 async function publishNote(mt,note) {
   await preserve()
   const res=await mt.postNote(note)
@@ -245,57 +270,39 @@ function outputVideo() {
     $('#diagnostic').hidden=true
     const cover=still()
     if(mt && !mt.postNote) throw Error('请升级小红书后再试')
-    const video=await movie(selection)
+    const video=await movie('process')
     if(!mt) {
-      download(await readBlob(video),'鱼群来信-'+(selection==='process'?'绘制过程':'最终效果')+'.mp4')
+      download(await readBlob(video),'鱼群来信-绘制过程.mp4')
       toast('浏览器已导出视频，请在小红书内发笔记')
       return
     }
     $('#status').textContent='正在打开笔记…'
     const filePath=await temp(await readBlob(video))
     const coverPath=await temp(cover)
-    const process=selection==='process'
+    const copy=pickOne(videoCopyPool)
     await publishNote(mt,{
-      title:process?'原来海里也可以写字啊🐟':'把这幅画放进海里，它就活了',
-      content:(process?'我只是随手画了几笔，没想到小鱼真的跟着游过来了。':'仔细看，每一笔都有小鱼在游。')+'\n如果是你，会在海里写下什么？'+tags,
+      title:copy.title,
+      content:copy.content+tags,
       pageType:'video_publish',
       mediaInfo:{video_resources:{video_url:filePath,cover_url:coverPath}}})
   })
 }
 $('#share').onclick=outputVideo
-$('#saveLocal').onclick=()=>{
-  openPanel('存到相册','把作品保存下来做壁纸、发朋友圈或送给朋友。','',()=>{})
-  const b1=option('保存高清图片',()=>{})
-  b1.className='primary'
-  b1.onclick=async()=>{
-    closePanel()
-    if(writing) return
-    writing=true; stage.classList.add('busy'); $('#progress').hidden=false; $('#status').textContent='正在保存图片…'
-    try {
-      const mt=mini(), dataUrl=still('image/png')
-      if(!mt) {download(dataUrl,'鱼群来信.png');toast('已保存高清图片到本地');return}
-      if(!mt.saveImageToPhotosAlbum) throw Error('当前版本不支持保存相册，请升级小红书')
-      const filePath=await temp(dataUrl)
-      const res=await mt.saveImageToPhotosAlbum({filePath})
-      if(!res || !/:ok$/.test(res.errMsg)) throw res || Error('保存图片失败')
-      toast('已保存高清图片到相册')
-    } catch(e) {
-      const msg=e?.errMsg || e?.message || (typeof e==='string'?e:'')
-      toast(/cancel|取消/i.test(msg)?'已取消保存':msg || '保存失败，请稍后再试')
-    } finally {writing=false;stage.classList.remove('busy');$('#progress').hidden=true}
-  }
-  if(mini()) return
-  for(const mode of ['process','final']) {
-    const label=mode==='process'?'绘制过程':'最终效果'
-    option('保存'+label+'视频',()=>busy(async()=>{
-      closePanel()
-      $('#progress').classList.add('movie')
-      $('#diagnostic').hidden=true
-      const video=await movie(mode)
-      download(await readBlob(video),'鱼群来信-'+label+'.mp4')
-      toast('已保存视频到本地')
-    }))
-  }
+$('#saveLocal').onclick=async()=>{
+  if(writing) return
+  writing=true; stage.classList.add('busy'); $('#progress').hidden=false; $('#status').textContent='正在保存图片…'
+  try {
+    const mt=mini(), dataUrl=still('image/png')
+    if(!mt) {download(dataUrl,'鱼群来信.png');toast('已保存高清图片到本地');return}
+    if(!mt.saveImageToPhotosAlbum) throw Error('当前版本不支持保存相册，请升级小红书')
+    const filePath=await temp(dataUrl)
+    const res=await mt.saveImageToPhotosAlbum({filePath})
+    if(!res || !/:ok$/.test(res.errMsg)) throw res || Error('保存图片失败')
+    toast('已保存高清图片到相册')
+  } catch(e) {
+    const msg=e?.errMsg || e?.message || (typeof e==='string'?e:'')
+    toast(/cancel|取消/i.test(msg)?'已取消保存':msg || '保存失败，请稍后再试')
+  } finally {writing=false;stage.classList.remove('busy');$('#progress').hidden=true}
 }
 $('#photoNote').onclick=()=>busy(async()=>{
     const mt=mini()
@@ -303,7 +310,8 @@ $('#photoNote').onclick=()=>busy(async()=>{
     if(!mt.postNote) throw Error('请升级小红书后再试')
     render(0)
     const url=await temp(still('image/jpeg',.94))
-    await publishNote(mt,{title:'放大看，笔画里全是小鱼',content:'我在海里撒了点鱼食，小鱼就排成了这幅画。换你来，你会让它们排成什么？'+tags,pageType:'photo_publish',mediaInfo:{image_resources:[{url}]}})
+    const copy=pickOne(photoCopyPool)
+    await publishNote(mt,{title:copy.title,content:copy.content+tags,pageType:'photo_publish',mediaInfo:{image_resources:[{url}]}})
   })
 $('#post').onclick=()=>postComment('',true)
 strokes.push(heart())
@@ -361,7 +369,8 @@ function dismissGift() {
 $('#skipLike').onclick=dismissGift
 $('#like').onclick=e=>{if(e.target===$('#like')) dismissGift()}
 $('#complain').onclick=()=>{dismissGift();$('#issue').click()}
-$('#praise').onclick=()=>postComment('我来给小鱼投喂啦🐟',false,false,true)
+$('#goFollow').onclick=()=>positionFollowArrow()
+$('#praise').onclick=()=>postComment(pickOne(unlockCommentPool),false,false,true)
 $('#claim').onclick=()=>busy(async()=>{
   if($('#claim').hidden || $('#like').hidden) return
   const mt=mini()
@@ -402,11 +411,35 @@ function closePoll() {
 }
 $('#dismiss').onclick=closePoll
 $('#poll').onclick=e=>{if(e.target===$('#poll')) closePoll()}
-for(const button of document.querySelectorAll('.choices button:not(#allWishes)')) {
-  button.onclick=()=>postComment(button.textContent,false,true)
+const singleWishCopy={
+  '发财':['2027 最希望发财','新的一年，先许个愿：发财'],
+  '平安健康':['2027 只求平安健康','新的一年，平安健康最重要'],
+  '幸福开心':['2027 希望每天都幸福开心','新的一年，想简简单单幸福开心'],
+  '睡个好觉':['2027 最大的愿望就是每天睡个好觉','新的一年，先从睡个好觉开始']
 }
-const allWishes=['2027 我全都要！🐟','2027 接住全部好运🍀','2027，愿这些愿望都成真✨','新的一年，所有好运我都接住啦！🌟']
-$('#allWishes').onclick=()=>postComment(allWishes[Math.floor(Math.random()*allWishes.length)],false,true)
+for(const button of document.querySelectorAll('.choices button:not(#allWishes)')) {
+  button.onclick=()=>{
+    const key=button.textContent.trim()
+    postComment(pickOne(singleWishCopy[key]||[key]),false,true)
+  }
+}
+function composeAllWishes() {
+  const arr=['发财','平安健康','幸福开心','睡个好觉']
+  for(let i=arr.length-1;i>0;i--) {
+    const j=Math.floor(Math.random()*(i+1))
+    ;[arr[i],arr[j]]=[arr[j],arr[i]]
+  }
+  const [a,b,c,d]=arr
+  return pickOne([
+    `新的一年，${a}、${b}、${c}、${d}，我全都要`,
+    `2027 不做选择了，${a}、${b}、${c}、${d}全都要`,
+    `小孩子才做选择，2027 我要${a}、${b}，也要${c}和${d}`,
+    `2027 接住全部好运：${a}、${b}、${c}、${d}一个都不能少`,
+    `希望 2027 能${a}、${b}，顺便把${c}和${d}也一起实现`,
+    `今年愿望不多，${a}、${b}、${c}、${d}全给我安排上`
+  ])
+}
+$('#allWishes').onclick=()=>postComment(composeAllWishes(),false,true)
 $('#answer').oninput=()=>{$('#custom button').disabled=!$('#answer').value.trim()}
 $('#custom').onsubmit=e=>{
   e.preventDefault()

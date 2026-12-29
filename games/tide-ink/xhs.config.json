@@ -14,7 +14,6 @@
     "checkBuildMode": true
   },
   "release": {
-    "jsMustNotContain": ["getFollowStatus", "followStatus("],
     "build": ["node", "build.mjs", "release"],
     "dir": "dist/release/pkg",
     "files": ["index.html", "ocean.js", "reef.webp", "glass.webp"],

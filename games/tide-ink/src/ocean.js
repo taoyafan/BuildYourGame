@@ -225,7 +225,7 @@ function scatter(visible) {
 function swimmer(x,y,a,spread,scale,nearest) {
   const z=random()
   // Opposing rows periodically overlap, leaving twice the usual gap between fish.
-  const size=nearest && scale>=.85 ? nearest.size : Math.max(5.6,(7+random()**2*14)*scale)
+  const size=nearest && scale>=.85 ? nearest.size : Math.max(2.6,(7+random()**2*14)*scale)
   return {x,y,a,z,bank:0,offset:(random()+random()-1)*spread,
     shade:nearest?nearest.shade:z<.2?2:z<.52?1:0,
     p:nearest?nearest.p:random()*tau,size}
@@ -436,13 +436,53 @@ function schedule(animate) {
     } else {f.reveal=time-5;f.start=time-4}
   }
 }
-const density=s=>[.65,.95,1,.66][s.nib??2]
-const spread=s=>[0,4.5,12,22][s.nib??2]
-const fishScale=s=>[.38,.78,1,1.15][s.nib??2]
+const density=s=>[.62,.95,1,.66][s.nib??2]
+const spread=s=>[.6,4.5,12,22][s.nib??2]
+const fishScale=s=>[.42,.78,1,1.15][s.nib??2]
 function seed(s) {
   const f=createFish(s.points[0][0],s.points[0][1],0,spread(s)*.5,fishScale(s))
   f.owner=f.stroke=s
   f.at=0
+}
+function appendAnimated(added) {
+  if(!added.length) return
+  const baseCount=school.length
+  const timeline=new Map()
+  let clock=0, previous=0
+  for(const s of added) {
+    strokes.push(s)
+    s.step=s.next=spacing*density(s)
+    s.points[0][2]=0
+    seed(s)
+    for(let i=1;i<s.points.length;i++) feed(s.points[i-1],s.points[i],s)
+    s.distance=last(s.points)[2]
+    for(const p of s.points) {
+      if(previous) clock+=Math.max(.001,Math.min(.25,(p[3]-previous)/1000))
+      previous=p[3]
+      timeline.set(p,clock)
+    }
+  }
+  limitSchool()
+  routes=connect(strokes)
+  const duration=clock?Math.min(3.8,Math.max(1.4,clock)):1.4
+  const scale=clock?duration/clock:1
+  const startAt=time+.08
+  const sounds=added.map(s=>s.points.map(p=>.08+timeline.get(p)*scale))
+  for(let k=baseCount;k<school.length;k++) {
+    const f=school[k], s=f.stroke, points=s.points
+    if(!timeline.has(points[0])) continue
+    let i=1
+    while(i<points.length && points[i][2]<f.at) i++
+    let t=timeline.get(points[0])
+    if(i<points.length) {
+      const a=points[i-1], b=points[i]
+      t=timeline.get(a)+(timeline.get(b)-timeline.get(a))*(f.at-a[2])/(b[2]-a[2])
+    }
+    f.reveal=startAt+t*scale
+    f.start=f.reveal+(f.from===undefined?f.z*.12:0)
+  }
+  tideAudio.replay(sounds)
+  controls()
 }
 function populate(mode='still') {
   school=[]

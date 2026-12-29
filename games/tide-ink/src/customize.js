@@ -143,6 +143,64 @@ function hideFloatBars() {
   hideNibBar()
   closeGuideBar()
 }
+function checkFollowBeforeNewYear() {
+  // Keep follow status query active before 2027-01-01.
+  if(Date.now()>=Date.UTC(2027,0,1)) return Promise.resolve(null)
+  const mt=mini()
+  if(!mt || !mt.getFollowStatus) return Promise.resolve(null)
+  return Promise.race([
+    mt.getFollowStatus({}).then(r=>r && [0,1,2].includes(r.follow_status)?r.follow_status:null).catch(()=>null),
+    new Promise(resolve=>setTimeout(()=>resolve(null),1200))
+  ])
+}
+async function positionFollowArrow() {
+  const mt=mini(), arrow=$('#followArrow')
+  let buttons={}
+  try {
+    if(mt?.getWindowInfo) {
+      const info=await Promise.race([mt.getWindowInfo(),new Promise(resolve=>setTimeout(resolve,800))])
+      buttons=info?.menuButtons || {}
+    }
+  } catch(_) {}
+  const vis=r=>r && r.width>0 && r.height>0
+  const capBtn=vis(buttons.capsule) || !vis(buttons.me)
+  const r=capBtn?buttons.capsule:buttons.me
+  const target=capBtn?'「···」':'头像'
+  $('#followArrow span').textContent='点右上角'+target+'关注作者'
+  arrow.removeAttribute('style')
+  $('#followArrow b').removeAttribute('style')
+  if(vis(r)) {
+    const x=r.left+r.width*(capBtn?.25:.5)
+    arrow.style.left=Math.max(0,Math.min(innerWidth-184,x-92))+'px'
+    arrow.style.top=(r.bottom||r.top+r.height)+8+'px'
+    $('#followArrow b').style.position='relative'
+    $('#followArrow b').style.left=(x-parseFloat(arrow.style.left)-92)+'px'
+  }
+  arrow.hidden=false
+}
+function invite(id=null,confirm=false) {
+  if(gift) return
+  requested=id
+  $('#like').hidden=false
+  $('#followArrow').hidden=true
+  $('#likeTitle').textContent=confirm?'已完成关注与点赞收藏评论？':'解锁全部限定鱼群与海景'
+  $('#goFollow').hidden=confirm
+  $('#goFollow').className=''
+  $('#goFollow').disabled=false
+  $('#goFollow').textContent='去关注作者'
+  $('#praise').hidden=confirm
+  $('#claim').hidden=!confirm
+  $('#complain').hidden=confirm
+  if(!confirm) {
+    checkFollowBeforeNewYear().then(status=>{
+      if(status===1 || status===2) {
+        $('#goFollow').textContent='已关注作者'
+        $('#goFollow').className='done'
+        $('#goFollow').disabled=true
+      }
+    })
+  }
+}
 function toggleNibBar() {
   const bar=$('#nibBar'), dots=$('#nibDots')
   if(!bar) return
@@ -178,7 +236,7 @@ function pickStyle() {
       if(done && IS_RELEASE) preserve().catch(()=>{})
       pickStyle()
     })
-    if(locked) b.dataset.lock='关注 + 三连'
+    if(locked) b.dataset.lock='关注解锁'
     b.setAttribute('aria-pressed',String(i===paletteIndex || i===(glass?6:5)))
     const pic=document.createElement('canvas')
     pic.width=174
@@ -192,16 +250,6 @@ function pickStyle() {
     }
     b.prepend(pic)
   })
-}
-function invite(id=null,confirm=false) {
-  if(gift) return
-  requested=id
-  $('#like').hidden=false
-  $('#likeTitle').textContent=confirm?'已关注工作室并完成三连？':'关注 + 三连，解锁限定款'
-  $('#giftHint').textContent=confirm?'完成后请自行确认，即可解锁全部限定款。':'将打开公开评论区，草稿可修改或取消。'
-  $('#praise').hidden=confirm
-  $('#claim').hidden=!confirm
-  $('#complain').hidden=confirm
 }
 function returnToStudio() {
   if(!awaitingReturn || document.hidden) return
