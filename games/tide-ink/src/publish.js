@@ -373,6 +373,11 @@ $('#goFollow').onclick=()=>positionFollowArrow()
 $('#praise').onclick=()=>postComment(pickOne(unlockCommentPool),false,false,true)
 $('#claim').onclick=()=>busy(async()=>{
   if($('#claim').hidden || $('#like').hidden) return
+  const status=await checkFollowBeforeNewYear()
+  if(status===0) {
+    positionFollowArrow()
+    return toast('还没关注作者哦，请先点右上角关注后重试')
+  }
   const mt=mini()
   if(mt) {
     const r=await mt.setStorage({key:giftKey,data:'1'})

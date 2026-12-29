@@ -185,18 +185,21 @@ function invite(id=null,confirm=false) {
   $('#followArrow').hidden=true
   $('#likeTitle').textContent=confirm?'已完成关注与点赞收藏评论？':'解锁全部限定鱼群与海景'
   $('#goFollow').hidden=confirm
-  $('#goFollow').className=''
+  $('#goFollow').className='primary'
   $('#goFollow').disabled=false
-  $('#goFollow').textContent='去关注作者'
+  $('#goFollow').textContent='1. 去关注作者'
   $('#praise').hidden=confirm
+  $('#praise').className=''
+  $('#praise').textContent='2. 去点赞、收藏、评论'
   $('#claim').hidden=!confirm
   $('#complain').hidden=confirm
   if(!confirm) {
     checkFollowBeforeNewYear().then(status=>{
       if(status===1 || status===2) {
-        $('#goFollow').textContent='已关注作者'
+        $('#goFollow').textContent='1. 已关注作者'
         $('#goFollow').className='done'
         $('#goFollow').disabled=true
+        $('#praise').className='primary'
       }
     })
   }
