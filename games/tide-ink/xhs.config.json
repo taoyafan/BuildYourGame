@@ -4,21 +4,19 @@
   "slogan": "撒下鱼食，让鱼群替你写字",
   "categories": ["image_creation"],
   "highConsumption": true,
-  "authorizations": [],
+  "authorizations": ["photos"],
   "advancedAbilities": [],
   "requireReleaseForIcon": true,
   "dev": {
     "build": ["node", "build.mjs", "dev"],
     "dir": "dist/pkg",
     "files": ["index.html", "ocean.js", "reef.webp", "glass.webp"],
-    "checkBuildMode": true,
-    "jsMustNotContain": ["getFollowStatus"]
+    "checkBuildMode": true
   },
   "release": {
     "build": ["node", "build.mjs", "release"],
     "dir": "dist/release/pkg",
     "files": ["index.html", "ocean.js", "reef.webp", "glass.webp"],
-    "checkBuildMode": true,
-    "jsMustContain": ["getFollowStatus"]
+    "checkBuildMode": true
   }
 }

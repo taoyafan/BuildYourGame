@@ -101,15 +101,72 @@ function applyStyle(id) {
   g.clearRect(0,0,86,56)
   g.drawImage(sprites[paletteIndex][0][2],-18,-12,122,80)
   $('#tone').style.color=ink[paletteIndex]
+  if($('#nibBar') && !$('#nibBar').hidden) drawNibPreview()
 }
 applyStyle(0)
-function pickNib() {
-  openPanel('画笔粗细','只影响接下来画的笔迹。','开始画',()=>{})
-  for(const [i,label] of ['细','中','粗'].entries()) {
-    const b=option(label,()=>{nib=i;closePanel()})
+function drawNibPreview() {
+  const pic=$('#nibPreview')
+  if(!pic) return
+  const g=pic.getContext('2d'), w=pic.width, h=pic.height
+  g.clearRect(0,0,w,h)
+  // Match main canvas logical units (W=400) so preview width equals actual painted fish width 1:1.
+  const pxPerLogical=canvas.clientWidth?pic.width/(pic.clientWidth||190)*(canvas.clientWidth/W):1.8
+  const logicalW=w/pxPerLogical, logicalH=h/pxPerLogical
+  const sp=spread({nib}), den=density({nib}), sc=fishScale({nib})
+  const step=Math.max(2.6,3.6*den), pad=16
+  const saved=ctx
+  ctx=g
+  try {
+    g.save()
+    g.setTransform(pxPerLogical,0,0,pxPerLogical,0,0)
+    for(let x=pad, j=0; x<=logicalW-pad; x+=step, j++) {
+      const r1=((j*37)%11)/10, r2=((j*53)%11)/10
+      const off=(r1+r2-1)*sp
+      const y=logicalH/2+off
+      const size=(7+(((j*17)%10)/10)**2*14)*sc
+      const a=j%2===0?PI:0
+      swim(x,y,a,size,j%3,(j+1)*1.3,1,0)
+    }
+    g.restore()
+  } finally {ctx=saved}
+}
+function hideNibBar() {
+  const bar=$('#nibBar')
+  if(bar) bar.hidden=true
+  $('#pen')?.setAttribute('aria-expanded','false')
+}
+function hideFloatBars() {
+  hideNibBar()
+  if($('#patternBar')) $('#patternBar').hidden=true
+  if($('#photoBar')) $('#photoBar').hidden=true
+  $('#patternBtn')?.setAttribute('aria-pressed','false')
+  $('#photoBtn')?.setAttribute('aria-pressed','false')
+}
+function toggleNibBar() {
+  const bar=$('#nibBar'), dots=$('#nibDots')
+  if(!bar) return
+  if(!bar.hidden) {hideNibBar();return}
+  hideFloatBars()
+  dots.textContent=''
+  ;[5,8,12,16].forEach((d,i)=>{
+    const b=document.createElement('button')
+    b.setAttribute('aria-label',['极细','细','中','粗'][i])
     b.setAttribute('aria-pressed',String(nib===i))
-    b.style.borderBottomWidth=[2,4,7][i]+'px'
-  }
+    const dot=document.createElement('i')
+    dot.style.width=dot.style.height=d+'px'
+    dot.style.color=ink[paletteIndex]
+    b.appendChild(dot)
+    b.onclick=()=>{
+      nib=i
+      setTool(false)
+      dots.querySelectorAll('button').forEach((btn,idx)=>btn.setAttribute('aria-pressed',String(idx===nib)))
+      drawNibPreview()
+    }
+    dots.appendChild(b)
+  })
+  bar.hidden=false
+  $('#pen').setAttribute('aria-expanded','true')
+  drawNibPreview()
 }
 function pickStyle() {
   openPanel('鱼群与海景','点选款式，试试不同的搭配。',done?'完成':'继续画',()=>{})
@@ -141,8 +198,8 @@ function invite(id=null,confirm=false) {
   if(gift) return
   requested=id
   $('#like').hidden=false
-  $('#likeTitle').textContent=confirm?'请确认你已点赞、收藏并评论':'送你一份海底小礼物'
-  $('#giftText').textContent=confirm?'完成后点下方按钮，领取全部赠品。':'如果喜欢这片海，愿意为笔记点赞、收藏，再留一句评论吗？'
+  $('#likeTitle').textContent=confirm?'请确认你已关注并完成三连':'送你一份海底小礼物'
+  $('#giftText').textContent=confirm?'完成后点下方按钮，立即解锁全部限定款式。':'关注作者，并为笔记点赞、收藏、留一句评论，即可解锁全部限定鱼群与玻璃海～'
   $('#praise').hidden=confirm
   $('#claim').hidden=!confirm
   $('#complain').hidden=confirm

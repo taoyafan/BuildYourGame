@@ -15,7 +15,7 @@ async function preserve(support=false) {
   if(!mt || (demo && !support)) return
   if(!mt.setStorage) throw Error('当前环境不能保存画稿，已留在画布')
   // Photo guides, free-form comments and canvas pixels never enter the snapshot.
-  const data=JSON.stringify({lines:demo?[]:strokes.map(s=>s.points),widths:strokes.map(s=>s.nib??1),demo,glass,paletteIndex,nib,eraser,support,requested,done,counted,completed,selection})
+  const data=JSON.stringify({lines:demo?[]:strokes.map(s=>s.points),widths:strokes.map(s=>s.nib??2),demo,glass,paletteIndex,nib,eraser,support,requested,done,counted,completed,selection})
   const res=await mt.setStorage({key:draftKey,data})
   if(!res || !/:ok$/.test(res.errMsg)) throw Error('保存画稿失败，已留在画布')
   savedForReturn=true
@@ -28,10 +28,10 @@ async function restore() {
     if(!res || !res.data || !demo) return
     const state=JSON.parse(res.data)
     if(!Array.isArray(state.lines) || state.lines.length>cap) return
-    const lines=state.lines.filter(line=>line.length).map((line,i)=>({...makeStroke(line),nib:state.widths?.[i]??1}))
+    const lines=state.lines.filter(line=>line.length).map((line,i)=>({...makeStroke(line),nib:state.widths?.[i]??2}))
     applyStyle(state.paletteIndex??(state.cold?1:0))
     glass=!!(state.glass??state.moon)
-    nib=state.nib??1
+    nib=state.nib??2
     eraser=!!state.eraser
     closePoll()
     demo=!!state.demo
@@ -256,7 +256,64 @@ function outputVideo() {
       mediaInfo:{video_resources:{video_url:filePath,cover_url:coverPath}}})
   })
 }
-$('#share').onclick=outputVideo
+$('#share').onclick=()=>{
+  openPanel('发布视频笔记','选择要导出的视频样式。','',()=>{})
+  const b1=option('绘制过程（推荐）',()=>{selection='process';closePanel();outputVideo()})
+  b1.className='primary'
+  option('最终效果',()=>{selection='final';closePanel();outputVideo()})
+}
+$('#saveLocal').onclick=()=>{
+  openPanel('存到相册','把作品保存下来做壁纸、发朋友圈或送给朋友。','',()=>{})
+  const b1=option('保存高清图片',()=>{})
+  b1.className='primary'
+  b1.onclick=async()=>{
+    closePanel()
+    if(writing) return
+    writing=true; stage.classList.add('busy'); $('#progress').hidden=false; $('#status').textContent='正在保存图片…'
+    try {
+      const mt=mini(), dataUrl=still('image/png')
+      if(!mt) {download(dataUrl,'鱼群来信.png');toast('已保存高清图片到本地');return}
+      if(!mt.saveImageToPhotosAlbum) throw Error('当前版本不支持保存相册，请升级小红书')
+      const filePath=await temp(dataUrl)
+      const res=await mt.saveImageToPhotosAlbum({filePath})
+      if(res && res.errMsg && !/:ok$/.test(res.errMsg)) throw Error('保存图片失败')
+      toast('已保存高清图片到相册')
+    } catch(e) {
+      const msg=e.errMsg || e.message || ''
+      toast(/cancel|取消/i.test(msg)?'已取消保存':msg || '保存失败，请稍后再试')
+    } finally {writing=false;stage.classList.remove('busy');$('#progress').hidden=true}
+  }
+  const addVideoSave=(label,mode)=>{
+    const btn=option(label,()=>{})
+    btn.onclick=async()=>{
+      selection=mode
+      closePanel()
+      const mt=mini()
+      if(mt && !mt.saveVideoToPhotosAlbum) {
+        return toast('小红书容器暂不支持直接保存视频到相册，可点「发布视频笔记」在草稿中保存')
+      }
+      if(writing) return
+      writing=true; stage.classList.add('busy'); $('#progress').hidden=false; $('#progress').classList.add('movie')
+      $('#diagnostic').hidden=true; $('#status').textContent='正在准备…'; $('#fill').style.width='0%'
+      try {
+        const video=await movie()
+        if(!mt) {
+          download(await readBlob(video),'鱼群来信-'+(mode==='process'?'绘制过程':'最终效果')+'.mp4')
+          toast('已保存视频到本地')
+          return
+        }
+        const filePath=await temp(await readBlob(video))
+        await mt.saveVideoToPhotosAlbum({filePath})
+        toast('已保存视频到相册')
+      } catch(e) {
+        const msg=e.errMsg || e.message || ''
+        toast(/cancel|取消/i.test(msg)?'已取消保存':msg || '保存失败，请稍后再试')
+      } finally {writing=false;stage.classList.remove('busy');$('#progress').hidden=true;$('#progress').classList.remove('movie')}
+    }
+  }
+  addVideoSave('保存绘制过程视频','process')
+  addVideoSave('保存最终效果视频','final')
+}
 $('#photoNote').onclick=()=>busy(async()=>{
     const mt=mini()
     if(!mt) return download(still('image/png'),'鱼群来信.png')

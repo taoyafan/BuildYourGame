@@ -56,6 +56,19 @@ h2{font-size:18px;font-weight:500;margin:4px 0 14px}
 p{font-size:13px;line-height:1.65;color:#c4ebff;margin:12px 8px}
 textarea{font:inherit;color:white;width:94%;border:1px solid #9ceeef59;background:#001b39;border-radius:14px;resize:none;user-select:text;-webkit-user-select:text;padding:12px;outline-color:#ffd084}
 input[type=range]{width:50%;vertical-align:middle}
+#nibBar,.floatBar{display:inline-flex;align-items:center;gap:8px;width:94%;max-width:440px;margin:0 auto 8px;padding:6px 10px;border-radius:26px;border:1px solid #c9f8ff42;background:#021932dc;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 8px 26px #00182c55}
+.floatBar{flex-wrap:wrap;justify-content:center;gap:6px;padding:8px 10px;border-radius:20px}
+.floatBar button{width:auto;max-width:none;padding:6px 11px;font-size:12px;border:1px solid #b6efff44;background:#06294cd9;border-radius:18px}
+.floatBar button.primary{background:#ffdfa0;color:#082945;border-color:#ffdfa0;font-weight:600}
+.floatBar button[aria-pressed=true]{background:#176484;color:#fff0be;border-color:#ffe6a3}
+.floatBar .bar-row{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;flex-wrap:wrap}
+.floatBar label{display:flex;align-items:center;gap:6px;font-size:12px;color:#d6f2ff;flex:1;min-width:140px;justify-content:center}
+.floatBar input[type=range]{flex:1;max-width:150px;width:auto}
+#nibDots{display:flex;align-items:center;gap:4px;flex:none}
+#nibDots button{width:30px;height:30px;min-width:0;max-width:none;padding:0;border-radius:50%;display:grid;place-items:center;background:transparent}
+#nibDots button[aria-pressed=true]{background:#5695b45e}
+#nibDots i{display:block;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+#nibPreview{position:static;flex:1;min-width:0;height:34px;border-radius:16px;background:#01183299;pointer-events:none}
 #panel #close{margin:10px auto 0;border:none;color:#abe9ef}
 #toast,#progress{pointer-events:none;position:absolute;left:50%;transform:translateX(-50%);top:23%;border-radius:16px;padding:12px 18px;background:#00203fe8;white-space:pre-line;text-align:center;width:max-content;max-width:85%;z-index:6}
 #progress{top:auto;bottom:max(22px,env(safe-area-inset-bottom));pointer-events:auto;color:#fff}
@@ -111,20 +124,18 @@ input[type=range]{width:50%;vertical-align:middle}
 @media(max-height:650px){#follow{align-items:flex-end;padding-bottom:4%}#follow section{max-height:68%}#result .row button{padding:6px 10px}#share{padding:9px}}
 #tools{position:absolute;top:var(--top,max(12px,env(safe-area-inset-top)));left:4%;width:92%;display:flex;align-items:center;gap:6px;pointer-events:none}
 #tools>*{pointer-events:auto}
-#starter,#idea,#full{display:flex;align-items:center;border-radius:22px;background:#01203cc7;border:1px solid #b0ebff52;height:38px;color:white}
-#starter{flex:1;min-width:0;justify-content:space-between;padding:0 3px 0 11px}
-#starter span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-#starter button,#idea,#full{flex:none;justify-content:center;font-size:13px;width:50px}
-#starter button{background:#fff2;color:#ffdfa0;font-size:11px}
-#full{width:38px}
+#tools button{display:flex;align-items:center;justify-content:center;border-radius:22px;background:#01203cc7;border:1px solid #b0ebff52;height:36px;color:white;font-size:13px;width:auto;max-width:none;padding:0 13px;flex:none}
+#tools button[aria-pressed=true]{background:#176484;color:#fff0be;border-color:#ffe6a3}
+#full{width:36px!important;padding:0!important;margin-left:auto}
 #full svg{width:18px}
-#tools.compact{justify-content:flex-end}
 .immersive #tools>:not(#full),.immersive #audio,.immersive #dock,.immersive #hint,.immersive #guide{display:none}
 .immersive #full{opacity:.55;margin-left:auto}
 #pen,#tone{position:relative}
-#pen:after,#tone:after{content:'';position:absolute;top:7px;right:7px;width:5px;height:5px;transform:rotate(45deg);border-top:1.5px solid;border-left:1.5px solid}
+#pen:after,#tone:after{content:'';position:absolute;top:7px;right:7px;width:5px;height:5px;transform:rotate(45deg);border-top:1.5px solid;border-left:1.5px solid;transition:transform .2s}
+#pen[aria-expanded=true]:after{transform:rotate(225deg);top:5px}
 #tone canvas{position:static;width:34px;height:22px;pointer-events:none}
-@media(max-width:360px){#starter span{font-size:11px}#starter button{width:40px}#idea{width:44px}}
+.adjusting canvas{cursor:grab}
+.adjusting #guide{outline:1.5px dashed #ffe6a399;outline-offset:4px}
 
 #like .links button{margin:0;padding:10px 16px;font-size:13px}
 .gifts{padding:12px;color:#ffe4af;line-height:1.8;background:#001d36a0;border-radius:16px}
@@ -140,8 +151,11 @@ input[type=range]{width:50%;vertical-align:middle}
 <img hidden id="glass" src="{{glass}}" alt="">
 <canvas aria-label="在海里写字或画画"></canvas>
 <img hidden id="guide" alt="临摹底稿"><div id="cursor" hidden></div>
-<div id="tools"><div id="starter"><span id="prompt"></span><button id="more">换一个</button></div>
-<button id="idea">灵感</button><button id="full" aria-label="全屏创作"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div>
+<div id="tools">
+<button id="writeBtn">写字</button>
+<button id="patternBtn">图案</button>
+<button id="photoBtn">照片</button>
+<button id="full" aria-label="全屏创作"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div>
 <button id="begin">开始</button>
 <div id="hint">在海里写点什么吧，小鱼会跟着你游</div>
 <div id="audio">
@@ -149,9 +163,14 @@ input[type=range]{width:50%;vertical-align:middle}
 <button id="music" aria-label="背景音乐" title="背景音乐" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M8 17V5l12-2v12M8 9l12-2"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></button>
 </div>
 <div id="dock">
-<div id="lockHint" hidden>点「完成」后作品将定稿</div>
+<div id="nibBar" hidden><div id="nibDots"></div><canvas id="nibPreview" width="380" height="68"></canvas></div>
+<div id="patternBar" class="floatBar" hidden></div>
+<div id="photoBar" class="floatBar" hidden>
+<div class="bar-row"><label>简繁 <input id="detailInput" aria-label="线条简繁" type="range" min="0" max="100" value="50"></label><button id="togglePhotoMode">原图</button><button id="moveGuide">调位置</button></div>
+<div class="bar-row"><button id="autoPhoto" class="primary">小鱼自动画</button><button id="changePhoto">换图</button><button id="clearPhoto" aria-label="移除底稿">✕</button></div>
+</div>
 <nav>
-<button id="pen" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"/></svg>画笔</button>
+<button id="pen" aria-pressed="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"/></svg>画笔</button>
 <button id="tone" aria-label="鱼群与海景"><canvas width="86" height="56"></canvas><span>鱼群</span></button>
 <button id="erase" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 20l-6-6L15 2l7 7-11 11H9zm-1-11 7 7m-6 4h12"/></svg>橡皮</button>
 <button id="undo"><svg viewBox="0 0 24 24"><path d="M4 10h11a5 5 0 0 1 0 10H9M9 5l-5 5 5 5"/></svg>撤销</button>
@@ -162,10 +181,9 @@ input[type=range]{width:50%;vertical-align:middle}
 <div class="links"><button id="wish">我要许愿</button><button id="issue">我要吐槽</button></div>
 </div>
 <div id="result" hidden><small id="diagnostic" hidden></small>
-<div class="row"><button id="process">绘制过程</button><button id="final">最终效果</button><button id="resultStyle">鱼群·海景</button></div>
 <button id="share" class="primary">发布视频笔记</button>
-<div class="row secondary"><button id="photoNote">发布图文笔记</button><button id="post">晒到评论区</button></div>
-<div class="links"><button id="new">再画一幅</button></div>
+<div class="row secondary"><button id="photoNote">发布图文</button><button id="post">晒评论区</button><button id="saveLocal">存到相册</button></div>
+<div class="links"><button id="resultStyle">鱼群·海景</button><button id="editBack">继续微调</button><button id="new">再画一幅</button></div>
 </div>
 <div id="poll" class="overlay" hidden>
 <section role="dialog" aria-modal="true" aria-labelledby="question">
@@ -193,14 +211,13 @@ input[type=range]{width:50%;vertical-align:middle}
 <h2 id="likeTitle">喜欢这片海吗？</h2>
 <p id="giftText"></p>
 <div class="gifts">3 种新鱼群 + 1 个新场景<canvas width="640" height="160"></canvas><div><span>樱花鱼群</span><span>极光鱼群</span><span>锦鲤鱼群</span><span>玻璃海</span></div></div>
-<button id="praise" class="primary">去三连，解锁全部</button>
-<button id="claim" class="primary" hidden>我已三连，确认解锁</button>
+<button id="praise" class="primary">关注并三连，解锁全部</button>
+<button id="claim" class="primary" hidden>我已关注并三连，确认解锁</button>
 <div class="links"><button id="complain">我要吐槽</button><button id="skipLike">残忍拒绝</button></div>
 </section></div>
 <div id="panel" hidden><section role="dialog" aria-modal="true" aria-labelledby="subject">
 <h2 id="subject"></h2><div id="options" class="row"></div>
 <textarea id="words" rows="3" maxlength="200" hidden></textarea>
-<div id="opacity" hidden>底稿透明度 <input id="opacityInput" aria-label="底稿透明度" type="range" min="0" max="100" value="40"></div>
 <p id="desc"></p>
 <div class="row"><button id="accept" class="primary"></button></div>
 <button id="close">返回</button></section></div>

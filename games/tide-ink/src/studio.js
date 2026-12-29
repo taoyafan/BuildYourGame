@@ -1,6 +1,21 @@
 let done=false, counted=false, completed=0, eraser=false, panel=false, exporting=false
-let history=[], eraseFrom, dirty=false, selection='process', photo='', photoSketch='', guideName='', writing=false
+let history=[], eraseFrom, dirty=false, selection='process', photo='', photoSketch='', sketchCache=null, sketchPaths=null, guideName='', writing=false
+let adjustingGuide=false, guideTx=0, guideTy=0, guideScale=1, guidePtrs=new Map(), guidePinch=null
 let toastTimer, draftAction=null
+function applyGuideTransform() {
+  $('#guide').style.transform=`translate(${guideTx}px,${guideTy}px) scale(${guideScale})`
+}
+function resetGuideTransform() {
+  guideTx=0; guideTy=0; guideScale=1
+  applyGuideTransform()
+}
+function setAdjustingGuide(active) {
+  adjustingGuide=active
+  stage.classList.toggle('adjusting',active)
+  $('#moveGuide')?.setAttribute('aria-pressed',String(active))
+  if($('#moveGuide')) $('#moveGuide').textContent=active?'完成调整':'调位置'
+  if(!active) {guidePtrs.clear();guidePinch=null}
+}
 function toast(message) {
   $('#toast').textContent=message
   $('#toast').hidden=false
@@ -10,11 +25,7 @@ function toast(message) {
 function controls() {
   $('#begin').hidden=!demo
   $('#tools').hidden=demo || done
-  $('#starter').hidden=done || !!guideName || (!demo && !!strokes.length)
-  $('#idea').hidden=done
-  $('#tools').classList.toggle('compact',$('#starter').hidden)
-  $('#lockHint').hidden=done || demo || !strokes.length
-  $('#hint').hidden=demo || !!strokes.length
+  $('#hint').hidden=demo || !!strokes.length || !!guideName
   $('#dock').hidden=demo || done
   $('#undo').disabled=!history.length
   $('#clear').disabled=!strokes.length
@@ -77,6 +88,15 @@ function fullScreen(active) {
 $('#full').onclick=()=>{endStroke();fullScreen(!stage.classList.contains('immersive'))}
 canvas.onpointerdown=e=>{
   if(e.button!==0 || exporting || panel || writing) return
+  if(adjustingGuide && !done && !demo) {
+    guidePtrs.set(e.pointerId,{x:e.clientX,y:e.clientY})
+    try {canvas.setPointerCapture(e.pointerId)} catch(_) {}
+    if(guidePtrs.size===2) {
+      const [a,b]=[...guidePtrs.values()]
+      guidePinch={dist:Math.hypot(b.x-a.x,b.y-a.y)||1,scale:guideScale}
+    }
+    return
+  }
   if(pointer!==null) {
     if(!e.isPrimary) return
     endStroke()
@@ -90,6 +110,7 @@ canvas.onpointerdown=e=>{
   beginStroke(e)
 }
 function beginStroke(e) {
+  hideFloatBars()
   $('#diagnostic').hidden=true
   if(strokes.length>=cap && !eraser) return toast('画布已满，可以擦除或完成作品')
   if(!strokes.length && !eraser) openingFish=free.map(({x,y,a,size,shade,p})=>({x,y,a,size,shade,p}))
@@ -110,7 +131,29 @@ function beginStroke(e) {
   limitSchool()
   controls()
 }
-canvas.onpointermove=append
+canvas.onpointermove=e=>{
+  if(adjustingGuide && guidePtrs.has(e.pointerId)) {
+    const prev=guidePtrs.get(e.pointerId)
+    guidePtrs.set(e.pointerId,{x:e.clientX,y:e.clientY})
+    if(guidePtrs.size===1) {
+      guideTx+=e.clientX-prev.x
+      guideTy+=e.clientY-prev.y
+    } else if(guidePtrs.size===2 && guidePinch) {
+      const [a,b]=[...guidePtrs.values()]
+      const dist=Math.hypot(b.x-a.x,b.y-a.y)||1
+      guideScale=Math.max(.35,Math.min(3,guidePinch.scale*dist/guidePinch.dist))
+    }
+    applyGuideTransform()
+    return
+  }
+  append(e)
+}
+canvas.addEventListener('wheel',e=>{
+  if(!adjustingGuide) return
+  e.preventDefault()
+  guideScale=Math.max(.35,Math.min(3,guideScale*(e.deltaY<0?1.08:.92)))
+  applyGuideTransform()
+},{passive:false})
 function endStroke() {
   if(pointer===null) return
   pointer=null
@@ -122,6 +165,11 @@ function endStroke() {
   controls()
 }
 function finish(e) {
+  if(guidePtrs.has(e.pointerId)) {
+    guidePtrs.delete(e.pointerId)
+    if(guidePtrs.size<2) guidePinch=null
+    return
+  }
   if(e.pointerId!==pointer) return
   endStroke()
 }
@@ -129,9 +177,9 @@ canvas.onpointerup=e=>{append(e);finish(e)}
 canvas.onlostpointercapture=canvas.onpointercancel=finish
 window.addEventListener('blur',endStroke)
 document.addEventListener('visibilitychange',()=>{if(document.hidden) endStroke()})
-$('#pen').onclick=()=>{setTool(false);pickNib()}
-$('#erase').onclick=()=>setTool(true)
-$('#tone').onclick=()=>pickStyle()
+$('#pen').onclick=()=>{if(eraser) {setTool(false);if($('#nibBar').hidden) toggleNibBar()} else toggleNibBar()}
+$('#erase').onclick=()=>{hideNibBar();setTool(true)}
+$('#tone').onclick=()=>{hideNibBar();pickStyle()}
 $('#resultStyle').onclick=()=>pickStyle()
 $('#undo').onclick=()=>{
   if(!history.length) return
@@ -166,7 +214,6 @@ function showResult() {
   }
   stage.classList.remove('view')
   $('#result').hidden=false
-  for(const id of ['process','final']) $('#'+id).setAttribute('aria-pressed',String(selection===id))
 }
 function playback(mode) {
   selection=mode
@@ -178,70 +225,31 @@ function playback(mode) {
 }
 $('#finish').onclick=()=>{
   if(!strokes.length || demo || done || pointer!==null) return
+  setAdjustingGuide(false)
+  hideFloatBars()
   recordDrawing(!counted)
   if(!counted) {completed++;counted=true}
   done=true
-  history=[]
-  if(CHECK_FOLLOW) preserve().catch(()=>toast('画稿暂存失败，退出后可能无法找回作品'))
   playback('process')
 }
-$('#process').onclick=()=>playback('process')
-$('#final').onclick=()=>playback('final')
+$('#editBack').onclick=()=>{
+  done=false
+  $('#result').hidden=true
+  stage.classList.remove('view')
+  populate('still')
+  wake()
+  controls()
+}
 function newWork() {
   discardReturnCopy()
   done=counted=false
   history=[]
   clearGuide()
-  nextPrompt()
   $('#result').hidden=true
   blank()
 }
-async function followStatus() {
-  if(!CHECK_FOLLOW) return
-  const mt=mini()
-  if(!mt || !mt.getFollowStatus) return
-  try {
-    const res=await Promise.race([mt.getFollowStatus({}),new Promise(resolve=>setTimeout(resolve,1500))])
-    if(res && [0,1,2].includes(res.follow_status)) return res.follow_status
-  } catch(_) { /* Continue if the client cannot verify the relationship. */ }
-}
-let unlocked=false
-async function showFollow() {
-  const mt=mini()
-  let buttons={}
-  try {
-    const info=await Promise.race([mt.getWindowInfo(),new Promise(resolve=>setTimeout(resolve,900))])
-    buttons=info.menuButtons || {}
-  } catch(_) {}
-  const visible=r=>r && r.width>0 && r.height>0
-  const capsule=visible(buttons.capsule) || !visible(buttons.me)
-  const r=capsule?buttons.capsule:buttons.me
-  const target=capsule?'「···」':'人物头像'
-  $('#arrow span').textContent='点这里'+target+'关注作者'
-  $('#step').textContent='① 点右上角'+target+' → 关注作者'
-  const arrow=$('#arrow')
-  arrow.removeAttribute('style')
-  $('#arrow b').removeAttribute('style')
-  if(visible(r)) {
-    const x=r.left+r.width*(capsule ? .25 : .5)
-    arrow.style.left=Math.max(0,Math.min(innerWidth-168,x-84))+'px'
-    arrow.style.top=(r.bottom||r.top+r.height)+8+'px'
-    $('#arrow b').style.position='relative'
-    $('#arrow b').style.left=(x-parseFloat(arrow.style.left)-84)+'px'
-  }
-  try {await preserve()} catch(_) {toast('画稿保存失败，请先保存作品再退出')}
-  $('#follow').hidden=false
-}
 $('#back').onclick=()=>{$('#follow').hidden=true}
-$('#new').onclick=()=>{
-  if(!CHECK_FOLLOW || unlocked || completed<1) return newWork()
-  busy(async()=>{
-    const status=await followStatus()
-    if(status===0) return showFollow()
-    if(status) unlocked=true
-    newWork()
-  })
-}
+$('#new').onclick=newWork
 document.onkeydown=e=>{
   if(e.key==='Escape') {
     if(!$('#like').hidden) $('#skipLike').click()
@@ -262,15 +270,16 @@ function closePanel() {
   wake()
 }
 function openPanel(title,desc,label,action,words) {
+  hideFloatBars()
   panel=true
   $('#panel').hidden=false
   $('#subject').textContent=title
   $('#desc').textContent=desc
   $('#words').hidden=words===undefined
   $('#words').value=words||''
-  $('#opacity').hidden=true
   $('#options').textContent=''
-  $('#accept').textContent=label
+  $('#accept').hidden=!label
+  $('#accept').textContent=label||''
   draftAction=action
 }
 function option(text,fn) {
@@ -303,12 +312,18 @@ const patterns={
   '小猫':'M54 108L54 42L109 79Q150 65 191 79L246 42L246 108C302 287-2 287 54 108Z M91 146Q104 129 117 146 M183 146Q196 129 209 146 M125 174Q137 185 150 168Q163 185 175 174 M14 152L72 161 M16 188L73 181 M228 161L286 152 M227 181L284 188'
 }
 function clearGuide() {
+  setAdjustingGuide(false)
   guideName=''
+  resetGuideTransform()
   $('#guide').hidden=true
   $('#guide').removeAttribute('src')
-  $('#opacity').hidden=true
+  if($('#patternBar')) $('#patternBar').hidden=true
+  if($('#photoBar')) $('#photoBar').hidden=true
+  $('#patternBtn')?.setAttribute('aria-pressed','false')
+  $('#photoBtn')?.setAttribute('aria-pressed','false')
+  controls()
 }
-function photoToSketch(img) {
+function preparePhotoSketch(img) {
   const scale=Math.min(1,420/Math.max(img.width,img.height))
   const w=Math.max(8,Math.round(img.width*scale)), h=Math.max(8,Math.round(img.height*scale)), n=w*h
   const tile=document.createElement('canvas')
@@ -343,7 +358,6 @@ function photoToSketch(img) {
     }
     return dst
   }
-  // Branch A: local-normalized XDoG preserves subtle facial features (eyes, brows, nose wings, smile)
   const gentleL=new Float32Array(n), sw=[]
   for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) sw.push([dx,dy,Math.exp(-(dx*dx+dy*dy)/(2*2.2*2.2))])
   const inv2R=1/(2*.095*.095)
@@ -360,9 +374,8 @@ function photoToSketch(img) {
   }
   const localMean=blur(gentleL,18), normL=new Float32Array(n)
   for(let i=0;i<n;i++) normL[i]=Math.min(1.5,gentleL[i]/(localMean[i]+.12))
-  const g1=blur(normL,1.2), g2=blur(normL,3), xdog=new Float32Array(n)
-  for(let i=0;i<n;i++) {const d=g2[i]-g1[i];if(d>.034) xdog[i]=Math.min(1,(d-.034)/.085)}
-  // Branch B: smooth RGB dominant-channel Sobel + NMS + Canny preserves clean outer & color contours
+  const g1=blur(normL,1.2), g2=blur(normL,3), xdogDiff=new Float32Array(n)
+  for(let i=0;i<n;i++) xdogDiff[i]=g2[i]-g1[i]
   const sr=blur(r,1.8), sg=blur(g,1.8), sb=blur(b,1.8), mag=new Float32Array(n), dir=new Uint8Array(n)
   function sobel(ch,i) {
     const gx=-ch[i-w-1]+ch[i-w+1]-2*ch[i-1]+2*ch[i+1]-ch[i+w-1]+ch[i+w+1]
@@ -382,14 +395,23 @@ function photoToSketch(img) {
   const nms=new Float32Array(n), nonZero=[]
   for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
     const i=y*w+x, m=mag[i]
-    if(m<.035) continue
+    if(m<.03) continue
     const d=dir[i]
     const a=d===0?mag[i-1]:d===1?mag[i-w-1]:d===2?mag[i-w]:mag[i-w+1]
     const b2=d===0?mag[i+1]:d===1?mag[i+w+1]:d===2?mag[i+w]:mag[i+w-1]
     if(m>=a && m>=b2) {nms[i]=m;nonZero.push(m)}
   }
   nonZero.sort((a,b2)=>a-b2)
-  const high=nonZero.length?nonZero[Math.floor(nonZero.length*.78)]:.25, low=high*.42
+  sketchCache={w,h,xdogDiff,nms,nonZero}
+}
+function renderPhotoSketch(level=50) {
+  if(!sketchCache) return ''
+  const {w,h,xdogDiff,nms,nonZero}=sketchCache, n=w*h
+  const t=Math.max(0,Math.min(1,level/100))
+  // level 0 = ultra-minimal clean outlines, level 50 = balanced default, level 100 = rich detail
+  const xThresh=.056-t*.036
+  const pct=.88-t*.22
+  const high=nonZero.length?nonZero[Math.floor(nonZero.length*pct)]:.25, low=high*.42
   const edge=new Uint8Array(n), queue=[]
   for(let i=0;i<n;i++) {
     if(nms[i]>=high) {edge[i]=2;queue.push(i)}
@@ -408,15 +430,16 @@ function photoToSketch(img) {
   const merged=new Float32Array(n), mask=new Uint8Array(n)
   for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
     const i=y*w+x
+    const xd=xdogDiff[i]>xThresh?Math.min(1,(xdogDiff[i]-xThresh)/.085):0
     let c=0
     if(edge[i]===2) c=.85
     else if(edge[i-1]===2||edge[i+1]===2||edge[i-w]===2||edge[i+w]===2) c=.45
-    const v=Math.max(xdog[i],c)
+    const v=Math.max(xd,c)
     merged[i]=v
     if(v>.14) mask[i]=1
   }
   const visited=new Uint8Array(n), kept=new Uint8Array(n)
-  const minComp=Math.max(20,Math.round(Math.max(w,h)*.055))
+  const minComp=Math.max(10,Math.round(Math.max(w,h)*(.085-t*.055)))
   for(let i=0;i<n;i++) {
     if(!mask[i]||visited[i]) continue
     const comp=[i]; visited[i]=1
@@ -431,17 +454,174 @@ function photoToSketch(img) {
     }
     if(comp.length>=minComp) for(const p of comp) kept[p]=1
   }
-  const out=ctx.createImageData(w,h), d=out.data
-  for(let i=0;i<n;i++) {
-    if(!kept[i]) continue
-    const k=i*4
-    d[k]=255; d[k+1]=255; d[k+2]=255; d[k+3]=Math.round(50+205*Math.pow(merged[i],.7))
+  const skel=thinMask(kept,w,h)
+  const paths=traceMask(skel,w,h,3)
+  sketchPaths={w,h,paths}
+  const tile=document.createElement('canvas')
+  tile.width=w*2; tile.height=h*2
+  const c2=tile.getContext('2d')
+  c2.scale(2,2)
+  c2.strokeStyle='rgba(255,255,255,.92)'
+  c2.lineWidth=1.6
+  c2.lineCap='round'
+  c2.lineJoin='round'
+  for(const pts of paths) {
+    if(pts.length<2) continue
+    c2.beginPath()
+    c2.moveTo(pts[0][0],pts[0][1])
+    for(let i=1;i<pts.length;i++) c2.lineTo(pts[i][0],pts[i][1])
+    c2.stroke()
   }
-  ctx.putImageData(out,0,0)
-  return tile.toDataURL('image/png')
+  photoSketch=tile.toDataURL('image/png')
+  return photoSketch
+}
+function thinMask(mask,w,h) {
+  const img=new Uint8Array(mask), toZero=[]
+  let changed=true, iter=0
+  while(changed && iter++<26) {
+    changed=false
+    for(let step=0;step<2;step++) {
+      toZero.length=0
+      for(let y=1;y<h-1;y++) {
+        const row=y*w
+        for(let x=1;x<w-1;x++) {
+          const i=row+x
+          if(!img[i]) continue
+          const p2=img[i-w],p3=img[i-w+1],p4=img[i+1],p5=img[i+w+1],p6=img[i+w],p7=img[i+w-1],p8=img[i-1],p9=img[i-w-1]
+          const B=p2+p3+p4+p5+p6+p7+p8+p9
+          if(B<2||B>6) continue
+          const A=(p2===0&&p3===1)+(p3===0&&p4===1)+(p4===0&&p5===1)+(p5===0&&p6===1)+(p6===0&&p7===1)+(p7===0&&p8===1)+(p8===0&&p9===1)+(p9===0&&p2===1)
+          if(A!==1) continue
+          if(step===0?(p2*p4*p6===0&&p4*p6*p8===0):(p2*p4*p8===0&&p2*p6*p8===0)) toZero.push(i)
+        }
+      }
+      if(toZero.length) {changed=true;for(const idx of toZero) img[idx]=0}
+    }
+  }
+  return img
+}
+function traceMask(skel,w,h,minLen=4) {
+  const n=w*h, dirs=[[-1,-1],[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0]], deg=new Uint8Array(n)
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
+    const i=y*w+x; if(!skel[i]) continue
+    let c=0; for(const [dx,dy] of dirs) if(skel[(y+dy)*w+(x+dx)]) c++
+    deg[i]=c
+  }
+  const visited=new Uint8Array(n), paths=[]
+  function walk(start) {
+    const pts=[]; let cur=start
+    while(cur!==-1) {
+      visited[cur]=1; const cx=cur%w, cy=(cur-cx)/w; pts.push([cx,cy])
+      let next=-1, best=-1e9
+      const prev=pts.length>=2?pts[pts.length-2]:null
+      for(const [dx,dy] of dirs) {
+        const nx=cx+dx, ny=cy+dy
+        if(nx<=0||nx>=w-1||ny<=0||ny>=h-1) continue
+        const ni=ny*w+nx; if(!skel[ni]||visited[ni]) continue
+        let sc=(dx===0||dy===0)?.2:0
+        if(prev) {const vx=cx-prev[0], vy=cy-prev[1]; sc+=(vx*dx+vy*dy)/(Math.hypot(vx,vy)*Math.hypot(dx,dy)+1e-6)*2}
+        if(sc>best) {best=sc;next=ni}
+      }
+      cur=next
+    }
+    return pts
+  }
+  for(let i=0;i<n;i++) if(skel[i]&&!visited[i]&&deg[i]===1) {const p=walk(i);if(p.length>=minLen) paths.push(p)}
+  for(let i=0;i<n;i++) if(skel[i]&&!visited[i]) {const p=walk(i);if(p.length>=minLen) paths.push(p)}
+  return paths
+}
+function guideBoxInCanvas(sw,sh) {
+  const cr=canvas.getBoundingClientRect(), gEl=$('#guide')
+  if(!gEl.hidden && cr.width>0 && cr.height>0) {
+    const gr=gEl.getBoundingClientRect()
+    const fit=Math.min(gr.width/sw,gr.height/sh)
+    const rw=sw*fit, rh=sh*fit
+    const rx=gr.left+(gr.width-rw)/2, ry=gr.top+(gr.height-rh)/2
+    return {
+      ox:(rx-cr.left)/cr.width*W,
+      oy:(ry-cr.top)/cr.height*H,
+      sx:(rw/cr.width*W)/sw,
+      sy:(rh/cr.height*H)/sh
+    }
+  }
+  const boxW=W*.82, boxH=H*.60, sc=Math.min(boxW/sw,boxH/sh)
+  return {ox:(W-sw*sc)/2,oy:H*.18+(boxH-sh*sc)/2,sx:sc,sy:sc}
+}
+function autoDrawPaths(rawPaths,sw,sh,chosenNib,alignGuide=false) {
+  if(!rawPaths.length) return toast('当前线稿过少，可以调高简繁再试')
+  setAdjustingGuide(false)
+  hideFloatBars()
+  if(demo) blank()
+  remember()
+  if(!strokes.length) openingFish=free.map(({x,y,a,size,shade,p})=>({x,y,a,size,shade,p}))
+  const box=alignGuide?guideBoxInCanvas(sw,sh):(()=>{
+    const boxW=W*.82, boxH=H*.60, sc=Math.min(boxW/sw,boxH/sh)
+    return {ox:(W-sw*sc)/2,oy:H*.18+(boxH-sh*sc)/2,sx:sc,sy:sc}
+  })()
+  let ms=performance.now()
+  function resample(pts,step) {
+    const out=[pts[0]]; let acc=0
+    for(let i=1;i<pts.length;i++) {
+      const [x0,y0]=pts[i-1], [x1,y1]=pts[i], d=Math.hypot(x1-x0,y1-y0)
+      if(d<.01) continue
+      let dist=step-acc
+      while(dist<=d) {const u=dist/d;out.push([x0+(x1-x0)*u,y0+(y1-y0)*u]);dist+=step}
+      acc=d-(dist-step)
+    }
+    const end=pts[pts.length-1]
+    if(Math.hypot(end[0]-out[out.length-1][0],end[1]-out[out.length-1][1])>1) out.push(end)
+    return out
+  }
+  const built=[]
+  for(const raw of rawPaths) {
+    if(strokes.length+built.length>=cap) break
+    const mapped=resample(raw.map(([x,y])=>[box.ox+x*box.sx,box.oy+y*box.sy]),4)
+    if(mapped.length<2) continue
+    const pts=mapped.map(([x,y],idx)=>[x,y,0,ms+idx*12])
+    ms+=pts.length*12+35
+    built.push({...makeStroke(pts),nib:chosenNib})
+  }
+  strokes=strokes.concat(built)
+  setTool(false)
+  tideAudio.start()
+  populate('process')
+  tideAudio.replay(replaySounds)
+  wake()
+}
+function autoDrawPattern(name) {
+  const d=patterns[name]
+  if(!d) return
+  const parts=d.trim().split(/(?=M)/).filter(Boolean), raw=[]
+  for(const seg of parts) {
+    const p=document.createElementNS('http://www.w3.org/2000/svg','path')
+    p.setAttribute('d',seg)
+    const len=p.getTotalLength(), steps=Math.max(4,Math.ceil(len/4)), pts=[]
+    for(let i=0;i<=steps;i++) {const pt=p.getPointAtLength(len*i/steps);pts.push([pt.x,pt.y])}
+    raw.push(pts)
+  }
+  autoDrawPaths(raw,300,300,nib,true)
+}
+function autoDrawText(text) {
+  const chars=Array.from(text.trim()).slice(0,4)
+  if(!chars.length) return
+  const w=260, h=420, c=document.createElement('canvas')
+  c.width=w; c.height=h
+  const g=c.getContext('2d')
+  g.fillStyle='#000'; g.fillRect(0,0,w,h)
+  g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle'
+  const size=chars.length<=2?150:Math.max(76,Math.floor(335/chars.length))
+  g.font='bold '+size+'px "KaiTi","STKaiti","PingFang SC","Microsoft YaHei",serif'
+  const gap=size*1.12, startY=h/2-((chars.length-1)*gap)/2
+  chars.forEach((ch,i)=>g.fillText(ch,w/2,startY+i*gap))
+  const data=g.getImageData(0,0,w,h).data, mask=new Uint8Array(w*h)
+  for(let i=0;i<w*h;i++) if(data[i*4]>120) mask[i]=1
+  const skel=thinMask(mask,w,h)
+  autoDrawPaths(traceMask(skel,w,h,5),w,h,nib,false)
 }
 function guide(name) {
   if(demo) blank()
+  const samePhoto=(guideName==='照片线稿'||guideName==='照片原图') && (name==='照片线稿'||name==='照片原图')
+  if(!samePhoto) resetGuideTransform()
   guideName=name
   if(patterns[name]) {
     const tile=document.createElement('canvas')
@@ -454,29 +634,76 @@ function guide(name) {
     c.stroke(new Path2D(patterns[name]))
     $('#guide').src=tile.toDataURL()
   } else $('#guide').src=name==='照片线稿'?(photoSketch||photo):photo
-  $('#opacityInput').oninput()
-  $('#opacity').hidden=false
+  $('#guide').style.opacity=name==='照片原图'?.48:.6
+  if($('#togglePhotoMode')) $('#togglePhotoMode').textContent=name==='照片原图'?'线稿':'原图'
   controls()
 }
-$('#opacityInput').oninput=()=>{$('#guide').style.opacity=1-Number($('#opacityInput').value)/100}
-const prompts=['写下想一起看海的人的名字','画颗心，送给今天的自己','只用一个字形容今天','画一条鱼，让小鱼排成它','给朋友画个专属表情包','写下你最想吃的东西']
-let promptIndex=0
-function nextPrompt() {
-  promptIndex=(promptIndex+1)%prompts.length
-  $('#prompt').textContent=prompts[promptIndex]
+function openPatternBar() {
+  const bar=$('#patternBar')
+  if(!bar.hidden) {hideFloatBars();return}
+  hideFloatBars()
+  setAdjustingGuide(false)
+  bar.textContent=''
+  for(const name of Object.keys(patterns)) {
+    const b=document.createElement('button')
+    b.textContent=name
+    b.setAttribute('aria-pressed',String(guideName===name))
+    b.onclick=()=>{
+      guide(name)
+      bar.querySelectorAll('button[data-pat]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.pat===name)))
+    }
+    b.dataset.pat=name
+    bar.appendChild(b)
+  }
+  const auto=document.createElement('button')
+  auto.textContent='小鱼自动画'
+  auto.className='primary'
+  auto.onclick=()=>{
+    const target=patterns[guideName]?guideName:Object.keys(patterns)[0]
+    if(!patterns[guideName]) guide(target)
+    autoDrawPattern(target)
+  }
+  const close=document.createElement('button')
+  close.textContent='✕'
+  close.setAttribute('aria-label','移除底稿')
+  close.onclick=clearGuide
+  bar.append(auto,close)
+  bar.hidden=false
+  $('#patternBtn').setAttribute('aria-pressed','true')
 }
-$('#prompt').textContent=prompts[0]
-$('#more').onclick=nextPrompt
-$('#prompt').onclick=()=>$('#idea').click()
-$('#idea').onclick=()=>{
-  openPanel('灵感与临摹',prompts[promptIndex]+'。底稿仅在画布上显示。','开始画',()=>setTool(false))
-  for(const name of Object.keys(patterns)) option(name,()=>guide(name))
-  option('导入照片',()=>$('#file').click())
-  if(photoSketch) option('照片线稿',()=>guide('照片线稿'))
-  if(photo) option('照片原图',()=>guide('照片原图'))
-  option('隐藏底稿',clearGuide)
-  $('#opacity').hidden=!guideName
+function openPhotoBar() {
+  if(!photo) {$('#file').click();return}
+  const bar=$('#photoBar')
+  if(!bar.hidden) {setAdjustingGuide(false);hideFloatBars();return}
+  hideFloatBars()
+  if(guideName!=='照片线稿' && guideName!=='照片原图') guide('照片线稿')
+  bar.hidden=false
+  $('#photoBtn').setAttribute('aria-pressed','true')
 }
+$('#writeBtn').onclick=()=>{
+  setAdjustingGuide(false)
+  openPanel('让小鱼写字','输入 1～4 个字，小鱼会按当前画笔粗细自动写出来。','开始写',text=>autoDrawText(text),'')
+  $('#words').placeholder='例如：冰糖、2027、暴富…'
+}
+$('#patternBtn').onclick=openPatternBar
+$('#photoBtn').onclick=openPhotoBar
+$('#detailInput').oninput=()=>{
+  if(!sketchCache) return
+  renderPhotoSketch(Number($('#detailInput').value))
+  if(guideName!=='照片线稿') guide('照片线稿')
+  else $('#guide').src=photoSketch
+}
+$('#togglePhotoMode').onclick=()=>{
+  if(!photo) return
+  guide(guideName==='照片原图'?'照片线稿':'照片原图')
+}
+$('#moveGuide').onclick=()=>setAdjustingGuide(!adjustingGuide)
+$('#autoPhoto').onclick=()=>{
+  if(!sketchPaths) return toast('请先导入照片')
+  autoDrawPaths(sketchPaths.paths,sketchPaths.w,sketchPaths.h,nib,true)
+}
+$('#changePhoto').onclick=()=>$('#file').click()
+$('#clearPhoto').onclick=clearGuide
 $('#file').onchange=async e=>{
   const file=e.target.files[0]
   e.target.value=''
@@ -498,7 +725,13 @@ $('#file').onchange=async e=>{
     tile.height=Math.max(1,Math.round(img.height*scale))
     tile.getContext('2d').drawImage(img,0,0,tile.width,tile.height)
     photo=tile.toDataURL('image/jpeg',.85)
-    photoSketch=photoToSketch(img)
+    preparePhotoSketch(img)
+    $('#detailInput').value='50'
+    renderPhotoSketch(50)
+    resetGuideTransform()
     guide('照片线稿')
+    hideFloatBars()
+    $('#photoBar').hidden=false
+    $('#photoBtn').setAttribute('aria-pressed','true')
   } catch(_) {toast('无法读取照片，请换一张图片')}
 }

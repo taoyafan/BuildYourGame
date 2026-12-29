@@ -4,7 +4,7 @@ let ctx = canvas.getContext('2d')
 const {sin, cos, PI, hypot, atan2, random} = Math
 const tau = 2 * PI
 const W = 400, H = 800, cap = 900
-let paletteIndex=0, glass=false, nib=1, demo = true, pointer = null
+let paletteIndex=0, glass=false, nib=2, demo = true, pointer = null
 let spacing = 3.6
 let strokes = [], school = [], time = performance.now()/1000
 function resize() {
@@ -220,7 +220,7 @@ function scatter(visible) {
   }
   release(visible)
 }
-function createFish(x,y,a,spread) {
+function createFish(x,y,a,spread,scale=1) {
   const z=random()
   const nearest=free.length && (school.length<3 || random()<.23) ? free.splice(free.reduce((best,f,i)=>
     hypot(f.x-x,f.y-y)<hypot(free[best].x-x,free[best].y-y)?i:best,0),1)[0] : null
@@ -245,13 +245,14 @@ function createFish(x,y,a,spread) {
     sy=inside(y,sin(theta)*reach,30,H-30)
   }
   const distance=hypot(sx-x,sy-y)
+  const baseSize=nearest && scale>=.85 ? nearest.size : (7+random()**2*14)*scale
   const f={x,y,a,z,sx,sy,deep,from:nearest?.a,bank:0,reveal:time,offset:(random()+random()-1)*spread,
     shade:nearest?nearest.shade:z<.2?2:z<.52?1:0,
-    p:nearest?nearest.p:random()*tau, size:nearest?nearest.size:7+random()**2*14,
+    p:nearest?nearest.p:random()*tau, size:baseSize,
     start:time+(nearest?0:random()*.34),
     duration:edge?Math.min(2.56,.78+distance/245):deep?1.24+distance/265+random()*.26:Math.min(2.4,.26+distance/220),
     bend:sin(group)*Math.min(72,distance*.35),
-    foodX:x+(random()-.5)*6,foodY:y+(random()-.5)*5,r:.65+random()**2*1.4}
+    foodX:x+(random()-.5)*6,foodY:y+(random()-.5)*5,r:(.65+random()**2*1.4)*Math.max(.65,scale)}
   school.push(f)
   return f
 }
@@ -429,10 +430,11 @@ function schedule(animate) {
     } else {f.reveal=time-5;f.start=time-4}
   }
 }
-const density=s=>[1.32,1,.66][s.nib??1]
-const spread=s=>[5,12,22][s.nib??1]
+const density=s=>[.65,.95,1,.66][s.nib??2]
+const spread=s=>[.7,4.5,12,22][s.nib??2]
+const fishScale=s=>[.38,.78,1,1.15][s.nib??2]
 function seed(s) {
-  const f=createFish(s.points[0][0],s.points[0][1],0,spread(s)*.5)
+  const f=createFish(s.points[0][0],s.points[0][1],0,spread(s)*.5,fishScale(s))
   f.owner=f.stroke=s
   f.at=0
 }
@@ -466,7 +468,7 @@ function feed(a,b,stroke) {
   let d=stroke.next
   for(;d<=dist;d+=stroke.step) {
     const x=a[0]+dx*d/dist, y=a[1]+dy*d/dist
-    const f=createFish(x,y,angle,demo?30:spread(stroke))
+    const f=createFish(x,y,angle,demo?30:spread(stroke),demo?1:fishScale(stroke))
     f.stroke=stroke
     f.at=a[2]+d
     f.backward=school.length%2===0
