@@ -53,6 +53,8 @@
   try { found = DurianEngine.results.filter(r => JSON.parse(localStorage.getItem(bookKey) || '[]').includes(r.id)).map(r => r.id); } catch (err) {}
   byId('book').onclick = () => {
     release();
+    byId('gift').disabled = !!wallet.berry;
+    byId('gift').textContent = wallet.berry ? '已领取 · 水果摊免费果可用' : '领取限定蓝莓脆皮';
     byId('collection').textContent = '我的图鉴  ' + found.length + ' / ' + DurianEngine.results.length;
     const entries = byId('entries');
     entries.textContent = '';
@@ -90,6 +92,7 @@
       guide.textContent = phase === 'crack' ? '戳一戳，或按住榴莲不放' : '左右揉一揉，或按住挤出果肉！';
       if (revealed) {
         const out = st.outcome;
+        btnComment.textContent = out.egg ? '晒彩蛋' : out.value < out.cost ? '晒翻车' : '晒收益';
         const lots = out.lots;
         let shown = 0;
         btnAgain.disabled = true;
@@ -279,7 +282,7 @@
   btnComment.addEventListener('click', function () {
     if (busyAction) return;
     busyAction = true;
-    Publish.postComment(engine, '', true, showToast).then(function () { busyAction = false; });
+    Publish.postComment(engine, engine.outcome.title + '，' + DurianEngine.profit(engine.outcome) + '！你开到了什么？', true, showToast).then(function () { busyAction = false; });
   });
 
   // 保存相册（严格按 JS-MEDIA-001 要求，直接写在点击手势回调词法作用域内）
@@ -311,6 +314,12 @@
   function saveWallet() {
     try { localStorage.setItem(walletKey, JSON.stringify(wallet)); } catch (err) {}
   }
+  byId('gift').onclick = () => {
+    wallet.berry = true;
+    saveWallet();
+    byId('gift').disabled = true;
+    byId('gift').textContent = '已领取 · 水果摊免费果可用';
+  };
   function startFruit(offer) {
     wallet.coins -= offer ? offer.cost : 0;
     saveWallet();
@@ -323,6 +332,7 @@
   function openShop() {
     byId('coins').textContent = wallet.coins + ' 金币';
     byId('record').textContent = '最高净赚 ' + wallet.best + ' · 资产峰值 ' + (wallet.peak || 500);
+    byId('free').textContent = wallet.berry ? '免费捏限定蓝莓榴莲' : '领一颗免费果';
     byId('shop').hidden = false;
     byId('buy').disabled = true;
     byId('buy').textContent = '先挑一颗';
@@ -350,7 +360,7 @@
       };
     }
   }
-  byId('free').onclick = () => startFruit(null);
+  byId('free').onclick = () => startFruit(wallet.berry ? { cost:0,quality:0,flavor:DurianEngine.berry } : null);
   btnAgain.addEventListener('click', () => {
     if (busyAction) return;
     const out = engine.outcome;
@@ -364,7 +374,7 @@
     openShop();
   });
 
-  var WISH_TAGS = ['想加更多脑洞彩蛋（比如烤地瓜/小狗）', '想加摇一摇听果肉晃动声', '想加自己藏一句祝福给朋友捏', '想要更夸张的流心爆浆效果'];
+  var WISH_TAGS = ['想加更多脑洞彩蛋（比如烤地瓜/小狗）', '想要一颗星空脆皮榴莲', '想加自己藏一句祝福给朋友捏', '想要更夸张的流心爆浆效果'];
   var FEEDBACK_TAGS = ['脆壳碎得太快了想多捏几下', '脆皮的声音可以更清脆一点', '希望挤爆的时候震感更强', '还想捏更多种糖衣'];
 
   function openFeedbackModal(mode) {

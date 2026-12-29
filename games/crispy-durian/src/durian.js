@@ -267,6 +267,7 @@ var DurianEngine = (function () {
     if (offer) this.flavor = offer.flavor;
     this.outcome = this.replay ? this.replay.outcome : rollOutcome(offer ? offer.quality : 0);
     if (!this.replay) {
+      this.outcome.serial = this.outcome.serial + '-' + Date.now().toString(36);
       this.outcome.cost = offer ? offer.cost : 0;
       appraise(this.outcome, offer ? offer.quality : 0);
     }
@@ -293,7 +294,7 @@ var DurianEngine = (function () {
     if (!saved || saved.phase !== 'revealed' || !saved.outcome || this.hits) return;
     const result = results.find(r => r.id === saved.outcome.id);
     if (!result) return;
-    this.flavor = flavors.find(f => f.id === saved.flavorId) || flavors[0];
+    this.flavor = flavors.concat(berry).find(f => f.id === saved.flavorId) || flavors[0];
     this.outcome = Object.assign({ tier: result.egg ? 'egg' : 'regular', serial: saved.outcome.serial }, result);
     if (Array.isArray(saved.path)) {
       this.path = saved.path.slice(0, this.tiles.length).filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
@@ -662,6 +663,7 @@ var DurianEngine = (function () {
     const slots = result.egg ? [[0, -0.065, 0.68, 0]] : positions[result.pods];
     drawReward(ctx, result, slots.map(([x,y,w,angle]) => ({x,y,w,angle,poke:0})), 2, 0);
   }
+  const berry = { id:'berry',name:'蓝莓限定脆',shardFill:'#9166ff',tint:[114,72,218] };
   function offers() {
     return [100,300,900].map((cost,i) => {
       const quality = random(3) === 0 ? 0 : i;
@@ -673,5 +675,5 @@ var DurianEngine = (function () {
     glaze(coat, offer.flavor);
     tile.getContext('2d').drawImage(coat, offer.round ? 4 : 20, 6, offer.round ? 152 : 120, 158);
   }
-  return { Engine, loadArt, profit, results, thumbnail, offers, displayOffer };
+  return { Engine, loadArt, profit, results, thumbnail, berry, offers, displayOffer };
 })();
