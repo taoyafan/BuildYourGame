@@ -1,6 +1,8 @@
 // Web Audio 实时合成「脆皮 ASMR」音效引擎（零外部音频依赖，低延迟）
-var Sound = (function () {
-  var ctx = null;
+function createSound(offline) {
+  var ctx = offline || null;
+  var cursor = 0;
+  function clock(c) { return offline ? cursor : c.currentTime; }
   var noiseBuf = null;
   var enabled = true;
   var lastCreakAt = 0;
@@ -16,7 +18,7 @@ var Sound = (function () {
         return null;
       }
     }
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+    if (!offline && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       ctx.resume().catch(function () {});
     }
     if (!noiseBuf && ctx) {
@@ -35,6 +37,7 @@ var Sound = (function () {
 
   var lastBuzz = 0;
   function haptic(ms) {
+    if (offline) return;
     var now = Date.now();
     if (ms < 20 && now - lastBuzz < 240) return;
     lastBuzz = now;
@@ -99,7 +102,7 @@ var Sound = (function () {
     var p = intensity || 1;
     haptic(10);
     if (!c || !noiseBuf) return;
-    var now = c.currentTime;
+    var now = clock(c);
     var baseFreq = 3200 + Math.random() * 1400;
     // 主脆响
     spawnNoiseSnap(c, now, 0.022, baseFreq, 2.2, 0.55 * p, 1800);
@@ -119,7 +122,7 @@ var Sound = (function () {
     var p = intensity || 1;
     haptic(16);
     if (!c || !noiseBuf) return;
-    var now = c.currentTime;
+    var now = clock(c);
     var layers = 3 + Math.floor(Math.random() * 3);
     for (var i = 0; i < layers; i++) {
       var delay = i * (0.007 + Math.random() * 0.008);
@@ -135,12 +138,12 @@ var Sound = (function () {
 
   // 按住揉捏脆皮或蓄力挤压时的咯吱声
   function playSqueezeCreak(progress) {
-    var ts = Date.now();
+    var ts = offline ? cursor * 1000 : Date.now();
     if (ts - lastCreakAt < 65) return;
     lastCreakAt = ts;
     var c = ensureContext();
     if (!c || !noiseBuf) return;
-    var now = c.currentTime;
+    var now = clock(c);
     var p = progress || 0.3;
     spawnNoiseSnap(c, now, 0.018, 2800 + p * 2800 + Math.random() * 1200, 2.8, 0.22, 1600);
     spawnTone(c, now, 0.03, 170 + p * 120, 130 + p * 80, 'triangle', 0.08);
@@ -151,7 +154,7 @@ var Sound = (function () {
     var c = ensureContext();
     haptic(18);
     if (!c || !noiseBuf) return;
-    var now = c.currentTime;
+    var now = clock(c);
     for (var i = 0; i < 8; i++) {
       var d = i * 0.018 + Math.random() * 0.01;
       spawnNoiseSnap(c, now + d, 0.025 + Math.random() * 0.02, 2400 + Math.random() * 6000, 1.8, 0.36 - i * 0.03, 1500);
@@ -165,7 +168,7 @@ var Sound = (function () {
     var c = ensureContext();
     haptic(12);
     if (!c) return;
-    var now = c.currentTime;
+    var now = clock(c);
     var base = pitchShift || 1;
     spawnTone(c, now, 0.085, 220 * base, 520 * base, 'sine', 0.26);
     spawnTone(c, now + 0.03, 0.07, 460 * base, 280 * base, 'triangle', 0.12);
@@ -176,7 +179,7 @@ var Sound = (function () {
     var c = ensureContext();
     haptic(12);
     if (!c) return;
-    var now = c.currentTime;
+    var now = clock(c);
     var osc = c.createOscillator();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(580, now);
@@ -197,7 +200,7 @@ var Sound = (function () {
     var c = ensureContext();
     haptic(14);
     if (!c) return;
-    var now = c.currentTime;
+    var now = clock(c);
     spawnTone(c, now, 0.26, 1568, 1560, 'sine', 0.18);
     spawnTone(c, now + 0.06, 0.34, 2093, 2085, 'sine', 0.16);
   }
@@ -207,7 +210,7 @@ var Sound = (function () {
     var c = ensureContext();
     haptic(16);
     if (!c || !noiseBuf) return;
-    var now = c.currentTime;
+    var now = clock(c);
     spawnNoiseSnap(c, now, 0.24, 1600, 0.9, 0.34, 600);
     spawnTone(c, now + 0.06, 0.36, 360, 130, 'triangle', 0.14);
   }
@@ -217,19 +220,21 @@ var Sound = (function () {
     var c = ensureContext();
     haptic(outcome.tier === 'revenge' ? 20 : 30);
     if (!c) return;
-    var now = c.currentTime;
+    var now = clock(c);
     if (outcome.id === 'revenge_empty') {
       playAirPuff();
       return;
     }
     if (outcome.egg === 'cat') {
       playSquishPop(1.1);
-      window.setTimeout(playMeow, 120);
+      if (offline) { cursor += 0.12; playMeow(); }
+      else window.setTimeout(playMeow, 120);
       return;
     }
     if (outcome.egg === 'gold') {
       playSquishPop(1.15);
-      window.setTimeout(playGoldClink, 90);
+      if (offline) { cursor += 0.09; playGoldClink(); }
+      else window.setTimeout(playGoldClink, 90);
       return;
     }
     var count = Math.max(1, Math.min(5, outcome.pods || 1));
@@ -258,6 +263,7 @@ var Sound = (function () {
   }
 
   return {
+    at: function (seconds) { cursor = seconds; },
     unlock: ensureContext,
     setEnabled: setEnabled,
     isEnabled: isEnabled,
@@ -271,4 +277,5 @@ var Sound = (function () {
     playAirPuff: playAirPuff,
     playReveal: playReveal
   };
-})();
+}
+var Sound = createSound();

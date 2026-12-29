@@ -20,6 +20,7 @@
       "index.html",
       "style.css",
       "app.js",
+      "encoder.js",
       "fruit.webp",
       "surprises.webp",
       "table.webp"
@@ -37,6 +38,7 @@
       "index.html",
       "style.css",
       "app.js",
+      "encoder.js",
       "fruit.webp",
       "surprises.webp",
       "table.webp"

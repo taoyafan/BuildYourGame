@@ -305,7 +305,7 @@ h1.reward { font-size: 4.9vh; animation: pop .38s ease-out; }
   box-shadow: inset 0 3px 0 #a6ffd4, inset 0 -3px 0 #107049, 0 4px 0 #0c5539, 0 8px 10px rgba(56,88,0,.2);
 }
 .links { margin-top: 1.7vh; }
-.links button { padding: 0.5em 0.85em; }
+.links button { padding: 0.5em; }
 .links button + button { border-left: 1px solid rgba(119,65,16,.3); }
 .modal-card { max-height: 96%; overflow: auto; }
 @media (max-aspect-ratio: 10/20) {
@@ -321,3 +321,20 @@ h1.reward { font-size: 4.9vh; animation: pop .38s ease-out; }
   .bottom { bottom: 3.5%; bottom: max(3.5%, env(safe-area-inset-bottom, 0px)); }
   .links { font-size: 12px; }
 }
+.movie-card {
+  background: #fff9e6;
+  color: #673812;
+  padding: 18px;
+  width: 94%;
+  max-width: 365px;
+  border-radius: 24px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  max-height: 88%;
+  overflow: auto;
+}
+.movie-card progress { width: 94%; margin: 20px 0; accent-color: #0b9c6d; }
+.movie-card video { display: block; height: 47vh; max-width: 100%; margin: 14px auto; border-radius: 15px; }
+.movie-card .post { margin: 0; }
+#cancelMovie { padding: 14px 20px 4px; }

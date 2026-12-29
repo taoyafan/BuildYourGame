@@ -130,6 +130,88 @@
     if (next) Sound.playTapCrack(0.5);
   });
 
+  const movieModal = document.getElementById('movieModal');
+  const movieStatus = document.getElementById('movieStatus');
+  const movieProgress = document.getElementById('movieProgress');
+  const moviePreview = document.getElementById('moviePreview');
+  const sendMovie = document.getElementById('sendMovie');
+  const cancelMovie = document.getElementById('cancelMovie');
+  let movieBlob, movieUrl, cancelled;
+
+  function closeMovie() {
+    moviePreview.pause();
+    moviePreview.removeAttribute('src');
+    moviePreview.load();
+    if (movieUrl) URL.revokeObjectURL(movieUrl);
+    movieUrl = movieBlob = null;
+    movieModal.hidden = moviePreview.hidden = sendMovie.hidden = true;
+    cancelMovie.disabled = false;
+    engine.paused = false;
+    busyAction = false;
+  }
+
+  cancelMovie.addEventListener('click', () => {
+    if (movieBlob) return closeMovie();
+    cancelled = true;
+    movieStatus.textContent = '正在取消…';
+  });
+
+  document.getElementById('btnMovie').addEventListener('click', async () => {
+    if (busyAction) return;
+    busyAction = true;
+    cancelled = false;
+    engine.paused = true;
+    movieModal.hidden = movieProgress.hidden = false;
+    movieProgress.value = 0;
+    movieStatus.textContent = '正在准备竖屏视频…';
+    cancelMovie.textContent = '取消生成';
+    function check() {
+      if (cancelled) throw Error('cancel');
+    }
+    function report(frame, count, width, height, fps, mode) {
+      check();
+      const pct = Math.floor(100 * frame / count);
+      movieProgress.value = pct;
+      movieStatus.textContent = pct === 100 ? '正在封装视频…' :
+        (mode === '兼容' ? '兼容模式 · ' : '') + '正在生成视频 ' + pct + '%';
+    }
+    try {
+      movieBlob = await DurianVideo.render(engine, report, check);
+      check();
+      movieUrl = URL.createObjectURL(movieBlob);
+      moviePreview.src = movieUrl;
+      moviePreview.poster = engine.exportPosterDataUrl('image/jpeg', 0.86);
+      moviePreview.hidden = sendMovie.hidden = false;
+      movieProgress.hidden = true;
+      movieStatus.textContent = Sound.isEnabled() ? '成片预览 · 6 秒' : '成片预览 · 6 秒 · 静音';
+      sendMovie.textContent = window.xhs && window.xhs.miniTool ? '去小红书发布' : '下载视频';
+      cancelMovie.textContent = '返回结果';
+      Promise.resolve(moviePreview.play()).catch(() => {});
+    } catch (err) {
+      closeMovie();
+      if (!cancelled) {
+        console.warn('视频生成失败', err);
+        showToast(err.message && err.message.includes('无法混音') ? err.message : '视频生成失败，可重试或发图文');
+      }
+    }
+  });
+
+  sendMovie.addEventListener('click', async () => {
+    if (!movieBlob || sendMovie.disabled) return;
+    moviePreview.pause();
+    sendMovie.disabled = cancelMovie.disabled = true;
+    try {
+      await Publish.postVideoNote(engine, movieBlob, movieUrl);
+      if (window.xhs && window.xhs.miniTool) closeMovie();
+      else showToast('已请求下载视频');
+    } catch (err) {
+      const msg = err && (err.errMsg || err.message) || '';
+      showToast(/cancel|取消/i.test(msg) ? '已取消发布' : '发布失败，可重试或发图文');
+    } finally {
+      sendMovie.disabled = cancelMovie.disabled = false;
+    }
+  });
+
   btnPostNote.addEventListener('click', function () {
     if (busyAction) return;
     busyAction = true;

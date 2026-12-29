@@ -1,6 +1,6 @@
 # 脆皮榴莲
 
-按住盘中的脆皮榴莲或底部按钮，糖衣从落点裂开，露出绿色果刺。持续按压将榴莲挤爆，揭晓果肉或隐藏彩蛋。结果页可以戳动果肉、晒图或再捏一颗。
+按住盘中的脆皮榴莲或底部按钮，糖衣从落点裂开，露出绿色果刺。持续按压将榴莲挤爆，揭晓果肉或隐藏彩蛋。结果页可以戳动果肉、预览并发布竖屏视频笔记、晒图或再捏一颗。
 
 [画面与交互](docs/design.md) · [素材与生成提示词](docs/art.md)
 
@@ -15,6 +15,7 @@
 在仓库根目录执行：
 
 ```powershell
+npm ci --prefix games/crispy-durian
 node games/crispy-durian/build.mjs dev
 python tools/xhs.py crispy-durian check
 python tools/xhs.py crispy-durian check --release

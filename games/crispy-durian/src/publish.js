@@ -72,6 +72,32 @@ var Publish = (function () {
     a.remove();
   }
 
+  async function postVideoNote(engine, video, url) {
+    const mt = getMiniTool();
+    if (!mt) {
+      triggerBrowserDownload(url, '脆皮榴莲-' + engine.outcome.serial + '.mp4');
+      return;
+    }
+    if (typeof mt.postNote !== 'function') throw Error('请升级小红书后重试');
+    await saveSnapshot(engine.getSnapshot());
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(video);
+    });
+    const videoPath = await toTempUrl(data);
+    const cover = await toTempUrl(engine.exportPosterDataUrl('image/jpeg', 0.92));
+    const copy = pickCopy(engine.getStatus());
+    const result = await mt.postNote({
+      title: copy.title.slice(0, 20),
+      content: copy.content,
+      pageType: 'video_publish',
+      mediaInfo: { video_resources: { video_url: videoPath, cover_url: cover } }
+    });
+    if (result && result.errMsg && !/:ok$/.test(result.errMsg)) throw result;
+  }
+
   function postImageNote(engine, notify) {
     var status = engine.getStatus();
     var dataUrl = engine.exportPosterDataUrl('image/jpeg', 0.92);
@@ -133,6 +159,7 @@ var Publish = (function () {
     clearSnapshot: clearSnapshot,
     toTempUrl: toTempUrl,
     triggerBrowserDownload: triggerBrowserDownload,
+    postVideoNote: postVideoNote,
     postImageNote: postImageNote,
     postComment: postComment
   };

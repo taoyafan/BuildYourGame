@@ -1,0 +1,13 @@
+{
+  "name": "crispy-durian",
+  "private": true,
+  "version": "0.4.0",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": {
+    "@mediabunny/aac-encoder": "1.40.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.2",
+    "h264-mp4-encoder": "2.0.0",
+    "mp4-muxer": "5.2.2"
+  }
+}

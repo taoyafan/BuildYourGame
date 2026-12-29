@@ -217,7 +217,8 @@ var DurianEngine = (function () {
     ctx.restore();
   }
 
-  function Engine(canvas, onChange) {
+  function Engine(canvas, onChange, replay) {
+    this.replay = replay;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.coat = surface(540, 600);
@@ -229,9 +230,9 @@ var DurianEngine = (function () {
   }
 
   Engine.prototype.resize = function () {
-    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
-    this.w = this.canvas.clientWidth;
-    this.h = this.canvas.clientHeight;
+    const dpr = this.replay ? 1 : Math.min(2.5, window.devicePixelRatio || 1);
+    this.w = this.replay ? this.canvas.width : this.canvas.clientWidth;
+    this.h = this.replay ? this.canvas.height : this.canvas.clientHeight;
     this.canvas.width = Math.round(this.w * dpr);
     this.canvas.height = Math.round(this.h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -244,7 +245,9 @@ var DurianEngine = (function () {
   Engine.prototype.reset = function () {
     this.phase = 'crack';
     this.flavor = this.flavor ? flavors[(flavors.indexOf(this.flavor) + 1 + random(3)) % 4] : flavors[0];
-    this.outcome = rollOutcome();
+    this.path = [];
+    if (this.replay) this.flavor = this.replay.flavor;
+    this.outcome = this.replay ? this.replay.outcome : rollOutcome();
     this.tiles = createTiles();
     this.remaining = this.tiles.length;
     this.pressDown = false;
@@ -262,7 +265,7 @@ var DurianEngine = (function () {
     return { phase: this.phase, flavor: this.flavor, outcome: this.outcome };
   };
   Engine.prototype.getSnapshot = function () {
-    return { phase: this.phase, flavorId: this.flavor.id, outcome: this.outcome };
+    return { path: this.path, phase: this.phase, flavorId: this.flavor.id, outcome: this.outcome };
   };
   Engine.prototype.restoreResult = function (saved) {
     if (!saved || saved.phase !== 'revealed' || !saved.outcome || this.hits) return;
@@ -270,6 +273,9 @@ var DurianEngine = (function () {
     if (!result) return;
     this.flavor = flavors.find(f => f.id === saved.flavorId) || flavors[0];
     this.outcome = Object.assign({ tier: result.egg ? 'egg' : 'regular', serial: saved.outcome.serial }, result);
+    if (Array.isArray(saved.path)) {
+      this.path = saved.path.slice(0, this.tiles.length).filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+    }
     this.reveal(true);
   };
   Engine.prototype.notify = function () {
@@ -296,6 +302,7 @@ var DurianEngine = (function () {
   Engine.prototype.impact = function () {
     const x = 2 * (this.x - this.cx) / this.size;
     const y = (this.y - this.cy) / (this.size * 0.46);
+    if (!this.replay) this.path.push([+x.toFixed(3), +y.toFixed(3)]);
     const nearby = this.tiles.filter(t => t.hp);
     const distance = t => (t.cx - x) ** 2 + (t.cy - y) ** 2;
     nearby.sort((a, b) => distance(a) - distance(b));
@@ -317,12 +324,13 @@ var DurianEngine = (function () {
     this.pulse = 1;
     if (this.remaining) {
       paintShell(this);
+      if (this.replay) return;
       if (this.hits % 3 === 1) Sound.playShellShatter(0.85 + 0.012 * this.hits);
       else Sound.playTapCrack(0.8 + 0.01 * this.hits);
     } else {
       this.phase = 'squeeze';
       this.scatter(this.cx, this.cy, 30, true);
-      Sound.playAllCracked();
+      if (!this.replay) Sound.playAllCracked();
     }
     this.notify();
   };
@@ -383,7 +391,7 @@ var DurianEngine = (function () {
     this.items = slots.map(([x, y, w, angle]) => ({ x, y, w, angle, poke: 0 }));
     if (!instant) {
       this.scatter(this.cx, this.cy, 58, true);
-      Sound.playReveal(this.outcome);
+      if (!this.replay) Sound.playReveal(this.outcome);
     }
     this.notify();
   };
@@ -399,7 +407,7 @@ var DurianEngine = (function () {
         this.hitTimer += dt;
         if (this.hitTimer >= 0.115 - this.hits * 0.0018) this.impact();
       } else this.charge(dt * 1.38);
-    } else if (this.squeeze > 0) {
+    } else if (!this.replay && this.squeeze > 0) {
       this.squeeze = Math.max(0, this.squeeze - dt * 0.12);
       this.notify();
     }
@@ -548,6 +556,7 @@ var DurianEngine = (function () {
   Engine.prototype.start = function () {
     let last = performance.now();
     const tick = now => {
+      if (this.paused) { last = now; window.requestAnimationFrame(tick); return; }
       const dt = Math.min(0.05, (now - last) / 1000);
       if (dt >= 0.014) {
         this.update(dt);
