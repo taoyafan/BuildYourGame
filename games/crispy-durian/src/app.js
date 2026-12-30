@@ -562,14 +562,24 @@
     Publish.postComment(engine, prefix + txt, false, showToast);
   });
 
-  // 开局投票（首次进入弹出，重进免弹，直通主帖评论区）
-  const POLL_OPTIONS = [
-    { label: '全壳空气包', comment: '开榴莲最怕花大钱买个空气包，掰开里面干干净净哈哈' },
-    { label: '指甲盖独苗', comment: '最怕辛辛苦苦敲半天，里面就一颗指甲盖大的独苗肉' },
-    { label: '生包硬如石', comment: '最怕买到生包硬得像石头，完全没法下嘴' },
-    { label: '两房大冤种', comment: '最怕外壳看着圆滚滚，结果就两小房肉血亏' }
+  // 开局投票（首次进入弹出，重进免弹；关闭钮延迟出现，支持点弹窗外随时关闭）
+  const POLL_WORDS = [
+    { label: '发财', lines: ['2027 愿望很实在，只想顺顺利利发财，顺便接一波报恩榴莲的好运', '新的一年先接个发财，2027 钱包鼓鼓、事事顺心'] },
+    { label: '平安健康', lines: ['2027 最希望家人和自己都平安健康，顺遂无忧就很好了', '新年不求别的，2027 平平安安、健健康康最重要'] },
+    { label: '幸福开心', lines: ['希望 2027 每天都能幸福开心，烦恼少一点，快乐多一点', '2027 想多攒点开心和好心情，天天像开出五房榴莲一样爽'] },
+    { label: '睡个好觉', lines: ['2027 最大的愿望就是每天能沾枕头就睡，踏踏实实睡个好觉', '新的一年不熬夜不内耗，2027 祝我每天都能睡个安稳好觉'] }
   ];
+  const ALL_WISH_TEMPLATES = [
+    (a, b, c, d) => '新的一年，' + a + '、' + b + '、' + c + '、' + d + '，我全都要',
+    (a, b, c, d) => '2027 不做选择了，' + a + '、' + b + '、' + c + '、' + d + ' 全都要',
+    (a, b, c, d) => '小孩子才做选择，2027 我要' + a + '、' + b + '，也要' + c + '和' + d,
+    (a, b, c, d) => '2027 接住全部好运：' + a + '、' + b + '、' + c + '、' + d + ' 一个都不能少',
+    (a, b, c, d) => '希望 2027 能' + a + '、' + b + '，顺便把' + c + '和' + d + '也一起实现',
+    (a, b, c, d) => '今年愿望不多，' + a + '、' + b + '、' + c + '、' + d + ' 全给我安排上'
+  ];
+  let pollCloseTimer = 0;
   function markPollDone() {
+    window.clearTimeout(pollCloseTimer);
     byId('pollModal').hidden = true;
     try { localStorage.setItem(pollKey, '1'); } catch (e) {}
   }
@@ -577,27 +587,40 @@
     try { if (localStorage.getItem(pollKey)) return; } catch (e) {}
     const grid = byId('pollGrid');
     grid.textContent = '';
-    for (const opt of POLL_OPTIONS) {
+    for (const opt of POLL_WORDS) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'poll-opt';
       b.textContent = opt.label;
       b.onclick = () => {
         markPollDone();
-        Publish.postComment(engine, opt.comment, false, showToast);
+        const text = opt.lines[Math.floor(Math.random() * opt.lines.length)];
+        Publish.postComment(engine, text, false, showToast);
       };
       grid.appendChild(b);
     }
+    byId('btnPollSkip').hidden = true;
     byId('pollModal').hidden = false;
+    window.clearTimeout(pollCloseTimer);
+    pollCloseTimer = window.setTimeout(() => { byId('btnPollSkip').hidden = false; }, 3200);
   }
   byId('btnPollSkip').onclick = markPollDone;
-  byId('btnPollPass').onclick = markPollDone;
   byId('pollModal').onclick = e => { if (e.target === byId('pollModal')) markPollDone(); };
+  byId('btnPollAll').onclick = () => {
+    const words = POLL_WORDS.map(w => w.label);
+    for (let i = words.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = words[i]; words[i] = words[j]; words[j] = tmp;
+    }
+    const tpl = ALL_WISH_TEMPLATES[Math.floor(Math.random() * ALL_WISH_TEMPLATES.length)];
+    markPollDone();
+    Publish.postComment(engine, tpl(words[0], words[1], words[2], words[3]), false, showToast);
+  };
   byId('btnPollSend').onclick = () => {
     const val = (byId('pollInput').value || '').trim();
     if (!val) { showToast('先写一句或直接点上方选项吧'); return; }
     markPollDone();
-    Publish.postComment(engine, '开榴莲我最怕遇到：' + val, false, showToast);
+    Publish.postComment(engine, '2027 我最希望：' + val, false, showToast);
   };
 
   DurianEngine.loadArt().then(() => {
