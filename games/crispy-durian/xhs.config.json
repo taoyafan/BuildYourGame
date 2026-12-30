@@ -6,9 +6,9 @@
   ],
   "highConsumption": true,
   "authorizations": [
-    "photos"
+    "photos", "apiCloudStore"
   ],
-  "advancedAbilities": [],
+  "advancedAbilities": ["apiCloudStore"],
   "dev": {
     "build": [
       "node",

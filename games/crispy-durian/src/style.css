@@ -317,9 +317,9 @@ h1.reward { font-size: 4.9vh; animation: pop .38s ease-out; }
 #cancelMovie { padding: 14px 20px 4px; }
 
 #book { left:auto; right:3%; width:54px; height:34px; border-radius:18px; font-size:14px; font-weight:800 }
-#entries{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;font-size:11px;font-weight:800;color:#67421f;margin:10px 0}
-#entries div{background:#ecd5ae;border-radius:10px;display:flex;flex-direction:column;justify-content:center;padding:3px 0;min-width:0}
-#entries canvas{width:100%;max-width:58px;margin:auto}
+
+
+
 #entries .locked { filter:brightness(0) opacity(.34) }
 #album .modal-card { max-height:74%; touch-action:pan-y }
 .heading {top:14.1%}
@@ -381,8 +381,8 @@ h1 {font-size:5.8vh}
 h1.reward{font-size:min(4.9vh,8.35vw)}
 #quote{font-size:min(1.9vh,3.65vw)}
 #shelf button{overflow-wrap:anywhere}
-#entries div:nth-child(-n+5){background:transparent}
-#entries div:nth-child(5n+1):nth-child(-n+30){background:transparent}
+
+
 #shop .modal-card{background:linear-gradient(var(--tint),#fffaf0 60%);padding:13px 15px 18px}
 #shop .modal-card,#atlas .modal-card,#followModal .modal-card{max-height:82vh;overflow:auto;touch-action:pan-y}
 #stall{position:relative;color:white;border-radius:15px;overflow:hidden}
@@ -415,3 +415,40 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #followSteps{line-height:1.65;font-size:15px;font-weight:900;color:#a14513;margin:14px 0}
 #btnFollowDone{width:100%;font-size:15px}
 #toast{z-index:50}
+#shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:5px 0}
+#shelf button{width:100%;padding:1px;font-size:11px;background:#fff9;border-radius:13px;color:#613713}
+#shelf canvas{max-height:12vh;width:auto;max-width:100%;margin:auto}
+#marketName{font-size:16px}
+#clue{font-size:13px;padding:7px 0}
+#book{width:auto;padding:0 9px;font-size:12px}
+#book.pending:after,.unread:after{content:'';position:absolute;right:0;top:0;width:10px;height:10px;background:#f34e2f;border-radius:100%;border:1px solid white}
+#album .modal-card{display:flex;flex-direction:column;height:77vh;max-height:80vh;overflow:hidden;padding:16px}
+#album .modal-head{margin-bottom:4px}
+#albumScroll{overflow:auto;touch-action:pan-y;min-height:0;padding:4px}
+#entries{display:grid;gap:5px;text-align:center;align-items:stretch;margin:9px 0;font-size:12px}
+.fruitGrid{grid-template-columns:repeat(5,1fr)}
+.skinGrid{grid-template-columns:repeat(2,1fr)}
+#entries b{align-self:center;font-size:11px}
+#entries canvas{display:block;width:100%;margin:auto;max-width:90px}
+.collect{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;border-radius:10px;font-size:11px;background:#efdcbc;color:#54280d;font-weight:bold;padding:2px 0}
+.collect small{color:#844620;margin:4px}
+.collect:only-child,.skinGrid .collect:not(:has(canvas)){min-height:110px;font-size:34px}
+.focusCell{outline:2px solid #da6430}
+.tabline{display:flex;gap:3px;margin:9px 0}
+.tabline button{flex:1;padding:9px 0;border-radius:11px;font-size:12px;font-weight:bold;background:#f6e8cb;color:#693c1e}
+.tabline .chosen{color:#fff;background:#277457}
+#tip,#rankInfo,#detail,#billRows,.summaryRows{font-size:13px;line-height:1.5;color:#643e19}
+#detail{display:flex;align-items:center;white-space:pre-line}
+#detail canvas{width:42%}
+.infoRow{padding:9px;margin:4px 0;white-space:pre-line;border-radius:12px;font-size:13px;background:#f7e8c9;line-height:1.6;color:#54280d}
+button.infoRow:enabled{background:#ffe08c;font-weight:bold}
+#quote,#discoveries{left:0;pointer-events:auto;text-align:center}
+#quote{bottom:calc(100% + 1.6vh);padding:4px 0;background:transparent}
+#quote:after{content:' 明细 ›';color:#a14614}
+#discoveries{position:absolute;bottom:calc(100% + 5.8vh);width:100%;display:flex;justify-content:safe center;overflow-x:auto;touch-action:pan-x;gap:4px}
+.newDrop{display:flex;align-items:center;white-space:nowrap;padding:2px 7px 2px 1px;font-size:11px;font-weight:bold;background:#fff4d1;color:#9d3817;border-radius:30px;box-shadow:inset 0 0 0 1px #eeb966}
+.newDrop canvas{width:30px}
+
+#entries.skinGrid .collect{min-height:110px}
+#entries.skinGrid .collect:only-child{font-size:14px}
+#billRows{white-space:pre-line}

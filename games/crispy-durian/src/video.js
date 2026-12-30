@@ -110,7 +110,7 @@ var DurianVideo = (function () {
     let caption = out.cost ? '买入 ' + out.cost + ' 币，能回本吗？' : '免费榴莲能值多少币？';
     if (t >= breakAt) caption = '再用力一挤！';
     if (opened) caption = '估价 ' + subtotal + ' 币';
-    if (t >= openAt + 1.55) caption = '估值 ' + out.value + ' · ' + DurianEngine.profit(out);
+    if (t >= openAt + 1.55) caption = (out.record?'新纪录 · ':'')+'估值 ' + out.value + ' · ' + DurianEngine.profit(out);
     ctx.strokeText(caption, 180, 543,330);
     ctx.fillText(caption, 180, 543,330);
     ctx.restore();

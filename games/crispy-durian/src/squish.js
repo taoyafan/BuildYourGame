@@ -26,7 +26,7 @@ var Squish = (function () {
   }
 
   // 坑随深度变宽，边界外严格为 0。
-  const reach = f => 0.168 + 0.212 * Math.min(1, f / 0.38);
+  const reach = f => 0.175 + 0.255 * Math.min(1, f / 0.38);
   const profile = (r, wide) => 1 - smooth(wide * 0.16, wide, r);
 
   const cellX = new Float32Array(GRID * GRID);
@@ -126,8 +126,8 @@ var Squish = (function () {
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
       sinkAt: thick ? .215 : shell ? SNAP_AT : .018,
       spread: Math.max(0, base - 0.21) * 0.54,
-      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .105 : .065)),
-      cap: Math.min(DEEPEST, Math.max(.32, base + .078))
+      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .185 : .09)),
+      cap: Math.min(DEEPEST, Math.max(.407, base + .10))
     });
   };
   Sim.prototype.near = function (s, p) {
@@ -245,7 +245,7 @@ var Squish = (function () {
       if (c.age < c.sinkAt) {
         for (const s of this.shards) if(s.hp){
           const distance=this.near(s,c.p);
-          if(distance<.3) s.stress=Math.max(s.stress,(1-distance/.3)*c.age/c.sinkAt);
+          if(distance<.42) s.stress=Math.max(s.stress,Math.min(1,Math.max(0,1.8*c.age/c.sinkAt-distance*4)));
         }
       }
       if (!c.snapped && c.age >= SNAP_AT) {
@@ -257,8 +257,12 @@ var Squish = (function () {
       }
       if (c.age < c.sinkAt) continue;
       if (!c.sunk) { c.sunk = true; c.first = true; }
-      if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.032)));
-      else c.f += (c.cap - c.f) * (1 - Math.exp(-h / 0.55));
+      if(c.age-c.sinkAt<.12){
+        const radius=.09+2.2*(c.age-c.sinkAt);
+        for(const piece of this.shards) if(piece.hp===1 && this.near(piece,c.p)<radius)this.open(piece);
+      }
+      if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.021)));
+      else c.f += (c.cap - c.f) * (1 - Math.exp(-h / 0.47));
       const moved = Math.hypot(mx, my, mz);
       c.travel += moved;
       if (moved > 0.0004) this.tow(c, mx, my);
@@ -294,14 +298,14 @@ var Squish = (function () {
       for (let i = 0; i < this.net.length; i++) {
         const dx = cellX[i] - c.p[0], dy = cellY[i] - c.p[1], dz = cellZ[i] - c.p[2];
         const r = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (cellZ[i] <= 0 || r >= wide + 0.4) continue;
+        if (cellZ[i] <= 0 || r >= wide + 0.27) continue;
         if (r < wide) {
           const demand = Math.max(0, c.f * profile(r, wide) - this.net[i]);
           this.flow[i] = demand;
           removed += demand;
         } else {
-          const weight = Math.sin((r - wide) * Math.PI / 0.4);
-          const available = Math.max(0, this.net[i] + 0.175) * weight * weight;
+          const weight = Math.sin((r - wide) * Math.PI / 0.27);
+          const available = Math.max(0, this.net[i] + 0.208) * weight * weight;
           this.flow[i] = -available;
           room += available;
         }
@@ -312,7 +316,7 @@ var Squish = (function () {
           const flow = this.flow[i];
           if (!flow) continue;
           this.net[i] += flow * (flow > 0 ? sink : rise);
-          if (this.net[i] > 0.009 || this.net[i] < -0.122) this.open(this.shards[this.owner[i]]);
+          if (this.net[i] > 0.009 || this.net[i] < -0.15) this.open(this.shards[this.owner[i]]);
         }
       }
       if (c.first || c.travel > 0.24) {

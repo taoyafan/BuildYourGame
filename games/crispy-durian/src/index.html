@@ -25,13 +25,16 @@
       <section class="modal-card">
         <div class="modal-head"><b id="collection"></b><button class="modal-close" id="closeBook">×</button></div>
         <p id="rankInfo" class="rank-info"></p>
-        <div id="entries"></div>
-        <div class="unlock-box">
+        <div class="tabline" id="tabs"></div>
+        <div id="albumScroll"><p id="tip"></p><div id="detail"></div><div id="entries"></div>
+        <div id="unlock" class="unlock-box">
           <button id="btnVipFollow" class="btn-primary unlock-vip" type="button">关注作者 · 永久开极光/黑金双层脆</button>
           <button id="gift" class="unlock-like" type="button">赞评本篇笔记 · 领碎钻蓝莓釉</button>
         </div>
+        </div>
       </section>
     </div>
+    <div id="bill" class="modal-mask" hidden><section class="modal-card"><div class="modal-head"><b>收购明细</b><button id="closeBill" class="modal-close">×</button></div><div id="billRows"></div></section></div>
     <div id="shop" class="modal-mask" hidden>
       <section class="modal-card">
         <div id="stall">
@@ -89,7 +92,7 @@
       <p id="guide">按下去，捏碎它</p>
     </section>
     <section id="resultPanel" class="bottom" hidden>
-      <p id="quote"></p>
+      <div id="discoveries"></div><button id="quote"></button>
       <div class="actions">
         <button id="btnAgain" class="btn-primary" type="button">下一颗 ›</button>
         <button id="btnMovie" class="btn-primary post" type="button">发布视频笔记</button>

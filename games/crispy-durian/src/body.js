@@ -406,11 +406,17 @@ void main() {
     crush = cracked * min(0.96, look.z * 0.55 + 0.72 * smoothstep(0.04, 0.26, dent(c.xy).x));
     vec3 local = aPos - c;
     float rise = dot(local, up);
-    local = (local - up * rise) * (1.0 - 0.02 * cracked - 0.16 * crush) + up * rise * (1.0 - crush);
+    local = (local - up * rise) * (1.0 - 0.065 * cracked - 0.38 * crush) + up * rise * (1.0 - crush);
     vec4 q = normalize(vec4(cross(up, tilt), 1.0 + dot(up, tilt)));
     if(uClue.y>0.0) local -= up*max(0.0,rise)*uClue.y*smoothstep(.15,.38,sin(c.x*18.0+c.y*8.0));
+    // 裂片绕切线翘起，揉过的薄片沉入软芯。
+    float seed=fract(sin(dot(c,vec3(51.7,35.2,23.9)))*913.2);
+    float bend=cracked*(seed-.5)*(.34+.8*crush);
+    vec4 fold=vec4(t*sin(bend),cos(bend));
+    local=turn(fold,local)+s*bend*.07;
+    local-=up*crush*(.021+.055*look.z);
     p = at + turn(q, local);
-    n = turn(q, normalize(mix(aNrm, up, crush * 0.9 * step(aMisc.w, 0.5))));
+    n = turn(q, normalize(mix(turn(fold,aNrm), up, crush * 0.9 * step(aMisc.w, 0.5))));
   }
   vFlat = p;
   vPos = loose ? p : body(p);
@@ -540,7 +546,7 @@ void main() {
   vec4 field = texture(uField, vFlat.xy / ${(SPAN * 2).toFixed(3)} + 0.5);
   float depth = max(0.0, field.x);
   float lit = loose || uKind == 3 ? 1.0 : pitShadow(vFlat);
-  float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.50 : 0.46) * smoothstep(0.04, 0.46, depth);
+  float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.78 : 0.72) * smoothstep(0.025, 0.38, depth);
   vec3 col;
 
   if (uKind == 0) {
@@ -603,7 +609,7 @@ void main() {
       vec3 iri = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + nv * 7.0 + vRest.y * 2.0);
       col += iri * pow(1.0 - nv, 1.6) * 0.32 * uSpark;
     }
-    col += frost * vLook.z * 0.14;
+    col += frost * (vLook.z * .14 + .38*smoothstep(.02,.145,-field.x)*lit);
     col *= mix(vec3(hollow), vec3(1.0), 0.45 * (1.0 - hollow) * uMid / (max(uMid.r, max(uMid.g, uMid.b)) + 0.01));
   } else {
     if (inside) n = -n;

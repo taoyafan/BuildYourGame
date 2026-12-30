@@ -54,64 +54,218 @@
     const old = JSON.parse(localStorage.getItem(bookKey) || '[]');
     found = keys.filter(key=>old.includes(key) || key.endsWith(':0') && old.includes(key.split(':')[0]));
   } catch (err) {}
-  function discover(out,i) {
-    const lot = out.lots[i];
-    const key = out.pods ? out.id+':'+(lot ? lot.grade : 0) : out.id;
-    if (found.includes(key)) return;
-    found.push(key);
-    try { localStorage.setItem(bookKey, JSON.stringify(found)); } catch (err) {}
-    const icon = document.createElement('canvas');
-    icon.width = icon.height = 160;
-    DurianEngine.thumbnail(icon, results.find(x=>x.id===out.id),lot && lot.grade);
-    const dest = byId('book').getBoundingClientRect();
-    const pod = engine.podsOut[i] || engine.items[i] || {x:0,y:0};
-    const x=engine.cx+pod.x*engine.size, y=engine.cy+(pod.y ?? 0.42)*engine.size;
-    icon.style.cssText='position:fixed;pointer-events:none;z-index:9;width:56px;left:'+(x-28)+'px;top:'+(y-28)+'px';
-    document.body.appendChild(icon);
-    const flight=icon.animate([{transform:'scale(1)'},{transform:'translateY(-44px) scale(1.2)',offset:0.35},
-      {transform:'translate('+(dest.left+27-x)+'px,'+(dest.top+17-y)+'px) scale(.28)'}],{duration:820,easing:'ease-in-out'});
-    flight.onfinish=()=>{icon.remove();byId('book').animate([{transform:'scale(1.24)'},{transform:'scale(1)'}],280);};
+  const E=DurianEngine;
+  const skins=[...E.flavors,E.berry,E.aurora,E.blackgold,E.honey];
+  const pages=['果肉','脆皮','奇遇','成就','排行'];
+  const trophies=[
+    ['win','第一桶金','首次盈利','100 币',100],
+    ['loss','看走眼','首次亏损','手电筒 +2',2],
+    ['five','满满当当','开出五房','星蜜琉璃脆','honey'],
+    ['gold','金光闪闪','开出黄金果肉','手电筒 +3',3],
+    ['diamond','钻石之星','开出钻石果肉','500 币',500],
+    ['pair','双钻奇迹','一颗至少两房钻石','手电筒 +5',5],
+    ['full','全钻传说','多房全钻','称号 · 全钻传奇','title'],
+    ['rich','一夜暴富','单颗回报达到 20 倍','2000 币',2000],
+    ['egg','奇遇猎人','开出隐藏物品','手电筒 +2',2],
+    ['million','百万富翁','资产峰值达到百万','10000 币',10000]
+  ];
+  function node(parent,tag,text='',cls=''){
+    const el=document.createElement(tag);
+    el.textContent=text;el.className=cls;parent.appendChild(el);return el;
   }
-
-  function refreshAlbumUI() {
-    const rk = DurianEngine.rank(found.length);
-    byId('collection').textContent = '我的图鉴  ' + found.length + ' / ' + keys.length;
-    byId('rankInfo').textContent = '称号：' + rk.title + (rk.bonusPct ? (' · 永久卖价 +' + rk.bonusPct + '%') : ' · 集齐 4 种享永久卖价 +15%');
-    byId('btnVipFollow').disabled = !!wallet.vip;
-    byId('btnVipFollow').textContent = wallet.vip ? '✓ 已开启极光/黑金顶级货源' : '关注作者 · 永久开极光/黑金双层脆';
-    byId('gift').disabled = !!wallet.berry;
-    byId('gift').textContent = wallet.berry ? '✓ 已领碎钻蓝莓釉（摊位可用）' : '赞评本篇笔记 · 领碎钻蓝莓釉';
+  function ready(id){return wallet.stats[id]&&!wallet.claimed[id];}
+  function refreshAlbumUI(){
+    const rk=E.rank(found.length);
+    const waiting=trophies.filter(([id])=>ready(id)).length;
+    const count=found.length+wallet.skins.length;
+    byId('book').textContent='图鉴 '+count+'/'+(keys.length+skins.length);
+    byId('book').classList.toggle('pending',!!(waiting||wallet.unread.length));
+    byId('collection').textContent=waiting?'收藏馆 · '+waiting+' 项奖励待领':'我的收藏馆';
+    byId('rankInfo').textContent=(wallet.title||rk.title)+' · 果肉与奇遇 '+found.length+'/'+keys.length+
+      (rk.bonusPct?' · 卖价 +'+rk.bonusPct+'%':'');
+    byId('btnVipFollow').disabled=!!wallet.vip;
+    byId('btnVipFollow').textContent=wallet.vip?'已解锁极光夜市':'关注领极光、黑金双层脆和夜市';
+    byId('gift').disabled=!!wallet.berry;
+    byId('gift').textContent=wallet.berry?'已解锁碎钻蓝莓釉':'赞评领碎钻蓝莓釉';
   }
-
-  byId('book').onclick = () => {
-    release();
-    refreshAlbumUI();
-    const entries = byId('entries');
-    entries.textContent = '';
-    function cell(text,r,g) {
-      const item=document.createElement('div');
-      item.textContent=text;
-      if (r) {
-        const seen=found.includes(r.pods ? r.id+':'+g : r.id);
-        const icon=document.createElement('canvas');
-        icon.width=icon.height=160;
-        DurianEngine.thumbnail(icon,r,g);
-        if (!seen) icon.className='locked';
-        item.prepend(icon);
-        item.style.border='2px '+(seen?'solid ':'dashed ')+(edges[g] && g ? edges[g] : '#c5a477');
+  function renderIcon(root,r,g){
+    const c=node(root,'canvas');
+    c.width=c.height=144;
+    E.thumbnail(c,r,g);
+    return c;
+  }
+  function finalizeAlbum(out,flavor,fresh){
+    const list=byId('discoveries');
+    list.replaceChildren();
+    const r=results.find(x=>x.id===out.id);
+    const additions=[];
+    out.newLots=[];
+    for(let i=0;i<(out.pods||1);i++){
+      const g=out.lots[i]?.grade||0;
+      const key=out.pods?out.id+':'+g:out.id;
+      if(found.includes(key))continue;
+      found.push(key);
+      additions.push({key,g,page:out.egg?2:0,label:r.title+(out.pods?'·'+grades[g]:'')});
+      out.newLots.push(i);
+    }
+    if(!wallet.skins.includes(flavor.id)){
+      wallet.skins.push(flavor.id);
+      additions.push({key:flavor.id,page:1,label:flavor.name});
+    }
+    try{localStorage.setItem(bookKey,JSON.stringify(found));}catch{}
+    if(fresh){
+      for(const entry of additions){
+        wallet.unread.push(entry.key);
+        const b=node(list,'button','','newDrop');
+        if(entry.page===1)skinIcon(b,flavor);else renderIcon(b,r,entry.g);
+        node(b,'span','新 '+entry.label);
+        b.onclick=()=>{openAlbum(entry.page,entry.key);b.remove();};
       }
-      entries.appendChild(item);
+      if(out.egg)wallet.odd[out.id]={grams:out.lots[0].grams,value:out.value};
+      recordRound(out);
+    }else out.newLots=[];
+    saveWallet();
+    refreshAlbumUI();
+  }
+  function recordRound(out){
+    const stats=wallet.stats;
+    const diamonds=out.lots.filter(p=>p.grade===3).length;
+    const ratio=out.cost?out.value/out.cost:0;
+    const mark={win:out.value>out.cost,loss:out.value<out.cost,five:out.pods===5,
+      gold:out.lots.some(p=>p.grade===2),diamond:diamonds,pair:diamonds>=2,full:out.full,
+      rich:ratio>=20,egg:out.egg,million:wallet.peak>=1e6};
+    for(const k in mark)if(mark[k])stats[k]=true;
+    const card={name:markets[out.market||0].variety+' · '+out.title,grams:out.lots.reduce((s,p)=>s+p.grams,0),cost:out.cost,value:out.value,ratio};
+    if(!wallet.priciest||card.value>wallet.priciest.value)wallet.priciest=card;
+    if(ratio>(wallet.luck?.ratio||0))wallet.luck=card;
+    out.record=card===wallet.priciest||card===wallet.luck;
+    if(out.record)out.desc='新纪录 · '+card.grams+'g · '+(ratio?ratio.toFixed(2)+' 倍回报':card.value+' 币');
+    if(IS_RELEASE)submitRanks();
+  }
+  function scores(){return [Math.round((wallet.luck?.ratio||0)*100),wallet.rounds,trophies.filter(([id])=>wallet.stats[id]).length];}
+  async function rankingAPI(){
+    const x=window.xhs,mt=x?.miniTool;
+    if(!mt?.getRankList||!mt.submitScore)return null;
+    const opts=x.launchOptions?.miniToolEnv?x.launchOptions:await mt.getLaunchOptions?.();
+    return Number(opts?.miniToolEnv?.buildVersion)>=9510000?mt:null;
+  }
+  async function submitRanks(){
+    try{
+      const mt=await rankingAPI();
+      if(mt)for(const [i,n] of scores().entries())if(n>0){
+        try{await mt.submitScore({board:i+1,score:Math.min(1000000,n)});}catch{}
+      }
+    }catch{}
+  }
+  function recordCard(root,title,c){
+    if(!c)return;
+    node(root,'p',title+' · '+c.name+' '+c.grams+'g\n买入 '+c.cost+' · 收购 '+c.value+(c.cost?' · '+c.ratio.toFixed(2)+' 倍':''),'infoRow');
+  }
+  function rankings(root){
+    const s=scores();
+    node(root,'p','个人纪录 · 资产峰值 '+wallet.peak.toLocaleString()+' 币\n已开 '+s[1]+' 颗 · 达成 '+s[2]+' 项成就','infoRow');
+    recordCard(root,'天价榴莲',wallet.priciest);recordCard(root,'最高回报',wallet.luck);
+    node(root,'small','回报倍数 = 收购价 ÷ 买入价，免费果和晒评奖励不计入');
+    const tabs=node(root,'div','','tabline'),body=node(root,'div');
+    let selected;
+    ['回报倍数','开果数','成就数'].forEach((label,i)=>{
+      const b=node(tabs,'button',label);
+      b.onclick=async()=>{
+        selected=i;
+        for(const child of tabs.children)child.classList.toggle('chosen',child===b);
+        body.textContent='正在读取小红书排行…';
+        try{
+          const mt=await rankingAPI();
+          if(!mt)throw Error();
+          const reply=await Promise.race([mt.getRankList({board:i+1,period:'all'}),new Promise((_,reject)=>setTimeout(reject,4000))]);
+          if(selected!==i)return;
+          if(!Array.isArray(reply.data))throw Error();
+          body.textContent=reply.data.length?'小红书总榜':'小红书总榜暂时无人上榜';
+          reply.data.forEach((p,j)=>node(body,'p',(j+1)+' · '+(p.nickname||'匿名摊主')+'　'+(i?p.score:(p.score/100).toFixed(2)+' 倍'),'infoRow'));
+        }catch{if(selected===i)body.textContent='当前无法读取小红书排行，仅展示个人纪录';}
+      };
+    });
+    tabs.firstChild.click();
+  }
+  function skinIcon(root,f){
+    const tile=node(root,'canvas');tile.width=160;tile.height=174;
+    E.displayOffer(tile,{flavor:f,swell:.68,fresh:.7});
+  }
+  function openAlbum(page=0,target){
+    release();refreshAlbumUI();
+    const entries=byId('entries'),tabs=byId('tabs'),detail=byId('detail');
+    byId('album').hidden=false;
+    entries.replaceChildren();tabs.replaceChildren();detail.textContent='';
+    byId('albumScroll').scrollTop=0;
+    entries.className=['fruitGrid','skinGrid','skinGrid','summaryRows','summaryRows'][page];
+    byId('unlock').hidden=page!==1;
+    pages.forEach((title,i)=>{
+      const b=node(tabs,'button',title+(i===3&&trophies.some(([id])=>ready(id))?'●':''),i===page?'chosen':'');
+      b.onclick=()=>openAlbum(i);
+    });
+    const next=[[4,15],[15,35],[29,60]].find(([n])=>found.length<n);
+    byId('tip').textContent=[next?'再收集 '+(next[0]-found.length)+' 格，永久卖价 +'+next[1]+'%':'已集齐，永久卖价 +60%',
+      '捏完整颗收集外观，点糖衣查看效果和来源','捏出隐藏物品，揭晓身份与价值','达成后点领取，奖励自动存入本机','个人纪录与小红书排行'][page];
+    let focus;
+    function bind(b,key,show){
+      if(wallet.unread.includes(key))b.classList.add('unread');
+      if(target===key)focus=b;
+      b.onclick=()=>{
+        wallet.unread=wallet.unread.filter(k=>k!==key);saveWallet();refreshAlbumUI();
+        b.classList.remove('unread');detail.replaceChildren();show();
+        byId('albumScroll').scrollTop=0;
+      };
     }
-    cell('款式');
-    grades.forEach((name,g)=>cell(name+['',' ⚪',' 🟡',' 🔵'][g]));
-    for (const r of results.slice(5)) {
-      cell(r.title);
-      grades.forEach((_,g)=>cell('',r,g));
+    function cell(r,g){
+      const key=r.pods?r.id+':'+g:r.id,seen=found.includes(key);
+      const b=node(entries,'button','','collect');
+      if(r.egg&&!seen){b.textContent='？';return;}
+      b.style.border='2px '+(seen?'solid ':'dashed ')+(edges[g]||'#bc955b');
+      renderIcon(b,r,g).classList.toggle('locked',!seen);
+      if(!r.pods)node(b,'span',r.title);
+      bind(b,key,()=>{
+        renderIcon(detail,r,g);
+        const history=wallet.odd[key];
+        node(detail,'span',r.title+(r.pods?' · '+grades[g]:'')+'\n'+(seen?r.desc:'捏出对应款式和品质即可收集')+
+          (history?'\n最近开出 '+history.grams+'g · '+history.value+' 币':r.egg?'\n每100g '+E.oddPrices[r.egg]+' 币起':''));
+      });
     }
-    for (const r of results.slice(0,5)) cell(r.title,r);
-    byId('album').hidden = false;
-  };
-  byId('closeBook').onclick = () => { byId('album').hidden = true; };
+    if(page===0){
+      node(entries,'b','款式');grades.forEach((v,g)=>{node(entries,'b',v).style.borderBottom='4px solid '+edges[g];});
+      for(const r of results.slice(5)){node(entries,'b',r.title);grades.forEach((_,g)=>cell(r,g));}
+      cell(results[4]);
+    }else if(page===1){
+      for(const f of skins){
+        const b=node(entries,'button','','collect');
+        skinIcon(b,f);node(b,'span',f.name);node(b,'small',wallet.skins.includes(f.id)?'已收集':'待收集');
+        bind(b,f.id,()=>{
+          skinIcon(detail,f);
+          const where=f===E.honey?'五房成就领取后在普通摊位出现':f===E.berry?'赞评领取后在普通摊位出现':f.layers?'关注解锁夜市与普通摊位限定果':'各地普通摊位随机出现';
+          node(detail,'span',f.name+'\n'+(f.layers?'双层脆 · 连裂两次':'薄糖壳 · 按压即裂')+'\n收购 ×'+(f.premium||1)+' · '+where);
+        });
+      }
+    }else if(page===2)results.slice(0,4).forEach(r=>cell(r));
+    else if(page===3){
+      for(const [id,name,term,label,reward] of trophies){
+        const b=node(entries,'button',name+' · '+term+'\n'+(wallet.claimed[id]?'已领取':ready(id)?'领取 '+label:'未达成 · '+label),'infoRow');
+        b.disabled=!ready(id);
+        b.onclick=()=>{
+          if(!ready(id))return;
+          wallet.claimed[id]=true;
+          if(reward==='title')wallet.title='全钻传奇';
+          else if(reward==='honey')wallet.honey=true;
+          else if(reward<10)wallet.scans+=reward;
+          else {wallet.coins+=reward;wallet.peak=Math.max(wallet.peak,wallet.coins);cancelAnimationFrame(balanceFrame);showBalance(wallet.coins);}
+          if(wallet.peak>=1e6)wallet.stats.million=true;
+          if(IS_RELEASE)submitRanks();
+          saveWallet();openAlbum(3);showToast('已领取 '+label);
+        };
+      }
+    }else rankings(entries);
+    if(focus){focus.click();focus.classList.add('focusCell');}
+  }
+  byId('book').onclick=()=>openAlbum();
+  byId('closeBook').onclick=()=>{byId('album').hidden=true;};
   let engine;
   let phase;
   function updateUI(st, pct) {
@@ -132,21 +286,23 @@
       guide.textContent = phase === 'crack' ? '按住等它裂开，再慢慢揉' : '往中间揉，把果肉挤出来';
       if (revealed) {
         const out = st.outcome;
-        if (wallet.sold !== out.serial) {
-          out.record = out.value-out.cost > wallet.best;
+        const fresh=wallet.sold!==out.serial;
+        if (fresh) {
           wallet.sold = out.serial;
           wallet.rounds++;
           delete wallet.pending;
           credit(out, out.value);
         }
         if (wallet.bonusSerial === out.serial && !out.doubled) { out.value *= 2; out.doubled = true; }
+        finalizeAlbum(out,st.flavor,fresh);
+        subtitle.textContent=out.desc;
         const canDouble = !out.doubled && out.value > 0 && wallet.bonusSerial !== out.serial;
         btnComment.textContent = canDouble ? '晒评拍卖 ×2' : (out.egg ? '晒彩蛋' : out.value < out.cost ? '晒翻车' : '晒收益');
         byId('quote').textContent = (out.record ? '破纪录！' : '') + '入账 ' + out.value + ' · ' + DurianEngine.profit(out) + (out.doubled ? '（贵宾×2）' : '');
         btnAgain.textContent = '下一颗 ›';
         btnAgain.disabled = false;
-        for (let i=0;i<(out.pods||1);i++) discover(out,i);
-        if (out.full) showToast('全钻石！每一房都是钻石');
+
+        if (fresh && out.full) showToast('全钻石！每一房都是钻石');
         setTimeout(()=>{if(engine.phase==='revealed' && engine.outcome===out)DurianVideo.warm(engine);},160);
         Publish.saveSnapshot(engine.getSnapshot());
       }
@@ -156,7 +312,7 @@
     if (phase === 'squeeze') {
       const lots = st.outcome.lots.slice(0,st.count);
       if (lots.length) {
-        discover(st.outcome,lots.length-1);
+
         const lot = lots[lots.length-1];
         const total = lots.reduce((sum,p) => sum+p.value,0);
         subtitle.textContent = lot.name + ' ' + lot.grams + 'g · 共 ' + total + ' 币';
@@ -374,7 +530,7 @@
   });
 
   const walletKey = 'durian-wallet-' + IS_RELEASE;
-  let wallet = { market:0, rounds: 0, peak:500, coins: 500, best: 0, scans: 1, vip: false, berry: false };
+  let wallet = { stats:{},claimed:{},odd:{},skins:[],unread:[],market:0, rounds: 0, peak:500, coins: 500, best: 0, scans: 1, vip: false, berry: false };
   try {
     const parsed = JSON.parse(localStorage.getItem(walletKey));
     if (parsed) wallet = Object.assign(wallet, parsed);
@@ -411,6 +567,22 @@
     try { localStorage.setItem(walletKey, JSON.stringify(wallet)); } catch (err) {}
   }
 
+  byId('quote').onclick=()=>{
+    const o=engine.outcome,market=markets[o.market||0],p=o.pricing;
+    const root=byId('billRows');
+    root.replaceChildren();
+    node(root,'p',market.variety+' · '+engine.flavor.name,'infoRow');
+    if(p)node(root,'p','品种 ×'+p.factor+' · 图鉴与糖衣 ×'+Number(p.boost.toFixed(3))+'\n每房按克重和每100g单价计算，四舍五入');
+    for(const lot of o.lots){
+      node(root,'p',(o.egg?o.title:lot.name)+' '+lot.grams+'g'+(lot.unit?' × '+lot.unit+' 币/100g':'')+' → '+lot.value+' 币'+
+        (lot.cap?'\n普通独苗收购上限 '+lot.cap+' 币':''),'infoRow');
+    }
+    const base=o.value/(o.doubled?2:1);
+    node(root,'p','买入 '+o.cost+' · '+(o.lots.length?'收购':'空壳残值')+base+(o.doubled?' · 晒评 +'+base:''));
+    node(root,'b',E.profit(o));
+    byId('bill').hidden=false;
+  };
+  byId('closeBill').onclick=()=>{byId('bill').hidden=true;};
   const pendingAtLaunch=!!wallet.followPending;
   let followStatus=null;
   function unlockNight() {
@@ -511,7 +683,7 @@
     const tiles=Array.from(shelf.querySelectorAll('canvas'));
     const index=tiles.findIndex(tile=>{
       const box=tile.getBoundingClientRect();
-      return e.clientX>=box.left-3 && e.clientX<=box.right+3;
+      return e.clientX>=box.left-3 && e.clientX<=box.right+3 && e.clientY>=box.top-4 && e.clientY<=box.bottom+23;
     });
     if(index<0)return;
     const tile=tiles[index],box=tile.getBoundingClientRect();
@@ -550,7 +722,7 @@
       tile.height = 174;
       DurianEngine.displayOffer(tile, offer);
       item.appendChild(tile);
-      item.appendChild(document.createTextNode(offer.cost + ' 币'));
+      item.appendChild(document.createTextNode(offer.flavor.name));
 
       shelf.appendChild(item);
       item.onclick = e => {
@@ -572,14 +744,14 @@
   }
 
   function refreshScanButton() {
-    byId('btnScan').textContent = scannedCurrent ? '已开启 · 按住扫过三颗果' : wallet.scans > 0
+    byId('btnScan').textContent = scannedCurrent ? '已开启 · 按住扫过六颗果' : wallet.scans > 0
       ? ('🔦 鉴宝手电筒（余 ' + wallet.scans + ' 次）')
       : '🔦 赞评领 +3 次鉴宝手电筒';
   }
 
   byId('btnScan').onclick = () => {
     if (scannedCurrent) {
-      showToast('按住左右滑动，看上方放大镜');
+      showToast('按住滑动，看上方放大镜');
       return;
     }
     if (wallet.scans > 0) {
@@ -591,7 +763,7 @@
       byId('buy').disabled=true;
       renderShelfItems();
       Sound.playGoldClink();
-      byId('clue').textContent = '按住左右滑动，看上方放大镜';
+      byId('clue').textContent = '按住滑动，看上方放大镜';
       return;
     }
     if (busyAction) return;
@@ -650,7 +822,7 @@
       card.disabled=!unlocked(m) && !m.exclusive;
       if(current)card.className='active';
       name.textContent=(current?'✓ ':'')+m.name;
-      hint.textContent=unlocked(m)?m.price.toLocaleString()+' 币起'+(current?' · 当前':''):
+      hint.textContent=unlocked(m)?m.variety+' '+m.price.toLocaleString()+' 币'+(current?' · 当前':''):
         m.exclusive?'关注作者领取':'峰值 '+m.unlock.toLocaleString()+' 币解锁';
       card.append(cover,name,hint);
       list.appendChild(card);
@@ -674,7 +846,7 @@
     shop.style.setProperty('--tint',m.tint);
     paintMarket(byId('panorama'),m);
     byId('coins').textContent=wallet.coins.toLocaleString()+' 金币';
-    byId('marketName').textContent=m.name;
+    byId('marketName').textContent=m.name+' · '+m.variety+' '+m.price+' 币/颗';
     byId('chooseMarket').textContent=wallet.newPlace?'新地图已开 ›':'换地图 ›';
     const next=markets[level(wallet.peak)+1];
     byId('record').textContent=wallet.newPlace ? '新解锁 · '+markets[wallet.newPlace].name :
@@ -687,12 +859,13 @@
     if(!baskets.has(m.id)){
       const offers=DurianEngine.offers(!!wallet.vip,m.id,wallet.rounds);
       if(wallet.berry && !m.exclusive)offers[0].flavor=DurianEngine.berry;
+      if(wallet.honey && !m.exclusive)offers[1].flavor=DurianEngine.honey;
       baskets.set(m.id,{offers,scanned:false});
     }
     const basket=baskets.get(m.id);
     currentOffers=basket.offers;
     scannedCurrent=basket.scanned;
-    byId('clue').textContent=scannedCurrent?'按住左右滑动，看上方放大镜':'轻敲听声 · 用手电筒照一照';
+    byId('clue').textContent=scannedCurrent?'按住滑动，看上方放大镜':'轻敲听声 · 用手电筒照一照';
     refreshScanButton();
     renderShelfItems();
   }
@@ -805,6 +978,7 @@
 
   DurianEngine.loadArt().then(() => {
     engine = new DurianEngine.Engine(canvas, updateUI);
+    refreshAlbumUI();
     byId('book').hidden = false;
     engine.start();
     if(window.requestIdleCallback) window.requestIdleCallback(DurianVideo.preload,{timeout:2400});
