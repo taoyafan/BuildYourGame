@@ -202,8 +202,8 @@ def preview(package, info, icon):
     config = cli('config','--source',SOURCE)['data']
     require(set(info['authorizations']) <= {a['code'] for a in config['authorizations']},
             '当前平台未提供所需权限')
-    home = Path(os.environ.get('LOCALAPPDATA', Path.home()/'.local/state'))
-    session = home/'redapp-cli'/package.stem/datetime.now().strftime('%Y%m%d-%H%M%S')
+    # Store 版 Python 会虚拟化 AppData\Local 导致 node 子进程 ENOENT，改存用户主目录下独立目录
+    session = Path.home()/'.redapp-cli'/package.stem/datetime.now().strftime('%Y%m%d-%H%M%S')
     session.mkdir(parents=True)
     print('预览记录', session, flush=True)
     # Freeze the inspected bytes outside the build directory.
