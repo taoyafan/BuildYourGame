@@ -366,6 +366,31 @@ h1 {font-size:5.8vh}
 #resultPanel { bottom:3%;bottom:max(3%,env(safe-area-inset-bottom,0px)) }
 
 .follow { margin:14px 0 8px; font-size:13px; text-align:center }
-#gift { height:42px;font-size:14px }
+#gift { height:40px;font-size:13px }
 #gift:disabled { background:#ffeec7; box-shadow:none; border:none }
 .links button {font-size:inherit;padding:.45em .36em}
+.links .vip-bid { color:#b84800; font-weight:900 }
+
+.rank-info { margin:0 0 10px; padding:6px 10px; border-radius:10px; background:#fff1cc; color:#733f0d; font-size:12px; font-weight:800; text-align:center }
+.unlock-box { margin-top:12px; display:flex; flex-direction:column; gap:8px }
+.unlock-vip { height:44px; font-size:13px }
+.unlock-vip:disabled { background:#e8f5e9; border-color:#74b486; color:#1f6137; box-shadow:none }
+.unlock-like { width:100%; border-radius:999px; border:2px solid #9666d6; background:#f5edff; color:#54268c; font-weight:800 }
+.unlock-like:disabled { background:#f0ebf8; border-color:#cfc2e4; color:#8677a0 }
+
+.shop-tools { margin:10px 0 2px; display:flex; justify-content:center }
+.scan-btn { padding:6px 14px; border-radius:999px; background:#fff0bd; border:2px solid #d4891c; color:#6b3808; font-size:12.5px; font-weight:800 }
+.scan-tag { display:block; margin-top:4px; font-size:10.5px; color:#b34c00; font-weight:800; line-height:1.25 }
+
+.poll-card { text-align:center }
+.poll-grid { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px }
+.poll-opt { width:calc(50% - 4px); padding:11px 6px; border-radius:14px; background:#fff3d1; border:2px solid #e0ad48; color:#5b320e; font-size:13px; font-weight:800 }
+.poll-custom { display:flex; gap:6px; margin-bottom:8px }
+.poll-input { flex:1; padding:8px 10px; border-radius:10px; border:1.5px solid #d6b27d; background:#fff; font-size:12.5px; outline:none }
+.poll-send { padding:0 12px; border-radius:10px; background:#5b320e; color:#fff9eb; font-size:12.5px; font-weight:700 }
+.poll-pass { padding:6px 12px; font-size:12px; color:#8a6543; text-decoration:underline }
+
+.follow-card { position:relative; text-align:center }
+.follow-arrow { position:fixed; top:12px; right:18px; padding:7px 14px; border-radius:999px; background:#ffdf5d; border:2px solid #6b3808; color:#522704; font-size:13px; font-weight:900; box-shadow:0 6px 16px rgba(0,0,0,.22) }
+.follow-desc { margin:6px 0 14px; font-size:13px; line-height:1.55; color:#664123 }
+

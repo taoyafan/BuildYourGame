@@ -30,18 +30,25 @@ var DurianEngine = (function () {
     return Object.assign({ tier: item.egg ? 'egg' : 'regular', serial: 'NO.' + (1000 + random(9000)) }, item);
   }
 
-  function appraise(out, quality) {
+  function appraise(out, quality, mult) {
     const base = Math.max(60, out.cost);
+    const bonus = mult || 1;
     out.lots = [];
     for (let i = 0; i < (out.egg ? 1 : out.pods); i++) {
-      const grams = 65 + random(165);
-      const roll = random(100) + quality;
-      const grade = roll >= 99 ? 3 : roll >= 94 ? 2 : roll >= 64 ? 1 : 0;
+      const grams = Math.round((65 + random(165)) * (quality >= 3 ? 1.35 : 1));
+      const roll = random(100) + quality * 6;
+      const grade = roll >= 96 ? 3 : roll >= 88 ? 2 : roll >= 56 ? 1 : 0;
       const name = out.egg ? '隐藏彩蛋' : ['软糯','奶油','黄金','钻石'][grade];
-      const value = Math.round(base * (out.egg ? 1.5 + random(4) : grams / 670 * [1,1.4,3,10][grade]));
+      const value = Math.round(base * bonus * (out.egg ? 1.8 + random(4) : grams / 620 * [1,1.45,3.2,10.5][grade]));
       out.lots.push({ name, grams, grade, value });
     }
     out.value = out.lots.reduce((sum,p) => sum + p.value, 0);
+  }
+  function rank(foundCount) {
+    if (foundCount >= results.length) return { title: '传奇榴莲大亨', bonusPct: 60, mult: 1.6 };
+    if (foundCount >= 8) return { title: '榴莲鉴宝王', bonusPct: 35, mult: 1.35 };
+    if (foundCount >= 4) return { title: '资深挑果师', bonusPct: 15, mult: 1.15 };
+    return { title: '见习小摊主', bonusPct: 0, mult: 1 };
   }
   function profit(out) {
     const net = out.value - out.cost;
@@ -232,14 +239,18 @@ var DurianEngine = (function () {
     ctx.lineWidth = 0.009;
     ctx.stroke();
     ctx.restore();
+    if (engine.mesh) engine.mesh.markShellDirty();
   }
 
   function Engine(canvas, onChange, replay) {
     this.replay = replay;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this.bare = surface(540, 600);
+    this.bare.getContext('2d').drawImage(art.fruit, 665, 9, 538, 610, 8, 0, 524, 594);
     this.coat = surface(540, 600);
     this.shell = surface(540, 600);
+    this.mesh = typeof DoughMesh !== 'undefined' ? new DoughMesh.Field() : null;
     this.onChange = onChange;
     this.time = 0;
     this.resize();
@@ -267,15 +278,27 @@ var DurianEngine = (function () {
     this.podsOut = [];
     this.waitRelease = false;
     this.path = [];
+    if (this.mesh) this.mesh.reset();
     if (this.replay) this.flavor = this.replay.flavor;
-    if (offer) this.flavor = offer.flavor;
-    this.outcome = this.replay ? this.replay.outcome : rollOutcome(offer ? offer.quality : 0);
+    if (offer && offer.flavor) this.flavor = offer.flavor;
+    const q = (offer ? offer.quality : 0) + (this.flavor.qualityBoost || 0);
+    if (this.replay) {
+      this.outcome = this.replay.outcome;
+    } else if (offer && offer.presetOutcome) {
+      this.outcome = Object.assign({}, offer.presetOutcome);
+    } else {
+      this.outcome = rollOutcome(q);
+    }
     if (!this.replay) {
       this.outcome.serial = this.outcome.serial + '-' + Date.now().toString(36);
       this.outcome.cost = offer ? offer.cost : 0;
-      appraise(this.outcome, offer ? offer.quality : 0);
+      const mult = (offer && offer.albumMult ? offer.albumMult : 1) * (this.flavor.premium || 1);
+      appraise(this.outcome, q, mult);
     }
     this.tiles = createTiles();
+    if (this.flavor.layers === 2) {
+      for (const t of this.tiles) t.hp = 3; // 双层厚脆皮：多一层酥裂爽感
+    }
     this.remaining = this.tiles.length;
     this.pressDown = false;
     this.shards = [];
@@ -298,7 +321,7 @@ var DurianEngine = (function () {
     if (!saved || saved.phase !== 'revealed' || !saved.outcome || this.hits) return;
     const result = results.find(r => r.id === saved.outcome.id);
     if (!result) return;
-    this.flavor = flavors.concat(berry).find(f => f.id === saved.flavorId) || flavors[0];
+    this.flavor = flavors.concat([berry, aurora, blackgold]).find(f => f.id === saved.flavorId) || flavors[0];
     this.outcome = Object.assign({ tier: result.egg ? 'egg' : 'regular', serial: saved.outcome.serial }, result);
     if (Array.isArray(saved.path)) {
       this.path = saved.path.slice(0, this.tiles.length).filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
@@ -333,20 +356,38 @@ var DurianEngine = (function () {
     const x = 2 * (this.x - this.cx) / this.size;
     const y = (this.y - this.cy) / (this.size * 0.46);
     if (!this.replay) this.path.push([+x.toFixed(3), +y.toFixed(3)]);
+    // 同步往持久塑性面团网格压出深坑、把受压体积向四周挤出（松手不回弹）
+    if (this.mesh) {
+      const nx = clamp((x + 1) * 0.5);
+      const ny = clamp((y + 1.15) * 0.44);
+      this.mesh.press(nx, ny, 0.24, 0.28);
+    }
     const nearby = this.tiles.filter(t => t.hp);
     const distance = t => (t.cx - x) ** 2 + (t.cy - y) ** 2;
     nearby.sort((a, b) => distance(a) - distance(b));
-    // 第一下就露出绿刺。每次敲击都让外围裂纹前进，定点长按也能全部剥落。
-    const count = this.hits < 9 ? 2 : 3;
-    for (let i = 0; i < Math.min(nearby.length, count + 3); i++) {
+    // 真实脆皮捏捏物理：优先在凹坑周围震出大面积贴附龟裂（hp=1 留在软泥上一起变形），
+    // 继续深揉同一处才剥落掉渣露软芯。
+    const peelCount = this.hits < 3 ? 1 : (this.hits < 10 ? 2 : 3);
+    const crackCount = peelCount + 5;
+    for (let i = 0; i < Math.min(nearby.length, crackCount); i++) {
       const t = nearby[i];
-      if (i < count || nearby.length <= count + 3) {
-        t.hp = 0;
-        this.remaining--;
-        this.scatter(this.cx + t.cx * this.size * 0.5, this.cy + t.cy * this.size * 0.46, 3, false);
-      } else if (t.hp === 2) {
+      if (i < peelCount || nearby.length <= peelCount + 2) {
+        if (t.hp > 1 && this.hits < 5) {
+          t.hp = 1;
+          t.cracks = generateTileCracks(t, x, y);
+        } else {
+          t.hp--;
+          if (t.hp <= 0) {
+            t.hp = 0;
+            this.remaining--;
+            this.scatter(this.cx + t.cx * this.size * 0.5, this.cy + t.cy * this.size * 0.46, this.flavor.sparkle ? 4 : 3, !!this.flavor.sparkle);
+          } else {
+            t.cracks = generateTileCracks(t, x, y);
+          }
+        }
+      } else if (t.hp >= 2) {
         t.hp = 1;
-        t.cracks = generateTileCracks(t);
+        t.cracks = generateTileCracks(t, t.cx, t.cy);
       }
     }
     this.hits++;
@@ -399,7 +440,13 @@ var DurianEngine = (function () {
       return;
     }
     if (!this.pressDown) return;
+    const prevX = this.x, prevY = this.y;
     const d = Math.hypot(x - this.x, y - this.y);
+    if (this.mesh && d > 3 && (this.phase === 'crack' || this.phase === 'squeeze')) {
+      const nx = clamp((x - this.cx) / this.size + 0.5);
+      const ny = clamp((y - this.cy) / (this.size * 1.11) + 0.6);
+      this.mesh.drag(nx, ny, (x - prevX) / this.size, (y - prevY) / (this.size * 1.11), 0.22);
+    }
     if (this.phase === 'squeeze' && d > 5) {
       this.x = x;
       this.y = y;
@@ -609,45 +656,27 @@ var DurianEngine = (function () {
     });
   }
 
-  // 分两次沿触点所在横带、纵带压缩纹理。距落点越远位移越小，另一侧轮廓保持稳定。
+  // 持久塑性高度场/位移场渲染（WebGL 实时 3D 法线指印光影 + 脆皮贴附变形，自动降级 Canvas 2D）
   function drawBody(engine, ctx) {
-    function layers(c) {
-      if (engine.hits) c.drawImage(art.fruit, 665, 9, 538, 610, -0.485, -0.67, 0.97, 1.10);
-      if (engine.phase === 'crack') c.drawImage(engine.shell, -0.5, -0.67, 1, 1.11);
+    if (engine.mesh) {
+      if (engine.pressDown && engine.phase === 'squeeze') {
+        const nx = clamp(engine.dx + 0.5);
+        const ny = clamp((engine.dy + 0.67) / 1.11);
+        engine.mesh.press(nx, ny, 0.26, 0.04);
+      }
+      const frame = engine.mesh.renderToCanvas(
+        engine.bare,
+        engine.shell,
+        engine.phase === 'crack',
+        !!engine.flavor.sparkle,
+        engine.time
+      );
+      // 抵消 mesh 内部 8% 防裁切边距，保持原坐标完全一致
+      ctx.drawImage(frame, -0.595, -0.775, 1.19, 1.32);
+      return;
     }
-    if (Math.abs(engine.dent) < 0.006) return layers(ctx);
-    const n = 480;
-    const a = engine.skin || (engine.skin = surface(n,n));
-    const b = engine.bent || (engine.bent = surface(n,n));
-    const src = a.getContext('2d'), dst = b.getContext('2d');
-    src.setTransform(1,0,0,1,0,0);
-    src.clearRect(0,0,n,n);
-    dst.clearRect(0,0,n,n);
-    src.setTransform(n,0,0,n/1.11,n/2,n*0.67/1.11);
-    layers(src);
-    const x = engine.dx + 0.5, y = (engine.dy + 0.67) / 1.11;
-    const shade = src.createRadialGradient(engine.dx,engine.dy,0,engine.dx,engine.dy,0.23);
-    shade.addColorStop(0,'rgba(59,19,4,0.48)');
-    shade.addColorStop(0.7,'rgba(121,61,0,0.12)');
-    shade.addColorStop(1,'rgba(255,255,235,0)');
-    src.save();
-    src.globalCompositeOperation = 'source-atop';
-    src.globalAlpha = clamp(engine.dent);
-    src.fillStyle = shade;
-    src.fillRect(-0.5,-0.67,1,1.11);
-    src.restore();
-    const falloff = d => Math.exp(-d*d*32);
-    for (let j=0; j<n; j+=4) {
-      const cut = engine.dent * 0.23 * n * falloff(j/n-y);
-      dst.drawImage(a,0,j,n,4,cut*(1-x),j,n-cut,4);
-    }
-    src.setTransform(1,0,0,1,0,0);
-    src.clearRect(0,0,n,n);
-    for (let j=0; j<n; j+=4) {
-      const cut = engine.dent * 0.21 * n * falloff(j/n-x);
-      src.drawImage(b,j,0,4,n,j,cut*(1-y),4,n-cut);
-    }
-    ctx.drawImage(a,-0.5,-0.67,1,1.11);
+    if (engine.hits) ctx.drawImage(art.fruit, 665, 9, 538, 610, -0.485, -0.67, 0.97, 1.10);
+    if (engine.phase === 'crack') ctx.drawImage(engine.shell, -0.5, -0.67, 1, 1.11);
   }
 
   Engine.prototype.render = function () {
@@ -775,17 +804,52 @@ var DurianEngine = (function () {
     const slots = result.egg ? [[0, -0.065, 0.68, 0]] : positions[result.pods];
     drawReward(ctx, result, slots.map(([x,y,w,angle]) => ({x,y,w,angle,poke:0})), 2, 0);
   }
-  const berry = { id:'berry',name:'蓝莓限定脆',shardFill:'#9166ff',tint:[114,72,218] };
-  function offers() {
-    return [100,300,900].map((cost,i) => {
-      const quality = random(3) === 0 ? 0 : i;
-      return { cost, quality, flavor: flavors[random(4)], round: Math.random() < 0.36 + quality * 0.23 };
+  const berry = { id:'berry', name:'碎钻蓝莓釉', shardFill:'#9166ff', tint:[114,72,218], sparkle:true, premium:1.15 };
+  const aurora = { id:'aurora', name:'极光双层脆', shardFill:'#7fd8ff', tint:[106,172,255], sparkle:true, layers:2, premium:1.5, qualityBoost:2 };
+  const blackgold = { id:'blackgold', name:'黑金猫山王', shardFill:'#f5c249', tint:[56,42,32], sparkle:true, layers:2, premium:1.8, qualityBoost:3 };
+
+  function scanHint(out) {
+    if (out.egg) return '✨ 透视：疑似稀有彩蛋！';
+    if (out.pods >= 5) return '🔥 透视：5房满肉大货！';
+    if (out.pods === 4) return '✨ 透视：4房厚肉稳赚';
+    if (out.pods === 0) return '⚠ 透视：空壳预警！';
+    if (out.pods === 1) return '⚠ 透视：独苗刺客';
+    return '透视：约 ' + out.pods + ' 房果肉';
+  }
+
+  function offers(vipUnlocked) {
+    return [100, 300, 680].map((cost, i) => {
+      const isVipSlot = i === 2;
+      const vipFlavor = Math.random() < 0.5 ? aurora : blackgold;
+      const flavor = isVipSlot ? vipFlavor : flavors[random(4)];
+      const quality = isVipSlot ? 3 : (random(3) === 0 ? 0 : i);
+      const presetOutcome = rollOutcome(quality + (flavor.qualityBoost || 0));
+      return {
+        cost,
+        quality,
+        flavor,
+        vipOnly: isVipSlot && !vipUnlocked,
+        isVip: isVipSlot,
+        round: isVipSlot || Math.random() < 0.36 + quality * 0.23,
+        presetOutcome,
+        scanText: scanHint(presetOutcome)
+      };
     });
   }
   function displayOffer(tile, offer) {
     const coat = surface(540,600);
     glaze(coat, offer.flavor);
-    tile.getContext('2d').drawImage(coat, offer.round ? 4 : 20, 6, offer.round ? 152 : 120, 158);
+    const ctx = tile.getContext('2d');
+    ctx.clearRect(0, 0, tile.width, tile.height);
+    ctx.drawImage(coat, offer.round ? 4 : 20, 6, offer.round ? 152 : 120, 158);
+    if (offer.isVip) {
+      ctx.fillStyle = offer.vipOnly ? 'rgba(42, 24, 12, 0.72)' : '#ffcf48';
+      ctx.fillRect(14, 8, 132, 26);
+      ctx.fillStyle = offer.vipOnly ? '#ffe58f' : '#4a2606';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(offer.vipOnly ? '🔒 关注解锁珍品' : '✦ 双层珍品 1.8×', 80, 26);
+    }
   }
-  return { Engine, loadArt, profit, results, thumbnail, berry, offers, displayOffer };
+  return { Engine, loadArt, profit, rank, results, thumbnail, berry, aurora, blackgold, offers, displayOffer };
 })();

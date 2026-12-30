@@ -23,18 +23,44 @@
     <div id="album" class="modal-mask" hidden>
       <section class="modal-card">
         <div class="modal-head"><b id="collection"></b><button class="modal-close" id="closeBook">×</button></div>
+        <p id="rankInfo" class="rank-info"></p>
         <div id="entries"></div>
-        <p class="follow">喜欢新款？关注作者，下次上新一起捏</p>
-        <button id="gift" class="btn-primary">领取限定蓝莓脆皮</button>
+        <div class="unlock-box">
+          <button id="btnVipFollow" class="btn-primary unlock-vip" type="button">关注作者 · 永久开极光/黑金双层脆</button>
+          <button id="gift" class="unlock-like" type="button">赞评本篇笔记 · 领碎钻蓝莓釉</button>
+        </div>
       </section>
     </div>
     <div id="shop" class="modal-mask" hidden>
       <section class="modal-card">
         <div class="modal-head"><b>榴莲小摊</b><strong id="coins"></strong></div>
-        <p id="record"></p><div id="shelf"></div>
+        <p id="record"></p>
+        <div class="shop-tools">
+          <button id="btnScan" class="scan-btn" type="button">🔦 鉴宝手电筒 (1)</button>
+        </div>
+        <div id="shelf"></div>
         <p id="clue"></p>
         <button id="buy" class="btn-primary">买入</button>
         <button id="free">领一颗免费果</button>
+      </section>
+    </div>
+    <div id="pollModal" class="modal-mask" hidden>
+      <section class="modal-card poll-card">
+        <div class="modal-head"><b class="modal-title">开榴莲，你最怕遇到哪种？</b><button class="modal-close" id="btnPollSkip" type="button" aria-label="跳过">×</button></div>
+        <div id="pollGrid" class="poll-grid"></div>
+        <div class="poll-custom">
+          <input id="pollInput" class="poll-input" type="text" maxlength="40" placeholder="或者写下你开过最离谱的榴莲…">
+          <button id="btnPollSend" class="poll-send" type="button">去评论</button>
+        </div>
+        <button id="btnPollPass" class="poll-pass" type="button">先跳过，直接开捏</button>
+      </section>
+    </div>
+    <div id="followModal" class="modal-mask" hidden>
+      <section class="modal-card follow-card">
+        <div class="follow-arrow">↗ 点右上角「···」关注作者</div>
+        <div class="modal-head"><b class="modal-title">永久解锁隐藏顶级货源</b><button class="modal-close" id="btnFollowClose" type="button">×</button></div>
+        <p class="follow-desc">关注后水果摊永久刷出<b>极光双层脆</b>与<b>黑金猫山王</b>：两层连续酥碎、星钻碎屑特效、更高变异率与 1.8× 尊享收购价！</p>
+        <button id="btnFollowDone" class="btn-primary" type="button">我已关注，立刻开启顶级货源</button>
       </section>
     </div>
     <header class="heading">
@@ -60,9 +86,9 @@
         <button id="btnMovie" class="btn-primary post" type="button">发布视频笔记</button>
       </div>
       <div class="links">
+        <button id="btnComment" class="vip-bid" type="button">晒评拍卖 ×2</button>
         <button id="btnPostNote" type="button">发图文</button>
-        <button id="btnComment" type="button">晒评论区</button>
-        <button id="btnSave" type="button">保存图片</button>
+        <button id="btnSave" type="button">存图</button>
         <button id="btnWish" type="button">许愿</button>
         <button id="btnFeedback" type="button">吐槽</button>
       </div>

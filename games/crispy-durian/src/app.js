@@ -49,13 +49,23 @@
 
   const byId = id => document.getElementById(id);
   const bookKey = 'durian-album-' + IS_RELEASE;
+  const pollKey = 'durian-poll-' + IS_RELEASE;
   let found = [];
   try { found = DurianEngine.results.filter(r => JSON.parse(localStorage.getItem(bookKey) || '[]').includes(r.id)).map(r => r.id); } catch (err) {}
+
+  function refreshAlbumUI() {
+    const rk = DurianEngine.rank(found.length);
+    byId('collection').textContent = '我的图鉴  ' + found.length + ' / ' + DurianEngine.results.length;
+    byId('rankInfo').textContent = '称号：' + rk.title + (rk.bonusPct ? (' · 永久卖价 +' + rk.bonusPct + '%') : ' · 集齐 4 种享永久卖价 +15%');
+    byId('btnVipFollow').disabled = !!wallet.vip;
+    byId('btnVipFollow').textContent = wallet.vip ? '✓ 已开启极光/黑金顶级货源' : '关注作者 · 永久开极光/黑金双层脆';
+    byId('gift').disabled = !!wallet.berry;
+    byId('gift').textContent = wallet.berry ? '✓ 已领碎钻蓝莓釉（免费果可用）' : '赞评本篇笔记 · 领碎钻蓝莓釉';
+  }
+
   byId('book').onclick = () => {
     release();
-    byId('gift').disabled = !!wallet.berry;
-    byId('gift').textContent = wallet.berry ? '已领取 · 水果摊免费果可用' : '领取限定蓝莓脆皮';
-    byId('collection').textContent = '我的图鉴  ' + found.length + ' / ' + DurianEngine.results.length;
+    refreshAlbumUI();
     const entries = byId('entries');
     entries.textContent = '';
     for (const r of DurianEngine.results) {
@@ -92,8 +102,9 @@
       guide.textContent = phase === 'crack' ? '戳一戳，或按住榴莲不放' : '左右揉一揉，或按住挤出果肉！';
       if (revealed) {
         const out = st.outcome;
-        btnComment.textContent = out.egg ? '晒彩蛋' : out.value < out.cost ? '晒翻车' : '晒收益';
-        byId('quote').textContent = '买入 ' + out.cost + ' · ' + DurianEngine.profit(out);
+        const canDouble = !out.doubled && out.value > 0 && wallet.sold !== out.serial;
+        btnComment.textContent = canDouble ? '晒评拍卖 ×2' : (out.egg ? '晒彩蛋' : out.value < out.cost ? '晒翻车' : '晒收益');
+        byId('quote').textContent = '买入 ' + out.cost + ' · ' + DurianEngine.profit(out) + (out.doubled ? '（贵宾×2）' : '');
         btnAgain.textContent = '出售 +' + out.value + ' 币';
         btnAgain.disabled = false;
         if (!found.includes(st.outcome.id)) {
@@ -278,7 +289,22 @@
   btnComment.addEventListener('click', function () {
     if (busyAction) return;
     busyAction = true;
-    Publish.postComment(engine, engine.outcome.title + '，' + DurianEngine.profit(engine.outcome) + '！你开到了什么？', true, showToast).then(function () { busyAction = false; });
+    const out = engine.outcome;
+    const canDouble = !out.doubled && out.value > 0 && wallet.sold !== out.serial;
+    const draft = out.title + '，' + DurianEngine.profit(out) + '！你捏出什么榴莲了？';
+    Publish.postComment(engine, draft, true, showToast).then(function () {
+      if (canDouble) {
+        out.value = out.value * 2;
+        out.doubled = true;
+        byId('quote').textContent = '贵宾拍卖 ×2 已生效 · ' + DurianEngine.profit(out);
+        btnAgain.textContent = '出售 +' + out.value + ' 币';
+        btnComment.textContent = '已触发 ×2';
+        Publish.saveSnapshot(engine.getSnapshot());
+        Sound.playGoldClink();
+        showToast('贵宾拍卖生效！本颗收购价已翻倍');
+      }
+      busyAction = false;
+    });
   });
 
   // 保存相册（严格按 JS-MEDIA-001 要求，直接写在点击手势回调词法作用域内）
@@ -305,58 +331,142 @@
   });
 
   const walletKey = 'durian-wallet-' + IS_RELEASE;
-  let wallet = { coins: 500, best: 0 };
-  try { wallet = JSON.parse(localStorage.getItem(walletKey)) || wallet; } catch (err) {}
+  let wallet = { coins: 500, best: 0, scans: 1, vip: false, berry: false };
+  try {
+    const parsed = JSON.parse(localStorage.getItem(walletKey));
+    if (parsed) wallet = Object.assign(wallet, parsed);
+  } catch (err) {}
   function saveWallet() {
     try { localStorage.setItem(walletKey, JSON.stringify(wallet)); } catch (err) {}
   }
-  byId('gift').onclick = () => {
-    wallet.berry = true;
+
+  function openFollowModal() {
+    byId('followModal').hidden = false;
+  }
+  byId('btnVipFollow').onclick = () => { openFollowModal(); };
+  byId('btnFollowClose').onclick = () => { byId('followModal').hidden = true; };
+  byId('followModal').onclick = e => { if (e.target === byId('followModal')) byId('followModal').hidden = true; };
+  byId('btnFollowDone').onclick = () => {
+    wallet.vip = true;
     saveWallet();
-    byId('gift').disabled = true;
-    byId('gift').textContent = '已领取 · 水果摊免费果可用';
+    byId('followModal').hidden = true;
+    refreshAlbumUI();
+    Sound.playGoldClink();
+    showToast('已永久解锁极光/黑金双层脆顶级货源！');
+    if (!byId('shop').hidden) openShop();
   };
+
+  byId('gift').onclick = () => {
+    if (wallet.berry || busyAction) return;
+    busyAction = true;
+    Publish.postComment(engine, '脆皮捏捏开榴莲太解压了，来领一个碎钻蓝莓脆皮试试！', false, showToast).then(() => {
+      wallet.berry = true;
+      saveWallet();
+      refreshAlbumUI();
+      Sound.playGoldClink();
+      showToast('已永久解锁碎钻蓝莓釉！');
+      busyAction = false;
+    });
+  };
+
   function startFruit(offer) {
-    wallet.coins -= offer ? offer.cost : 0;
+    const rk = DurianEngine.rank(found.length);
+    const payload = offer ? Object.assign({}, offer, { albumMult: rk.mult }) : { cost: 0, quality: 0, albumMult: rk.mult };
+    wallet.coins -= payload.cost || 0;
     saveWallet();
     byId('shop').hidden = true;
     Publish.clearSnapshot();
     release();
-    engine.reset(offer);
+    engine.reset(payload);
     Sound.playSquishPop(1.2);
   }
-  function openShop() {
-    byId('coins').textContent = wallet.coins + ' 金币';
-    byId('record').textContent = '最高净赚 ' + wallet.best + ' · 资产峰值 ' + (wallet.peak || 500);
-    byId('free').textContent = wallet.berry ? '免费捏限定蓝莓榴莲' : '领一颗免费果';
-    byId('shop').hidden = false;
-    byId('buy').disabled = true;
-    byId('buy').textContent = '点榴莲挑选下一颗';
-    byId('clue').textContent = '轻敲听声 · 空响更容易出厚肉';
+
+  let currentOffers = [];
+  let scannedCurrent = false;
+
+  function renderShelfItems() {
     const shelf = byId('shelf');
     shelf.textContent = '';
-    for (const offer of DurianEngine.offers()) {
+    for (const offer of currentOffers) {
       const item = document.createElement('button');
       const tile = document.createElement('canvas');
       tile.width = 160;
       tile.height = 174;
-      DurianEngine.displayOffer(tile,offer);
+      DurianEngine.displayOffer(tile, offer);
       item.appendChild(tile);
       item.appendChild(document.createTextNode(offer.cost + ' 币'));
+      if (scannedCurrent) {
+        const tag = document.createElement('span');
+        tag.className = 'scan-tag';
+        tag.textContent = offer.scanText;
+        item.appendChild(tag);
+      }
       shelf.appendChild(item);
       item.onclick = () => {
+        if (offer.vipOnly) {
+          openFollowModal();
+          return;
+        }
         for (const other of shelf.children) other.classList.remove('selected');
         item.className = 'selected';
         const echo = offer.quality > 0 || offer.round && offer.cost === 100;
         Sound.playSquishPop(echo ? 0.76 : 1.35);
-        byId('clue').textContent = offer.flavor.name + (echo ? ' · 咚咚空响' : ' · 笃笃实响');
+        byId('clue').textContent = offer.flavor.name + (echo ? ' · 咚咚空响' : ' · 笃笃实响') + (scannedCurrent ? (' | ' + offer.scanText) : '');
         byId('buy').disabled = wallet.coins < offer.cost;
         byId('buy').textContent = byId('buy').disabled ? '金币不足' : '花 ' + offer.cost + ' 币开捏';
         byId('buy').onclick = () => startFruit(offer);
       };
     }
   }
-  byId('free').onclick = () => startFruit(wallet.berry ? { cost:0,quality:0,flavor:DurianEngine.berry } : null);
+
+  function refreshScanButton() {
+    byId('btnScan').textContent = wallet.scans > 0
+      ? ('🔦 鉴宝手电筒（余 ' + wallet.scans + ' 次）')
+      : '🔦 赞评领 +3 次鉴宝手电筒';
+  }
+
+  byId('btnScan').onclick = () => {
+    if (scannedCurrent) {
+      showToast('这一筐已经透视过啦');
+      return;
+    }
+    if (wallet.scans > 0) {
+      wallet.scans--;
+      saveWallet();
+      scannedCurrent = true;
+      refreshScanButton();
+      renderShelfItems();
+      Sound.playGoldClink();
+      byId('clue').textContent = '✨ 手电筒透视完毕！挑最值钱的那颗吧';
+      return;
+    }
+    if (busyAction) return;
+    busyAction = true;
+    Publish.postComment(engine, '来用鉴宝手电筒照一下今天的脆皮榴莲，希望能开出五房大爆肉！', false, showToast).then(() => {
+      wallet.scans += 3;
+      saveWallet();
+      refreshScanButton();
+      Sound.playGoldClink();
+      showToast('已领取 +3 次鉴宝手电筒！再点一次立即透视');
+      busyAction = false;
+    });
+  };
+
+  function openShop() {
+    const rk = DurianEngine.rank(found.length);
+    byId('coins').textContent = wallet.coins + ' 金币';
+    byId('record').textContent = rk.title + (rk.bonusPct ? (' (+' + rk.bonusPct + '%)') : '') + ' · 资产峰值 ' + (wallet.peak || 500);
+    byId('free').textContent = wallet.berry ? '免费捏碎钻蓝莓釉' : '领一颗免费果';
+    byId('shop').hidden = false;
+    byId('buy').disabled = true;
+    byId('buy').textContent = '点榴莲挑选下一颗';
+    byId('clue').textContent = '轻敲听声 · 或用手电筒直接透视';
+    scannedCurrent = false;
+    currentOffers = DurianEngine.offers(!!wallet.vip);
+    refreshScanButton();
+    renderShelfItems();
+  }
+  byId('free').onclick = () => startFruit(wallet.berry ? { cost:0, quality:0, flavor:DurianEngine.berry } : null);
   btnAgain.addEventListener('click', () => {
     if (busyAction) return;
     const out = engine.outcome;
@@ -420,17 +530,58 @@
     Publish.postComment(engine, prefix + txt, false, showToast);
   });
 
+  // 开局投票（首次进入弹出，重进免弹，直通主帖评论区）
+  const POLL_OPTIONS = [
+    { label: '全壳空气包', comment: '开榴莲最怕花大钱买个空气包，掰开里面干干净净哈哈' },
+    { label: '指甲盖独苗', comment: '最怕辛辛苦苦敲半天，里面就一颗指甲盖大的独苗肉' },
+    { label: '生包硬如石', comment: '最怕买到生包硬得像石头，完全没法下嘴' },
+    { label: '两房大冤种', comment: '最怕外壳看着圆滚滚，结果就两小房肉血亏' }
+  ];
+  function markPollDone() {
+    byId('pollModal').hidden = true;
+    try { localStorage.setItem(pollKey, '1'); } catch (e) {}
+  }
+  function maybeShowPoll() {
+    try { if (localStorage.getItem(pollKey)) return; } catch (e) {}
+    const grid = byId('pollGrid');
+    grid.textContent = '';
+    for (const opt of POLL_OPTIONS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'poll-opt';
+      b.textContent = opt.label;
+      b.onclick = () => {
+        markPollDone();
+        Publish.postComment(engine, opt.comment, false, showToast);
+      };
+      grid.appendChild(b);
+    }
+    byId('pollModal').hidden = false;
+  }
+  byId('btnPollSkip').onclick = markPollDone;
+  byId('btnPollPass').onclick = markPollDone;
+  byId('pollModal').onclick = e => { if (e.target === byId('pollModal')) markPollDone(); };
+  byId('btnPollSend').onclick = () => {
+    const val = (byId('pollInput').value || '').trim();
+    if (!val) { showToast('先写一句或直接点上方选项吧'); return; }
+    markPollDone();
+    Publish.postComment(engine, '开榴莲我最怕遇到：' + val, false, showToast);
+  };
+
   DurianEngine.loadArt().then(() => {
     engine = new DurianEngine.Engine(canvas, updateUI);
     byId('book').hidden = false;
     engine.start();
     window.addEventListener('resize', () => engine.resize());
     bootFallback.hidden = true;
-    Publish.loadSnapshot().then(saved => { engine.restoreResult(saved);
+    Publish.loadSnapshot().then(saved => {
+      engine.restoreResult(saved);
       if (engine.phase === 'revealed' && wallet.sold === engine.outcome.serial) {
         byId('quote').textContent = '已售出 · 余额 ' + wallet.coins + ' 币';
         btnAgain.textContent = '去挑下一颗';
-      } });
+      }
+      if (engine.phase !== 'revealed') maybeShowPoll();
+    });
   }).catch(() => {
     bootFallback.textContent = '榴莲加载失败，点这里重试';
     bootFallback.addEventListener('click', () => window.location.reload());
