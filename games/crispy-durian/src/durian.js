@@ -161,6 +161,7 @@ var DurianEngine = (function () {
       const mult = (offer && offer.albumMult ? offer.albumMult : 1) * (this.flavor.premium || 1);
       appraise(this.outcome, q, mult, offer && offer.rounds || 0);
     }
+    if(!this.replay) describe(this.outcome);
     this.sim.reset(this.flavor.layers || 1);
     this.sim.golden = !!this.outcome.pods;
     this.pointers.clear();
@@ -359,6 +360,10 @@ var DurianEngine = (function () {
     this.squeeze = clamp(this.squeeze + amount);
     if (this.squeeze >= 1) {
       const index = this.podsOut.length;
+      if (this.outcome.lots[index]?.grade>=2) {
+        Sound.playGoldClink();
+        this.sparkle(this.cx,this.by,22);
+      }
       if (index + 1 >= (this.outcome.pods || 1)) {
         this.reveal(false);
         return;
@@ -397,7 +402,7 @@ var DurianEngine = (function () {
     this.items = slots.map(([x, y, w, angle]) => ({ x, y, w, angle, poke: 0 }));
     if (!instant) {
       this.sim.burst();
-      this.sparkle(this.cx, this.by, 26);
+      this.sparkle(this.cx, this.by, this.outcome.full ? 96 : 26);
       if (!this.replay) Sound.playReveal(this.outcome);
     }
     this.notify();
@@ -427,7 +432,7 @@ var DurianEngine = (function () {
     }
     if (this.phase === 'crack') {
       if (sim.touching()) this.idle = 0; else this.idle += dt;
-      if (this.idle < 0.22) this.playT += dt;
+      if (this.replay || this.idle < 0.22) this.playT += dt;
       if (this.replay) this.feed();
       if (!this.finale && sim.fraction() >= DONE) {
         const c = Array.from(sim.contacts.values())[0];
@@ -463,7 +468,7 @@ var DurianEngine = (function () {
       }
       item.poke = Math.max(0, item.poke - dt * 2.3);
     }
-    if (this.phase === 'revealed') this.opened += dt;
+    if (this.phase === 'revealed') this.opened += dt * (this.outcome.top>=2 && this.opened<.32 ? .62 : 1);
     for (const p of this.sparks) {
       p.age += dt;
       p.x += p.vx * dt * this.size;
@@ -496,6 +501,48 @@ var DurianEngine = (function () {
     ctx.restore();
   }
 
+  const skins=[];
+  function pulp(ctx,g=0) {
+    if(!skins[g]){
+      const tile=surface(256,230), c=tile.getContext('2d');
+      c.drawImage(art.fruit,639,665,591,531,0,0,256,230);
+      if(g>=2){
+        c.globalCompositeOperation='source-atop';
+        const paint=c.createLinearGradient(40,0,164,220);
+        const palette=g===2 ? ['#ffed87','#b46910','#fff5ae','#ffbd20','#fff18a','#a35408'] :
+          ['#72bfff','#eefcff','#6295fa','#bdf8ff','#5586ea','#95eaff'];
+        palette.forEach((color,i)=>paint.addColorStop(i/5,color));
+        c.globalAlpha=g===3?.85:.62;
+        c.fillStyle=paint;
+        c.fillRect(0,0,256,230);
+        if(g===3) for(let y=0;y<260;y+=46) for(let x=-48;x<300;x+=48){
+          c.fillStyle=(x/48+y/46)%2?'#fff9':'#325edb65';
+          c.beginPath();c.moveTo(x,y);c.lineTo(x+48,y);c.lineTo(x+18,y+46);c.fill();
+        }
+        c.globalAlpha=1;
+      }
+      if(g){
+        c.globalCompositeOperation='destination-over';
+        c.shadowColor=edges[g];c.shadowBlur=2;
+        for(let j=0;j<10;j++) c.drawImage(art.fruit,639,665,591,531,5*Math.cos(j*.63),5*Math.sin(j*.63),256,230);
+      }
+      skins[g]=tile;
+    }
+    ctx.drawImage(skins[g],-.5,-.45,1,.9);
+  }
+  function badge(ctx,g,y) {
+    ctx.save();
+    ctx.shadowColor='transparent';
+    ctx.fillStyle=['#734820','#674125','#914100','#124999'][g];
+    ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(-.073,y-.029,.146,.058,.028);
+    else ctx.rect(-.073,y-.029,.146,.058);
+    ctx.fill();
+    ctx.fillStyle=edges[g]==='transparent'?'#ffe6b9':edges[g];
+    ctx.scale(.001,.001);ctx.font='bold 40px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(grades[g],0,y*1000);
+    ctx.restore();
+  }
   function drawReward(ctx, outcome, items, t, time, tray) {
     const opening = clamp(t / 0.27);
     const pop = 1 + Math.sin(Math.PI * opening) * 0.13;
@@ -529,7 +576,7 @@ var DurianEngine = (function () {
         const cell = ['cat', 'gold', 'mini', 'banana'].indexOf(outcome.egg);
         ctx.drawImage(art.surprises, (cell % 2) * 627, Math.floor(cell / 2) * 627, 627, 627, -0.5, -0.54, 1, 1);
       } else {
-        ctx.drawImage(art.fruit, 639, 665, 591, 531, -0.5, -0.45, 1, 0.9);
+        pulp(ctx,lot && lot.grade);
         if (outcome.tier === 'legend') {
           ctx.shadowColor = 'transparent';
           const glaze = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.33);
@@ -541,6 +588,15 @@ var DurianEngine = (function () {
         }
       }
       ctx.restore();
+    });
+    if (!outcome.egg && !outcome.icon) items.forEach((item,i)=>{
+      const lot=outcome.lots[i];
+      if (lot && t>(tray?0:.26*i)+.43) {
+        ctx.save();
+        ctx.translate(item.x+(item.dragx||0),item.y+(item.dragy||0));
+        badge(ctx,lot.grade,item.w*.20);
+        ctx.restore();
+      }
     });
     if (!items.length) {
       ctx.fillStyle = '#876335';
@@ -593,6 +649,10 @@ var DurianEngine = (function () {
       ctx.save();
       ctx.translate(view.x, view.y);
       ctx.translate(0, (sim.squash * 1.9 + 0.03) * view.r);
+      if(view.clue){
+        ctx.rotate((1-view.clue.fresh)*.32);
+        ctx.filter='saturate('+(.26+view.clue.fresh)+')';
+      }
       drawStem(ctx, view.r);
       ctx.restore();
     }
@@ -616,7 +676,7 @@ var DurianEngine = (function () {
       if (this.opened < 0.55) {
         const k = this.opened / 0.55;
         ctx.save();
-        ctx.fillStyle = 'rgba(255,255,228,' + (1 - k) + ')';
+        ctx.fillStyle = (this.outcome.full ? 'rgba(104,218,255,' : 'rgba(255,255,228,') + (1 - k) + ')';
         for (let i = 0; i < 26; i++) {
           ctx.rotate(Math.PI / 13);
           ctx.beginPath();
@@ -627,7 +687,7 @@ var DurianEngine = (function () {
         }
         ctx.restore();
       }
-      drawReward(ctx, this.outcome, this.items, this.opened, t, this.replay ? null : this.podsOut);
+      drawReward(ctx, this.outcome, this.items, this.opened, t, this.podsOut);
       glints(ctx, t);
       ctx.restore();
     } else {
@@ -646,14 +706,23 @@ var DurianEngine = (function () {
       ctx.save();
       ctx.translate(this.cx, this.cy);
       ctx.scale(s,s);
+      const next=this.outcome.lots[this.podsOut.length];
+      if(next && next.grade>=2 && this.squeeze>.4){
+        const glow=ctx.createRadialGradient(0,0,0,0,0,.26);
+        glow.addColorStop(0,'white');glow.addColorStop(.3,edges[next.grade]);glow.addColorStop(1,'transparent');
+        ctx.save();ctx.globalAlpha=this.squeeze*.85;ctx.scale(.42,1);ctx.fillStyle=glow;
+        ctx.fillRect(-.3,-.3,.6,.6);ctx.restore();
+      }
       this.podsOut.forEach((p,i) => {
-        const k = clamp((t-p.at)/0.43);
+        const grade=this.outcome.lots[i].grade;
+        const k = clamp((t-p.at)/(grade>=2?.68:.43));
         const r = 0.29 + Math.sin(k*Math.PI)*0.16;
         ctx.save();
         if (k > 0.7) shadow(ctx,p.x,0.5,0.17,0.046);
         ctx.translate(p.x*k, 0.42*k*k - 0.20*Math.sin(k*Math.PI));
         ctx.rotate(0.45 + (i%2 ? -1 : 1)*Math.sin(k*Math.PI));
-        ctx.drawImage(art.fruit,639,665,591,531,-r/2,-r*0.45,r,r*0.9);
+        ctx.save();ctx.scale(r,r);pulp(ctx,grade);ctx.restore();
+        if(k>.85){ctx.rotate(-.45);badge(ctx,grade,.09);}
         ctx.restore();
       });
       ctx.restore();
@@ -714,7 +783,8 @@ var DurianEngine = (function () {
     ctx.fillText('脆皮榴莲  ·  ' + this.flavor.name + '  /  ' + this.outcome.serial, 540, 1330);
     return poster.toDataURL(mime, quality);
   };
-  function thumbnail(canvas, result) {
+  function thumbnail(canvas, result, grade=0) {
+    result={...result,icon:true,lots:Array.from({length:result.pods||0},()=>({grade}))};
     const ctx = canvas.getContext('2d');
     ctx.setTransform(150, 0, 0, 150, 80, 80);
     const slots = result.egg ? [[0, -0.065, 0.68, 0]] : positions[result.pods];
@@ -730,8 +800,12 @@ var DurianEngine = (function () {
       const isVip = quality === 2;
       const flavor = isVip ? (random(2) ? aurora : blackgold) : flavors[random(4)];
       const presetOutcome = rollOutcome(quality,rounds);
+      const bulk = (presetOutcome.pods || (presetOutcome.egg ? 3 : 0))/5;
+      const swell = clamp(bulk + Math.random()*.7-.35);
+      const fresh = clamp((presetOutcome.top||0)/4+Math.random()*.6);
+      const hollow = bulk+Math.random()*.65 < .8;
       const cost = quality ? price*unit : Math.min(price*unit,Math.max(100,Math.floor(coins/4)));
-      return {cost,quality,flavor,presetOutcome,isVip,vipOnly:isVip&&!vipUnlocked};
+      return {swell,fresh,hollow,cost,quality,flavor,presetOutcome,isVip,vipOnly:isVip&&!vipUnlocked};
     });
   }
   let still;
@@ -741,7 +815,7 @@ var DurianEngine = (function () {
     ctx.clearRect(0, 0, tile.width, tile.height);
     shadow(ctx, 80, 160, 62, 11);
     drawBody(ctx, still, {
-      w: tile.width, h: tile.height, x: 80, y: 100, r: offer.round ? 61 : 57, wide: offer.round ? 1.06 : 0.9, scale: 1.5, look: offer.flavor.look
+      w: tile.width, h: tile.height, x: 80, y: 100, r: 54+offer.swell*8, wide:.9+offer.swell*.16, clue:offer, scale: 1.5, look: offer.flavor.look
     });
     if (offer.isVip) {
       ctx.fillStyle = offer.vipOnly ? 'rgba(42, 24, 12, 0.72)' : '#ffcf48';
@@ -752,30 +826,38 @@ var DurianEngine = (function () {
       ctx.fillText(offer.vipOnly ? '🔒 关注解锁珍品' : '✦ 双层珍品 '+offer.flavor.premium+'×', 80, 26);
     }
   }
-  // 仅用于视频导出回放：左右手分治的 3D 奶油风美甲食指（指宽锁定约果径 21%，掌心捏捏比例）
-  function drawFinger(ctx, tipX, tipY, side, press, size, alpha) {
-    if (!art.finger || alpha <= 0.01) return;
-    const scale = size * 0.72;
-    const isLeft = side === 'left';
-    const dip = press * size * 0.025;
-    ctx.save();
-    ctx.globalAlpha = clamp(alpha);
-    ctx.translate(tipX, tipY + dip);
-    // 接触微阴影，强化指腹真正压进脆皮凹坑的立体感
-    if (press > 0.1) {
-      const sh = ctx.createRadialGradient(0, 0, 2, 0, 0, size * 0.11);
-      sh.addColorStop(0, 'rgba(72, 32, 8, ' + (0.28 * press).toFixed(2) + ')');
-      sh.addColorStop(1, 'rgba(72, 32, 8, 0)');
-      ctx.fillStyle = sh;
-      ctx.beginPath();
-      ctx.arc(0, 0, size * 0.11, 0, Math.PI * 2);
-      ctx.fill();
+  function flashlight(tile,offer) {
+    const base=surface(160,174),ctx=tile.getContext('2d');
+    base.getContext('2d').drawImage(tile,0,0);
+    const out=offer.presetOutcome;
+    const slots=out.egg ? [[0,0,.57,0]] : positions[out.pods];
+    tile.style.touchAction='none';
+    function light(e) {
+      const rect=tile.getBoundingClientRect();
+      const x=(e.clientX-rect.left)*160/rect.width,y=(e.clientY-rect.top)*174/rect.height;
+      ctx.drawImage(base,0,0);
+      ctx.save();
+      ctx.strokeStyle='#fff8b4';ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(x,y,36,0,7);ctx.stroke();ctx.clip();
+      ctx.beginPath();ctx.arc(80,100,48+offer.swell*9,0,7);ctx.clip();
+      const beam=ctx.createRadialGradient(x,y,0,x,y,36);
+      beam.addColorStop(0,'#fff9bc');beam.addColorStop(1,'#ffae36bc');
+      ctx.fillStyle=beam;ctx.fillRect(0,0,160,174);
+      slots.forEach(([dx,dy,w,a],i)=>{
+        ctx.save();ctx.translate(80+dx*130,100+dy*130);ctx.rotate(a);
+        ctx.filter='blur(3px)';ctx.fillStyle='#843608ad';ctx.beginPath();
+        if(out.egg) for(let j=0;j<10;j++){
+          const r=j%2?14:31;ctx.lineTo(r*Math.cos(j*.628),r*Math.sin(j*.628));
+        } else ctx.ellipse(0,0,w*48,w*31,0,0,7);
+        ctx.fill();ctx.filter='none';
+        if(out.lots[i].grade>=2 && Math.sin((x+y)*.17+i)>.65) star(ctx,4,-6,10);
+        ctx.restore();
+      });
+      ctx.restore();
     }
-    if (isLeft) ctx.scale(-1, 1);
-    ctx.rotate(press * 0.065);
-    // 原图指尖位于归一化 (0.27, 0.15) 处，使指尖精准落到 (0, 0) 凹坑中心
-    ctx.drawImage(art.finger, -scale * 0.27, -scale * 0.15, scale, scale);
-    ctx.restore();
+    tile.onpointerdown=e=>{tile.setPointerCapture(e.pointerId);light(e);};
+    tile.onpointermove=e=>{if(e.buttons)light(e);};
+    tile.onpointercancel=tile.onpointerup=()=>ctx.drawImage(base,0,0);
   }
-  return { grades, edges, scale, Engine, loadArt, profit, rank, results, thumbnail, drawFinger, berry, aurora, blackgold, offers, displayOffer };
+  return { grades, edges, scale, Engine, loadArt, profit, rank, results, thumbnail, berry, aurora, blackgold, offers, flashlight, displayOffer };
 })();

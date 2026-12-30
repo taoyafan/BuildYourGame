@@ -47,12 +47,35 @@
   const byId = id => document.getElementById(id);
   const bookKey = 'durian-album-' + IS_RELEASE;
   const pollKey = 'durian-poll-' + IS_RELEASE;
+  const {grades,edges,results} = DurianEngine;
+  const keys = results.flatMap(r=>r.pods ? grades.map((_,g)=>r.id+':'+g) : [r.id]);
   let found = [];
-  try { found = DurianEngine.results.filter(r => JSON.parse(localStorage.getItem(bookKey) || '[]').includes(r.id)).map(r => r.id); } catch (err) {}
+  try {
+    const old = JSON.parse(localStorage.getItem(bookKey) || '[]');
+    found = keys.filter(key=>old.includes(key) || key.endsWith(':0') && old.includes(key.split(':')[0]));
+  } catch (err) {}
+  function discover(out,i) {
+    const lot = out.lots[i];
+    const key = out.pods ? out.id+':'+(lot ? lot.grade : 0) : out.id;
+    if (found.includes(key)) return;
+    found.push(key);
+    try { localStorage.setItem(bookKey, JSON.stringify(found)); } catch (err) {}
+    const icon = document.createElement('canvas');
+    icon.width = icon.height = 160;
+    DurianEngine.thumbnail(icon, results.find(x=>x.id===out.id),lot && lot.grade);
+    const dest = byId('book').getBoundingClientRect();
+    const pod = engine.podsOut[i] || engine.items[i] || {x:0,y:0};
+    const x=engine.cx+pod.x*engine.size, y=engine.cy+(pod.y ?? 0.42)*engine.size;
+    icon.style.cssText='position:fixed;pointer-events:none;z-index:9;width:56px;left:'+(x-28)+'px;top:'+(y-28)+'px';
+    document.body.appendChild(icon);
+    const flight=icon.animate([{transform:'scale(1)'},{transform:'translateY(-44px) scale(1.2)',offset:0.35},
+      {transform:'translate('+(dest.left+27-x)+'px,'+(dest.top+17-y)+'px) scale(.28)'}],{duration:820,easing:'ease-in-out'});
+    flight.onfinish=()=>{icon.remove();byId('book').animate([{transform:'scale(1.24)'},{transform:'scale(1)'}],280);};
+  }
 
   function refreshAlbumUI() {
     const rk = DurianEngine.rank(found.length);
-    byId('collection').textContent = '我的图鉴  ' + found.length + ' / ' + DurianEngine.results.length;
+    byId('collection').textContent = '我的图鉴  ' + found.length + ' / ' + keys.length;
     byId('rankInfo').textContent = '称号：' + rk.title + (rk.bonusPct ? (' · 永久卖价 +' + rk.bonusPct + '%') : ' · 集齐 4 种享永久卖价 +15%');
     byId('btnVipFollow').disabled = !!wallet.vip;
     byId('btnVipFollow').textContent = wallet.vip ? '✓ 已开启极光/黑金顶级货源' : '关注作者 · 永久开极光/黑金双层脆';
@@ -65,17 +88,27 @@
     refreshAlbumUI();
     const entries = byId('entries');
     entries.textContent = '';
-    for (const r of DurianEngine.results) {
-      const seen = found.includes(r.id);
-      const item = document.createElement('div');
-      const icon = document.createElement('canvas');
-      icon.width = icon.height = 160;
-      DurianEngine.thumbnail(icon, r);
-      if (!seen) icon.className = 'locked';
-      item.appendChild(icon);
-      item.appendChild(document.createTextNode(seen ? r.title : '？'));
+    function cell(text,r,g) {
+      const item=document.createElement('div');
+      item.textContent=text;
+      if (r) {
+        const seen=found.includes(r.pods ? r.id+':'+g : r.id);
+        const icon=document.createElement('canvas');
+        icon.width=icon.height=160;
+        DurianEngine.thumbnail(icon,r,g);
+        if (!seen) icon.className='locked';
+        item.prepend(icon);
+        item.style.border='2px '+(seen?'solid ':'dashed ')+(edges[g] && g ? edges[g] : '#c5a477');
+      }
       entries.appendChild(item);
     }
+    cell('款式');
+    grades.forEach((name,g)=>cell(name+['',' ⚪',' 🟡',' 🔵'][g]));
+    for (const r of results.slice(5)) {
+      cell(r.title);
+      grades.forEach((_,g)=>cell('',r,g));
+    }
+    for (const r of results.slice(0,5)) cell(r.title,r);
     byId('album').hidden = false;
   };
   byId('closeBook').onclick = () => { byId('album').hidden = true; };
@@ -112,11 +145,9 @@
         byId('quote').textContent = (out.record ? '破纪录！' : '') + '入账 ' + out.value + ' · ' + DurianEngine.profit(out) + (out.doubled ? '（贵宾×2）' : '');
         btnAgain.textContent = '下一颗 ›';
         btnAgain.disabled = false;
-        if (!found.includes(st.outcome.id)) {
-          found.push(st.outcome.id);
-          try { localStorage.setItem(bookKey, JSON.stringify(found)); } catch (err) {}
-          showToast('新图鉴点亮 · ' + st.outcome.title);
-        }
+        for (let i=0;i<(out.pods||1);i++) discover(out,i);
+        if (out.full) showToast('全钻石！每一房都是钻石');
+        setTimeout(()=>{if(engine.phase==='revealed' && engine.outcome===out)DurianVideo.warm(engine);},160);
         Publish.saveSnapshot(engine.getSnapshot());
       }
     }
@@ -125,6 +156,7 @@
     if (phase === 'squeeze') {
       const lots = st.outcome.lots.slice(0,st.count);
       if (lots.length) {
+        discover(st.outcome,lots.length-1);
         const lot = lots[lots.length-1];
         const total = lots.reduce((sum,p) => sum+p.value,0);
         subtitle.textContent = lot.name + ' ' + lot.grams + 'g · 共 ' + total + ' 币';
@@ -231,9 +263,15 @@
     }
     function report(frame, count, width, height, fps, mode) {
       check();
-      const pct = Math.floor(100 * frame / count);
+      const stages={'准备':1,'混音':4,'编码音频':7,'封装':99};
+      if(stages[mode]){
+        movieProgress.value=stages[mode];
+        movieStatus.textContent='正在'+mode+'…';
+        return;
+      }
+      const pct = 8+Math.floor(90 * frame / count);
       movieProgress.value = pct;
-      movieStatus.textContent = pct === 100 ? '正在封装视频…' :
+      movieStatus.textContent =
         (mode === '兼容' ? '兼容模式 · ' : '') + '正在生成视频 ' + pct + '%';
     }
     try {
@@ -343,7 +381,7 @@
   } catch (err) {}
   let balanceFrame;
   function showBalance(n) {
-    byId('balance').textContent = '🪙 ' + (n < 1e6 ? n.toLocaleString() : (n >= 1e8 ? (n/1e8).toFixed(2)+'亿' : (n/1e4).toFixed(1)+'万'));
+    byId('balance').textContent = '金币 ' + (n < 1e6 ? n.toLocaleString() : (n >= 1e8 ? (n/1e8).toFixed(2)+'亿' : (n/1e4).toFixed(1)+'万'));
   }
   function credit(out, amount) {
     const before = wallet.coins;
@@ -425,12 +463,7 @@
       DurianEngine.displayOffer(tile, offer);
       item.appendChild(tile);
       item.appendChild(document.createTextNode(offer.cost + ' 币'));
-      if (scannedCurrent) {
-        const tag = document.createElement('span');
-        tag.className = 'scan-tag';
-        tag.textContent = offer.scanText;
-        item.appendChild(tag);
-      }
+      if (scannedCurrent) DurianEngine.flashlight(tile,offer);
       shelf.appendChild(item);
       item.onclick = () => {
         if (offer.vipOnly) {
@@ -439,9 +472,9 @@
         }
         for (const other of shelf.children) other.classList.remove('selected');
         item.className = 'selected';
-        const echo = offer.quality > 0 || offer.round && offer.cost === 100;
+        const echo = offer.hollow;
         Sound.playSquishPop(echo ? 0.76 : 1.35);
-        byId('clue').textContent = offer.flavor.name + (echo ? ' · 咚咚空响' : ' · 笃笃实响') + (scannedCurrent ? (' | ' + offer.scanText) : '');
+        byId('clue').textContent = offer.flavor.name + (echo ? ' · 咚咚空响' : ' · 笃笃实响');
         byId('buy').disabled = wallet.coins < offer.cost + 100;
         byId('buy').textContent = byId('buy').disabled ? '需留 100 币周转' : '花 ' + offer.cost + ' 币开捏';
         byId('buy').onclick = () => startFruit(offer);
@@ -457,7 +490,7 @@
 
   byId('btnScan').onclick = () => {
     if (scannedCurrent) {
-      showToast('这一筐已经透视过啦');
+      showToast('按住榴莲拖动光圈');
       return;
     }
     if (wallet.scans > 0) {
@@ -465,9 +498,10 @@
       saveWallet();
       scannedCurrent = true;
       refreshScanButton();
+      byId('buy').disabled=true;
       renderShelfItems();
       Sound.playGoldClink();
-      byId('clue').textContent = '✨ 手电筒透视完毕！挑最值钱的那颗吧';
+      byId('clue').textContent = '按住果壳拖动光圈，看看里面藏着什么';
       return;
     }
     if (busyAction) return;
@@ -609,6 +643,8 @@
     engine = new DurianEngine.Engine(canvas, updateUI);
     byId('book').hidden = false;
     engine.start();
+    if(window.requestIdleCallback) window.requestIdleCallback(DurianVideo.preload,{timeout:2400});
+    else setTimeout(DurianVideo.preload,1100);
     window.addEventListener('resize', () => engine.resize());
     bootFallback.hidden = true;
     Publish.loadSnapshot().then(saved => {

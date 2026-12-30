@@ -21,6 +21,7 @@ async function encodeCompact(draw,seconds,track,report) {
       report(i+1,count,width,height,fps,'兼容')
       if(i%2===0) await new Promise(resolve=>setTimeout(resolve,0))
     }
+    report(0,1,0,0,0,'封装')
     return new Blob([enc.finalize()],{type:'video/mp4'})
   } finally { enc.delete() }
 }
@@ -118,12 +119,14 @@ async function nativeMovie(draw,seconds,track,report) {
     }
     await encoder.flush()
     if(error) throw error
+    report(0,1,0,0,0,'封装')
     m.finalize()
     return new Blob([m.target.buffer],{type:'video/mp4'})
   } finally { if(encoder.state!=='closed') encoder.close() }
 }
 
 async function encodeMovie(prepare,seconds,pcm,report,check) {
+  report(0,1,0,0,0,'编码音频')
   const track=await encodeTrack(pcm)
   check()
   if(typeof VideoEncoder==='function' && typeof VideoFrame==='function') {

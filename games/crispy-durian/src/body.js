@@ -328,6 +328,7 @@ uniform vec2 uView;
 uniform vec3 uPlace;
 uniform float uFlat;
 uniform float uWide;
+uniform vec2 uClue;
 uniform float uSlit;
 uniform sampler2D uField;
 const vec3 UP = vec3(0.0, ${UP[1].toFixed(6)}, ${UP[2].toFixed(6)});
@@ -339,6 +340,7 @@ vec3 body(vec3 p) {
   h = -1.0 + (h + 1.0) * (1.0 - uFlat);
   h = mix(h, -0.975 + 0.06 * (h + 0.975), smoothstep(-0.86, -1.04, h));
   p = side + UP * h;
+  if(uClue.x>0.0) p.xy *= 1.0+uClue.x*.068*cos(5.0*atan(p.y,p.x+.0001));
   p.x *= uWide;
   return p;
 }
@@ -406,6 +408,7 @@ void main() {
     float rise = dot(local, up);
     local = (local - up * rise) * (1.0 - 0.02 * cracked - 0.16 * crush) + up * rise * (1.0 - crush);
     vec4 q = normalize(vec4(cross(up, tilt), 1.0 + dot(up, tilt)));
+    if(uClue.y>0.0) local -= up*max(0.0,rise)*uClue.y*smoothstep(.15,.38,sin(c.x*18.0+c.y*8.0));
     p = at + turn(q, local);
     n = turn(q, normalize(mix(aNrm, up, crush * 0.9 * step(aMisc.w, 0.5))));
   }
@@ -724,6 +727,7 @@ void main() {
         gl.uniform1f(u.uFlat, sim.squash);
         gl.uniform1f(u.uSlit, sim.slit);
         gl.uniform1f(u.uWide, view.wide || 1);
+        gl.uniform2f(u.uClue,view.clue?.swell||0,view.clue?.fresh||0);
         gl.uniform1f(u.uTime, sim.time);
         gl.uniform1f(u.uGlow, sim.glow);
         gl.uniform1f(u.uSpark, view.look.spark || 0);

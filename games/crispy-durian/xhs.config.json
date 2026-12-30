@@ -23,8 +23,7 @@
       "encoder.js",
       "fruit.webp",
       "surprises.webp",
-      "table.webp",
-      "finger.webp"
+      "table.webp"
     ],
     "checkBuildMode": true
   },
@@ -42,8 +41,7 @@
       "encoder.js",
       "fruit.webp",
       "surprises.webp",
-      "table.webp",
-      "finger.webp"
+      "table.webp"
     ],
     "checkBuildMode": true
   }

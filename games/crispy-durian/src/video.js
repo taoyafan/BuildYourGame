@@ -17,20 +17,22 @@ var DurianVideo = (function () {
     const length = round.path[round.path.length - 1][2] + 0.15;
     speed = Math.max(1, length / 4.8);
     breakAt = startAt + length / speed + 0.3;
-    openAt = breakAt + 1.25;
+    openAt = breakAt + 1.05 + .43*((round.outcome.pods||1)-1);
     pokeAt = openAt + 2.1;
     seconds = Math.round((openAt + 4) * 10) / 10;
   }
 
+  let loading, cached;
   function loadEncoder() {
     if (window.encodeDurianMovie) return Promise.resolve();
-    return new Promise((resolve, reject) => {
+    if (loading) return loading;
+    return loading = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = './encoder.js';
       script.onload = () => window.encodeDurianMovie ? resolve() : reject(Error('编码器初始化失败'));
       script.onerror = reject;
       document.head.appendChild(script);
-    });
+    }).catch(err=>{loading=null;throw err;});
   }
 
   async function soundtrack(round) {
@@ -51,6 +53,12 @@ var DurianVideo = (function () {
       sound.at(t);
       sound.playSqueezeCreak((t - breakAt) / (openAt - breakAt));
     }
+    const count=round.outcome.pods || 1;
+    round.outcome.lots.forEach((lot,i)=>{
+      sound.at(breakAt+(openAt-breakAt)*(i+1)/count);
+      if(lot.grade>=2) sound.playGoldClink();
+      else if(i<count-1) sound.playSquishPop(1);
+    });
     sound.at(openAt);
     sound.playReveal(round.outcome);
     sound.at(pokeAt);
@@ -81,9 +89,9 @@ var DurianVideo = (function () {
     ctx.font = '900 ' + (opened ? 34 : 38) + 'px sans-serif';
     ctx.strokeStyle = '#603116';
     ctx.lineWidth = 8;
-    ctx.strokeText(title, 0, 0);
+    ctx.strokeText(title, 0, 0, 320);
     ctx.fillStyle = '#ffed79';
-    ctx.fillText(title, 0, 0);
+    ctx.fillText(title, 0, 0, 320);
     ctx.fillStyle = '#134e3e';
     ctx.font = 'bold 15px sans-serif';
     ctx.fillText(line, 0, 32, 310);
@@ -103,35 +111,24 @@ var DurianVideo = (function () {
     if (t >= breakAt) caption = '再用力一挤！';
     if (opened) caption = '估价 ' + subtotal + ' 币';
     if (t >= openAt + 1.55) caption = '估值 ' + out.value + ' · ' + DurianEngine.profit(out);
-    ctx.strokeText(caption, 180, 543);
-    ctx.fillText(caption, 180, 543);
+    ctx.strokeText(caption, 180, 543,330);
+    ctx.fillText(caption, 180, 543,330);
     ctx.restore();
   }
 
   function makeRenderer(round) {
     let scene, previous = 0, poked = false;
-    const cues = [];
-    function follow(ctx, dt) {
-      const live = new Set();
-      for (const [slot, c] of scene.sim.contacts) {
-        if (c.released) continue;
-        let cue = cues.find(q => q.slot === slot);
-        if (!cue) {
-          cue = cues.find(q => q.alpha < 0.05) || cues[cues.push({ alpha: 0 }) - 1];
-          cue.slot = slot;
-        }
-        live.add(cue);
-        cue.x = scene.cx + c.p[0] * scene.radius;
-        cue.y = scene.by - c.p[1] * scene.radius;
-        cue.press = Math.min(1, c.f / 0.3);
-        cue.side = c.p[0] < 0 ? 'left' : 'right';
+    let tip,thumb,alpha=0;
+    function follow(ctx,dt){
+      const live=[];
+      for(const c of scene.sim.contacts.values()){
+        if(!c.released)live.push({x:scene.cx+c.p[0]*scene.radius,
+          y:scene.by-c.p[1]*scene.radius+scene.sim.squash*scene.radius,press:Math.min(1,c.f/.3)});
       }
-      for (const cue of cues) {
-        const on = live.has(cue);
-        cue.alpha += ((on ? 1 : 0) - cue.alpha) * Math.min(1, dt * (on ? 30 : 12));
-        if (!on) cue.press *= 0.7;
-        DurianEngine.drawFinger(ctx, cue.x, cue.y, cue.side, cue.press, scene.size, cue.alpha);
-      }
+      live.sort((a,b)=>b.x-a.x);
+      if(live.length) [tip,thumb]=live;
+      alpha=Math.max(0,Math.min(1,alpha+(live.length?9:-6)*dt));
+      if(tip) ReplayHand(ctx,scene.size,tip,thumb,alpha);
     }
     return (ctx, fraction) => {
       if (!scene) scene = new DurianEngine.Engine(ctx.canvas, function () {}, round);
@@ -142,12 +139,21 @@ var DurianVideo = (function () {
       if (t >= openAt && scene.phase === 'squeeze') scene.reveal(false);
       if (scene.phase === 'squeeze') {
         const k = Math.max(0, Math.min(1, (t - breakAt) / (openAt - breakAt)));
+        const n=round.outcome.pods||1;
+        const index=Math.min(n-1,Math.floor(k*n));
+        while(scene.podsOut.length<index){
+          scene.podsOut.push({at:scene.time,x:[-.34,.34,-.115,.115][scene.podsOut.length]});
+          scene.sparkle(scene.cx,scene.by,12);
+        }
+        const progress=k*n-index;
         if (!scene.sim.contacts.has(8)) {
           scene.sim.releaseAll();
           scene.sim.press(8, [-0.8, -0.04, 0.6]);
           scene.sim.press(9, [0.8, 0.04, 0.6]);
         }
-        scene.squeeze = k;
+        const x=.73-.38*progress;
+        for(const side of [-1,1])scene.sim.move(side<0?8:9,[side*x,side*.165,Math.sqrt(.973-x*x)]);
+        scene.squeeze = progress;
       }
       if (t >= pokeAt && !poked) {
         for (const item of scene.items) item.poke = 1;
@@ -162,22 +168,44 @@ var DurianVideo = (function () {
         const u = (t - (pokeAt - 0.22)) / 0.7;
         const env = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
         const press = Math.max(0, 1 - Math.abs(t - pokeAt) / 0.14);
-        DurianEngine.drawFinger(ctx, scene.cx + it.x * scene.size + (1 - env) * scene.size * 0.22,
-          scene.cy + it.y * scene.size + (1 - env) * scene.size * 0.18, 'right', press, scene.size, env);
+        ReplayHand(ctx,scene.size,{x:scene.cx+it.x*scene.size,y:scene.cy+it.y*scene.size,press},null,env);
       }
       drawText(ctx, round, t);
     };
   }
 
-  async function render(engine, report, check) {
-    const round = engine.getStatus();
-    round.path = engine.path.length > 3 ? engine.path : sampleTouches();
+  function warm(engine) {
+    const round=engine.getStatus();
+    const key=round.outcome.serial+':'+Sound.isEnabled();
+    if(cached && cached.key===key)return cached;
+    round.path=engine.path.length>3 ? engine.path.slice() : sampleTouches();
     plan(round);
+    const pcm=soundtrack(round);
+    cached={round,key,pcm};
+    pcm.catch(()=>{if(cached && cached.pcm===pcm)cached=null;});
+    return cached;
+  }
+  let last;
+  async function render(engine,report,check) {
+    const t=performance.now();
+    report(0,1,0,0,0,'准备');
+    const prepared=warm(engine);
     await loadEncoder();
     check();
-    const pcm = await soundtrack(round);
+    const mix=performance.now();
+    report(0,1,0,0,0,'混音');
+    const pcm=await prepared.pcm;
     check();
-    return window.encodeDurianMovie(() => makeRenderer(round), seconds, pcm, report, check);
+    const encode=performance.now();
+    let pack=encode;
+    const movie=await window.encodeDurianMovie(()=>makeRenderer(prepared.round),seconds,pcm,(...args)=>{
+      if(args[5]==='封装')pack=performance.now();
+      report(...args);
+    },check);
+    console.info('视频阶段耗时 ms',last===prepared.key?'再次':'首次',
+      {准备:mix-t,混音:encode-mix,编码:pack-encode,封装:performance.now()-pack});
+    last=prepared.key;
+    return movie;
   }
-  return { render, get seconds() { return seconds; } };
+  return { render,warm,preload:()=>loadEncoder().catch(()=>{}),get seconds(){return seconds;} };
 })();

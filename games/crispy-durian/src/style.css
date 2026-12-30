@@ -317,9 +317,9 @@ h1.reward { font-size: 4.9vh; animation: pop .38s ease-out; }
 #cancelMovie { padding: 14px 20px 4px; }
 
 #book { left:auto; right:3%; width:54px; height:34px; border-radius:18px; font-size:14px; font-weight:800 }
-#entries { display:flex; flex-wrap:wrap; text-align:center; font-weight:bold; font-size:12px }
-#entries div { width:33.33%; padding:5px 0 }
-#entries canvas { width:90%; display:block; margin:auto }
+#entries{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;font-size:11px;font-weight:800;color:#67421f;margin:10px 0}
+#entries div{background:#ecd5ae;border-radius:10px;display:flex;flex-direction:column;justify-content:center;padding:3px 0;min-width:0}
+#entries canvas{width:100%;max-width:58px;margin:auto}
 #entries .locked { filter:brightness(0) opacity(.34) }
 #album .modal-card { max-height:74%; touch-action:pan-y }
 .heading {top:14.1%}
@@ -376,4 +376,10 @@ h1 {font-size:5.8vh}
 #meterFill {height:100%;background:linear-gradient(90deg,#ed9023,#ffcf35);transform-origin:left}
 
 #balance{position:absolute;top:84px;left:50%;transform:translateX(-50%);background:#59250bf0;color:#ffdf82;border:1px solid #ffd981;border-radius:24px;font:bold 15px/32px sans-serif;padding:0 13px;pointer-events:none;white-space:nowrap}
-@media(max-height:840px){#balance{top:22%;font-size:13px;line-height:27px}}
+#balance{top:9.8%;font-size:13px;line-height:26px}
+.heading{top:max(14.3%,calc(9.8% + 33px))}
+h1.reward{font-size:min(4.9vh,8.35vw)}
+#quote{font-size:min(1.9vh,3.65vw)}
+#shelf button{overflow-wrap:anywhere}
+#entries div:nth-child(-n+5){background:transparent}
+#entries div:nth-child(5n+1):nth-child(-n+30){background:transparent}

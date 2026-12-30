@@ -22,7 +22,7 @@ const html = readFileSync('src/index.html', 'utf8')
 
 const css = readFileSync('src/style.css', 'utf8')
 
-const jsFiles = ['sound.js', 'body.js', 'squish.js', 'durian.js', 'publish.js', 'video.js', 'app.js']
+const jsFiles = ['sound.js', 'body.js', 'squish.js', 'durian.js', 'publish.js', 'hand.js', 'video.js', 'app.js']
 const jsBody = jsFiles
   .map((name) => '/* --- ' + name + ' --- */\n' + readFileSync('src/' + name, 'utf8'))
   .join('\n;\n')
@@ -57,7 +57,7 @@ for (const dir of dirs) {
   writeFileSync(dir + '/style.css', css, 'utf8')
   // 直接双击本地预览也能导出画布。平台包使用独立资源，避免大段内嵌数据。
   const art = {}
-  for (const key of ['fruit', 'surprises', 'table', 'finger']) {
+  for (const key of ['fruit', 'surprises', 'table']) {
     const name = key + '.webp'
     if (dir === 'dist') {
       art[key] = 'data:image/webp;base64,' + readFileSync('src/art/' + name).toString('base64')
