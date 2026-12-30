@@ -1,10 +1,11 @@
 // 榴莲本体的三维几何与 WebGL2 渲染。
-// 坐标约定：果心为原点，果身半径约 1，+z 朝向镜头。硬壳预先切成带厚度的刚性裂片，软芯是连续曲面。
-// 软芯由形变场驱动（见 squish.js），裂片只做刚体变换，因此硬的始终硬、软的始终软。
+// 坐标约定：果心为原点，果身半径约 1，+z 朝向镜头。硬壳预先切成带厚度的小碎片，软芯是连续曲面。
+// 两者读取同一个凹陷场（见 squish.js）：软芯连续下陷，每个小碎片整块贴着坑面转动，壳与芯之间不会脱开。
 var DurianBody = (function () {
   const TILT = 0.26;
   const UP = [0, Math.cos(TILT), Math.sin(TILT)];
   const CELLS = 176;
+  const PIECES = 640;
   const CRUMBS = 120;
   const TOTAL = CELLS + CRUMBS;
   const GRID = 80;
@@ -67,9 +68,11 @@ var DurianBody = (function () {
     const spikes = scatterOnSphere(136, 0.085, rng);
     const spikeNear = nearestLists(spikes, 8);
     const spikeSize = spikes.map(() => 0.84 + rng() * 0.32);
-    const cells = scatterOnSphere(CELLS, 0.17, rng);
+    const groups = scatterOnSphere(CELLS, 0.17, rng);
+    const cells = scatterOnSphere(PIECES, 0.085, rng);
+    const groupOf = cells.map(c => nearest(groups, c));
     const cellNear = nearestLists(cells, 12);
-    const cellPlanes = cells.map((c, i) => cellNear[i].map(j => norm(sub(c, cells[j]))));
+    const cellPlanes = cells.map((c, i) => cellNear[i].map(j => ({ n: norm(sub(c, cells[j])), split: groupOf[i] !== groupOf[j] })));
 
     function closer(u, i) {
       let best = i, top = dot(spikes[i], u);
@@ -125,16 +128,21 @@ var DurianBody = (function () {
     const edgeUse = new Map();
 
     function push(mesh, u, cell, isCore, side) {
-      const key = (((cell * 3 + side + 1) * 4001 + Math.round((u[0] + 1) * 2e3)) * 4001 + Math.round((u[1] + 1) * 2e3)) * 4001 + Math.round((u[2] + 1) * 2e3);
+      const key = ((((isCore ? 0 : cell) * 3 + side + 1) * 4001 + Math.round((u[0] + 1) * 2e3)) * 4001 + Math.round((u[1] + 1) * 2e3)) * 4001 + Math.round((u[2] + 1) * 2e3);
       let index = mesh.map.get(key);
       if (index !== undefined) return index;
       const s = sample(u);
       const p = mul(u, isCore ? coreRadius(s.h) : shellRadius(s.h));
       const n = isCore ? s.core : s.shell;
-      let edge = 1;
-      for (const d of cellPlanes[cell]) edge = Math.min(edge, dot(u, d));
-      index = mesh.v.length / 10;
-      mesh.v.push(p[0], p[1], p[2], n[0], n[1], n[2], cell, Math.max(0, edge), s.h, side);
+      let edge = 1, fine = 1;
+      for (const d of cellPlanes[cell]) {
+        const k = Math.max(0, dot(u, d.n));
+        if (k < fine) fine = k;
+        if (d.split && k < edge) edge = k;
+      }
+      const c = cells[cell];
+      index = mesh.v.length / 14;
+      mesh.v.push(p[0], p[1], p[2], n[0], n[1], n[2], groupOf[cell], isCore ? fine : edge, s.h, side, c[0] * 0.97, c[1] * 0.97, c[2] * 0.97, fine);
       mesh.map.set(key, index);
       return index;
     }
@@ -172,7 +180,7 @@ var DurianBody = (function () {
       if (Math.max(a[2], b[2], c[2]) < -0.5) return;
       const mid = norm([a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]]);
       const near = nearest(cells, mid);
-      const limit = Math.cos(Math.acos(Math.min(1, dot(cells[near], mid))) + 0.075);
+      const limit = Math.cos(Math.acos(Math.min(1, dot(cells[near], mid))) + 0.055);
       const candidates = [near];
       for (const j of cellNear[near]) if (dot(cells[j], mid) > limit) candidates.push(j);
       const corners = [a, b, c];
@@ -183,17 +191,17 @@ var DurianBody = (function () {
         }
         if (poly.length < 3) continue;
         emit(shell, poly, i, false, 0);
-        const right = clip(poly, SLIT);
-        const left = clip(poly, mul(SLIT, -1));
-        if (right.length > 2) emit(core, right, i, true, 1);
-        if (left.length > 2) emit(core, left, i, true, -1);
       }
+      const right = clip(corners, SLIT);
+      const left = clip(corners, mul(SLIT, -1));
+      if (right.length > 2) emit(core, right, near, true, 1);
+      if (left.length > 2) emit(core, left, near, true, -1);
     }
 
     const g = (1 + Math.sqrt(5)) / 2;
     const iv = [[-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0], [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g], [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1]].map(norm);
     const faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-    const freq = 36;
+    const freq = 32;
     for (const f of faces) {
       const [A, B, C] = f.map(k => iv[k]);
       const at = (i, j) => {
@@ -212,19 +220,19 @@ var DurianBody = (function () {
       }
     }
 
-    // 裂片边界补上断面，裂开时露出有厚度的发白蜡边。
+    // 碎片边界补上断面，裂开时露出有厚度的发白蜡边。
     for (const [a, b] of edgeUse.values()) {
-      const pa = shell.v.slice(a * 10, a * 10 + 10), pb = shell.v.slice(b * 10, b * 10 + 10);
+      const pa = shell.v.slice(a * 14, a * 14 + 14), pb = shell.v.slice(b * 14, b * 14 + 14);
       if (Math.min(pa[2], pb[2]) < -0.45) continue;
-      const c = cells[pa[6]];
+      const c = norm([pa[10], pa[11], pa[12]]);
       const mid = mul([pa[0] + pb[0], pa[1] + pb[1], pa[2] + pb[2]], 0.5);
       let n = norm(cross(sub(pb, pa), mid));
       if (dot(n, sub(mid, mul(c, Math.hypot(mid[0], mid[1], mid[2])))) < 0) n = mul(n, -1);
-      const base = shell.v.length / 10;
+      const base = shell.v.length / 14;
       for (const q of [pa, pb]) {
         const len = Math.hypot(q[0], q[1], q[2]);
         for (const k of [1, (len - WALL) / len]) {
-          shell.v.push(q[0] * k, q[1] * k, q[2] * k, n[0], n[1], n[2], q[6], 0, q[8], k === 1 ? 1 : 2);
+          shell.v.push(q[0] * k, q[1] * k, q[2] * k, n[0], n[1], n[2], q[6], q[7], q[8], k === 1 ? 1 : 2, q[10], q[11], q[12], 0);
         }
       }
       shell.i.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
@@ -240,8 +248,8 @@ var DurianBody = (function () {
         ring.push([Math.cos(a) * r, Math.sin(a) * r]);
       }
       const face = (z, flip) => {
-        const base = shell.v.length / 10;
-        ring.forEach(p => shell.v.push(p[0], p[1], z, 0, 0, flip ? -1 : 1, CELLS + k, 0.05, 0.5, 0));
+        const base = shell.v.length / 14;
+        ring.forEach(p => shell.v.push(p[0], p[1], z, 0, 0, flip ? -1 : 1, CELLS + k, 0.05, 0.5, 0, 0, 0, 0, 1));
         for (let s = 1; s + 1 < sides; s++) shell.i.push(base, base + s, base + s + 1);
       };
       face(0.2, false);
@@ -249,8 +257,8 @@ var DurianBody = (function () {
       for (let s = 0; s < sides; s++) {
         const p = ring[s], q = ring[(s + 1) % sides];
         const n = norm([q[1] - p[1], p[0] - q[0], 0]);
-        const base = shell.v.length / 10;
-        for (const e of [p, q]) for (const z of [0.2, -0.2]) shell.v.push(e[0], e[1], z, n[0], n[1], 0, CELLS + k, 0, 0.5, z > 0 ? 1 : 2);
+        const base = shell.v.length / 14;
+        for (const e of [p, q]) for (const z of [0.2, -0.2]) shell.v.push(e[0], e[1], z, n[0], n[1], 0, CELLS + k, 0, 0.5, z > 0 ? 1 : 2, 0, 0, 0, 1);
         shell.i.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
       }
     }
@@ -261,7 +269,7 @@ var DurianBody = (function () {
       for (let c = 0; c <= cols; c++) {
         const a = r / rows * Math.PI, b = c / cols * Math.PI * 2;
         const p = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
-        ball.v.push(p[0], p[1], p[2], p[0], p[1], p[2], 0, 1, 0.4, 0);
+        ball.v.push(p[0], p[1], p[2], p[0], p[1], p[2], 0, 1, 0.4, 0, 0, 0, 0, 1);
       }
     }
     for (let r = 0; r < rows; r++) {
@@ -276,8 +284,9 @@ var DurianBody = (function () {
       shell: pack(shell),
       core: pack(core),
       ball: pack(ball),
-      centers: cells.map(c => mul(c, shellRadius(0.42))),
-      dirs: cells
+      centers: groups.map(c => mul(c, shellRadius(0.42))),
+      dirs: groups,
+      nearest: u => nearest(groups, u)
     };
   }
 
@@ -317,27 +326,36 @@ precision highp int;
 precision highp sampler2D;
 uniform vec2 uView;
 uniform vec3 uPlace;
-uniform mat3 uSpin;
-uniform vec4 uBody;
-uniform vec2 uAxis;
+uniform float uFlat;
 uniform float uWide;
+uniform float uSlit;
+uniform sampler2D uField;
 const vec3 UP = vec3(0.0, ${UP[1].toFixed(6)}, ${UP[2].toFixed(6)});
 vec3 body(vec3 p) {
-  float sq = uBody.x;
   float h = dot(p, UP);
   vec3 side = p - UP * h;
   float low = clamp(-h, 0.0, 1.2);
-  side *= 1.0 + sq * (0.26 + 0.30 * low * low);
-  h = -1.0 + (h + 1.0) * (1.0 - sq);
+  side *= 1.0 + uFlat * (0.26 + 0.30 * low * low);
+  h = -1.0 + (h + 1.0) * (1.0 - uFlat);
   h = mix(h, -0.975 + 0.06 * (h + 0.975), smoothstep(-0.86, -1.04, h));
   p = side + UP * h;
-  float along = dot(p.xy, uAxis);
-  p.xy += uAxis * along * (-0.24 * uBody.y);
-  vec2 perp = vec2(-uAxis.y, uAxis.x);
-  p.xy += perp * dot(p.xy, perp) * (0.09 * uBody.y);
-  p.z *= 1.0 + 0.10 * uBody.y;
   p.x *= uWide;
-  return uSpin * p;
+  return p;
+}
+vec4 dent(vec2 p) { return texture(uField, p / ${(SPAN * 2).toFixed(3)} + 0.5); }
+// 壳与芯唯一的形变来源。
+vec3 squish(vec3 p, float side) {
+  vec4 f = dent(p.xy) * smoothstep(-0.4, 0.2, p.z);
+  p -= normalize(vec3(p.xy * 0.85, p.z + 0.22)) * f.x;
+  p.xy += f.zw;
+  if (uSlit > 0.0) {
+    vec2 across = vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)});
+    float w = max(0.0, 1.0 - p.y * p.y / 0.42) * smoothstep(0.1, 0.5, p.z);
+    float open = uSlit * w * exp(-abs(dot(p.xy, across)) * 1.9);
+    p.xy += across * side * open;
+    p.z += open * 0.35;
+  }
+  return p;
 }
 vec4 project(vec3 p) {
   float w = (${CAMERA.toFixed(1)} - p.z) / ${CAMERA.toFixed(1)};
@@ -351,12 +369,14 @@ ${COMMON}
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
 layout(location=2) in vec4 aMisc;
+layout(location=3) in vec4 aPiece;
 uniform highp sampler2D uState;
 out vec3 vPos;
 out vec3 vNrm;
 out vec3 vRest;
 out vec3 vFlat;
 out vec4 vMisc;
+out vec2 vFine;
 flat out vec4 vLook;
 vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
@@ -365,21 +385,38 @@ void main() {
   vec4 quat = texelFetch(uState, ivec2(id, 1), 0);
   vec4 look = texelFetch(uState, ivec2(id, 2), 0);
   vec4 rest = texelFetch(uState, ivec2(id, 3), 0);
-  // 坑里的裂片被压扁：只沿厚度方向收，边缘仍是硬的。
-  vec3 local = (aPos - rest.xyz) * look.x;
-  vec3 axis = normalize(rest.xyz + vec3(0.0, 0.0, 1e-4));
-  local -= axis * dot(local, axis) * rest.w;
-  vec3 p = place.xyz + turn(quat, local);
-  vec3 n = turn(quat, normalize(mix(aNrm, axis, min(0.74, rest.w * 0.95) * step(aMisc.w, 0.5))));
-  vFlat = p;
   bool loose = place.w > 1.5;
-  vec3 q = loose ? p : body(p);
-  vPos = q;
-  vNrm = loose ? n : uSpin * n;
+  float cracked = min(1.0, place.w);
+  float crush = 0.0;
+  vec3 p, n;
+  if (loose) {
+    p = place.xyz + turn(quat, (aPos - rest.xyz) * look.x);
+    n = turn(quat, aNrm);
+  } else {
+    // 小碎片整块贴在坑面上：位置和朝向都取自软芯同一处的凹陷。
+    vec3 c = aPiece.xyz;
+    vec3 up = normalize(c);
+    vec3 t = normalize(cross(abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), up));
+    vec3 s = cross(up, t);
+    float side = dot(c.xy, vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)})) < 0.0 ? -1.0 : 1.0;
+    vec3 at = squish(c, side);
+    vec3 tilt = normalize(cross(squish(c + t * 0.03, side) - at, squish(c + s * 0.03, side) - at));
+    crush = cracked * 0.8 * smoothstep(0.04, 0.26, dent(c.xy).x);
+    vec3 local = aPos - c;
+    float rise = dot(local, up);
+    local = (local - up * rise) * (1.0 - 0.02 * cracked - 0.05 * crush) + up * rise * (1.0 - crush);
+    vec4 q = normalize(vec4(cross(up, tilt), 1.0 + dot(up, tilt)));
+    p = at + turn(q, local);
+    n = turn(q, normalize(mix(aNrm, up, crush * 0.9 * step(aMisc.w, 0.5))));
+  }
+  vFlat = p;
+  vPos = loose ? p : body(p);
+  vNrm = n;
   vRest = aPos;
   vMisc = aMisc;
-  vLook = vec4(place.w, look.yz, rest.w);
-  gl_Position = look.x < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : project(q);
+  vFine = vec2(aPiece.w, crush);
+  vLook = vec4(place.w, look.yz, 0.0);
+  gl_Position = look.x < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : project(vPos);
 }`;
 
   const CORE_VS = `#version 300 es
@@ -387,31 +424,16 @@ ${COMMON}
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
 layout(location=2) in vec4 aMisc;
-uniform sampler2D uField;
 uniform highp sampler2D uState;
 uniform int uPart;
 uniform vec4 uFlesh;
-uniform float uSlit;
 out vec3 vPos;
 out vec3 vNrm;
 out vec3 vRest;
 out vec3 vFlat;
 out vec4 vMisc;
+out vec2 vFine;
 flat out vec4 vLook;
-vec3 squish(vec3 p) {
-  float front = smoothstep(-0.4, 0.2, p.z);
-  vec4 f = texture(uField, p.xy / ${(SPAN * 2).toFixed(3)} + 0.5) * front;
-  p -= normalize(vec3(p.xy * 0.85, p.z + 0.22)) * f.x;
-  p.xy += f.zw;
-  if (uSlit > 0.0) {
-    float a = dot(p.xy, vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)}));
-    float w = max(0.0, 1.0 - p.y * p.y / 0.42) * smoothstep(0.1, 0.5, p.z);
-    float open = uSlit * w * exp(-abs(a) * 1.9);
-    p.xy += vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)}) * aMisc.w * open;
-    p.z += open * 0.35;
-  }
-  return p;
-}
 vec3 pod(vec3 u) {
   float fold = sin(u.x * 8.0 + sin(u.y * 3.2 + 0.6) * 1.7);
   float lobes = 1.0 + 0.06 * fold * smoothstep(1.0, 0.6, abs(u.y)) + 0.02 * sin(u.y * 9.0 + u.x * 5.0);
@@ -430,9 +452,9 @@ void main() {
     n = normalize(mix(n, dir, crush));
     t = normalize(t - n * dot(t, n));
     s = cross(n, t);
-    p = squish(base);
-    a = squish(base + t * 0.022);
-    b = squish(base + s * 0.022);
+    p = squish(base, aMisc.w);
+    a = squish(base + t * 0.022, aMisc.w);
+    b = squish(base + s * 0.022, aMisc.w);
   } else if (uPart == 1) {
     p = aPos * vec3(0.78, 0.93, 0.76) + vec3(0.0, 0.0, -0.36);
     a = p + t * 0.02;
@@ -447,6 +469,7 @@ void main() {
   vNrm = normalize(cross(body(a) - vPos, body(b) - vPos));
   vRest = aPos;
   vMisc = aMisc;
+  vFine = vec2(1.0, 0.0);
   vLook = uPart == 0 ? vec4(texelFetch(uState, ivec2(int(aMisc.x + 0.5), 0), 0).w) : vec4(0.0);
   gl_Position = project(vPos);
 }`;
@@ -458,8 +481,8 @@ in vec3 vNrm;
 in vec3 vRest;
 in vec3 vFlat;
 in vec4 vMisc;
+in vec2 vFine;
 flat in vec4 vLook;
-uniform sampler2D uField;
 uniform sampler2D uDetail;
 uniform int uKind;
 uniform vec3 uDeep;
@@ -527,7 +550,7 @@ void main() {
     vec4 det = texture(uDetail, uv);
     vec4 fine = texture(uDetail, uv * 2.3 + 0.37);
     // 压平的碎片厚薄一致，颜色趋于均匀并略微发乳。
-    float tip = mix(clamp(vMisc.z, 0.0, 1.0), 0.66, vLook.w * 0.8);
+    float tip = mix(clamp(vMisc.z, 0.0, 1.0), 0.66, vFine.y * 0.8);
 
     float wrap = clamp((dot(n, KEY) + 0.42) / 1.42, 0.0, 1.0);
     wrap = wrap * mix(0.42, 1.0, lit);
@@ -548,9 +571,10 @@ void main() {
     float hair = 1.0 - smoothstep(0.0015, 0.0075, vMisc.y);
     vec3 frost = mix(uLite, vec3(1.0, 0.985, 0.94), 0.72);
     float rim = 1.0 - smoothstep(0.0, 0.02, vMisc.y);
-    float white = max(hair * smoothstep(0.05, 0.35, stress), line * 0.42 * stress);
+    float white = max(hair * smoothstep(0.05, 0.35, stress), line * 0.16 * stress);
     white = max(white, rim * cracked * 0.42);
-    white = max(white, stress * cracked * (0.03 + 0.03 * vLook.w));
+    white = max(white, (1.0 - smoothstep(0.0, 0.009, vFine.x)) * cracked * (0.30 + 0.45 * vFine.y));
+    white = max(white, stress * cracked * (0.03 + 0.03 * vFine.y));
     if (!loose) col = mix(col, frost * (0.42 + 0.66 * wrap), clamp(white, 0.0, 0.92));
     if (wall > 0.5) col = mix(mix(frost, uLite, 0.35), uMid, clamp(vMisc.w - 1.0, 0.0, 1.0) * 0.75) * (0.60 + 0.5 * wrap);
 
@@ -560,7 +584,7 @@ void main() {
     vec3 spec = studio(r, 0.045);
     float hot = smoothstep(1.6, 4.0, spec.r);
     spec = mix(spec * mix(uMid, uLite, 0.5) * 1.15, spec, hot);
-    float gloss = (1.0 - wall * 0.7) * mix(0.05, 1.0, smoothstep(0.04, 0.26, tip)) * (1.0 - 0.45 * vLook.w) * (1.0 - 0.55 * line * stress);
+    float gloss = (1.0 - wall * 0.7) * mix(0.05, 1.0, smoothstep(0.04, 0.26, tip)) * (1.0 - 0.45 * vFine.y) * (1.0 - 0.55 * line * stress);
     col += spec * fres * gloss * mix(0.45, 1.0, lit);
     vec3 halfV = normalize(KEY + v);
     col += vec3(1.0, 0.97, 0.9) * pow(max(dot(n, halfV), 0.0), 26.0) * 0.16 * lit;
@@ -639,9 +663,9 @@ void main() {
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, data.v, gl.STATIC_DRAW);
-      [[0, 3, 0], [1, 3, 12], [2, 4, 24]].forEach(([at, size, off]) => {
+      [[0, 3, 0], [1, 3, 12], [2, 4, 24], [3, 4, 40]].forEach(([at, size, off]) => {
         gl.enableVertexAttribArray(at);
-        gl.vertexAttribPointer(at, size, gl.FLOAT, false, 40, off);
+        gl.vertexAttribPointer(at, size, gl.FLOAT, false, 56, off);
       });
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.i, gl.STATIC_DRAW);
@@ -697,9 +721,8 @@ void main() {
         gl.uniform1i(u.uDetail, 2);
         gl.uniform2f(u.uView, view.w, view.h);
         gl.uniform3f(u.uPlace, view.x, view.y, view.r);
-        gl.uniformMatrix3fv(u.uSpin, false, sim.spin);
-        gl.uniform4f(u.uBody, sim.squash, sim.pinch, 0, 0);
-        gl.uniform2f(u.uAxis, sim.axis[0], sim.axis[1]);
+        gl.uniform1f(u.uFlat, sim.squash);
+        gl.uniform1f(u.uSlit, sim.slit);
         gl.uniform1f(u.uWide, view.wide || 1);
         gl.uniform1f(u.uTime, sim.time);
         gl.uniform1f(u.uGlow, sim.glow);
@@ -715,7 +738,6 @@ void main() {
       };
       if (sim.coreVisible) {
         const u = use(programs.core);
-        gl.uniform1f(u.uSlit, sim.slit);
         gl.uniform4fv(u.uFlesh, sim.flesh);
         const part = (id, kind, m) => { gl.uniform1i(u.uPart, id); gl.uniform1i(u.uKind, kind); issue(m); };
         if (sim.slit > 0.004) part(1, 3, meshes.ball);

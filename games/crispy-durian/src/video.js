@@ -144,11 +144,9 @@ var DurianVideo = (function () {
         const k = Math.max(0, Math.min(1, (t - breakAt) / (openAt - breakAt)));
         if (!scene.sim.contacts.has(8)) {
           scene.sim.releaseAll();
-          scene.sim.axis = [1, 0];
           scene.sim.press(8, [-0.8, -0.04, 0.6]);
           scene.sim.press(9, [0.8, 0.04, 0.6]);
         }
-        scene.sim.pinchGoal = 0.3 + 0.6 * k;
         scene.squeeze = k;
       }
       if (t >= pokeAt && !poked) {

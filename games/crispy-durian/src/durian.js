@@ -75,10 +75,9 @@ var DurianEngine = (function () {
   }
 
   // 只取果梗与叶子，避开原图里的果刺。
-  function drawStem(ctx, r, sway) {
+  function drawStem(ctx, r) {
     const k = r / STEM.r;
     ctx.save();
-    ctx.rotate(sway);
     ctx.scale(k, k);
     ctx.translate(-STEM.cx, -STEM.cy);
     ctx.beginPath();
@@ -147,7 +146,6 @@ var DurianEngine = (function () {
     this.sim.reset(this.flavor.layers || 1);
     this.sim.golden = !!this.outcome.pods;
     this.pointers.clear();
-    this.auto = 0;
     this.pressDown = false;
     this.finale = null;
     this.sparks = [];
@@ -263,7 +261,7 @@ var DurianEngine = (function () {
   Engine.prototype.beginPinch = function () {
     const [a, b] = Array.from(this.pointers.values());
     for (const p of [a, b]) { p.x0 = p.x; p.y0 = p.y; }
-    this.pinchFrom = this.pinchLast = Math.hypot(a.x - b.x, a.y - b.y);
+    this.pinchLast = Math.hypot(a.x - b.x, a.y - b.y);
   };
 
   // 手指落在果身附近才算接触；从空白处滑进来也会在碰到果身时按下。
@@ -305,8 +303,6 @@ var DurianEngine = (function () {
     if (this.pointers.size > 1) {
       const [a, b] = Array.from(this.pointers.values());
       const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      this.sim.axis = [(b.x - a.x) / dist, (a.y - b.y) / dist];
-      this.sim.pinchGoal = clamp((this.pinchFrom - dist) / (this.radius * 1.1));
       if (this.phase === 'squeeze' && dist < this.pinchLast) this.charge((this.pinchLast - dist) / this.radius * 0.5);
       this.pinchLast = dist;
     } else if (this.phase === 'squeeze' && p.live && d > 3) this.charge(Math.min(0.045, d / this.size * 0.25));
@@ -316,12 +312,10 @@ var DurianEngine = (function () {
     if (slot === undefined) {
       for (const key of Array.from(this.sim.contacts.keys())) this.touchUp(key);
       this.pointers.clear();
-      this.auto = 0;
     } else {
       this.touchUp(slot);
       this.pointers.delete(slot);
     }
-    this.sim.pinchGoal = 0;
     if (this.pointers.size) return;
     this.pressDown = false;
     if (this.grab) this.grab.poke = 0.84;
@@ -331,41 +325,6 @@ var DurianEngine = (function () {
       this.lastPct = -1;
       this.notify();
     }
-  };
-
-  // 底部按钮：自动换位置捏碎；挤肉阶段从左右两侧合力挤。
-  Engine.prototype.startAuto = function () {
-    Sound.unlock();
-    if (this.phase === 'revealed' || this.waitRelease) return;
-    this.auto = 1;
-    this.autoAt = 0;
-    this.pressDown = true;
-  };
-  Engine.prototype.autoStep = function (dt) {
-    if (this.phase === 'squeeze') {
-      if (!this.sim.contacts.has(8)) {
-        this.sim.axis = [1, 0];
-        this.sim.press(8, [-0.8, -0.04, 0.6]);
-        this.sim.press(9, [0.8, 0.04, 0.6]);
-        this.charge(0.16);
-      }
-      this.sim.pinchGoal = 0.35 + 0.5 * this.squeeze;
-      return;
-    }
-    this.autoAt -= dt;
-    if (this.autoAt > 0 || this.finale) return;
-    this.autoAt = 0.4;
-    this.touchUp(8);
-    this.auto = this.auto === 8 ? 9 : 8;
-    this.touchUp(17 - this.auto);
-    const left = this.sim.shards.filter(s => s.front && s.hp > 0 && !s.loose);
-    let best = null, score = -1;
-    for (const s of left) {
-      let n = s.c[2] * 1.5 + s.key;
-      for (const o of left) if (Math.hypot(o.c[0] - s.c[0], o.c[1] - s.c[1], o.c[2] - s.c[2]) < 0.36) n++;
-      if (n > score) { score = n; best = s; }
-    }
-    if (best) this.touchDown(this.auto, this.sim.pick(best.n0[0], best.n0[1]));
   };
 
   Engine.prototype.shellBroken = function () {
@@ -387,13 +346,11 @@ var DurianEngine = (function () {
       }
       this.podsOut.push({ at: this.time, x: [-0.34, 0.34, -0.115, 0.115][index] });
       this.sparkle(this.cx, this.by, 9);
-      this.sim.kick();
       this.sim.glow = 0.35;
       this.sim.releaseAll();
       this.squeeze = 0;
       this.waitRelease = true;
       this.pressDown = false;
-      this.auto = 0;
       this.lastPct = -1;
       Sound.playSquishPop(1 + index * 0.12);
       this.notify();
@@ -416,7 +373,6 @@ var DurianEngine = (function () {
     this.phase = 'revealed';
     this.opened = instant ? 6 : 0;
     this.pressDown = false;
-    this.auto = 0;
     this.pointers.clear();
     const slots = this.outcome.egg ? [[0, -0.065, 0.68, 0]] : positions[this.outcome.pods];
     this.items = slots.map(([x, y, w, angle]) => ({ x, y, w, angle, poke: 0 }));
@@ -448,14 +404,12 @@ var DurianEngine = (function () {
     this.time += dt;
     const sim = this.sim;
     if (this.enter < 1) {
-      this.enter = Math.min(1, this.enter + dt / 0.36);
-      if (this.enter === 1) sim.squashV += 3.4;
+      this.enter = Math.min(1, this.enter + dt / 0.3);
     }
     if (this.phase === 'crack') {
       if (sim.touching()) this.idle = 0; else this.idle += dt;
       if (this.idle < 0.22) this.playT += dt;
       if (this.replay) this.feed();
-      if (this.auto) this.autoStep(dt);
       if (!this.finale && sim.fraction() >= DONE) {
         const c = Array.from(sim.contacts.values())[0];
         this.finale = { p: c ? c.p.slice() : [0, 0, 1], t: 0, next: 0 };
@@ -466,21 +420,16 @@ var DurianEngine = (function () {
         f.t += dt;
         if (f.t >= f.next) {
           f.next += 0.05;
-          sim.crack(f.p, 0.4 + f.t * 5, 0.9);
+          sim.crack(f.p, 0.4 + f.t * 5);
         }
         if (f.t > 0.4) this.shellBroken();
       }
     } else if (this.phase === 'squeeze') {
-      if (this.auto) this.autoStep(dt);
-      if (this.pressDown && !this.waitRelease) this.charge(dt * (this.auto ? 1.3 : 1.05));
-      else if (!this.replay && this.squeeze > 0) {
-        this.squeeze = Math.max(0, this.squeeze - dt * 0.64);
-        this.notify();
-      }
+      if (this.pressDown && !this.waitRelease) this.charge(dt * 1.05);
     }
     const squeezing = this.phase === 'squeeze';
-    sim.squeeze = squeezing ? this.squeeze : 0;
-    sim.slitGoal = squeezing ? 0.035 + (this.podsOut.length ? 0.03 : 0) + 0.2 * this.squeeze : 0;
+    sim.squashGoal = squeezing ? 0.03 * this.podsOut.length + 0.12 * this.squeeze : 0;
+    sim.slitGoal = squeezing ? 0.02 + 0.2 * this.squeeze : 0;
     sim.bloom += ((squeezing ? this.squeeze : 0) - sim.bloom) * Math.min(1, dt * 16);
     sim.advance(dt);
 
@@ -624,8 +573,8 @@ var DurianEngine = (function () {
     if (sim.coreVisible) {
       ctx.save();
       ctx.translate(view.x, view.y);
-      ctx.translate(sim.leanX * view.r * 0.5, (sim.squash * 1.9 + sim.sample(sim.net, 0, 0.93) * 0.7 + 0.03) * view.r - sim.leanY * view.r * 0.1);
-      drawStem(ctx, view.r, sim.leanX * 0.7);
+      ctx.translate(0, (sim.squash * 1.9 + 0.03) * view.r);
+      drawStem(ctx, view.r);
       ctx.restore();
     }
     const frame = body && body.draw(sim, view);

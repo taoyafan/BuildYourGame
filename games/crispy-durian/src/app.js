@@ -7,9 +7,6 @@
   const subtitle = document.getElementById('subtitle');
   const playPanel = document.getElementById('playPanel');
   const resultPanel = document.getElementById('resultPanel');
-  const press = document.getElementById('press');
-  const fill = document.getElementById('fill');
-  const hint = document.getElementById('hintText');
   const guide = document.getElementById('guide');
   var btnPostNote = document.getElementById('btnPostNote');
   var btnComment = document.getElementById('btnComment');
@@ -99,7 +96,7 @@
         title.appendChild(span);
       }
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
-      guide.textContent = phase === 'crack' ? '按下去捏碎，换个地方继续揉' : '两边往中间捏，把果肉挤出来';
+      guide.textContent = phase === 'crack' ? '按下去，捏碎它' : '继续捏，把果肉挤出来';
       if (revealed) {
         const out = st.outcome;
         const canDouble = !out.doubled && out.value > 0 && wallet.sold !== out.serial;
@@ -115,7 +112,7 @@
         Publish.saveSnapshot(engine.getSnapshot());
       }
     }
-    hint.textContent = phase === 'crack' ? (pct ? '咔嚓！  ' + pct + '%' : '按住捏碎') : '用力挤！  ' + pct + '%';
+    guide.hidden = phase === 'crack' && pct > 0;
     if (phase === 'squeeze') {
       const lots = st.outcome.lots.slice(0,st.count);
       if (lots.length) {
@@ -123,13 +120,11 @@
         const total = lots.reduce((sum,p) => sum+p.value,0);
         subtitle.textContent = lot.name + ' ' + lot.grams + 'g · 共 ' + total + ' 币';
       }
-      hint.textContent = st.waitRelease ? '松手再捏' : pct ? '挤一挤 ' + pct + '%' : '再捏一房';
-      guide.textContent = st.count ? '已挤出 ' + st.count + ' 房，里面还有！' : '揉捏果壳，挤出第一房';
+      guide.textContent = st.waitRelease ? '松手，再捏一下' : st.count ? '里面还有，继续捏' : '继续捏，把果肉挤出来';
     }
-    fill.style.transform = 'scaleX(' + pct / 100 + ')';
   }
 
-  // 果体直接响应每根手指；底部按钮自动换位置捏碎，再从两侧挤出果肉。
+  // 果体直接响应每根手指。
   const slots = new Map();
   let mouseDown = false;
   function point(event) {
@@ -139,7 +134,6 @@
   function release() {
     slots.clear();
     mouseDown = false;
-    press.classList.remove('held');
     if (engine) engine.onPointerUp();
   }
   canvas.addEventListener('touchstart', e => {
@@ -175,26 +169,12 @@
     mouseDown = true;
     engine.onPointerDown(...point(e));
   });
-  function hold() {
-    if (!engine) return;
-    press.classList.add('held');
-    engine.startAuto();
-  }
-  press.addEventListener('touchstart', e => { e.preventDefault(); hold(); }, { passive: false });
-  press.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-  press.addEventListener('touchend', release);
-  press.addEventListener('touchcancel', release);
-  press.addEventListener('mousedown', e => { if (e.button === 0) hold(); });
   window.addEventListener('mousemove', e => {
     if (mouseDown) engine.onPointerMove(...point(e));
   });
   window.addEventListener('mouseup', release);
   window.addEventListener('blur', release);
   document.addEventListener('visibilitychange', release);
-  press.addEventListener('keydown', e => {
-    if (engine && !e.repeat && (e.key === ' ' || e.key === 'Enter')) hold();
-  });
-  window.addEventListener('keyup', release);
   btnSound.addEventListener('click', function () {
     var next = !Sound.isEnabled();
     Sound.setEnabled(next);
