@@ -22,7 +22,7 @@ const html = readFileSync('src/index.html', 'utf8')
 
 const css = readFileSync('src/style.css', 'utf8')
 
-const jsFiles = ['sound.js', 'mesh.js', 'durian.js', 'publish.js', 'video.js', 'app.js']
+const jsFiles = ['sound.js', 'body.js', 'squish.js', 'durian.js', 'publish.js', 'video.js', 'app.js']
 const jsBody = jsFiles
   .map((name) => '/* --- ' + name + ' --- */\n' + readFileSync('src/' + name, 'utf8'))
   .join('\n;\n')

@@ -1,13 +1,26 @@
-// 导出固定时长的竖屏重放。手势按落点顺序采样，音画共用时间轴。
+// 导出竖屏重放。按录制的手势轨迹重跑同一套形变，音画共用时间轴。
 var DurianVideo = (function () {
-  const seconds = 8;
-  const breakAt = 2.7;
-  const openAt = 3.55;
-  const pokeAt = 5.8;
-  const hitTime = (index, count) => {
-    const u = index / Math.max(1, count - 1);
-    return 0.32 + (breakAt - 0.32) * (1.25 * u - 0.25 * u * u);
-  };
+  const startAt = 0.35;
+  let seconds = 11, breakAt, openAt, pokeAt, speed;
+
+  // 旧存档没有轨迹时，用一组从中心向外的落点。
+  function sampleTouches() {
+    const path = [];
+    [[0, 0.05], [-0.42, 0.2], [0.42, 0.12], [0.05, -0.5], [-0.5, -0.36], [0.52, -0.38], [0.02, 0.62], [-0.72, 0.05], [0.74, 0.05]].forEach(([x, y], i) => {
+      const t = i * 0.55;
+      path.push([x, y, t, 0], [0.75, 0, t + 0.02, 3], [0.45, 0, t + 0.3, 3], [0, 0, t + 0.45, 2]);
+    });
+    return path;
+  }
+
+  function plan(round) {
+    const length = round.path[round.path.length - 1][2] + 0.15;
+    speed = Math.max(1, length / 4.8);
+    breakAt = startAt + length / speed + 0.3;
+    openAt = breakAt + 1.25;
+    pokeAt = openAt + 2.1;
+    seconds = Math.round((openAt + 4) * 10) / 10;
+  }
 
   function loadEncoder() {
     if (window.encodeDurianMovie) return Promise.resolve();
@@ -26,10 +39,11 @@ var DurianVideo = (function () {
     if (!Offline) throw Error('此设备无法混音，请关闭声音后重试');
     const offline = new Offline(1, 44100 * seconds, 44100);
     const sound = createSound(offline);
-    for (let i = 0; i < round.path.length - 1; i++) {
-      sound.at(hitTime(i, round.path.length));
-      if (i % 3 === 0) sound.playShellShatter(1);
-      else sound.playTapCrack(0.94);
+    for (const [level, , t, code] of round.path) {
+      if (code % 4 !== 3) continue;
+      sound.at(startAt + t / speed);
+      if (level > 0) sound.playCrunch(level);
+      else sound.playDough(-level);
     }
     sound.at(breakAt);
     sound.playAllCracked();
@@ -96,50 +110,62 @@ var DurianVideo = (function () {
 
   function makeRenderer(round) {
     let scene, previous = 0, poked = false;
+    const cues = [];
+    function follow(ctx, dt) {
+      const live = new Set();
+      for (const [slot, c] of scene.sim.contacts) {
+        if (c.released) continue;
+        let cue = cues.find(q => q.slot === slot);
+        if (!cue) {
+          cue = cues.find(q => q.alpha < 0.05) || cues[cues.push({ alpha: 0 }) - 1];
+          cue.slot = slot;
+        }
+        live.add(cue);
+        cue.x = scene.cx + c.p[0] * scene.radius;
+        cue.y = scene.by - c.p[1] * scene.radius;
+        cue.press = Math.min(1, c.f / 0.3);
+        cue.side = c.p[0] < 0 ? 'left' : 'right';
+      }
+      for (const cue of cues) {
+        const on = live.has(cue);
+        cue.alpha += ((on ? 1 : 0) - cue.alpha) * Math.min(1, dt * (on ? 30 : 12));
+        if (!on) cue.press *= 0.7;
+        DurianEngine.drawFinger(ctx, cue.x, cue.y, cue.side, cue.press, scene.size, cue.alpha);
+      }
+    }
     return (ctx, fraction) => {
       if (!scene) scene = new DurianEngine.Engine(ctx.canvas, function () {}, round);
       const t = fraction * seconds;
-      scene.update(t - previous);
+      const dt = t - previous;
       previous = t;
-      while (scene.remaining && scene.hits < round.path.length && hitTime(scene.hits, round.path.length) <= t) {
-        const [x, y] = round.path[scene.hits];
-        scene.x = scene.cx + x * scene.size / 2;
-        scene.y = scene.cy + y * scene.size * 0.46;
-        scene.impact();
+      if (t >= breakAt && scene.phase === 'crack') scene.shellBroken();
+      if (t >= openAt && scene.phase === 'squeeze') scene.reveal(false);
+      if (scene.phase === 'squeeze') {
+        const k = Math.max(0, Math.min(1, (t - breakAt) / (openAt - breakAt)));
+        if (!scene.sim.contacts.has(8)) {
+          scene.sim.releaseAll();
+          scene.sim.axis = [1, 0];
+          scene.sim.press(8, [-0.8, -0.04, 0.6]);
+          scene.sim.press(9, [0.8, 0.04, 0.6]);
+        }
+        scene.sim.pinchGoal = 0.3 + 0.6 * k;
+        scene.squeeze = k;
       }
-      if (t >= openAt && scene.phase !== 'revealed') scene.reveal(false);
-      else if (t >= breakAt && t < openAt) scene.squeeze = (t - breakAt) / (openAt - breakAt);
       if (t >= pokeAt && !poked) {
         for (const item of scene.items) item.poke = 1;
         poked = true;
       }
+      // 按压段按录制时长压缩播放，手感与玩家实际操作同源。
+      if (t >= startAt) scene.update(dt * (scene.phase === 'crack' ? speed : 1));
       scene.render();
-      // 视频回放叠加第一人称左右分治美甲食指（不横跨全屏、双指夹爆果肉、戳果肉退场）
-      if (DurianEngine.drawFinger) {
-        if (t >= 0.16 && t < breakAt) {
-          const idx = Math.max(0, Math.min(round.path.length - 1, scene.hits - 1));
-          const pt = round.path[idx] || [0.15, 0];
-          const px = scene.cx + pt[0] * scene.size * 0.5;
-          const py = scene.cy + pt[1] * scene.size * 0.46;
-          const side = pt[0] < 0 ? 'left' : 'right';
-          const enter = Math.min(1, (t - 0.16) / 0.18);
-          const press = 0.35 + 0.65 * Math.min(1, scene.pulse + 0.3);
-          DurianEngine.drawFinger(ctx, px, py, side, press, scene.size, enter);
-        } else if (t >= breakAt && t < openAt + 0.18) {
-          const k = Math.min(1, (t - breakAt) / (openAt - breakAt));
-          const fade = t > openAt ? Math.max(0, 1 - (t - openAt) / 0.18) : 1;
-          const spread = scene.size * (0.44 - k * 0.24);
-          DurianEngine.drawFinger(ctx, scene.cx - spread, scene.cy + scene.size * 0.04, 'left', 0.4 + k * 0.6, scene.size, fade);
-          DurianEngine.drawFinger(ctx, scene.cx + spread, scene.cy + scene.size * 0.04, 'right', 0.4 + k * 0.6, scene.size, fade);
-        } else if (t >= pokeAt - 0.22 && t <= pokeAt + 0.48 && scene.items.length) {
-          const it = scene.items[0];
-          const tx = scene.cx + it.x * scene.size;
-          const ty = scene.cy + it.y * scene.size;
-          const u = (t - (pokeAt - 0.22)) / 0.7;
-          const env = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
-          const press = Math.max(0, 1 - Math.abs(t - pokeAt) / 0.14);
-          DurianEngine.drawFinger(ctx, tx + (1 - env) * scene.size * 0.22, ty + (1 - env) * scene.size * 0.18, 'right', press, scene.size, env);
-        }
+      if (scene.phase !== 'revealed') follow(ctx, dt);
+      else if (t >= pokeAt - 0.22 && t <= pokeAt + 0.48 && scene.items.length) {
+        const it = scene.items[0];
+        const u = (t - (pokeAt - 0.22)) / 0.7;
+        const env = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
+        const press = Math.max(0, 1 - Math.abs(t - pokeAt) / 0.14);
+        DurianEngine.drawFinger(ctx, scene.cx + it.x * scene.size + (1 - env) * scene.size * 0.22,
+          scene.cy + it.y * scene.size + (1 - env) * scene.size * 0.18, 'right', press, scene.size, env);
       }
       drawText(ctx, round, t);
     };
@@ -147,13 +173,13 @@ var DurianVideo = (function () {
 
   async function render(engine, report, check) {
     const round = engine.getStatus();
-    // 旧存档中只有结果时，使用从中心向外碎裂的轨迹。
-    round.path = engine.path.length ? engine.path : Array.from({ length: 20 }, () => [0, 0]);
+    round.path = engine.path.length > 3 ? engine.path : sampleTouches();
+    plan(round);
     await loadEncoder();
     check();
     const pcm = await soundtrack(round);
     check();
     return window.encodeDurianMovie(() => makeRenderer(round), seconds, pcm, report, check);
   }
-  return { render, seconds };
+  return { render, get seconds() { return seconds; } };
 })();

@@ -1,0 +1,743 @@
+// 榴莲本体的三维几何与 WebGL2 渲染。
+// 坐标约定：果心为原点，果身半径约 1，+z 朝向镜头。硬壳预先切成带厚度的刚性裂片，软芯是连续曲面。
+// 软芯由形变场驱动（见 squish.js），裂片只做刚体变换，因此硬的始终硬、软的始终软。
+var DurianBody = (function () {
+  const TILT = 0.26;
+  const UP = [0, Math.cos(TILT), Math.sin(TILT)];
+  const CELLS = 176;
+  const CRUMBS = 120;
+  const TOTAL = CELLS + CRUMBS;
+  const GRID = 80;
+  const SPAN = 1.25;
+  const CAMERA = 5.6;
+  const SLIT = [Math.cos(0.12), Math.sin(0.12), 0];
+  const WALL = 0.05;
+
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const norm = a => mul(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+
+  function seeded(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function scatterOnSphere(count, jitter, rng) {
+    const points = [];
+    for (let i = 0; i < count; i++) {
+      const y = 1 - (2 * i + 1) / count;
+      const r = Math.sqrt(1 - y * y);
+      const a = i * 2.399963;
+      points.push(norm([
+        Math.cos(a) * r + (rng() - 0.5) * jitter,
+        y + (rng() - 0.5) * jitter,
+        Math.sin(a) * r + (rng() - 0.5) * jitter
+      ]));
+    }
+    return points;
+  }
+
+  function nearestLists(points, k) {
+    return points.map((p, i) => points
+      .map((q, j) => [dot(p, q), j])
+      .filter(e => e[1] !== i)
+      .sort((a, b) => b[0] - a[0])
+      .slice(0, k)
+      .map(e => e[1]));
+  }
+
+  function nearest(points, u) {
+    let best = -2, index = 0;
+    for (let i = 0; i < points.length; i++) {
+      const d = points[i][0] * u[0] + points[i][1] * u[1] + points[i][2] * u[2];
+      if (d > best) { best = d; index = i; }
+    }
+    return index;
+  }
+
+  function buildGeometry() {
+    const rng = seeded(20270);
+    const spikes = scatterOnSphere(136, 0.085, rng);
+    const spikeNear = nearestLists(spikes, 8);
+    const spikeSize = spikes.map(() => 0.84 + rng() * 0.32);
+    const cells = scatterOnSphere(CELLS, 0.17, rng);
+    const cellNear = nearestLists(cells, 12);
+    const cellPlanes = cells.map((c, i) => cellNear[i].map(j => norm(sub(c, cells[j]))));
+
+    function closer(u, i) {
+      let best = i, top = dot(spikes[i], u);
+      for (const j of spikeNear[i]) { const d = dot(spikes[j], u); if (d > top) { top = d; best = j; } }
+      return best;
+    }
+    // 刺的横截面是相邻刺共同挤出的多边形，刺尖磨圆，凹坑里仍看得清形状。
+    function spike(u, hint) {
+      const i = hint === undefined ? nearest(spikes, u) : closer(u, hint);
+      const s = spikes[i];
+      let sum = 0;
+      for (const j of spikeNear[i]) {
+        const q0 = spikes[j];
+        const ex = q0[0] - s[0], ey = q0[1] - s[1], ez = q0[2] - s[2];
+        const g = ((u[0] - s[0]) * ex + (u[1] - s[1]) * ey + (u[2] - s[2]) * ez) / ((ex * ex + ey * ey + ez * ez) * 0.5);
+        if (g > 0) { const q = g * g * g; sum += q * q * g; }
+      }
+      const t = Math.min(1, Math.pow(sum, 1 / 7));
+      let cone = Math.max(0, 1 - Math.sqrt(t * t * 0.96 + 0.018)) / 0.866;
+      // 刺根做圆角，避免高光在折线上碎成锯齿。
+      cone = Math.sqrt(cone * cone + 0.006) - 0.077 * (1 - cone);
+      const crown = 1 - 0.75 * Math.max(0, Math.min(1, (dot(u, UP) - 0.9) / 0.08));
+      return cone * spikeSize[i] * crown;
+    }
+    const shellRadius = h => 0.995 + 0.18 * Math.pow(Math.max(0, h), 1.1);
+    const coreRadius = h => 0.94 + 0.075 * h;
+
+    const cache = new Map();
+    function sample(u) {
+      const key = (Math.round((u[0] + 1) * 4e3) * 8001 + Math.round((u[1] + 1) * 4e3)) * 8001 + Math.round((u[2] + 1) * 4e3);
+      let hit = cache.get(key);
+      if (hit) return hit;
+      const t = norm(cross(Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], u));
+      const b = cross(u, t);
+      const e = 0.011;
+      const near = nearest(spikes, u);
+      const h = spike(u, near);
+      const hs = [[t, 1], [t, -1], [b, 1], [b, -1]].map(([d, s]) => {
+        const v = norm([u[0] + d[0] * e * s, u[1] + d[1] * e * s, u[2] + d[2] * e * s]);
+        return [v, spike(v, near)];
+      });
+      const normal = radius => {
+        const p = hs.map(([v, k]) => mul(v, radius(k)));
+        return norm(cross(sub(p[0], p[1]), sub(p[2], p[3])));
+      };
+      hit = { h, shell: normal(shellRadius), core: normal(coreRadius) };
+      cache.set(key, hit);
+      return hit;
+    }
+
+    const shell = { v: [], i: [], map: new Map() };
+    const core = { v: [], i: [], map: new Map() };
+    const edgeUse = new Map();
+
+    function push(mesh, u, cell, isCore, side) {
+      const key = (((cell * 3 + side + 1) * 4001 + Math.round((u[0] + 1) * 2e3)) * 4001 + Math.round((u[1] + 1) * 2e3)) * 4001 + Math.round((u[2] + 1) * 2e3);
+      let index = mesh.map.get(key);
+      if (index !== undefined) return index;
+      const s = sample(u);
+      const p = mul(u, isCore ? coreRadius(s.h) : shellRadius(s.h));
+      const n = isCore ? s.core : s.shell;
+      let edge = 1;
+      for (const d of cellPlanes[cell]) edge = Math.min(edge, dot(u, d));
+      index = mesh.v.length / 10;
+      mesh.v.push(p[0], p[1], p[2], n[0], n[1], n[2], cell, Math.max(0, edge), s.h, side);
+      mesh.map.set(key, index);
+      return index;
+    }
+
+    // 用大圆平面切割多边形，保留 dot(p, plane) >= 0 的一侧。
+    function clip(poly, plane) {
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length];
+        const da = dot(a, plane), db = dot(b, plane);
+        if (da >= 0) out.push(a);
+        if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
+          const k = da / (da - db);
+          out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
+        }
+      }
+      return out;
+    }
+
+    function emit(mesh, poly, cell, isCore, side) {
+      const ids = [];
+      for (const p of poly) {
+        const id = push(mesh, norm(p), cell, isCore, side);
+        if (id !== ids[ids.length - 1] && id !== ids[0]) ids.push(id);
+      }
+      for (let i = 1; i + 1 < ids.length; i++) mesh.i.push(ids[0], ids[i], ids[i + 1]);
+      if (isCore || ids.length < 3) return;
+      for (let i = 0; i < ids.length; i++) {
+        const a = ids[i], b = ids[(i + 1) % ids.length];
+        if (!edgeUse.delete(b * 1e6 + a)) edgeUse.set(a * 1e6 + b, [a, b]);
+      }
+    }
+
+    function triangle(a, b, c) {
+      if (Math.max(a[2], b[2], c[2]) < -0.5) return;
+      const mid = norm([a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]]);
+      const near = nearest(cells, mid);
+      const limit = Math.cos(Math.acos(Math.min(1, dot(cells[near], mid))) + 0.075);
+      const candidates = [near];
+      for (const j of cellNear[near]) if (dot(cells[j], mid) > limit) candidates.push(j);
+      const corners = [a, b, c];
+      for (const i of candidates) {
+        let poly = corners;
+        for (const j of candidates) {
+          if (j !== i && poly.length > 2) poly = clip(poly, sub(cells[i], cells[j]));
+        }
+        if (poly.length < 3) continue;
+        emit(shell, poly, i, false, 0);
+        const right = clip(poly, SLIT);
+        const left = clip(poly, mul(SLIT, -1));
+        if (right.length > 2) emit(core, right, i, true, 1);
+        if (left.length > 2) emit(core, left, i, true, -1);
+      }
+    }
+
+    const g = (1 + Math.sqrt(5)) / 2;
+    const iv = [[-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0], [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g], [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1]].map(norm);
+    const faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+    const freq = 36;
+    for (const f of faces) {
+      const [A, B, C] = f.map(k => iv[k]);
+      const at = (i, j) => {
+        const k = freq - i - j;
+        return norm([
+          (A[0] * k + B[0] * i + C[0] * j) / freq,
+          (A[1] * k + B[1] * i + C[1] * j) / freq,
+          (A[2] * k + B[2] * i + C[2] * j) / freq
+        ]);
+      };
+      for (let i = 0; i < freq; i++) {
+        for (let j = 0; j < freq - i; j++) {
+          triangle(at(i, j), at(i + 1, j), at(i, j + 1));
+          if (i + j < freq - 1) triangle(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+        }
+      }
+    }
+
+    // 裂片边界补上断面，裂开时露出有厚度的发白蜡边。
+    for (const [a, b] of edgeUse.values()) {
+      const pa = shell.v.slice(a * 10, a * 10 + 10), pb = shell.v.slice(b * 10, b * 10 + 10);
+      if (Math.min(pa[2], pb[2]) < -0.45) continue;
+      const c = cells[pa[6]];
+      const mid = mul([pa[0] + pb[0], pa[1] + pb[1], pa[2] + pb[2]], 0.5);
+      let n = norm(cross(sub(pb, pa), mid));
+      if (dot(n, sub(mid, mul(c, Math.hypot(mid[0], mid[1], mid[2])))) < 0) n = mul(n, -1);
+      const base = shell.v.length / 10;
+      for (const q of [pa, pb]) {
+        const len = Math.hypot(q[0], q[1], q[2]);
+        for (const k of [1, (len - WALL) / len]) {
+          shell.v.push(q[0] * k, q[1] * k, q[2] * k, n[0], n[1], n[2], q[6], 0, q[8], k === 1 ? 1 : 2);
+        }
+      }
+      shell.i.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+    }
+
+    // 碎渣：不规则薄片，坐标以自身为中心。
+    for (let k = 0; k < CRUMBS; k++) {
+      const sides = 3 + Math.floor(rng() * 3);
+      const ring = [];
+      for (let s = 0; s < sides; s++) {
+        const a = (s + rng() * 0.6) / sides * Math.PI * 2;
+        const r = 0.6 + rng() * 0.5;
+        ring.push([Math.cos(a) * r, Math.sin(a) * r]);
+      }
+      const face = (z, flip) => {
+        const base = shell.v.length / 10;
+        ring.forEach(p => shell.v.push(p[0], p[1], z, 0, 0, flip ? -1 : 1, CELLS + k, 0.05, 0.5, 0));
+        for (let s = 1; s + 1 < sides; s++) shell.i.push(base, base + s, base + s + 1);
+      };
+      face(0.2, false);
+      face(-0.2, true);
+      for (let s = 0; s < sides; s++) {
+        const p = ring[s], q = ring[(s + 1) % sides];
+        const n = norm([q[1] - p[1], p[0] - q[0], 0]);
+        const base = shell.v.length / 10;
+        for (const e of [p, q]) for (const z of [0.2, -0.2]) shell.v.push(e[0], e[1], z, n[0], n[1], 0, CELLS + k, 0, 0.5, z > 0 ? 1 : 2);
+        shell.i.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+      }
+    }
+
+    const ball = { v: [], i: [] };
+    const cols = 40, rows = 28;
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= cols; c++) {
+        const a = r / rows * Math.PI, b = c / cols * Math.PI * 2;
+        const p = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
+        ball.v.push(p[0], p[1], p[2], p[0], p[1], p[2], 0, 1, 0.4, 0);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = r * (cols + 1) + c, b = a + cols + 1;
+        ball.i.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+    }
+
+    const pack = m => ({ v: new Float32Array(m.v), i: new Uint32Array(m.i) });
+    return {
+      shell: pack(shell),
+      core: pack(core),
+      ball: pack(ball),
+      centers: cells.map(c => mul(c, shellRadius(0.42))),
+      dirs: cells
+    };
+  }
+
+  // R：细裂纹到边界的距离；G：气泡与霜斑。
+  function detailTexture() {
+    const size = 256, n = 13;
+    const rng = seeded(77);
+    const pts = [];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) pts.push([(x + rng()) / n, (y + rng()) / n, rng()]);
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const u = x / size, v = y / size;
+        const cx = Math.floor(u * n), cy = Math.floor(v * n);
+        let a = 9, b = 9, tone = 0;
+        for (let j = -1; j <= 1; j++) {
+          for (let i = -1; i <= 1; i++) {
+            const gx = (cx + i + n) % n, gy = (cy + j + n) % n;
+            const p = pts[gy * n + gx];
+            const d = Math.hypot(p[0] + (cx + i - gx) / n - u, p[1] + (cy + j - gy) / n - v) * n;
+            if (d < a) { b = a; a = d; tone = p[2]; } else if (d < b) b = d;
+          }
+        }
+        const o = (y * size + x) * 4;
+        data[o] = Math.min(255, (b - a) * 420);
+        data[o + 1] = 255 * Math.max(0, 1 - a / (0.08 + tone * 0.16));
+        data[o + 2] = tone * 255;
+        data[o + 3] = 255;
+      }
+    }
+    return { size, data };
+  }
+
+  const COMMON = `
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform vec2 uView;
+uniform vec3 uPlace;
+uniform mat3 uSpin;
+uniform vec4 uBody;
+uniform vec2 uAxis;
+uniform float uWide;
+const vec3 UP = vec3(0.0, ${UP[1].toFixed(6)}, ${UP[2].toFixed(6)});
+vec3 body(vec3 p) {
+  float sq = uBody.x;
+  float h = dot(p, UP);
+  vec3 side = p - UP * h;
+  float low = clamp(-h, 0.0, 1.2);
+  side *= 1.0 + sq * (0.26 + 0.30 * low * low);
+  h = -1.0 + (h + 1.0) * (1.0 - sq);
+  h = mix(h, -0.975 + 0.06 * (h + 0.975), smoothstep(-0.86, -1.04, h));
+  p = side + UP * h;
+  float along = dot(p.xy, uAxis);
+  p.xy += uAxis * along * (-0.24 * uBody.y);
+  vec2 perp = vec2(-uAxis.y, uAxis.x);
+  p.xy += perp * dot(p.xy, perp) * (0.09 * uBody.y);
+  p.z *= 1.0 + 0.10 * uBody.y;
+  p.x *= uWide;
+  return uSpin * p;
+}
+vec4 project(vec3 p) {
+  float w = (${CAMERA.toFixed(1)} - p.z) / ${CAMERA.toFixed(1)};
+  vec2 s = vec2(uPlace.x + p.x * uPlace.z / w, uPlace.y - p.y * uPlace.z / w);
+  return vec4((s.x / uView.x * 2.0 - 1.0) * w, (1.0 - s.y / uView.y * 2.0) * w, -p.z * 0.17 * w, w);
+}
+`;
+
+  const SHELL_VS = `#version 300 es
+${COMMON}
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+layout(location=2) in vec4 aMisc;
+uniform highp sampler2D uState;
+out vec3 vPos;
+out vec3 vNrm;
+out vec3 vRest;
+out vec3 vFlat;
+out vec4 vMisc;
+flat out vec4 vLook;
+vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+void main() {
+  int id = int(aMisc.x + 0.5);
+  vec4 place = texelFetch(uState, ivec2(id, 0), 0);
+  vec4 quat = texelFetch(uState, ivec2(id, 1), 0);
+  vec4 look = texelFetch(uState, ivec2(id, 2), 0);
+  vec4 rest = texelFetch(uState, ivec2(id, 3), 0);
+  // 坑里的裂片被压扁：只沿厚度方向收，边缘仍是硬的。
+  vec3 local = (aPos - rest.xyz) * look.x;
+  vec3 axis = normalize(rest.xyz + vec3(0.0, 0.0, 1e-4));
+  local -= axis * dot(local, axis) * rest.w;
+  vec3 p = place.xyz + turn(quat, local);
+  vec3 n = turn(quat, normalize(mix(aNrm, axis, min(0.74, rest.w * 0.95) * step(aMisc.w, 0.5))));
+  vFlat = p;
+  bool loose = place.w > 1.5;
+  vec3 q = loose ? p : body(p);
+  vPos = q;
+  vNrm = loose ? n : uSpin * n;
+  vRest = aPos;
+  vMisc = aMisc;
+  vLook = vec4(place.w, look.yz, rest.w);
+  gl_Position = look.x < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : project(q);
+}`;
+
+  const CORE_VS = `#version 300 es
+${COMMON}
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+layout(location=2) in vec4 aMisc;
+uniform sampler2D uField;
+uniform highp sampler2D uState;
+uniform int uPart;
+uniform vec4 uFlesh;
+uniform float uSlit;
+out vec3 vPos;
+out vec3 vNrm;
+out vec3 vRest;
+out vec3 vFlat;
+out vec4 vMisc;
+flat out vec4 vLook;
+vec3 squish(vec3 p) {
+  float front = smoothstep(-0.4, 0.2, p.z);
+  vec4 f = texture(uField, p.xy / ${(SPAN * 2).toFixed(3)} + 0.5) * front;
+  p -= normalize(vec3(p.xy * 0.85, p.z + 0.22)) * f.x;
+  p.xy += f.zw;
+  if (uSlit > 0.0) {
+    float a = dot(p.xy, vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)}));
+    float w = max(0.0, 1.0 - p.y * p.y / 0.42) * smoothstep(0.1, 0.5, p.z);
+    float open = uSlit * w * exp(-abs(a) * 1.9);
+    p.xy += vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)}) * aMisc.w * open;
+    p.z += open * 0.35;
+  }
+  return p;
+}
+vec3 pod(vec3 u) {
+  float fold = sin(u.x * 8.0 + sin(u.y * 3.2 + 0.6) * 1.7);
+  float lobes = 1.0 + 0.06 * fold * smoothstep(1.0, 0.6, abs(u.y)) + 0.02 * sin(u.y * 9.0 + u.x * 5.0);
+  u.x += 0.22 * (0.4 - u.y * u.y);
+  return vec3(u.x * uFlesh.x * lobes, u.y * uFlesh.y, uFlesh.w + u.z * uFlesh.z * lobes);
+}
+void main() {
+  vec3 p, a, b;
+  vec3 n = aNrm;
+  vec3 t = normalize(cross(abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), n));
+  vec3 s = cross(n, t);
+  if (uPart == 0) {
+    float crush = clamp(texture(uField, aPos.xy / ${(SPAN * 2).toFixed(3)} + 0.5).x * 2.6, 0.0, 0.85);
+    vec3 dir = normalize(aPos);
+    vec3 base = mix(aPos, dir * 0.95, crush);
+    n = normalize(mix(n, dir, crush));
+    t = normalize(t - n * dot(t, n));
+    s = cross(n, t);
+    p = squish(base);
+    a = squish(base + t * 0.022);
+    b = squish(base + s * 0.022);
+  } else if (uPart == 1) {
+    p = aPos * vec3(0.78, 0.93, 0.76) + vec3(0.0, 0.0, -0.36);
+    a = p + t * 0.02;
+    b = p + s * 0.02;
+  } else {
+    p = pod(aPos);
+    a = pod(normalize(aPos + t * 0.03));
+    b = pod(normalize(aPos + s * 0.03));
+  }
+  vFlat = p;
+  vPos = body(p);
+  vNrm = normalize(cross(body(a) - vPos, body(b) - vPos));
+  vRest = aPos;
+  vMisc = aMisc;
+  vLook = uPart == 0 ? vec4(texelFetch(uState, ivec2(int(aMisc.x + 0.5), 0), 0).w) : vec4(0.0);
+  gl_Position = project(vPos);
+}`;
+
+  const FS = `#version 300 es
+${COMMON}
+in vec3 vPos;
+in vec3 vNrm;
+in vec3 vRest;
+in vec3 vFlat;
+in vec4 vMisc;
+flat in vec4 vLook;
+uniform sampler2D uField;
+uniform sampler2D uDetail;
+uniform int uKind;
+uniform vec3 uDeep;
+uniform vec3 uMid;
+uniform vec3 uLite;
+uniform float uSpark;
+uniform float uTime;
+uniform float uGlow;
+out vec4 outColor;
+const vec3 KEY = vec3(-0.5258, 0.6010, 0.6021);
+
+float boxLight(vec3 r, vec3 dir, vec2 size, float soft) {
+  float c = dot(r, dir);
+  if (c <= 0.0) return 0.0;
+  vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), dir));
+  vec3 y = cross(dir, x);
+  vec2 q = abs(vec2(dot(r, x), dot(r, y)) / c);
+  vec2 m = 1.0 - smoothstep(size - soft, size + soft, q);
+  return m.x * m.y;
+}
+vec3 studio(vec3 r, float soft) {
+  vec3 low = vec3(0.78, 0.53, 0.25);
+  vec3 high = vec3(0.42, 0.80, 0.80);
+  vec3 c = mix(low, high, smoothstep(-0.35, 0.45, r.y)) * 0.72;
+  c += vec3(1.0, 0.92, 0.72) * 0.55 * exp(-abs(r.y - 0.02) * 7.0);
+  c += vec3(1.0, 0.98, 0.94) * 11.0 * boxLight(r, KEY, vec2(0.36, 0.28), soft);
+  c += vec3(0.80, 0.97, 1.0) * 3.6 * boxLight(r, normalize(vec3(0.86, 0.22, 0.42)), vec2(0.10, 0.50), soft);
+  return c;
+}
+float height(vec2 p) {
+  return sqrt(max(0.02, 1.0 - dot(p, p))) - texture(uField, p / ${(SPAN * 2).toFixed(3)} + 0.5).x;
+}
+float pitShadow(vec3 p) {
+  float dark = 0.0;
+  for (int i = 1; i <= 6; i++) {
+    float t = float(i) * 0.065;
+    float over = height(p.xy + KEY.xy * t) - (p.z + 0.035 + KEY.z * t);
+    dark = max(dark, over / (0.05 + t * 0.35));
+  }
+  return 1.0 - clamp(dark, 0.0, 1.0);
+}
+vec3 finish(vec3 c) {
+  vec3 x = max(c, 0.0);
+  x = mix(x, 0.72 + 0.28 * tanh((x - 0.72) / 0.42), step(0.72, x));
+  return pow(clamp(x, 0.0, 1.0), vec3(0.4545));
+}
+void main() {
+  vec3 n = normalize(vNrm);
+  bool inside = !gl_FrontFacing;
+  vec3 v = normalize(vec3(0.0, 0.0, ${CAMERA.toFixed(1)}) - vPos);
+  bool loose = uKind == 0 && vLook.x > 1.5;
+  vec4 field = texture(uField, vFlat.xy / ${(SPAN * 2).toFixed(3)} + 0.5);
+  float depth = max(0.0, field.x);
+  float lit = loose || uKind == 3 ? 1.0 : pitShadow(vFlat);
+  float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.50 : 0.46) * smoothstep(0.04, 0.46, depth);
+  vec3 col;
+
+  if (uKind == 0) {
+    if (dot(n, v) < 0.0) n = -n;
+    float nv = clamp(dot(n, v), 0.0, 1.0);
+    float cracked = min(1.0, vLook.x);
+    float stress = vLook.y;
+    float wall = step(0.5, vMisc.w);
+    vec2 uv = vRest.xy * 0.62 + vRest.z * 0.21;
+    vec4 det = texture(uDetail, uv);
+    vec4 fine = texture(uDetail, uv * 2.3 + 0.37);
+    // 压平的碎片厚薄一致，颜色趋于均匀并略微发乳。
+    float tip = mix(clamp(vMisc.z, 0.0, 1.0), 0.66, vLook.w * 0.8);
+
+    float wrap = clamp((dot(n, KEY) + 0.42) / 1.42, 0.0, 1.0);
+    wrap = wrap * mix(0.42, 1.0, lit);
+    // 薄蜡壳透光：刺尖薄而亮，刺根厚而深。
+    vec3 base = mix(uDeep, uMid, smoothstep(0.02, 0.62, tip * 0.75 + wrap * 0.42));
+    base = mix(base, uLite, smoothstep(0.42, 1.05, tip * 0.72 + wrap * 0.42) * 0.72);
+    vec3 warm = mix(uMid, uLite, 0.6);
+    col = base * (0.30 + 1.02 * wrap);
+    col += warm * pow(1.0 - nv, 2.2) * 0.30 * smoothstep(0.0, 0.25, tip) * (0.35 + 0.65 * lit);
+    col += uMid * 0.16 * smoothstep(0.2, -0.7, n.y);
+    // 刺根糖层厚：变深但更艳，而不是发黑。
+    vec3 valley = mix(vec3(0.46) + 0.5 * normalize(uMid + 0.02), vec3(1.0), smoothstep(0.0, 0.30, tip));
+    col *= mix(vec3(1.0), valley, 1.0 - wall);
+    col += uLite * fine.g * 0.10 * (1.0 - wall);
+
+    // 受力发白、细裂纹、断面
+    float line = 1.0 - smoothstep(0.015, 0.085, det.r + (1.0 - stress) * 0.9);
+    float hair = 1.0 - smoothstep(0.0015, 0.0075, vMisc.y);
+    vec3 frost = mix(uLite, vec3(1.0, 0.985, 0.94), 0.72);
+    float rim = 1.0 - smoothstep(0.0, 0.02, vMisc.y);
+    float white = max(hair * smoothstep(0.05, 0.35, stress), line * 0.42 * stress);
+    white = max(white, rim * cracked * 0.42);
+    white = max(white, stress * cracked * (0.03 + 0.03 * vLook.w));
+    if (!loose) col = mix(col, frost * (0.42 + 0.66 * wrap), clamp(white, 0.0, 0.92));
+    if (wall > 0.5) col = mix(mix(frost, uLite, 0.35), uMid, clamp(vMisc.w - 1.0, 0.0, 1.0) * 0.75) * (0.60 + 0.5 * wrap);
+
+    vec3 r = reflect(-v, normalize(n + (fine.b - 0.5) * 0.035));
+    float fres = 0.062 + 0.62 * pow(1.0 - nv, 5.0);
+    // 环境反光带糖色，只有柔光箱保持纯白，深处不会发灰。
+    vec3 spec = studio(r, 0.045);
+    float hot = smoothstep(1.6, 4.0, spec.r);
+    spec = mix(spec * mix(uMid, uLite, 0.5) * 1.15, spec, hot);
+    float gloss = (1.0 - wall * 0.7) * mix(0.05, 1.0, smoothstep(0.04, 0.26, tip)) * (1.0 - 0.45 * vLook.w) * (1.0 - 0.55 * line * stress);
+    col += spec * fres * gloss * mix(0.45, 1.0, lit);
+    vec3 halfV = normalize(KEY + v);
+    col += vec3(1.0, 0.97, 0.9) * pow(max(dot(n, halfV), 0.0), 26.0) * 0.16 * lit;
+
+    if (uSpark > 0.0) {
+      vec2 g = vRest.xy * 34.0 + vRest.z * 13.0;
+      vec2 id = floor(g);
+      float h1 = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
+      float h2 = fract(h1 * 91.7);
+      float d = length(fract(g) - 0.5 - (vec2(h2, fract(h2 * 57.3)) - 0.5) * 0.5);
+      float tw = pow(0.5 + 0.5 * sin(uTime * (1.5 + h2 * 2.0) + h1 * 40.0 + dot(n, v) * 30.0), 9.0);
+      col += (0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + h2 * 12.0)) * 1.6 * step(0.66, h1) * smoothstep(0.2, 0.02, d) * (0.15 + tw) * uSpark;
+      vec3 iri = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + nv * 7.0 + vRest.y * 2.0);
+      col += iri * pow(1.0 - nv, 1.6) * 0.32 * uSpark;
+    }
+    col += frost * vLook.z * 0.14;
+    col *= mix(vec3(hollow), vec3(1.0), 0.45 * (1.0 - hollow) * uMid / (max(uMid.r, max(uMid.g, uMid.b)) + 0.01));
+  } else {
+    if (inside) n = -n;
+    float nv = clamp(dot(n, v), 0.0, 1.0);
+    vec3 deep = vec3(0.60, 0.17, 0.008);
+    vec3 mid = vec3(1.0, 0.52, 0.065);
+    vec3 lite = vec3(1.0, 0.76, 0.27);
+    if (uKind == 2) { deep = vec3(0.52, 0.17, 0.0); mid = vec3(0.90, 0.42, 0.006); lite = vec3(0.98, 0.64, 0.05); }
+    float wrap = clamp((dot(n, KEY) + 0.62) / 1.62, 0.0, 1.0) * mix(0.55, 1.0, lit);
+    col = mix(deep, mid, smoothstep(0.0, 0.55, wrap));
+    col = mix(col, lite, smoothstep(0.42, 1.0, wrap));
+    col *= uKind == 2 ? 0.55 + 0.42 * wrap : 0.80 + 0.32 * wrap;
+    col += mid * pow(1.0 - nv, 2.0) * 0.22;
+    vec3 r = reflect(-v, n);
+    col += studio(r, 0.16) * mid * (0.045 + 0.30 * pow(1.0 - nv, 5.0)) * (uKind == 2 ? 2.4 : 1.0) * lit;
+    if (uKind == 1) {
+      // 裂片仍贴着时，芯只从缝里透光；裂片掉走后完整受光。
+      float covered = vLook.x < 1.5 ? 1.0 : 0.0;
+      col *= mix(1.0, mix(0.55, 1.0, 1.0 - smoothstep(0.012, 0.10, vMisc.y)), covered);
+      col *= pow(vec3(hollow), vec3(0.62, 1.0, 1.35));
+      if (inside) col = deep * 0.55;
+    }
+    if (uKind == 3) col = mix(vec3(0.16, 0.045, 0.004), vec3(0.62, 0.22, 0.02), wrap * wrap);
+  }
+  col += vec3(1.0, 0.86, 0.48) * uGlow * (uKind == 0 ? 0.35 : 1.0);
+  outColor = vec4(finish(col), 1.0);
+}`;
+
+  let renderer;
+
+  function createRenderer() {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    if (!gl) return null;
+    const geo = geometry();
+    const detail = detailTexture();
+    let programs, meshes, textures;
+
+    function program(vs, fs) {
+      const p = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(s));
+        gl.attachShader(p, s);
+      }
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw Error(gl.getProgramInfoLog(p));
+      const u = {};
+      const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < count; i++) {
+        const name = gl.getActiveUniform(p, i).name;
+        u[name] = gl.getUniformLocation(p, name);
+      }
+      return { p, u };
+    }
+    function mesh(data) {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, data.v, gl.STATIC_DRAW);
+      [[0, 3, 0], [1, 3, 12], [2, 4, 24]].forEach(([at, size, off]) => {
+        gl.enableVertexAttribArray(at);
+        gl.vertexAttribPointer(at, size, gl.FLOAT, false, 40, off);
+      });
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.i, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      return { vao, count: data.i.length };
+    }
+    function texture(filter, wrap) {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter === gl.NEAREST ? filter : gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      return t;
+    }
+    function init() {
+      programs = { shell: program(SHELL_VS, FS), core: program(CORE_VS, FS) };
+      meshes = { shell: mesh(geo.shell), core: mesh(geo.core), ball: mesh(geo.ball) };
+      textures = { field: texture(gl.LINEAR, gl.CLAMP_TO_EDGE), state: texture(gl.NEAREST, gl.CLAMP_TO_EDGE) };
+      textures.detail = texture(gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, detail.size, detail.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, detail.data);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.enable(gl.DEPTH_TEST);
+      gl.clearColor(0, 0, 0, 0);
+    }
+    init();
+    let lost = false;
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => { init(); lost = false; });
+
+    const linear = c => c.map(k => Math.pow(k / 255, 2.2));
+
+    function draw(sim, view) {
+      if (lost) return null;
+      const w = Math.max(2, Math.round(view.w * view.scale)), h = Math.max(2, Math.round(view.h * view.scale));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      gl.viewport(0, 0, w, h);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, textures.field);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, GRID, GRID, 0, gl.RGBA, gl.FLOAT, sim.field);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, textures.state);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TOTAL, 4, 0, gl.RGBA, gl.FLOAT, sim.state);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, textures.detail);
+
+      function use(prog) {
+        const u = prog.u;
+        gl.useProgram(prog.p);
+        gl.uniform1i(u.uField, 0);
+        gl.uniform1i(u.uState, 1);
+        gl.uniform1i(u.uDetail, 2);
+        gl.uniform2f(u.uView, view.w, view.h);
+        gl.uniform3f(u.uPlace, view.x, view.y, view.r);
+        gl.uniformMatrix3fv(u.uSpin, false, sim.spin);
+        gl.uniform4f(u.uBody, sim.squash, sim.pinch, 0, 0);
+        gl.uniform2f(u.uAxis, sim.axis[0], sim.axis[1]);
+        gl.uniform1f(u.uWide, view.wide || 1);
+        gl.uniform1f(u.uTime, sim.time);
+        gl.uniform1f(u.uGlow, sim.glow);
+        gl.uniform1f(u.uSpark, view.look.spark || 0);
+        gl.uniform3fv(u.uDeep, linear(view.look.deep));
+        gl.uniform3fv(u.uMid, linear(view.look.mid));
+        gl.uniform3fv(u.uLite, linear(view.look.lite));
+        return u;
+      }
+      const issue = m => {
+        gl.bindVertexArray(m.vao);
+        gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+      };
+      if (sim.coreVisible) {
+        const u = use(programs.core);
+        gl.uniform1f(u.uSlit, sim.slit);
+        gl.uniform4fv(u.uFlesh, sim.flesh);
+        const part = (id, kind, m) => { gl.uniform1i(u.uPart, id); gl.uniform1i(u.uKind, kind); issue(m); };
+        if (sim.slit > 0.004) part(1, 3, meshes.ball);
+        if (sim.slit > 0.004 && sim.flesh[0] > 0.01) part(2, 2, meshes.ball);
+        if (sim.anyCracked) part(0, 1, meshes.core);
+      }
+      gl.uniform1i(use(programs.shell).uKind, 0);
+      issue(meshes.shell);
+      gl.bindVertexArray(null);
+      return canvas;
+    }
+    return { draw, canvas };
+  }
+
+  let built;
+  function geometry() { return built || (built = buildGeometry()); }
+  function get() {
+    if (renderer === undefined) {
+      try { renderer = createRenderer(); } catch (err) { console.warn('三维渲染不可用', err); renderer = null; }
+    }
+    return renderer;
+  }
+
+  return { get, geometry, UP, CELLS, CRUMBS, TOTAL, GRID, SPAN, CAMERA, SLIT, seeded };
+})();

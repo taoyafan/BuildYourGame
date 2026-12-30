@@ -35,11 +35,38 @@ function createSound(offline) {
     return ctx;
   }
 
+  // 总线：短促的小空间混响加限幅，密集碎裂时不破音。
+  var bus = null;
+  function output(c) {
+    if (bus) return bus;
+    var limiter = c.createDynamicsCompressor();
+    limiter.threshold.value = -9;
+    limiter.knee.value = 8;
+    limiter.ratio.value = 8;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.08;
+    limiter.connect(c.destination);
+    bus = c.createGain();
+    bus.connect(limiter);
+    var len = Math.floor(c.sampleRate * 0.16);
+    var impulse = c.createBuffer(1, len, c.sampleRate);
+    var tail = impulse.getChannelData(0);
+    for (var i = 0; i < len; i++) tail[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+    var room = c.createConvolver();
+    room.buffer = impulse;
+    var wet = c.createGain();
+    wet.gain.value = 0.13;
+    bus.connect(room);
+    room.connect(wet);
+    wet.connect(limiter);
+    return bus;
+  }
+
   var lastBuzz = 0;
   function haptic(ms) {
     if (offline) return;
     var now = Date.now();
-    if (ms < 20 && now - lastBuzz < 240) return;
+    if (now - lastBuzz < (ms < 20 ? 90 : 60)) return;
     lastBuzz = now;
     try {
       var mt = window.xhs && window.xhs.miniTool;
@@ -74,7 +101,7 @@ function createSound(offline) {
     src.connect(bp);
     bp.connect(hp);
     hp.connect(g);
-    g.connect(c.destination);
+    g.connect(output(c));
     src.start(when, offset, dur + 0.01);
   }
 
@@ -91,49 +118,63 @@ function createSound(offline) {
     g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
 
     osc.connect(g);
-    g.connect(c.destination);
+    g.connect(output(c));
     osc.start(when);
     osc.stop(when + dur + 0.015);
   }
 
-  // 轻敲裂纹声：清脆的“咔—哒”
-  function playTapCrack(intensity) {
+  // 破壳：主裂一声，随后一串越来越细的碎粒，底下垫一记软芯受压的闷响。
+  function playCrunch(strength) {
     var c = ensureContext();
-    var p = intensity || 1;
+    var p = Math.max(0.2, Math.min(1, strength || 0.6));
+    haptic(p > 0.75 ? 26 : p > 0.45 ? 17 : 10);
+    if (!c || !noiseBuf) return;
+    var now = clock(c);
+    spawnNoiseSnap(c, now, 0.03 + p * 0.014, 2300 + Math.random() * 900, 1.1, 0.95 * p, 900);
+    spawnNoiseSnap(c, now, 0.012, 7200 + Math.random() * 1800, 0.9, 0.62 * p, 4200);
+    var grains = Math.round(5 + p * 9);
+    var at = 0.006;
+    for (var i = 0; i < grains; i++) {
+      at += 0.0035 + Math.random() * Math.random() * 0.02;
+      var fade = 1 - i / (grains + 2);
+      spawnNoiseSnap(c, now + at, 0.005 + Math.random() * 0.012, 2600 + Math.random() * 5600, 2 + Math.random() * 4,
+        (0.22 + Math.random() * 0.42) * p * fade, 1500);
+    }
+    spawnTone(c, now, 0.03, 1250 + Math.random() * 500, 620, 'triangle', 0.13 * p);
+    spawnTone(c, now + 0.006, 0.085, 165 + Math.random() * 30, 68, 'sine', 0.42 * p);
+    spawnSoft(c, now + 0.012, 0.11, 420, 0.3 * p);
+  }
+
+  function spawnSoft(c, when, dur, cutoff, peak) {
+    var src = c.createBufferSource();
+    src.buffer = noiseBuf;
+    var low = c.createBiquadFilter();
+    low.type = 'lowpass';
+    low.Q.value = 1.4;
+    low.frequency.setValueAtTime(cutoff, when);
+    low.frequency.exponentialRampToValueAtTime(cutoff * 0.45, when + dur);
+    var g = c.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(peak, when + dur * 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    src.connect(low);
+    low.connect(g);
+    g.connect(output(c));
+    src.start(when, Math.random() * 0.8, dur + 0.02);
+  }
+
+  // 揉到已经碎过的地方：软闷的陷入声，夹几粒碎壳摩擦。
+  function playDough(strength) {
+    var c = ensureContext();
+    var p = Math.max(0.3, Math.min(1, strength || 0.6));
     haptic(10);
     if (!c || !noiseBuf) return;
     var now = clock(c);
-    var baseFreq = 3200 + Math.random() * 1400;
-    // 主脆响
-    spawnNoiseSnap(c, now, 0.022, baseFreq, 2.2, 0.55 * p, 1800);
-    spawnNoiseSnap(c, now + 0.001, 0.016, 6800 + Math.random() * 2000, 1.5, 0.38 * p, 3500);
-    // 裂纹向外蔓延的 1~2 下极微弱二次“哒”
-    spawnNoiseSnap(c, now + 0.014 + Math.random() * 0.01, 0.015, 4800 + Math.random() * 1800, 2.8, 0.24 * p, 2400);
-    if (Math.random() > 0.35) {
-      spawnNoiseSnap(c, now + 0.028 + Math.random() * 0.015, 0.012, 6200 + Math.random() * 1500, 3.0, 0.16 * p, 3000);
+    spawnSoft(c, now, 0.15, 620, 0.52 * p);
+    spawnTone(c, now, 0.1, 150, 82, 'sine', 0.2 * p);
+    for (var i = 0; i < 4; i++) {
+      spawnNoiseSnap(c, now + 0.012 + Math.random() * 0.09, 0.006 + Math.random() * 0.008, 3200 + Math.random() * 3600, 3.5, 0.17 * p, 1800);
     }
-    // 壳内低频实体轻敲感
-    spawnTone(c, now, 0.038, 280 + Math.random() * 60, 130, 'sine', 0.16 * p);
-  }
-
-  // 整片脆壳崩飞碎裂声：“咔嚓—啪啦！”
-  function playShellShatter(intensity) {
-    var c = ensureContext();
-    var p = intensity || 1;
-    haptic(16);
-    if (!c || !noiseBuf) return;
-    var now = clock(c);
-    var layers = 3 + Math.floor(Math.random() * 3);
-    for (var i = 0; i < layers; i++) {
-      var delay = i * (0.007 + Math.random() * 0.008);
-      var f = 2000 + Math.random() * 6200;
-      var dur = 0.018 + Math.random() * 0.026;
-      var amp = (0.39 - i * 0.055) * p;
-      spawnNoiseSnap(c, now + delay, dur, f, 1.7 + Math.random() * 1.4, Math.max(0.12, amp), 1400);
-    }
-    // 糖壳晶莹微叮声
-    spawnTone(c, now + 0.004, 0.045, 2900 + Math.random() * 900, 1900, 'triangle', 0.08 * p);
-    spawnTone(c, now, 0.05, 220 + Math.random() * 45, 95, 'sine', 0.2 * p);
   }
 
   // 按住揉捏脆皮或蓄力挤压时的咯吱声
@@ -190,7 +231,7 @@ function createSound(offline) {
     g.gain.linearRampToValueAtTime(0.22, now + 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
     osc.connect(g);
-    g.connect(c.destination);
+    g.connect(output(c));
     osc.start(now);
     osc.stop(now + 0.36);
   }
@@ -267,8 +308,8 @@ function createSound(offline) {
     unlock: ensureContext,
     setEnabled: setEnabled,
     isEnabled: isEnabled,
-    playTapCrack: playTapCrack,
-    playShellShatter: playShellShatter,
+    playCrunch: playCrunch,
+    playDough: playDough,
     playSqueezeCreak: playSqueezeCreak,
     playAllCracked: playAllCracked,
     playSquishPop: playSquishPop,

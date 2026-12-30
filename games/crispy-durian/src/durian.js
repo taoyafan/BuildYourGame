@@ -1,12 +1,12 @@
-// 糖衣与裸果使用同一坐标系。仅在受击时重绘糖衣缓存。
+// 玩法、果肉与成品画面。榴莲本体的形变见 squish.js，渲染见 body.js。
 var DurianEngine = (function () {
   const art = {};
   const urls = ART_URLS;
   const flavors = [
-    { id: 'caramel', name: '焦糖琥珀脆', shardFill: '#ee8b15' },
-    { id: 'strawberry', name: '草莓冰糖脆', shardFill: '#fa537b', tint: [244, 49, 94] },
-    { id: 'matcha', name: '宇治抹茶脆', shardFill: '#82bf23', tint: [120, 174, 20] },
-    { id: 'milk', name: '奶油白霜脆', shardFill: '#ffe6be', tint: [234, 207, 154] }
+    { id: 'caramel', name: '焦糖琥珀脆', look: { deep: [196, 66, 0], mid: [255, 142, 0], lite: [255, 210, 78] } },
+    { id: 'strawberry', name: '草莓冰糖脆', look: { deep: [176, 14, 52], mid: [250, 78, 112], lite: [255, 190, 200] } },
+    { id: 'matcha', name: '宇治抹茶脆', look: { deep: [58, 98, 12], mid: [138, 186, 42], lite: [222, 240, 150] } },
+    { id: 'milk', name: '奶油白霜脆', look: { deep: [206, 142, 84], mid: [250, 222, 182], lite: [255, 250, 236] } }
   ];
   const results = [
     { id: 'egg_cat', egg: 'cat', title: '猫山王本猫', desc: '别戳啦，再戳就要喵了！' },
@@ -63,100 +63,9 @@ var DurianEngine = (function () {
     })));
   }
 
-  function createTiles() {
-    var rows = 6;
-    var cols = 5;
-    var grid = [];
-    for (var r = 0; r <= rows; r++) {
-      var row = [];
-      var baseY = -1.06 + (r / rows) * 2.12;
-      for (var c = 0; c <= cols; c++) {
-        var baseX = -1.06 + (c / cols) * 2.12;
-        var isEdge = (r === 0 || r === rows || c === 0 || c === cols);
-        var jx = isEdge ? 0 : (((r * 19 + c * 31) % 11) / 10 - 0.5) * 0.24;
-        var jy = isEdge ? 0 : (((r * 23 + c * 17) % 11) / 10 - 0.5) * 0.22;
-        row.push({ x: baseX + jx, y: baseY + jy });
-      }
-      grid.push(row);
-    }
-    var tiles = [];
-
-    for (var rr = 0; rr < rows; rr++) {
-      for (var cc = 0; cc < cols; cc++) {
-        var tl = grid[rr][cc];
-        var tr = grid[rr][cc + 1];
-        var br = grid[rr + 1][cc + 1];
-        var bl = grid[rr + 1][cc];
-        var flip = (rr + cc) % 2 === 0;
-        var tris = flip
-          ? [[tl, tr, br], [tl, br, bl]]
-          : [[tl, tr, bl], [tr, br, bl]];
-        for (var k = 0; k < tris.length; k++) {
-          var pts = tris[k];
-          var cx = (pts[0].x + pts[1].x + pts[2].x) / 3;
-          var cy = (pts[0].y + pts[1].y + pts[2].y) / 3;
-          if (cx * cx + cy * cy > 1.32) continue;
-          tiles.push({ pts: pts, cx: cx, cy: cy, hp: 2, cracks: [] });
-        }
-      }
-    }
-    return tiles;
-  }
-
-  function generateTileCracks(tile, hitX, hitY) {
-    var list = [];
-    var ox = hitX !== undefined ? hitX : tile.cx;
-    var oy = hitY !== undefined ? hitY : tile.cy;
-    var branches = 3 + Math.floor(Math.random() * 3);
-    for (var i = 0; i < branches; i++) {
-      var ang = (Math.PI * 2 * i) / branches + (Math.random() - 0.5) * 0.7;
-      var len = 0.22 + Math.random() * 0.24;
-      list.push({
-        x0: ox,
-        y0: oy,
-        x1: ox + Math.cos(ang) * len * 0.55 + (Math.random() - 0.5) * 0.06,
-        y1: oy + Math.sin(ang) * len * 0.55 + (Math.random() - 0.5) * 0.06,
-        x2: ox + Math.cos(ang) * len,
-        y2: oy + Math.sin(ang) * len
-      });
-    }
-    return list;
-  }
-
-  function drawShardPoly(ctx, x, y, size, rot, sides, flavor, alpha) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(x, y);
-    ctx.rotate(rot);
-    ctx.beginPath();
-    for (var i = 0; i < sides; i++) {
-      var a = (i / sides) * Math.PI * 2;
-      var rad = size * (i % 2 === 0 ? 1 : 0.72);
-      var px = Math.cos(a) * rad;
-      var py = Math.sin(a) * rad;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    const edge = ctx.createLinearGradient(-size, -size, size, size);
-    edge.addColorStop(0, '#fff7b5');
-    edge.addColorStop(0.46, flavor.shardFill);
-    edge.addColorStop(0.55, '#fff6c9');
-    edge.addColorStop(1, flavor.shardFill);
-    ctx.fillStyle = edge;
-    ctx.fill();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = '#fff8d3';
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-size * 0.35, -size * 0.25);
-    ctx.lineTo(size * 0.2, -size * 0.35);
-    ctx.lineTo(-size * 0.1, size * 0.1);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(255,255,255,0.48)';
-    ctx.fill();
-    ctx.restore();
-  }
+  // 果身半径为 1 时，图集里带果梗的参照尺寸
+  const STEM = { x: 765, y: 4, w: 350, h: 148, cx: 934, cy: 352, r: 226 };
+  const DONE = 0.84;
 
   function surface(w, h) {
     const canvas = document.createElement('canvas');
@@ -165,93 +74,29 @@ var DurianEngine = (function () {
     return canvas;
   }
 
-  function glaze(canvas, flavor) {
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, 540, 600);
-    ctx.drawImage(art.fruit, 44, 9, 540, 610, 0, 0, 540, 600);
-    if (!flavor.tint) return;
-    // 每颗只调色一次，保留白色反光、阴影和果梗。
-    let pixels;
-    try {
-      pixels = ctx.getImageData(0, 0, 540, 600);
-    } catch (err) {
-      // 部分离线容器限制像素读取，保留可交互的糖衣。
-      ctx.save();
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.globalAlpha = 0.48;
-      ctx.fillStyle = flavor.shardFill;
-      ctx.fillRect(0, 118, 540, 482);
-      ctx.restore();
-      return;
-    }
-    const data = pixels.data;
-    for (let y = 100; y < 600; y++) {
-      for (let x = 0; x < 540; x++) {
-        const i = 4 * (y * 540 + x);
-        if (!data[i + 3]) continue;
-        const weight = 0.92 * clamp((y - 100 - 0.0013 * (x - 270) ** 2) / 32);
-        const light = (data[i] * 0.36 + data[i + 1] * 0.52 + data[i + 2] * 0.12) / 255;
-        for (let c = 0; c < 3; c++) {
-          const mid = flavor.tint[c];
-          const v = light < 0.53 ? mid * light / 0.53 : mid + (255 - mid) * (light - 0.53) / 0.47;
-          data[i + c] += weight * (v - data[i + c]);
-        }
-      }
-    }
-    ctx.putImageData(pixels, 0, 0);
-  }
-
-  // 裂口按三角网格切去，描边消除共边细缝。
-  function paintShell(engine) {
-    const ctx = engine.shell.getContext('2d');
-    ctx.clearRect(0, 0, 540, 600);
-    ctx.drawImage(engine.coat, 0, 0);
+  // 只取果梗与叶子，避开原图里的果刺。
+  function drawStem(ctx, r, sway) {
+    const k = r / STEM.r;
     ctx.save();
-    ctx.translate(270, 362);
-    ctx.scale(270, 246);
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.lineWidth = 0.009;
+    ctx.rotate(sway);
+    ctx.scale(k, k);
+    ctx.translate(-STEM.cx, -STEM.cy);
     ctx.beginPath();
-    for (const tile of engine.tiles) {
-      if (tile.hp) continue;
-      const pts = tile.pts;
-      ctx.moveTo(pts[0].x, pts[0].y);
-      ctx.lineTo(pts[1].x, pts[1].y);
-      ctx.lineTo(pts[2].x, pts[2].y);
-      ctx.closePath();
-    }
-    ctx.fill();
-    ctx.stroke();
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.beginPath();
-    for (const tile of engine.tiles) {
-      if (tile.hp !== 1) continue;
-      for (const crack of tile.cracks) {
-        ctx.moveTo(crack.x0, crack.y0);
-        ctx.lineTo(crack.x1, crack.y1);
-        ctx.lineTo(crack.x2, crack.y2);
-      }
-    }
-    ctx.strokeStyle = '#783b1da8';
-    ctx.lineWidth = 0.018;
-    ctx.stroke();
-    ctx.strokeStyle = '#fffbe9';
-    ctx.lineWidth = 0.009;
-    ctx.stroke();
+    [[765, 4], [1115, 4], [1115, 152], [1040, 152], [990, 112], [974, 142], [912, 142], [908, 104], [850, 120], [765, 120]]
+      .forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.clip();
+    ctx.drawImage(art.fruit, STEM.x, STEM.y, STEM.w, STEM.h, STEM.x, STEM.y, STEM.w, STEM.h);
     ctx.restore();
-    if (engine.mesh) engine.mesh.markShellDirty();
   }
 
   function Engine(canvas, onChange, replay) {
     this.replay = replay;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.bare = surface(540, 600);
-    this.bare.getContext('2d').drawImage(art.fruit, 665, 9, 538, 610, 8, 0, 524, 594);
-    this.coat = surface(540, 600);
-    this.shell = surface(540, 600);
-    this.mesh = typeof DoughMesh !== 'undefined' ? new DoughMesh.Field() : null;
+    this.sim = new Squish((amount, force, contact) => this.onCrack(amount, force, contact));
     this.onChange = onChange;
+    this.quality = 1;
+    this.pointers = new Map();
     this.time = 0;
     this.resize();
     this.reset();
@@ -264,21 +109,25 @@ var DurianEngine = (function () {
     this.canvas.width = Math.round(this.w * dpr);
     this.canvas.height = Math.round(this.h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.dpr = dpr;
     this.size = Math.min(this.w * 0.84, this.h * 0.362);
     this.cx = this.w / 2;
     this.floor = this.h * 0.671;
     this.cy = this.floor - this.size * 0.44;
+    this.radius = this.size * 0.43;
+    this.by = this.floor - this.radius * 1.04;
   };
 
   Engine.prototype.reset = function (offer) {
     this.phase = 'crack';
     this.flavor = this.flavor ? flavors[(flavors.indexOf(this.flavor) + 1 + random(3)) % 4] : flavors[0];
-    this.dent = this.speed = this.dx = this.dy = 0;
     this.grab = null;
     this.podsOut = [];
     this.waitRelease = false;
     this.path = [];
-    if (this.mesh) this.mesh.reset();
+    this.cursor = 0;
+    this.playT = 0;
+    this.idle = 1;
     if (this.replay) this.flavor = this.replay.flavor;
     if (offer && offer.flavor) this.flavor = offer.flavor;
     const q = (offer ? offer.quality : 0) + (this.flavor.qualityBoost || 0);
@@ -295,19 +144,18 @@ var DurianEngine = (function () {
       const mult = (offer && offer.albumMult ? offer.albumMult : 1) * (this.flavor.premium || 1);
       appraise(this.outcome, q, mult);
     }
-    this.tiles = createTiles();
-    if (this.flavor.layers === 2) {
-      for (const t of this.tiles) t.hp = 3; // 双层厚脆皮：多一层酥裂爽感
-    }
-    this.remaining = this.tiles.length;
+    this.sim.reset(this.flavor.layers || 1);
+    this.sim.golden = !!this.outcome.pods;
+    this.pointers.clear();
+    this.auto = 0;
     this.pressDown = false;
-    this.shards = [];
+    this.finale = null;
+    this.sparks = [];
     this.items = [];
-    this.squeeze = this.pulse = this.hitTimer = this.hits = 0;
+    this.squeeze = this.hits = 0;
     this.opened = 0;
+    this.enter = this.replay ? 1 : 0;
     this.lastPct = -1;
-    glaze(this.coat, this.flavor);
-    paintShell(this);
     this.notify();
   };
 
@@ -324,15 +172,16 @@ var DurianEngine = (function () {
     this.flavor = flavors.concat([berry, aurora, blackgold]).find(f => f.id === saved.flavorId) || flavors[0];
     this.outcome = Object.assign({ tier: result.egg ? 'egg' : 'regular', serial: saved.outcome.serial }, result);
     if (Array.isArray(saved.path)) {
-      this.path = saved.path.slice(0, this.tiles.length).filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+      this.path = saved.path.slice(0, 480).filter(p => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite));
     }
     this.outcome.cost = saved.outcome.cost || 0;
     this.outcome.value = Number.isFinite(saved.outcome.value) ? saved.outcome.value : 60;
     this.outcome.lots = saved.outcome.lots || [];
+    this.outcome.doubled = !!saved.outcome.doubled;
     this.reveal(true);
   };
   Engine.prototype.notify = function () {
-    const pct = this.phase === 'crack' ? Math.round(100 * (1 - this.remaining / this.tiles.length)) :
+    const pct = this.phase === 'crack' ? Math.min(100, Math.round(100 * this.sim.fraction() / DONE)) :
       this.phase === 'squeeze' ? Math.floor(100 * this.squeeze) : 100;
     if (this.lastPct === pct && this.lastPhase === this.phase) return;
     this.lastPct = pct;
@@ -340,78 +189,60 @@ var DurianEngine = (function () {
     this.onChange(this.getStatus(), pct);
   };
 
-  Engine.prototype.scatter = function (x, y, count, burst) {
+  Engine.prototype.sparkle = function (x, y, count) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const speed = (burst ? 0.75 : 0.38) + Math.random() * 0.87;
-      this.shards.push({
-        x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 0.62,
-        r: 0.009 + Math.random() * (burst ? 0.046 : 0.029),
-        rot: a, spin: Math.random() * 22 - 11, age: 0, bounce: 0, star: burst && i % 2 === 0
-      });
+      const speed = 0.5 + Math.random() * 0.9;
+      this.sparks.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 0.5, r: 0.014 + Math.random() * 0.04, age: 0 });
     }
   };
 
-  Engine.prototype.impact = function () {
-    const x = 2 * (this.x - this.cx) / this.size;
-    const y = (this.y - this.cy) / (this.size * 0.46);
-    if (!this.replay) this.path.push([+x.toFixed(3), +y.toFixed(3)]);
-    // 同步往持久塑性面团网格压出深坑、把受压体积向四周挤出（松手不回弹）
-    if (this.mesh) {
-      const nx = clamp((x + 1) * 0.5);
-      const ny = clamp((y + 1.15) * 0.44);
-      this.mesh.press(nx, ny, 0.24, 0.28);
-    }
-    const nearby = this.tiles.filter(t => t.hp);
-    const distance = t => (t.cx - x) ** 2 + (t.cy - y) ** 2;
-    nearby.sort((a, b) => distance(a) - distance(b));
-    // 真实脆皮捏捏物理：优先在凹坑周围震出大面积贴附龟裂（hp=1 留在软泥上一起变形），
-    // 继续深揉同一处才剥落掉渣露软芯。
-    const peelCount = this.hits < 3 ? 1 : (this.hits < 10 ? 2 : 3);
-    const crackCount = peelCount + 5;
-    for (let i = 0; i < Math.min(nearby.length, crackCount); i++) {
-      const t = nearby[i];
-      if (i < peelCount || nearby.length <= peelCount + 2) {
-        if (t.hp > 1 && this.hits < 5) {
-          t.hp = 1;
-          t.cracks = generateTileCracks(t, x, y);
-        } else {
-          t.hp--;
-          if (t.hp <= 0) {
-            t.hp = 0;
-            this.remaining--;
-            this.scatter(this.cx + t.cx * this.size * 0.5, this.cy + t.cy * this.size * 0.46, this.flavor.sparkle ? 4 : 3, !!this.flavor.sparkle);
-          } else {
-            t.cracks = generateTileCracks(t, x, y);
-          }
-        }
-      } else if (t.hp >= 2) {
-        t.hp = 1;
-        t.cracks = generateTileCracks(t, t.cx, t.cy);
-      }
-    }
+  // 轨迹：[x, y, 时刻, 类型 + 4 × 手指序号]，类型 0 按下、1 移动、2 抬起、3 声音。
+  Engine.prototype.record = function (kind, slot, x, y) {
+    if (this.replay || this.phase !== 'crack' || this.path.length >= 480) return;
+    this.path.push([+x.toFixed(3), +y.toFixed(3), +this.playT.toFixed(3), kind + 4 * slot]);
+  };
+  Engine.prototype.touchDown = function (slot, p) {
+    this.record(0, slot, p[0], p[1]);
+    this.sim.press(slot, p);
+    this.idle = 0;
+  };
+  Engine.prototype.touchMove = function (slot, p) {
+    const c = this.sim.contacts.get(slot);
+    if (!c || c.released) return;
+    if (Math.hypot(c.goal[0] - p[0], c.goal[1] - p[1]) < 0.035) return;
+    this.record(1, slot, p[0], p[1]);
+    this.sim.move(slot, p);
+  };
+  Engine.prototype.touchUp = function (slot) {
+    if (!this.sim.contacts.has(slot)) return;
+    this.record(2, slot, 0, 0);
+    this.sim.release(slot);
+  };
+
+  Engine.prototype.onCrack = function (amount, force) {
     this.hits++;
-    this.hitTimer = 0;
-    this.pulse = 1;
-    if (this.remaining) {
-      paintShell(this);
-      if (this.replay) return;
-      if (this.hits % 3 === 1) Sound.playShellShatter(0.85 + 0.012 * this.hits);
-      else Sound.playTapCrack(0.8 + 0.01 * this.hits);
+    if (this.replay) return;
+    const strength = clamp(0.45 + amount * 0.09) * force + 0.12;
+    if (amount > 0) {
+      Sound.playCrunch(strength);
+      this.record(3, 0, strength, 0);
     } else {
-      this.phase = 'squeeze';
-      this.scatter(this.cx, this.cy, 30, true);
-      if (!this.replay) Sound.playAllCracked();
+      Sound.playDough(force);
+      this.record(3, 0, -force, 0);
     }
     this.notify();
   };
 
-  Engine.prototype.onPointerDown = function (x, y) {
+  Engine.prototype.local = function (x, y) {
+    return [(x - this.cx) / this.radius, (this.by - y) / this.radius];
+  };
+
+  Engine.prototype.onPointerDown = function (x, y, slot = 0) {
     Sound.unlock();
-    this.touchX = x;
-    this.touchY = y;
-    this.speed = 8;
     if (this.phase === 'revealed') {
+      this.touchX = x;
+      this.touchY = y;
       const item = this.items.slice().reverse().find(p =>
         Math.hypot(x - this.cx - p.x * this.size, y - this.cy - p.y * this.size) < p.w * this.size * 0.56);
       if (item) {
@@ -424,73 +255,74 @@ var DurianEngine = (function () {
       } else if (!this.items.length) Sound.playAirPuff();
       return;
     }
-    this.pressDown = true;
-    this.x = x;
-    this.y = y;
-    if (this.phase === 'crack') this.impact();
-    else this.charge(0.18);
+    this.pointers.set(slot, { x, y, x0: x, y0: y, live: false });
+    if (this.pointers.size === 2) this.beginPinch();
+    this.aim(slot);
   };
-  Engine.prototype.onPointerMove = function (x, y) {
-    this.touchX = x;
-    this.touchY = y;
-    if (this.grab) return;
+
+  Engine.prototype.beginPinch = function () {
+    const [a, b] = Array.from(this.pointers.values());
+    for (const p of [a, b]) { p.x0 = p.x; p.y0 = p.y; }
+    this.pinchFrom = this.pinchLast = Math.hypot(a.x - b.x, a.y - b.y);
+  };
+
+  // 手指落在果身附近才算接触；从空白处滑进来也会在碰到果身时按下。
+  Engine.prototype.aim = function (slot) {
+    const p = this.pointers.get(slot);
+    if (!p || this.waitRelease) return;
+    const pinching = this.pointers.size > 1;
+    let [x, y] = this.local(p.x, p.y);
+    if (pinching && p.live) {
+      const [hx, hy] = this.local(p.x0, p.y0);
+      x = hx + (x - hx) * 0.35;
+      y = hy + (y - hy) * 0.35;
+    }
+    const near = Math.hypot(x, y) < (pinching ? 1.7 : 1.22);
+    if (!p.live) {
+      if (!near) return;
+      p.live = true;
+      this.pressDown = true;
+      this.touchDown(slot, this.sim.pick(x, y));
+      if (this.phase === 'squeeze') this.charge(0.16);
+    } else this.touchMove(slot, this.sim.pick(x, y));
+  };
+
+  Engine.prototype.onPointerMove = function (x, y, slot = 0) {
     if (this.phase === 'revealed') {
+      this.touchX = x;
+      this.touchY = y;
+      if (this.grab) return;
       const item = this.items.find(p => Math.hypot(x - this.cx - p.x * this.size, y - this.cy - p.y * this.size) < p.w * this.size / 2);
       if (item && item.poke < 0.55) { item.poke = 1; Sound.playSquishPop(1); }
       return;
     }
-    if (!this.pressDown) return;
-    const prevX = this.x, prevY = this.y;
-    const d = Math.hypot(x - this.x, y - this.y);
-    if (this.mesh && d > 3 && (this.phase === 'crack' || this.phase === 'squeeze')) {
-      const nx = clamp((x - this.cx) / this.size + 0.5);
-      const ny = clamp((y - this.cy) / (this.size * 1.11) + 0.6);
-      this.mesh.drag(nx, ny, (x - prevX) / this.size, (y - prevY) / (this.size * 1.11), 0.22);
-    }
-    if (this.phase === 'squeeze' && d > 5) {
-      this.x = x;
-      this.y = y;
-      this.charge(Math.min(0.048, d / this.size * 0.27));
-    }
-    if (d > 12 && this.hitTimer >= 0.05 && this.phase === 'crack') {
-      this.x = x;
-      this.y = y;
-      this.impact();
-    }
-  };
-  Engine.prototype.onPinchMove = function (x1, y1, x2, y2, deltaDist) {
-    if (this.phase === 'revealed') return;
-    Sound.unlock();
-    const mx = (x1 + x2) * 0.5;
-    const my = (y1 + y2) * 0.5;
-    this.touchX = mx;
-    this.touchY = my;
-    this.pressDown = true;
-    // deltaDist > 0 表示两指正在往中间捏合
-    const pinchAmt = Math.max(0, deltaDist) / Math.max(120, this.size);
-    if (this.mesh && pinchAmt > 0.004) {
-      const nx1 = clamp((x1 - this.cx) / this.size + 0.5);
-      const ny1 = clamp((y1 - this.cy) / (this.size * 1.11) + 0.6);
-      const nx2 = clamp((x2 - this.cx) / this.size + 0.5);
-      const ny2 = clamp((y2 - this.cy) / (this.size * 1.11) + 0.6);
-      this.mesh.pinch(nx1, ny1, nx2, ny2, Math.min(0.36, 0.12 + pinchAmt * 2.2));
-    }
-    if (this.phase === 'crack') {
-      if (pinchAmt > 0.018 && this.hitTimer >= 0.045) {
-        // 双指对称同时触发两处脆壳裂纹对撞，效率翻倍
-        this.x = x1; this.y = y1; this.impact();
-        if (this.phase === 'crack') {
-          this.x = x2; this.y = y2; this.impact();
-        }
-      }
-    } else if (this.phase === 'squeeze') {
-      if (pinchAmt > 0.005) {
-        this.charge(Math.min(0.14, pinchAmt * 1.85));
-      }
-    }
+    const p = this.pointers.get(slot);
+    if (!p) return;
+    const d = Math.hypot(x - p.x, y - p.y);
+    p.x = x;
+    p.y = y;
+    this.aim(slot);
+    if (this.pointers.size > 1) {
+      const [a, b] = Array.from(this.pointers.values());
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      this.sim.axis = [(b.x - a.x) / dist, (a.y - b.y) / dist];
+      this.sim.pinchGoal = clamp((this.pinchFrom - dist) / (this.radius * 1.1));
+      if (this.phase === 'squeeze' && dist < this.pinchLast) this.charge((this.pinchLast - dist) / this.radius * 0.5);
+      this.pinchLast = dist;
+    } else if (this.phase === 'squeeze' && p.live && d > 3) this.charge(Math.min(0.045, d / this.size * 0.25));
   };
 
-  Engine.prototype.onPointerUp = function () {
+  Engine.prototype.onPointerUp = function (slot) {
+    if (slot === undefined) {
+      for (const key of Array.from(this.sim.contacts.keys())) this.touchUp(key);
+      this.pointers.clear();
+      this.auto = 0;
+    } else {
+      this.touchUp(slot);
+      this.pointers.delete(slot);
+    }
+    this.sim.pinchGoal = 0;
+    if (this.pointers.size) return;
     this.pressDown = false;
     if (this.grab) this.grab.poke = 0.84;
     this.grab = null;
@@ -500,8 +332,52 @@ var DurianEngine = (function () {
       this.notify();
     }
   };
+
+  // 底部按钮：自动换位置捏碎；挤肉阶段从左右两侧合力挤。
+  Engine.prototype.startAuto = function () {
+    Sound.unlock();
+    if (this.phase === 'revealed' || this.waitRelease) return;
+    this.auto = 1;
+    this.autoAt = 0;
+    this.pressDown = true;
+  };
+  Engine.prototype.autoStep = function (dt) {
+    if (this.phase === 'squeeze') {
+      if (!this.sim.contacts.has(8)) {
+        this.sim.axis = [1, 0];
+        this.sim.press(8, [-0.8, -0.04, 0.6]);
+        this.sim.press(9, [0.8, 0.04, 0.6]);
+        this.charge(0.16);
+      }
+      this.sim.pinchGoal = 0.35 + 0.5 * this.squeeze;
+      return;
+    }
+    this.autoAt -= dt;
+    if (this.autoAt > 0 || this.finale) return;
+    this.autoAt = 0.4;
+    this.touchUp(8);
+    this.auto = this.auto === 8 ? 9 : 8;
+    this.touchUp(17 - this.auto);
+    const left = this.sim.shards.filter(s => s.front && s.hp > 0 && !s.loose);
+    let best = null, score = -1;
+    for (const s of left) {
+      let n = s.c[2] * 1.5 + s.key;
+      for (const o of left) if (Math.hypot(o.c[0] - s.c[0], o.c[1] - s.c[1], o.c[2] - s.c[2]) < 0.36) n++;
+      if (n > score) { score = n; best = s; }
+    }
+    if (best) this.touchDown(this.auto, this.sim.pick(best.n0[0], best.n0[1]));
+  };
+
+  Engine.prototype.shellBroken = function () {
+    this.sim.crackAll();
+    this.phase = 'squeeze';
+    this.finale = null;
+    if (!this.replay) Sound.playAllCracked();
+    this.notify();
+  };
+
   Engine.prototype.charge = function (amount) {
-    if (this.waitRelease) return;
+    if (this.waitRelease || this.phase !== 'squeeze') return;
     this.squeeze = clamp(this.squeeze + amount);
     if (this.squeeze >= 1) {
       const index = this.podsOut.length;
@@ -510,20 +386,22 @@ var DurianEngine = (function () {
         return;
       }
       this.podsOut.push({ at: this.time, x: [-0.34, 0.34, -0.115, 0.115][index] });
-      this.scatter(this.cx, this.cy, 14, true);
+      this.sparkle(this.cx, this.by, 9);
+      this.sim.kick();
+      this.sim.glow = 0.35;
+      this.sim.releaseAll();
       this.squeeze = 0;
       this.waitRelease = true;
       this.pressDown = false;
+      this.auto = 0;
       this.lastPct = -1;
       Sound.playSquishPop(1 + index * 0.12);
       this.notify();
-    }
-    else {
+    } else {
       Sound.playSqueezeCreak(this.squeeze);
       this.notify();
     }
   };
-
   // 相对于果心的落点、宽度、倾角。出肉依次错开，落地后仍可单独戳动。
   const positions = [
     [],
@@ -536,30 +414,76 @@ var DurianEngine = (function () {
   ];
   Engine.prototype.reveal = function (instant) {
     this.phase = 'revealed';
-    this.opened = instant ? 2 : 0;
+    this.opened = instant ? 6 : 0;
     this.pressDown = false;
+    this.auto = 0;
+    this.pointers.clear();
     const slots = this.outcome.egg ? [[0, -0.065, 0.68, 0]] : positions[this.outcome.pods];
     this.items = slots.map(([x, y, w, angle]) => ({ x, y, w, angle, poke: 0 }));
     if (!instant) {
-      this.scatter(this.cx, this.cy, 58, true);
+      this.sim.burst();
+      this.sparkle(this.cx, this.by, 26);
       if (!this.replay) Sound.playReveal(this.outcome);
     }
     this.notify();
   };
 
+  // 回放时按录制时刻送入同一套手势，碎裂位置与玩家实际按压一致。
+  Engine.prototype.feed = function () {
+    const path = this.replay.path;
+    while (this.cursor < path.length && path[this.cursor][2] <= this.playT) {
+      const [x, y, , code] = path[this.cursor++];
+      const kind = code % 4, slot = (code - kind) / 4;
+      const p = [x, y, Math.sqrt(Math.max(0, 1 - x * x - y * y))];
+      if (kind === 0) this.touchDown(slot, p);
+      else if (kind === 1) this.sim.move(slot, p);
+      else if (kind === 2) this.sim.release(slot);
+    }
+  };
+
   Engine.prototype.update = function (dt) {
+    for (let left = dt; left > 1e-6; left -= 1 / 60) this.tick(Math.min(left, 1 / 60));
+  };
+  Engine.prototype.tick = function (dt) {
     this.time += dt;
-    // 小步长阻尼弹簧让快速点按也会下陷并产生余震。
-    const drive = this.pressDown ? (this.phase === 'crack' ? 0.62 : 1) : 0;
-    for (let left = dt; left > 0; left -= 0.01) {
-      const step = Math.min(left, 0.01);
-      this.speed += (340 * (drive - this.dent) - 18 * this.speed) * step;
-      this.dent += this.speed * step;
+    const sim = this.sim;
+    if (this.enter < 1) {
+      this.enter = Math.min(1, this.enter + dt / 0.36);
+      if (this.enter === 1) sim.squashV += 3.4;
     }
-    if (this.pressDown) {
-      this.dx = clamp((this.touchX - this.cx) / this.size + 0.5) - 0.5;
-      this.dy = clamp((this.touchY - this.cy) / this.size + 0.5) - 0.5;
+    if (this.phase === 'crack') {
+      if (sim.touching()) this.idle = 0; else this.idle += dt;
+      if (this.idle < 0.22) this.playT += dt;
+      if (this.replay) this.feed();
+      if (this.auto) this.autoStep(dt);
+      if (!this.finale && sim.fraction() >= DONE) {
+        const c = Array.from(sim.contacts.values())[0];
+        this.finale = { p: c ? c.p.slice() : [0, 0, 1], t: 0, next: 0 };
+      }
+      if (this.finale) {
+        // 残壳从最后的落点向外连环裂开，不让玩家追着零星小片按。
+        const f = this.finale;
+        f.t += dt;
+        if (f.t >= f.next) {
+          f.next += 0.05;
+          sim.crack(f.p, 0.4 + f.t * 5, 0.9);
+        }
+        if (f.t > 0.4) this.shellBroken();
+      }
+    } else if (this.phase === 'squeeze') {
+      if (this.auto) this.autoStep(dt);
+      if (this.pressDown && !this.waitRelease) this.charge(dt * (this.auto ? 1.3 : 1.05));
+      else if (!this.replay && this.squeeze > 0) {
+        this.squeeze = Math.max(0, this.squeeze - dt * 0.64);
+        this.notify();
+      }
     }
+    const squeezing = this.phase === 'squeeze';
+    sim.squeeze = squeezing ? this.squeeze : 0;
+    sim.slitGoal = squeezing ? 0.035 + (this.podsOut.length ? 0.03 : 0) + 0.2 * this.squeeze : 0;
+    sim.bloom += ((squeezing ? this.squeeze : 0) - sim.bloom) * Math.min(1, dt * 16);
+    sim.advance(dt);
+
     for (const item of this.items) {
       const held = item === this.grab;
       const k = Math.min(1, dt * 21);
@@ -569,35 +493,16 @@ var DurianEngine = (function () {
         const field = 'drag' + axis;
         item[field] = (item[field] || 0) * (1-k) + 0.22 * Math.tanh(offset / (this.size * 0.22)) * k;
       }
+      item.poke = Math.max(0, item.poke - dt * 2.3);
     }
-    this.pulse = Math.max(0, this.pulse - dt * 10);
-    if (this.phase === 'revealed') {
-      this.opened += dt;
-
-      for (const item of this.items) item.poke = Math.max(0, item.poke - dt * 2.3);
-    } else if (this.pressDown) {
-      if (this.phase === 'crack') {
-        this.hitTimer += dt;
-        if (this.hitTimer >= 0.115 - this.hits * 0.0018) this.impact();
-      } else this.charge(dt * 1.78);
-    } else if (!this.replay && this.squeeze > 0) {
-      this.squeeze = Math.max(0, this.squeeze - dt * 0.64);
-      this.notify();
-    }
-    for (const p of this.shards) {
+    if (this.phase === 'revealed') this.opened += dt;
+    for (const p of this.sparks) {
       p.age += dt;
       p.x += p.vx * dt * this.size;
-      p.vy += dt * 4.8;
+      p.vy += dt * 2.2;
       p.y += p.vy * dt * this.size;
-      p.rot += p.spin * dt;
-      if (p.y > this.floor && p.vy > 0 && Math.abs(p.x - this.cx) < this.size * 0.55) {
-        p.y = this.floor;
-        p.vy *= -0.42;
-        p.vx *= 0.67;
-        p.bounce++;
-      }
     }
-    this.shards = this.shards.filter(p => p.age < 0.94 && p.bounce < 4);
+    this.sparks = this.sparks.filter(p => p.age < 0.9);
   };
 
   function star(ctx, x, y, r) {
@@ -688,39 +593,58 @@ var DurianEngine = (function () {
     });
   }
 
-  // 持久塑性高度场/位移场渲染（WebGL 实时 3D 法线指印光影 + 脆皮贴附变形，自动降级 Canvas 2D）
-  function drawBody(engine, ctx) {
-    if (engine.mesh) {
-      if (engine.pressDown && engine.phase === 'squeeze') {
-        const nx = clamp(engine.dx + 0.5);
-        const ny = clamp((engine.dy + 0.67) / 1.11);
-        engine.mesh.press(nx, ny, 0.26, 0.04);
+  // 不支持 WebGL2 的设备：用平面图加裂片轮廓保留完整玩法。
+  function drawFlat(ctx, sim, look, x, y, r) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1 + sim.squash * 0.4, 1 - sim.squash);
+    const k = r / 226;
+    ctx.drawImage(art.fruit, 44, 9, 540, 610, -276 * k, -343 * k, 540 * k, 610 * k);
+    for (const s of sim.shards) {
+      if (!s.front || s.hp || s.loose) continue;
+      const p = sim.place(s);
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2 + s.key * 6;
+        ctx.lineTo((p[0] + Math.cos(a) * 0.13) * r, -(p[1] + Math.sin(a) * 0.13) * r);
       }
-      const frame = engine.mesh.renderToCanvas(
-        engine.bare,
-        engine.shell,
-        engine.phase === 'crack',
-        !!engine.flavor.sparkle,
-        engine.time
-      );
-      // 抵消 mesh 内部 8% 防裁切边距，保持原坐标完全一致
-      ctx.drawImage(frame, -0.595, -0.775, 1.19, 1.32);
-      return;
+      ctx.closePath();
+      const d = clamp(sim.sample(sim.net, s.c[0], s.c[1]) * 2);
+      ctx.fillStyle = 'rgba(70,24,0,' + (0.1 + d * 0.45) + ')';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fff3cf';
+      ctx.stroke();
     }
-    if (engine.hits) ctx.drawImage(art.fruit, 665, 9, 538, 610, -0.485, -0.67, 0.97, 1.10);
-    if (engine.phase === 'crack') ctx.drawImage(engine.shell, -0.5, -0.67, 1, 1.11);
+    ctx.restore();
+  }
+
+  function drawBody(ctx, sim, view) {
+    const body = DurianBody.get();
+    if (sim.coreVisible) {
+      ctx.save();
+      ctx.translate(view.x, view.y);
+      ctx.translate(sim.leanX * view.r * 0.5, (sim.squash * 1.9 + sim.sample(sim.net, 0, 0.93) * 0.7 + 0.03) * view.r - sim.leanY * view.r * 0.1);
+      drawStem(ctx, view.r, sim.leanX * 0.7);
+      ctx.restore();
+    }
+    const frame = body && body.draw(sim, view);
+    if (frame) ctx.drawImage(frame, 0, 0, view.w, view.h);
+    else if (sim.coreVisible) drawFlat(ctx, sim, view.look, view.x, view.y, view.r);
   }
 
   Engine.prototype.render = function () {
     const ctx = this.ctx;
     const t = this.time;
     const s = this.size;
+    const sim = this.sim;
     ctx.drawImage(art.table, 0, 0, this.w, this.h);
-    shadow(ctx, this.cx, this.floor - s * 0.02, s * 0.53, s * 0.094);
-    ctx.save();
-    ctx.translate(this.cx, this.cy);
-    ctx.scale(s, s);
+    const drop = (1 - this.enter) * (1 - this.enter) * 1.5;
     if (this.phase === 'revealed') {
+      shadow(ctx, this.cx, this.floor - s * 0.02, s * 0.53, s * 0.094);
+      ctx.save();
+      ctx.translate(this.cx, this.cy);
+      ctx.scale(s, s);
       if (this.opened < 0.55) {
         const k = this.opened / 0.55;
         ctx.save();
@@ -736,53 +660,37 @@ var DurianEngine = (function () {
         ctx.restore();
       }
       drawReward(ctx, this.outcome, this.items, this.opened, t, this.replay ? null : this.podsOut);
-    } else {
-      const push = this.squeeze * 0.105 + this.pulse * 0.048 + (this.pressDown ? 0.045 : 0);
-      const breathe = this.pressDown ? 0 : Math.sin(t * 2.9) * 0.009;
-      ctx.translate(this.squeeze * Math.sin(t * 59) * 0.018, (push - breathe) * 0.44);
-      ctx.rotate(Math.sin(t * 2.2) * 0.013 + this.pulse * (this.hits % 2 ? -0.025 : 0.025));
-      ctx.scale(1 + push * 0.72 - breathe, 1 - push + breathe);
-      drawBody(this,ctx);
-    }
-    if (this.phase === 'squeeze' && this.squeeze > 0.08) {
-      const k = this.squeeze;
-      ctx.save();
-      ctx.rotate(-0.18 + Math.sin(t * 26) * 0.035);
-      ctx.beginPath();
-      ctx.ellipse(0, 0.03, k * 0.19, k * 0.36, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#714316';
-      ctx.fill();
-      ctx.lineWidth = 0.024;
-      ctx.strokeStyle = '#fff0b0';
-      ctx.stroke();
-      if (this.outcome.pods || this.outcome.egg) {
-        ctx.drawImage(art.fruit, 639,665,591,531, -0.26*k, -0.26*k, 0.52*k, 0.48*k);
-      }
+      glints(ctx, t);
       ctx.restore();
+    } else {
+      const wide = 1 + sim.squash * 0.9;
+      const fade = 1 - drop * 0.5;
+      shadow(ctx, this.cx, this.floor - s * 0.012, s * 0.55 * wide * fade, s * 0.105 * fade);
+      shadow(ctx, this.cx, this.floor - s * 0.018, s * 0.34 * wide * fade, s * 0.05 * fade);
     }
-    glints(ctx, t);
-    ctx.restore();
-    ctx.save();
+    if (this.phase !== 'revealed' || this.opened < 3.4) {
+      drawBody(ctx, sim, {
+        w: this.w, h: this.h, x: this.cx, y: this.by - drop * this.radius, r: this.radius,
+        scale: Math.min(2, this.dpr) * this.quality, look: this.flavor.look
+      });
+    }
     if (this.phase === 'squeeze') {
+      ctx.save();
       ctx.translate(this.cx, this.cy);
       ctx.scale(s,s);
       this.podsOut.forEach((p,i) => {
         const k = clamp((t-p.at)/0.43);
         const r = 0.29 + Math.sin(k*Math.PI)*0.16;
         ctx.save();
-        shadow(ctx,p.x,0.5,0.17,0.046);
+        if (k > 0.7) shadow(ctx,p.x,0.5,0.17,0.046);
         ctx.translate(p.x*k, 0.42*k*k - 0.20*Math.sin(k*Math.PI));
         ctx.rotate(0.45 + (i%2 ? -1 : 1)*Math.sin(k*Math.PI));
         ctx.drawImage(art.fruit,639,665,591,531,-r/2,-r*0.45,r,r*0.9);
         ctx.restore();
       });
+      ctx.restore();
     }
-    ctx.restore();
-    for (const p of this.shards) {
-      const alpha = clamp((0.94 - p.age) * 2.3);
-      if (p.star) star(ctx, p.x, p.y, p.r * s * alpha);
-      else drawShardPoly(ctx, p.x, p.y, p.r * s, p.rot, 3, this.flavor, alpha);
-    }
+    for (const p of this.sparks) star(ctx, p.x, p.y, p.r * s * clamp((0.9 - p.age) * 2.3));
     if (this.phase === 'revealed' && this.opened < 0.16) {
       ctx.fillStyle = 'rgba(255,249,192,' + 0.6 * (1 - this.opened / 0.16) + ')';
       ctx.fillRect(0, 0, this.w, this.h);
@@ -790,16 +698,24 @@ var DurianEngine = (function () {
   };
 
   Engine.prototype.start = function () {
-    let last = performance.now();
+    let last = performance.now(), slow = 0, seen = 0;
     const tick = now => {
-      if (this.paused) { last = now; window.requestAnimationFrame(tick); return; }
-      const dt = Math.min(0.05, (now - last) / 1000);
-      if (dt >= 0.014) {
-        this.update(dt);
-        this.render();
-        last = now;
-      }
       window.requestAnimationFrame(tick);
+      if (this.paused || document.hidden) { last = now; return; }
+      const gap = now - last;
+      if (gap < 6) return;
+      last = now;
+      this.update(Math.min(0.05, gap / 1000));
+      this.render();
+      // 持续掉帧时只降低果身渲染分辨率，形变与声音不变。
+      if (gap < 200) {
+        seen++;
+        if (gap > 24) slow++;
+        if (seen >= 60) {
+          if (slow > 24 && this.quality > 0.55) this.quality *= 0.8;
+          seen = slow = 0;
+        }
+      }
     };
     window.requestAnimationFrame(tick);
   };
@@ -836,9 +752,9 @@ var DurianEngine = (function () {
     const slots = result.egg ? [[0, -0.065, 0.68, 0]] : positions[result.pods];
     drawReward(ctx, result, slots.map(([x,y,w,angle]) => ({x,y,w,angle,poke:0})), 2, 0);
   }
-  const berry = { id:'berry', name:'碎钻蓝莓釉', shardFill:'#9166ff', tint:[114,72,218], sparkle:true, premium:1.15 };
-  const aurora = { id:'aurora', name:'极光双层脆', shardFill:'#7fd8ff', tint:[106,172,255], sparkle:true, layers:2, premium:1.5, qualityBoost:2 };
-  const blackgold = { id:'blackgold', name:'黑金猫山王', shardFill:'#f5c249', tint:[56,42,32], sparkle:true, layers:2, premium:1.8, qualityBoost:3 };
+  const berry = { id:'berry', name:'碎钻蓝莓釉', look:{ deep:[52,22,150], mid:[126,84,236], lite:[214,196,255], spark:0.9 }, premium:1.15 };
+  const aurora = { id:'aurora', name:'极光双层脆', look:{ deep:[36,92,190], mid:[104,190,246], lite:[226,246,255], spark:1 }, layers:2, premium:1.5, qualityBoost:2 };
+  const blackgold = { id:'blackgold', name:'黑金猫山王', look:{ deep:[14,9,7], mid:[64,44,28], lite:[236,178,70], spark:0.8 }, layers:2, premium:1.8, qualityBoost:3 };
 
   function scanHint(out) {
     if (out.egg) return '✨ 透视：疑似稀有彩蛋！';
@@ -868,12 +784,15 @@ var DurianEngine = (function () {
       };
     });
   }
+  let still;
   function displayOffer(tile, offer) {
-    const coat = surface(540,600);
-    glaze(coat, offer.flavor);
+    still = still || new Squish();
     const ctx = tile.getContext('2d');
     ctx.clearRect(0, 0, tile.width, tile.height);
-    ctx.drawImage(coat, offer.round ? 4 : 20, 6, offer.round ? 152 : 120, 158);
+    shadow(ctx, 80, 160, 62, 11);
+    drawBody(ctx, still, {
+      w: tile.width, h: tile.height, x: 80, y: 100, r: offer.round ? 61 : 57, wide: offer.round ? 1.06 : 0.9, scale: 1.5, look: offer.flavor.look
+    });
     if (offer.isVip) {
       ctx.fillStyle = offer.vipOnly ? 'rgba(42, 24, 12, 0.72)' : '#ffcf48';
       ctx.fillRect(14, 8, 132, 26);
