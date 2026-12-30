@@ -401,10 +401,10 @@ void main() {
     float side = dot(c.xy, vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)})) < 0.0 ? -1.0 : 1.0;
     vec3 at = squish(c, side);
     vec3 tilt = normalize(cross(squish(c + t * 0.03, side) - at, squish(c + s * 0.03, side) - at));
-    crush = cracked * 0.8 * smoothstep(0.04, 0.26, dent(c.xy).x);
+    crush = cracked * min(0.96, look.z * 0.55 + 0.72 * smoothstep(0.04, 0.26, dent(c.xy).x));
     vec3 local = aPos - c;
     float rise = dot(local, up);
-    local = (local - up * rise) * (1.0 - 0.02 * cracked - 0.05 * crush) + up * rise * (1.0 - crush);
+    local = (local - up * rise) * (1.0 - 0.02 * cracked - 0.16 * crush) + up * rise * (1.0 - crush);
     vec4 q = normalize(vec4(cross(up, tilt), 1.0 + dot(up, tilt)));
     p = at + turn(q, local);
     n = turn(q, normalize(mix(aNrm, up, crush * 0.9 * step(aMisc.w, 0.5))));

@@ -112,6 +112,7 @@
         Publish.saveSnapshot(engine.getSnapshot());
       }
     }
+    byId('meterFill').style.transform = 'scaleX(' + (st.waitRelease ? 1 : pct/100) + ')';
     guide.hidden = phase === 'crack' && pct > 0;
     if (phase === 'squeeze') {
       const lots = st.outcome.lots.slice(0,st.count);

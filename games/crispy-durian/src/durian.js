@@ -226,7 +226,7 @@ var DurianEngine = (function () {
       Sound.playCrunch(strength);
       this.record(3, 0, strength, 0);
     } else {
-      Sound.playDough(force);
+      Sound.playDough(force, this.phase === 'crack' ? 1 - this.sim.fraction() : 0);
       this.record(3, 0, -force, 0);
     }
     this.notify();
@@ -281,7 +281,7 @@ var DurianEngine = (function () {
       p.live = true;
       this.pressDown = true;
       this.touchDown(slot, this.sim.pick(x, y));
-      if (this.phase === 'squeeze') this.charge(0.16);
+      if (this.phase === 'squeeze') { Sound.playDough(0.8); this.charge(0.19); }
     } else this.touchMove(slot, this.sim.pick(x, y));
   };
 
@@ -428,8 +428,8 @@ var DurianEngine = (function () {
       if (this.pressDown && !this.waitRelease) this.charge(dt * 1.05);
     }
     const squeezing = this.phase === 'squeeze';
-    sim.squashGoal = squeezing ? 0.03 * this.podsOut.length + 0.12 * this.squeeze : 0;
-    sim.slitGoal = squeezing ? 0.02 + 0.2 * this.squeeze : 0;
+    sim.squashGoal = squeezing ? 0.085 * (this.podsOut.length + this.squeeze) : 0;
+    sim.slitGoal = squeezing ? 0.01 + 0.28 * this.squeeze : 0;
     sim.bloom += ((squeezing ? this.squeeze : 0) - sim.bloom) * Math.min(1, dt * 16);
     sim.advance(dt);
 

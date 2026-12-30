@@ -371,3 +371,6 @@ h1 {font-size:5.8vh}
 .follow-arrow { position:fixed; top:12px; right:18px; padding:7px 14px; border-radius:999px; background:#ffdf5d; border:2px solid #6b3808; color:#522704; font-size:13px; font-weight:900; box-shadow:0 6px 16px rgba(0,0,0,.22) }
 .follow-desc { margin:6px 0 14px; font-size:13px; line-height:1.55; color:#664123 }
 #guide { padding-bottom:5vh; pointer-events:none }
+
+.meter {width:62%;height:6px;margin:0 auto 12px;border-radius:8px;overflow:hidden;background:#68391138;pointer-events:none}
+#meterFill {height:100%;background:linear-gradient(90deg,#ed9023,#ffcf35);transform-origin:left}

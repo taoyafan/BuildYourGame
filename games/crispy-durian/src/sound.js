@@ -164,12 +164,13 @@ function createSound(offline) {
   }
 
   // 揉到已经碎过的地方：软闷的陷入声，夹几粒碎壳摩擦。
-  function playDough(strength) {
+  function playDough(strength, grit) {
     var c = ensureContext();
     var p = Math.max(0.3, Math.min(1, strength || 0.6));
     haptic(10);
     if (!c || !noiseBuf) return;
     var now = clock(c);
+    if (grit) spawnSoft(c, now, 0.12, 4800, grit * 0.24);
     spawnSoft(c, now, 0.15, 620, 0.52 * p);
     spawnTone(c, now, 0.1, 150, 82, 'sine', 0.2 * p);
     for (var i = 0; i < 4; i++) {

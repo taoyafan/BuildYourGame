@@ -1,5 +1,4 @@
 // 脆皮捏捏的手感模型：黏土芯，只进不弹。手指压到哪里就陷到哪里，停手即停，松手后原样保留。
-// 凹陷有明确边界，边界内的壳必定裂开并贴着坑面，边界外纹丝不动；整体没有任何弹簧。
 var Squish = (function () {
   const { GRID, SPAN, CELLS, CRUMBS, TOTAL, UP, CAMERA, SLIT, seeded } = DurianBody;
   const STEP = 1 / 120;
@@ -46,6 +45,7 @@ var Squish = (function () {
     this.onCrack = onCrack || function () {};
     const n = GRID * GRID;
     this.net = new Float32Array(n);
+    this.flow = new Float32Array(n);
     this.dragX = new Float32Array(n);
     this.dragY = new Float32Array(n);
     this.field = new Float32Array(n * 4);
@@ -79,7 +79,7 @@ var Squish = (function () {
     this.random = seeded(9001);
     for (const s of this.shards) {
       s.hp = layers;
-      s.stress = 0;
+      s.stress = s.wear = 0;
       s.loose = null;
     }
     for (const c of this.crumbs) c.life = 0;
@@ -124,6 +124,7 @@ var Squish = (function () {
       p: p.slice(), goal: p.slice(), base, thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
       sinkAt: thick ? 0.16 : SNAP_AT,
+      spread: Math.max(0, base - 0.21) * 0.54,
       quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.05 : 0.18)),
       cap: Math.min(DEEPEST, Math.max(0.36, base + 0.07))
     });
@@ -175,7 +176,7 @@ var Squish = (function () {
       const c = this.crumbs[this.nextCrumb++ % CRUMBS];
       const r = this.random;
       c.life = 3.4 + r() * 1.6;
-      c.size = 0.016 + 0.034 * Math.pow(r(), 2);
+      c.size = (0.016 + 0.034 * Math.pow(r(), 2)) / (1 + (s.wear || 0) * 0.4);
       const out = [s.n0[0] + (r() - 0.5) * 1.2, s.n0[1] + (r() - 0.2) * 1.2, s.n0[2] * 0.8 + 0.3];
       const v = (0.7 + r() * 1.5) * force;
       c.pos = [at[0] + (r() - 0.5) * 0.12, at[1] + (r() - 0.5) * 0.12, at[2] + 0.05];
@@ -254,10 +255,10 @@ var Squish = (function () {
       if (moved > 0.0004) this.tow(c, mx, my);
       if (c.released && c.f >= c.quick) c.done = true;
     }
-    // 只朝压扁和张开的方向走，到位即停。
+    // 各房挤出后保留体积损失，裂口随下一房重新张开。
     const ease = 1 - Math.exp(-h / 0.07);
     this.squash += Math.max(0, this.squashGoal - this.squash) * ease;
-    this.slit += Math.max(0, this.slitGoal - this.slit) * ease;
+    this.slit += (this.slitGoal - this.slit) * ease;
     this.glow = Math.max(0, this.glow - h * 3);
   };
 
@@ -278,17 +279,39 @@ var Squish = (function () {
   Sim.prototype.imprint = function () {
     for (const [id, c] of this.contacts) {
       if (!c.sunk) continue;
-      const wide = reach(c.f);
+      const wide = reach(c.f) + c.spread;
+      // 正值为坑，负值为隆起。以网格高度积分近似体积，环带空间不足时限制压入量。
+      let removed = 0, room = 0;
+      this.flow.fill(0);
       for (let i = 0; i < this.net.length; i++) {
         const dx = cellX[i] - c.p[0], dy = cellY[i] - c.p[1], dz = cellZ[i] - c.p[2];
         const r = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (r >= wide) continue;
-        // 挤肉阶段果肉从正中往外顶，中缝附近压不深。
-        const hold = this.slitGoal > 0 ? 1 - 0.6 * Math.exp(-Math.pow(cellX[i] / 0.3, 2)) : 1;
-        const d = c.f * profile(r, wide) * hold;
-        if (d <= this.net[i]) continue;
-        this.net[i] = d;
-        if (d > 0.004) this.open(this.shards[this.owner[i]]);
+        if (cellZ[i] <= 0 || r >= wide + 0.4) continue;
+        if (r < wide) {
+          const demand = Math.max(0, c.f * profile(r, wide) - this.net[i]);
+          this.flow[i] = demand;
+          removed += demand;
+        } else {
+          const weight = Math.sin((r - wide) * Math.PI / 0.4);
+          const available = Math.max(0, this.net[i] + 0.175) * weight * weight;
+          this.flow[i] = -available;
+          room += available;
+        }
+      }
+      if (room && removed) {
+        const sink = Math.min(1, room / removed), rise = Math.min(1, removed / room);
+        for (let i = 0; i < this.net.length; i++) {
+          const flow = this.flow[i];
+          if (!flow) continue;
+          this.net[i] += flow * (flow > 0 ? sink : rise);
+          if (this.net[i] > 0.004 || this.net[i] < -0.122) this.open(this.shards[this.owner[i]]);
+        }
+      }
+      if (c.first || c.travel > 0.24) {
+        for (const s of this.shards) {
+          if (s.hp || s.loose || this.near(s,c.p) > 0.38) continue;
+          if (++s.wear <= 4 && this.random() < 0.25) this.spill(s,1,0.35);
+        }
       }
       if (this.fresh) { this.hear(c.first ? 1 : 0.65); c.travel = 0; }
       else if (c.first || c.travel > 0.24) { this.onCrack(0, c.first ? 0.9 : 0.6); c.travel = 0; }
@@ -337,7 +360,7 @@ var Squish = (function () {
         st.set(s.loose.quat, row + o);
       }
       st[o + 3] = s.loose ? 2 : s.hp ? 0 : 1;
-      st.set([s.loose ? clamp(s.loose.life * 3, 0, 0.93) : 1, s.stress, 0, s.key], row * 2 + o);
+      st.set([s.loose ? clamp(s.loose.life * 3, 0, 0.93) : 1, s.stress, Math.min(1, s.wear / 5), s.key], row * 2 + o);
       st.set(s.c, row * 3 + o);
     }
     for (let i = 0; i < CRUMBS; i++) {
@@ -351,7 +374,7 @@ var Squish = (function () {
     }
 
     const g = this.golden ? this.bloom : 0;
-    this.flesh.set([0.10 + 0.17 * g, 0.24 + 0.24 * g, 0.16 + 0.16 * g, 0.66 + 0.34 * g]);
+    this.flesh.set([0.05 + 0.27 * g, 0.12 + 0.4 * g, 0.12 + 0.26 * g, 0.54 + 0.61 * g]);
     if (!g) this.flesh[0] = 0;
   };
 
