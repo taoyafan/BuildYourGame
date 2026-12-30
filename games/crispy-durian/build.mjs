@@ -57,7 +57,7 @@ for (const dir of dirs) {
   writeFileSync(dir + '/style.css', css, 'utf8')
   // 直接双击本地预览也能导出画布。平台包使用独立资源，避免大段内嵌数据。
   const art = {}
-  for (const key of ['fruit', 'surprises', 'table']) {
+  for (const key of ['fruit', 'surprises', 'table', 'finger']) {
     const name = key + '.webp'
     if (dir === 'dist') {
       art[key] = 'data:image/webp;base64,' + readFileSync('src/art/' + name).toString('base64')

@@ -114,6 +114,33 @@ var DurianVideo = (function () {
         poked = true;
       }
       scene.render();
+      // 视频回放叠加第一人称左右分治美甲食指（不横跨全屏、双指夹爆果肉、戳果肉退场）
+      if (DurianEngine.drawFinger) {
+        if (t >= 0.16 && t < breakAt) {
+          const idx = Math.max(0, Math.min(round.path.length - 1, scene.hits - 1));
+          const pt = round.path[idx] || [0.15, 0];
+          const px = scene.cx + pt[0] * scene.size * 0.5;
+          const py = scene.cy + pt[1] * scene.size * 0.46;
+          const side = pt[0] < 0 ? 'left' : 'right';
+          const enter = Math.min(1, (t - 0.16) / 0.18);
+          const press = 0.35 + 0.65 * Math.min(1, scene.pulse + 0.3);
+          DurianEngine.drawFinger(ctx, px, py, side, press, scene.size, enter);
+        } else if (t >= breakAt && t < openAt + 0.18) {
+          const k = Math.min(1, (t - breakAt) / (openAt - breakAt));
+          const fade = t > openAt ? Math.max(0, 1 - (t - openAt) / 0.18) : 1;
+          const spread = scene.size * (0.44 - k * 0.24);
+          DurianEngine.drawFinger(ctx, scene.cx - spread, scene.cy + scene.size * 0.04, 'left', 0.4 + k * 0.6, scene.size, fade);
+          DurianEngine.drawFinger(ctx, scene.cx + spread, scene.cy + scene.size * 0.04, 'right', 0.4 + k * 0.6, scene.size, fade);
+        } else if (t >= pokeAt - 0.22 && t <= pokeAt + 0.48 && scene.items.length) {
+          const it = scene.items[0];
+          const tx = scene.cx + it.x * scene.size;
+          const ty = scene.cy + it.y * scene.size;
+          const u = (t - (pokeAt - 0.22)) / 0.7;
+          const env = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
+          const press = Math.max(0, 1 - Math.abs(t - pokeAt) / 0.14);
+          DurianEngine.drawFinger(ctx, tx + (1 - env) * scene.size * 0.22, ty + (1 - env) * scene.size * 0.18, 'right', press, scene.size, env);
+        }
+      }
       drawText(ctx, round, t);
     };
   }

@@ -458,6 +458,38 @@ var DurianEngine = (function () {
       this.impact();
     }
   };
+  Engine.prototype.onPinchMove = function (x1, y1, x2, y2, deltaDist) {
+    if (this.phase === 'revealed') return;
+    Sound.unlock();
+    const mx = (x1 + x2) * 0.5;
+    const my = (y1 + y2) * 0.5;
+    this.touchX = mx;
+    this.touchY = my;
+    this.pressDown = true;
+    // deltaDist > 0 表示两指正在往中间捏合
+    const pinchAmt = Math.max(0, deltaDist) / Math.max(120, this.size);
+    if (this.mesh && pinchAmt > 0.004) {
+      const nx1 = clamp((x1 - this.cx) / this.size + 0.5);
+      const ny1 = clamp((y1 - this.cy) / (this.size * 1.11) + 0.6);
+      const nx2 = clamp((x2 - this.cx) / this.size + 0.5);
+      const ny2 = clamp((y2 - this.cy) / (this.size * 1.11) + 0.6);
+      this.mesh.pinch(nx1, ny1, nx2, ny2, Math.min(0.36, 0.12 + pinchAmt * 2.2));
+    }
+    if (this.phase === 'crack') {
+      if (pinchAmt > 0.018 && this.hitTimer >= 0.045) {
+        // 双指对称同时触发两处脆壳裂纹对撞，效率翻倍
+        this.x = x1; this.y = y1; this.impact();
+        if (this.phase === 'crack') {
+          this.x = x2; this.y = y2; this.impact();
+        }
+      }
+    } else if (this.phase === 'squeeze') {
+      if (pinchAmt > 0.005) {
+        this.charge(Math.min(0.14, pinchAmt * 1.85));
+      }
+    }
+  };
+
   Engine.prototype.onPointerUp = function () {
     this.pressDown = false;
     if (this.grab) this.grab.poke = 0.84;
@@ -851,5 +883,30 @@ var DurianEngine = (function () {
       ctx.fillText(offer.vipOnly ? '🔒 关注解锁珍品' : '✦ 双层珍品 1.8×', 80, 26);
     }
   }
-  return { Engine, loadArt, profit, rank, results, thumbnail, berry, aurora, blackgold, offers, displayOffer };
+  // 仅用于视频导出回放：左右手分治的 3D 奶油风美甲食指（指宽锁定约果径 21%，掌心捏捏比例）
+  function drawFinger(ctx, tipX, tipY, side, press, size, alpha) {
+    if (!art.finger || alpha <= 0.01) return;
+    const scale = size * 0.72;
+    const isLeft = side === 'left';
+    const dip = press * size * 0.025;
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha);
+    ctx.translate(tipX, tipY + dip);
+    // 接触微阴影，强化指腹真正压进脆皮凹坑的立体感
+    if (press > 0.1) {
+      const sh = ctx.createRadialGradient(0, 0, 2, 0, 0, size * 0.11);
+      sh.addColorStop(0, 'rgba(72, 32, 8, ' + (0.28 * press).toFixed(2) + ')');
+      sh.addColorStop(1, 'rgba(72, 32, 8, 0)');
+      ctx.fillStyle = sh;
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (isLeft) ctx.scale(-1, 1);
+    ctx.rotate(press * 0.065);
+    // 原图指尖位于归一化 (0.27, 0.15) 处，使指尖精准落到 (0, 0) 凹坑中心
+    ctx.drawImage(art.finger, -scale * 0.27, -scale * 0.15, scale, scale);
+    ctx.restore();
+  }
+  return { Engine, loadArt, profit, rank, results, thumbnail, drawFinger, berry, aurora, blackgold, offers, displayOffer };
 })();

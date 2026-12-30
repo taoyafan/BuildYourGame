@@ -99,7 +99,7 @@
         title.appendChild(span);
       }
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
-      guide.textContent = phase === 'crack' ? '戳一戳，或按住榴莲不放' : '左右揉一揉，或按住挤出果肉！';
+      guide.textContent = phase === 'crack' ? '单手戳揉，或双指往中间捏碎！' : '双指往中间一捏，把果肉挤出来！';
       if (revealed) {
         const out = st.outcome;
         const canDouble = !out.doubled && out.value > 0 && wallet.sold !== out.serial;
@@ -129,8 +129,9 @@
     fill.style.transform = 'scaleX(' + pct / 100 + ')';
   }
 
-  // 底部按钮和果体共用一套手势，跟踪最先落下的那根手指。
-  let activeTouchId = null;
+  // 底部按钮和果体共用一套手势：支持单手按压揉捏，也支持双指/双手往中间捏合挤爆。
+  const activeTouches = new Map();
+  let lastPinchDist = 0;
   let mouseDown = false;
   function point(target, event) {
     if (target === press) return [engine.cx, engine.cy];
@@ -138,7 +139,8 @@
     return [event.clientX - rect.left, event.clientY - rect.top];
   }
   function release() {
-    activeTouchId = null;
+    activeTouches.clear();
+    lastPinchDist = 0;
     mouseDown = false;
     press.classList.remove('held');
     if (engine) engine.onPointerUp();
@@ -147,22 +149,52 @@
     if (engine.phase !== 'revealed') press.classList.add('held');
     engine.onPointerDown(...point(target, event));
   }
+  function twoPoints() {
+    const arr = Array.from(activeTouches.values());
+    return arr.length >= 2 ? [arr[0], arr[1]] : null;
+  }
   for (const target of [canvas, press]) {
     target.addEventListener('touchstart', e => {
       e.preventDefault();
-      if (!engine || activeTouchId !== null || !e.changedTouches.length) return;
-      activeTouchId = e.changedTouches[0].identifier;
-      down(target, e.changedTouches[0]);
+      if (!engine || !e.changedTouches.length) return;
+      for (const t of Array.from(e.changedTouches)) {
+        if (activeTouches.size < 2) {
+          activeTouches.set(t.identifier, point(target, t));
+          if (activeTouches.size === 1) down(target, t);
+        }
+      }
+      const pair = twoPoints();
+      if (pair) {
+        lastPinchDist = Math.hypot(pair[0][0] - pair[1][0], pair[0][1] - pair[1][1]);
+        if (engine.phase !== 'revealed') press.classList.add('held');
+      }
     }, { passive: false });
     target.addEventListener('touchmove', e => {
       e.preventDefault();
-      for (const touch of Array.from(e.changedTouches)) {
-        if (touch.identifier === activeTouchId) engine.onPointerMove(...point(target, touch));
+      if (!engine) return;
+      for (const t of Array.from(e.changedTouches)) {
+        if (activeTouches.has(t.identifier)) {
+          activeTouches.set(t.identifier, point(target, t));
+        }
+      }
+      const pair = twoPoints();
+      if (pair) {
+        const dist = Math.hypot(pair[0][0] - pair[1][0], pair[0][1] - pair[1][1]);
+        const delta = lastPinchDist ? (lastPinchDist - dist) : 0;
+        lastPinchDist = dist;
+        engine.onPinchMove(pair[0][0], pair[0][1], pair[1][0], pair[1][1], delta);
+      } else if (activeTouches.size === 1) {
+        const pt = Array.from(activeTouches.values())[0];
+        engine.onPointerMove(pt[0], pt[1]);
       }
     }, { passive: false });
     for (const type of ['touchend', 'touchcancel']) {
       target.addEventListener(type, e => {
-        if (Array.from(e.changedTouches).some(t => t.identifier === activeTouchId)) release();
+        for (const t of Array.from(e.changedTouches)) {
+          activeTouches.delete(t.identifier);
+        }
+        if (activeTouches.size < 2) lastPinchDist = 0;
+        if (activeTouches.size === 0) release();
       });
     }
     target.addEventListener('mousedown', e => {

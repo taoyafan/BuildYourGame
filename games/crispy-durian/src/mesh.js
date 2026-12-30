@@ -224,6 +224,47 @@ var DoughMesh = (function () {
     this.dirty = true;
   };
 
+  // 双指/双手向中间捏合：两指落点各压出对称深坑，两指夹缝之间的面团沿垂直方向向外顶鼓
+  Field.prototype.pinch = function (nx1, ny1, nx2, ny2, strength) {
+    var str = strength || 0.22;
+    this.press(nx1, ny1, 0.21, str * 0.9);
+    this.press(nx2, ny2, 0.21, str * 0.9);
+    var mx = (nx1 + nx2) * 0.5;
+    var my = (ny1 + ny2) * 0.5;
+    var ax = nx2 - nx1;
+    var ay = ny2 - ny1;
+    var span = Math.hypot(ax, ay) + 0.0001;
+    // 连线单位向量与垂直鼓包方向
+    var tx = ax / span;
+    var ty = ay / span;
+    var px = -ty;
+    var py = tx;
+    var rad = Math.max(0.24, Math.min(0.42, span * 0.72));
+    var rad2 = rad * rad;
+    for (var r = 0; r <= N; r++) {
+      var by = r / N;
+      for (var c = 0; c <= N; c++) {
+        var bx = c / N;
+        var i = r * (N + 1) + c;
+        var dx = bx + this.ux[i] - mx;
+        var dy = by + this.uy[i] - my;
+        var d2 = dx * dx + dy * dy;
+        if (d2 > rad2 * 2.2) continue;
+        var w = Math.exp(-d2 / (rad2 * 0.7));
+        // 沿连线方向向中心夹紧，沿垂直方向向外顶鼓
+        var projT = dx * tx + dy * ty;
+        var projP = dx * px + dy * py;
+        var squeezeIn = -projT * w * str * 0.22;
+        var bulgeOut = (projP >= 0 ? 1 : -1) * w * str * 0.085;
+        this.ux[i] = Math.max(-0.26, Math.min(0.26, this.ux[i] + tx * squeezeIn + px * bulgeOut));
+        this.uy[i] = Math.max(-0.26, Math.min(0.26, this.uy[i] + ty * squeezeIn + py * bulgeOut));
+        // 中央夹缝微隆起（减小中心 depth 让两指之间像鼓包一样顶出来）
+        this.depth[i] = Math.max(0, this.depth[i] - w * str * 0.14);
+      }
+    }
+    this.dirty = true;
+  };
+
   Field.prototype.hasDeform = function () {
     for (var i = 0; i < this.depth.length; i++) {
       if (this.depth[i] > 0.008) return true;
