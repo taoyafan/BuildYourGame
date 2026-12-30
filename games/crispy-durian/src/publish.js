@@ -145,7 +145,8 @@ var Publish = (function () {
         };
         if (text) payload.content = text;
         if (imgUrl) payload.media_bean = [{ media_type: 'image', cover_image_url: imgUrl }];
-        return mt.interactionOpenApi({ payload: payload, saveToAlbum: false });
+        return mt.interactionOpenApi({ payload: payload, saveToAlbum: false }).then(res =>
+          !(res && (res.success === false || /cancel|fail|取消/i.test(res.errMsg || res.status || ''))));
       })
       .catch(function (err) {
         var msg = (err && (err.errMsg || err.message)) || '';

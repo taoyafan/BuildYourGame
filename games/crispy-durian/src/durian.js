@@ -13,40 +13,58 @@ var DurianEngine = (function () {
     { id: 'egg_gold', egg: 'gold', title: '暴富大金砖', desc: '这颗榴莲，含金量有点高。' },
     { id: 'egg_matryoshka', egg: 'mini', title: '榴莲套娃', desc: '大榴莲生了一颗小榴莲！' },
     { id: 'egg_banana', egg: 'banana', title: '卧底香蕉', desc: '藏得这么好，还是被你发现了。' },
-    { id: 'revenge_empty', pods: 0, tier: 'revenge', title: '空气榴莲', desc: '风一吹，连榴莲味都没留下。' },
-    { id: 'revenge_tiny', pods: 1, tier: 'revenge', title: '一房独苗', desc: '这么大的壳，就住了这么一小口。' },
-    { id: 'n_two', pods: 2, title: '双黄小甜心', desc: '一人一房，分你一半。' },
-    { id: 'r_three', pods: 3, title: '三房软糯糯', desc: '三团绵密奶油，入口就化。' },
-    { id: 'sr_four', pods: 4, tier: 'sr', title: '四房奶油厚肉', desc: '每一房都胖得快要弹出来！' },
-    { id: 'ssr_five', pods: 5, tier: 'ssr', title: '五房爆浆金枕', desc: '满满五大房，今天是报恩榴莲！' },
-    { id: 'legend_lava', pods: 5, tier: 'legend', title: '焦糖流心榴莲', desc: '烤到金灿灿，满壳都是流心。' }
+    { id: 'revenge_empty', pods: 0, tier: 'revenge', title: '空壳', desc: '风一吹，连榴莲味都没留下。' },
+    { id: 'revenge_tiny', pods: 1, tier: 'revenge', title: '独苗', desc: '这么大的壳，就住了这么一小口。' },
+    { id: 'n_two', pods: 2, title: '双胞胎', desc: '一人一房，分你一半。' },
+    { id: 'r_three', pods: 3, title: '三房', desc: '三团绵密奶油，入口就化。' },
+    { id: 'sr_four', pods: 4, tier: 'sr', title: '四房', desc: '每一房都胖得快要弹出来！' },
+    { id: 'ssr_five', pods: 5, tier: 'ssr', title: '五房满仓', desc: '满满五大房，今天是报恩榴莲！' },
+    { id: 'legend_lava', pods: 5, tier: 'legend', title: '流心', desc: '烤到金灿灿，满壳都是流心。' }
   ];
   const random = n => Math.floor(Math.random() * n);
   const clamp = n => Math.max(0, Math.min(1, n));
-  function rollOutcome(quality = 0) {
+  const grades = ['普通','上等','黄金','钻石'];
+  const edges = ['transparent','#fff','#ffb018','#40bfff'];
+  function describe(out) {
+    if (!out.pods || !out.lots.length) return;
+    out.top = Math.max(...out.lots.map(p => p.grade));
+    out.full = out.pods > 1 && out.lots.every(p => p.grade === 3);
+    out.title = (out.full ? '全钻石' : grades[out.top]) + ' · ' + results.find(r=>r.id===out.id).title;
+    for (const p of out.lots) p.name = grades[p.grade];
+  }
+  function rollOutcome(q = 0, rounds = 0) {
     const n = random(100);
-    const index = n < 22 ? random(4) : n < 36 ? 4 + random(2) : n < 94 ? 6 + random(4) : 10;
-    const item = results[index >= 4 && index < 10 ? Math.min(10,index + quality) : index];
-    return Object.assign({ tier: item.egg ? 'egg' : 'regular', serial: 'NO.' + (1000 + random(9000)) }, item);
+    const item = results[n < 8 ? random(4) : rounds >= 3 && n < (rounds < 12 ? 11 : 14) ? 4 : 5 + random(6)];
+    const out = { tier:item.egg ? 'egg' : 'regular', serial:'NO.' + (1000 + random(9000)), ...item, lots:[] };
+    // 最高档与款式独立。其余房可同级，顶级连中单独限频。
+    const draw = random(100);
+    const top = draw < [5,10,16][q] ? 3 : draw < [19,32,45][q] ? 2 : draw < [55,68,78][q] ? 1 : 0;
+    const winner = random(item.pods || 1);
+    const mixed = random(100)<[0,18,30,100][top];
+    for (let i=0; i<(item.egg ? 1 : item.pods); i++) {
+      const grade = item.egg ? 0 : i===winner || !mixed || random(100)<14 ? top : top===3 ? random(3) : top-1;
+      out.lots.push({grade, grams:95+random(130), name:'隐藏彩蛋'});
+    }
+    describe(out);
+    return out;
   }
 
-  function appraise(out, quality, mult) {
-    const base = Math.max(60, out.cost);
-    const bonus = mult || 1;
-    out.lots = [];
-    for (let i = 0; i < (out.egg ? 1 : out.pods); i++) {
-      const grams = Math.round((65 + random(165)) * (quality >= 3 ? 1.35 : 1));
-      const roll = random(100) + quality * 6;
-      const grade = roll >= 96 ? 3 : roll >= 88 ? 2 : roll >= 56 ? 1 : 0;
-      const name = out.egg ? '隐藏彩蛋' : ['软糯','奶油','黄金','钻石'][grade];
-      const value = Math.round(base * bonus * (out.egg ? 1.8 + random(4) : grams / 620 * [1,1.45,3.2,10.5][grade]));
-      out.lots.push({ name, grams, grade, value });
+  function appraise(out, q, mult, rounds=0) {
+    const base = out.cost || (rounds ? 48 : 680);
+    const early = rounds < 3;
+    const weight = out.lots.reduce((sum,p)=>sum+p.grams,0);
+    for (const p of out.lots) {
+      const rate = out.egg ? 2.1+q : 0.874 + weight/1850 + q*0.052 + [0,0.32,1.3,5+q*2][p.grade];
+      p.value = Math.round(base * mult * (early ? Math.max(rate,1.55) : rate) * p.grams / weight);
     }
-    out.value = out.lots.reduce((sum,p) => sum + p.value, 0);
+    out.value = out.lots.length ? out.lots.reduce((sum,p)=>sum+p.value,0) : Math.round(base*0.75);
+  }
+  function scale(peak) {
+    return 2 ** Math.min(23, Math.max(0, Math.floor(Math.log2(Math.max(500,peak)/2000))+1));
   }
   function rank(foundCount) {
-    if (foundCount >= results.length) return { title: '传奇榴莲大亨', bonusPct: 60, mult: 1.6 };
-    if (foundCount >= 8) return { title: '榴莲鉴宝王', bonusPct: 35, mult: 1.35 };
+    if (foundCount >= 29) return { title: '传奇榴莲大亨', bonusPct: 60, mult: 1.6 };
+    if (foundCount >= 15) return { title: '榴莲鉴宝王', bonusPct: 35, mult: 1.35 };
     if (foundCount >= 4) return { title: '资深挑果师', bonusPct: 15, mult: 1.15 };
     return { title: '见习小摊主', bonusPct: 0, mult: 1 };
   }
@@ -129,19 +147,19 @@ var DurianEngine = (function () {
     this.idle = 1;
     if (this.replay) this.flavor = this.replay.flavor;
     if (offer && offer.flavor) this.flavor = offer.flavor;
-    const q = (offer ? offer.quality : 0) + (this.flavor.qualityBoost || 0);
+    const q = (offer ? offer.quality : 0);
     if (this.replay) {
       this.outcome = this.replay.outcome;
     } else if (offer && offer.presetOutcome) {
       this.outcome = Object.assign({}, offer.presetOutcome);
     } else {
-      this.outcome = rollOutcome(q);
+      this.outcome = rollOutcome(q, offer && offer.rounds);
     }
     if (!this.replay) {
       this.outcome.serial = this.outcome.serial + '-' + Date.now().toString(36);
       this.outcome.cost = offer ? offer.cost : 0;
       const mult = (offer && offer.albumMult ? offer.albumMult : 1) * (this.flavor.premium || 1);
-      appraise(this.outcome, q, mult);
+      appraise(this.outcome, q, mult, offer && offer.rounds || 0);
     }
     this.sim.reset(this.flavor.layers || 1);
     this.sim.golden = !!this.outcome.pods;
@@ -176,6 +194,7 @@ var DurianEngine = (function () {
     this.outcome.value = Number.isFinite(saved.outcome.value) ? saved.outcome.value : 60;
     this.outcome.lots = saved.outcome.lots || [];
     this.outcome.doubled = !!saved.outcome.doubled;
+    describe(this.outcome);
     this.reveal(true);
   };
   Engine.prototype.notify = function () {
@@ -702,35 +721,17 @@ var DurianEngine = (function () {
     drawReward(ctx, result, slots.map(([x,y,w,angle]) => ({x,y,w,angle,poke:0})), 2, 0);
   }
   const berry = { id:'berry', name:'碎钻蓝莓釉', look:{ deep:[52,22,150], mid:[126,84,236], lite:[214,196,255], spark:0.9 }, premium:1.15 };
-  const aurora = { id:'aurora', name:'极光双层脆', look:{ deep:[36,92,190], mid:[104,190,246], lite:[226,246,255], spark:1 }, layers:2, premium:1.5, qualityBoost:2 };
-  const blackgold = { id:'blackgold', name:'黑金猫山王', look:{ deep:[14,9,7], mid:[64,44,28], lite:[236,178,70], spark:0.8 }, layers:2, premium:1.8, qualityBoost:3 };
+  const aurora = { id:'aurora', name:'极光双层脆', look:{ deep:[36,92,190], mid:[104,190,246], lite:[226,246,255], spark:1 }, layers:2, premium:1.5 };
+  const blackgold = { id:'blackgold', name:'黑金猫山王', look:{ deep:[14,9,7], mid:[64,44,28], lite:[236,178,70], spark:0.8 }, layers:2, premium:1.8 };
 
-  function scanHint(out) {
-    if (out.egg) return '✨ 透视：疑似稀有彩蛋！';
-    if (out.pods >= 5) return '🔥 透视：5房满肉大货！';
-    if (out.pods === 4) return '✨ 透视：4房厚肉稳赚';
-    if (out.pods === 0) return '⚠ 透视：空壳预警！';
-    if (out.pods === 1) return '⚠ 透视：独苗刺客';
-    return '透视：约 ' + out.pods + ' 房果肉';
-  }
-
-  function offers(vipUnlocked) {
-    return [100, 300, 680].map((cost, i) => {
-      const isVipSlot = i === 2;
-      const vipFlavor = Math.random() < 0.5 ? aurora : blackgold;
-      const flavor = isVipSlot ? vipFlavor : flavors[random(4)];
-      const quality = isVipSlot ? 3 : (random(3) === 0 ? 0 : i);
-      const presetOutcome = rollOutcome(quality + (flavor.qualityBoost || 0));
-      return {
-        cost,
-        quality,
-        flavor,
-        vipOnly: isVipSlot && !vipUnlocked,
-        isVip: isVipSlot,
-        round: isVipSlot || Math.random() < 0.36 + quality * 0.23,
-        presetOutcome,
-        scanText: scanHint(presetOutcome)
-      };
+  function offers(vipUnlocked, peak, coins, rounds) {
+    const unit = scale(peak);
+    return [100,300,680].map((price,quality)=>{
+      const isVip = quality === 2;
+      const flavor = isVip ? (random(2) ? aurora : blackgold) : flavors[random(4)];
+      const presetOutcome = rollOutcome(quality,rounds);
+      const cost = quality ? price*unit : Math.min(price*unit,Math.max(100,Math.floor(coins/4)));
+      return {cost,quality,flavor,presetOutcome,isVip,vipOnly:isVip&&!vipUnlocked};
     });
   }
   let still;
@@ -748,7 +749,7 @@ var DurianEngine = (function () {
       ctx.fillStyle = offer.vipOnly ? '#ffe58f' : '#4a2606';
       ctx.font = 'bold 15px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(offer.vipOnly ? '🔒 关注解锁珍品' : '✦ 双层珍品 1.8×', 80, 26);
+      ctx.fillText(offer.vipOnly ? '🔒 关注解锁珍品' : '✦ 双层珍品 '+offer.flavor.premium+'×', 80, 26);
     }
   }
   // 仅用于视频导出回放：左右手分治的 3D 奶油风美甲食指（指宽锁定约果径 21%，掌心捏捏比例）
@@ -776,5 +777,5 @@ var DurianEngine = (function () {
     ctx.drawImage(art.finger, -scale * 0.27, -scale * 0.15, scale, scale);
     ctx.restore();
   }
-  return { Engine, loadArt, profit, rank, results, thumbnail, drawFinger, berry, aurora, blackgold, offers, displayOffer };
+  return { grades, edges, scale, Engine, loadArt, profit, rank, results, thumbnail, drawFinger, berry, aurora, blackgold, offers, displayOffer };
 })();
