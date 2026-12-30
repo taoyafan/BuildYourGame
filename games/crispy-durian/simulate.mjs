@@ -12,19 +12,20 @@ for(const choice of [0,1,2]) for(const album of [false,true]) for(const auction 
     let coins=500,peak=500,bad=0;
     const seen=new Set();
     for(let n=0;n<100;n++){
-      const shelf=game.offers(choice===2,peak,coins,n);
+      const shelf=game.offers(choice===2,game.level(peak),n);
       const offer=n && shelf.filter(o=>o.quality<=choice && o.cost<=coins-100).pop();
       const out=offer ? offer.presetOutcome : game.rollOutcome(0,n);
       out.cost=offer ? offer.cost : 0;
       coins-=out.cost;
       floor=Math.min(floor,coins);
       game.appraise(out,offer.quality||0,(album?game.rank(seen.size).mult:1)*(offer.flavor?.premium||1),n);
+      if(!n && (out.top || ![4,5].includes(out.pods))) throw Error("首颗异常");
       if(out.pods) out.lots.forEach(p=>seen.add(out.id+p.grade)); else seen.add(out.id);
       const net=out.value*(auction?2:1)-out.cost;
       if(net<0){bad++;loss++;}else bad=0;
       streak=Math.max(streak,bad);
       coins+=net+out.cost;
-      if(game.scale(peak)===1 && game.scale(coins)>1) upgrade+=n+1;
+      if(game.level(peak)===0 && game.level(coins)>0) upgrade+=n+1;
       peak=Math.max(peak,coins);
       if(n===2)first+=coins;
     }

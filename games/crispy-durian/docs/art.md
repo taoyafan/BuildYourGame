@@ -13,3 +13,8 @@ Square transparent PNG sprite sheet of exactly FOUR adorable independent 3D toy 
 ## [餐桌背景](../src/art/table.webp)
 
 Tall portrait 9:16 background art ONLY for premium playful tropical dessert game. A sunny breezy pastel poolside fruit shop, soft 3D diorama still life, dreamy bokeh and dappled light, lush bright fresh mint turquoise sky grading into pale luminous vanilla near the horizon. A few softly defocused glossy tropical green palm fronds entering from far top left and top right corners only, tiny sunlit bokeh highlights. At 54 percent down from the top of the image a horizontal edge of a picnic tabletop covered with a pale buttery yellow and cream gingham fabric, broad subtle check pattern receding in perspective, fabric covers entire lower half until bottom. ONE completely EMPTY beautiful low glossy ivory ceramic round dessert platter centered horizontally with center at 64 percent height from the top of image, seen in perspective as a wide flat ellipse 88 percent of canvas width, 15 percent of canvas height, delicate teal painted double thin stripe around its raised rim. Subtle grounding shadow on cloth. Delicate leaf shadows fall across corners of table. This will be the background behind an enormous fruit added later in code so the middle must be open negative space. Luxurious stylized CGI, soft global illumination, sun from upper left. Very minimal uncluttered, luminous fresh high key. NO FOOD, NO FRUIT, nothing on plate. NO UI, no text, no borders, no people, no utensils, no other objects.
+
+## 采购地图与回放
+
+- `markets.webp` 为生成的六宫格热带采购场景插画，按行排列。极光夜市使用街头摊位的夜景配色。
+- `press.webp` 为生成的写实右手透明素材。食指按压点锚定在指腹，双指挤压采用左右手分别跟随。

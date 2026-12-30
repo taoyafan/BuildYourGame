@@ -32,13 +32,13 @@ var DurianEngine = (function () {
     out.title = (out.full ? '全钻石' : grades[out.top]) + ' · ' + results.find(r=>r.id===out.id).title;
     for (const p of out.lots) p.name = grades[p.grade];
   }
-  function rollOutcome(q = 0, rounds = 0) {
+  function rollOutcome(q = 0, rounds = 0, market = 0) {
     const n = random(100);
-    const item = results[n < 8 ? random(4) : rounds >= 3 && n < (rounds < 12 ? 11 : 14) ? 4 : 5 + random(6)];
+    const item = results[rounds===0 ? 8+random(2) : rounds===1 ? 6+random(4) : n < 8 ? random(4) : rounds >= 3 && n < (rounds < 12 ? 11 : 14) ? 4 : 5 + random(6)];
     const out = { tier:item.egg ? 'egg' : 'regular', serial:'NO.' + (1000 + random(9000)), ...item, lots:[] };
     // 最高档与款式独立。其余房可同级，顶级连中单独限频。
-    const draw = random(100);
-    const top = draw < [5,10,16][q] ? 3 : draw < [19,32,45][q] ? 2 : draw < [55,68,78][q] ? 1 : 0;
+    const draw = random(100)-market;
+    const top = rounds===0 ? 0 : rounds===1 ? (draw<47 ? 1 : 0) : rounds<5 ? (draw<18 ? 2 : draw<56 ? 1 : 0) : draw < [5,10,16][q] ? 3 : draw < [19,32,45][q] ? 2 : draw < [55,68,78][q] ? 1 : 0;
     const winner = random(item.pods || 1);
     const mixed = random(100)<[0,18,30,100][top];
     for (let i=0; i<(item.egg ? 1 : item.pods); i++) {
@@ -50,17 +50,26 @@ var DurianEngine = (function () {
   }
 
   function appraise(out, q, mult, rounds=0) {
-    const base = out.cost || (rounds ? 48 : 680);
+    const base = out.cost || (rounds ? 48 : 112);
     const early = rounds < 3;
     const weight = out.lots.reduce((sum,p)=>sum+p.grams,0);
     for (const p of out.lots) {
       const rate = out.egg ? 2.1+q : 0.874 + weight/1850 + q*0.052 + [0,0.32,1.3,5+q*2][p.grade];
-      p.value = Math.round(base * mult * (early ? Math.max(rate,1.55) : rate) * p.grams / weight);
+      p.value = Math.round(base * mult * (early ? Math.max(rate,1.24) : rate) * p.grams / weight);
     }
     out.value = out.lots.length ? out.lots.reduce((sum,p)=>sum+p.value,0) : Math.round(base*0.75);
   }
-  function scale(peak) {
-    return 2 ** Math.min(23, Math.max(0, Math.floor(Math.log2(Math.max(500,peak)/2000))+1));
+  const markets = [
+    ['街边水果摊',100,0,'#ad4823','#fff1ce'],
+    ['热带果园',500,1400,'#23704c','#e0f8bd'],
+    ['榴莲批发市场',3000,8500,'#a34615','#ffdeb6'],
+    ['海岛种植园',20000,58000,'#036d86','#c3f7fa'],
+    ['皇家榴莲庄园',100000,310000,'#805111','#ffdf92'],
+    ['传奇拍卖场',1000000,2800000,'#463184','#dedaff'],
+    ['极光夜市',300,0,'#175272','#b9ffef']
+  ].map(([name,price,unlock,ink,tint],id)=>({id,name,price,unlock,ink,tint,exclusive:id===6}));
+  function level(peak) {
+    return markets.filter(m=>!m.exclusive && peak>=m.unlock).length-1;
   }
   function rank(foundCount) {
     if (foundCount >= 29) return { title: '传奇榴莲大亨', bonusPct: 60, mult: 1.6 };
@@ -83,7 +92,7 @@ var DurianEngine = (function () {
 
   // 果身半径为 1 时，图集里带果梗的参照尺寸
   const STEM = { x: 765, y: 4, w: 350, h: 148, cx: 934, cy: 352, r: 226 };
-  const DONE = 0.84;
+  const DONE = 0.73;
 
   function surface(w, h) {
     const canvas = document.createElement('canvas');
@@ -153,7 +162,7 @@ var DurianEngine = (function () {
     } else if (offer && offer.presetOutcome) {
       this.outcome = Object.assign({}, offer.presetOutcome);
     } else {
-      this.outcome = rollOutcome(q, offer && offer.rounds);
+      this.outcome = rollOutcome(q, offer?.rounds ?? 0);
     }
     if (!this.replay) {
       this.outcome.serial = this.outcome.serial + '-' + Date.now().toString(36);
@@ -191,6 +200,7 @@ var DurianEngine = (function () {
     if (Array.isArray(saved.path)) {
       this.path = saved.path.slice(0, 480).filter(p => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite));
     }
+    this.outcome.market = saved.outcome.market || 0;
     this.outcome.cost = saved.outcome.cost || 0;
     this.outcome.value = Number.isFinite(saved.outcome.value) ? saved.outcome.value : 60;
     this.outcome.lots = saved.outcome.lots || [];
@@ -301,7 +311,7 @@ var DurianEngine = (function () {
       p.live = true;
       this.pressDown = true;
       this.touchDown(slot, this.sim.pick(x, y));
-      if (this.phase === 'squeeze') { Sound.playDough(0.8); this.charge(0.19); }
+      if (this.phase === 'squeeze') { Sound.playDough(0.8); this.pressWork = 0; }
     } else this.touchMove(slot, this.sim.pick(x, y));
   };
 
@@ -317,15 +327,18 @@ var DurianEngine = (function () {
     const p = this.pointers.get(slot);
     if (!p) return;
     const d = Math.hypot(x - p.x, y - p.y);
+    const inward = Math.hypot(p.x-this.cx,p.y-this.by) - Math.hypot(x-this.cx,y-this.by);
     p.x = x;
     p.y = y;
     this.aim(slot);
     if (this.pointers.size > 1) {
       const [a, b] = Array.from(this.pointers.values());
       const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      if (this.phase === 'squeeze' && dist < this.pinchLast) this.charge((this.pinchLast - dist) / this.radius * 0.5);
+      if (this.phase === 'squeeze' && a.live && b.live && dist < this.pinchLast) this.charge(Math.min(.18,(this.pinchLast - dist) / this.radius * 1.24));
       this.pinchLast = dist;
-    } else if (this.phase === 'squeeze' && p.live && d > 3) this.charge(Math.min(0.045, d / this.size * 0.25));
+    } else if (this.phase === 'squeeze' && p.live && d>0 && Math.hypot(...this.local(x,y))<1.13) {
+      this.charge(Math.min(.14,(d*.34+Math.max(0,inward)*.85)/this.radius));
+    }
   };
 
   Engine.prototype.onPointerUp = function (slot) {
@@ -350,6 +363,7 @@ var DurianEngine = (function () {
   Engine.prototype.shellBroken = function () {
     this.sim.crackAll();
     this.phase = 'squeeze';
+    this.pressWork=0;
     this.finale = null;
     if (!this.replay) Sound.playAllCracked();
     this.notify();
@@ -449,11 +463,16 @@ var DurianEngine = (function () {
         if (f.t > 0.4) this.shellBroken();
       }
     } else if (this.phase === 'squeeze') {
-      if (this.pressDown && !this.waitRelease) this.charge(dt * 1.05);
+      if (this.pressDown && !this.waitRelease && this.pressWork<.44) {
+        // 静压能把肉顶到裂缝，继续揉、向内推或换位置按才能挤出。
+        const effort = Math.min(.44-this.pressWork,dt*.85);
+        this.pressWork+=effort;
+        this.charge(effort);
+      }
     }
     const squeezing = this.phase === 'squeeze';
     sim.squashGoal = squeezing ? 0.085 * (this.podsOut.length + this.squeeze) : 0;
-    sim.slitGoal = squeezing ? 0.01 + 0.28 * this.squeeze : 0;
+    sim.slitGoal = squeezing ? 0.01 + 0.32 * this.squeeze ** 1.6 : 0;
     sim.bloom += ((squeezing ? this.squeeze : 0) - sim.bloom) * Math.min(1, dt * 16);
     sim.advance(dt);
 
@@ -667,6 +686,12 @@ var DurianEngine = (function () {
     const s = this.size;
     const sim = this.sim;
     ctx.drawImage(art.table, 0, 0, this.w, this.h);
+    if(this.outcome.market){
+      const market=markets[this.outcome.market];
+      const shade=ctx.createLinearGradient(0,0,0,this.h);
+      shade.addColorStop(0,market.ink+'80');shade.addColorStop(.52,market.tint+'22');shade.addColorStop(1,market.ink+'47');
+      ctx.fillStyle=shade;ctx.fillRect(0,0,this.w,this.h);
+    }
     const drop = (1 - this.enter) * (1 - this.enter) * 1.5;
     if (this.phase === 'revealed') {
       shadow(ctx, this.cx, this.floor - s * 0.02, s * 0.53, s * 0.094);
@@ -794,17 +819,20 @@ var DurianEngine = (function () {
   const aurora = { id:'aurora', name:'极光双层脆', look:{ deep:[36,92,190], mid:[104,190,246], lite:[226,246,255], spark:1 }, layers:2, premium:1.5 };
   const blackgold = { id:'blackgold', name:'黑金猫山王', look:{ deep:[14,9,7], mid:[64,44,28], lite:[236,178,70], spark:0.8 }, layers:2, premium:1.8 };
 
-  function offers(vipUnlocked, peak, coins, rounds) {
-    const unit = scale(peak);
+  function offers(vipUnlocked, marketId, rounds) {
+    const market=markets[marketId];
+    const unit=market.price/100;
     return [100,300,680].map((price,quality)=>{
-      const isVip = quality === 2;
-      const flavor = isVip ? (random(2) ? aurora : blackgold) : flavors[random(4)];
-      const presetOutcome = rollOutcome(quality,rounds);
+      const isVip = quality === 2 || market.exclusive;
+      const flavor = isVip ? (random(2) ? aurora : blackgold) :
+        flavors[(market.id+quality+random(2))%flavors.length];
+      const presetOutcome = rollOutcome(quality,rounds,market.exclusive ? 2 : market.id);
+      presetOutcome.market=marketId;
       const bulk = (presetOutcome.pods || (presetOutcome.egg ? 3 : 0))/5;
       const swell = clamp(bulk + Math.random()*.7-.35);
       const fresh = clamp((presetOutcome.top||0)/4+Math.random()*.6);
       const hollow = bulk+Math.random()*.65 < .8;
-      const cost = quality ? price*unit : Math.min(price*unit,Math.max(100,Math.floor(coins/4)));
+      const cost = price*unit;
       return {swell,fresh,hollow,cost,quality,flavor,presetOutcome,isVip,vipOnly:isVip&&!vipUnlocked};
     });
   }
@@ -826,38 +854,32 @@ var DurianEngine = (function () {
       ctx.fillText(offer.vipOnly ? '🔒 关注解锁珍品' : '✦ 双层珍品 '+offer.flavor.premium+'×', 80, 26);
     }
   }
-  function flashlight(tile,offer) {
-    const base=surface(160,174),ctx=tile.getContext('2d');
-    base.getContext('2d').drawImage(tile,0,0);
+  // 以手指落点为采样中心，放大画在独立镜片上。
+  function flashlight(lens,tile,offer,x,y) {
+    const ctx=lens.getContext('2d');
     const out=offer.presetOutcome;
     const slots=out.egg ? [[0,0,.57,0]] : positions[out.pods];
-    tile.style.touchAction='none';
-    function light(e) {
-      const rect=tile.getBoundingClientRect();
-      const x=(e.clientX-rect.left)*160/rect.width,y=(e.clientY-rect.top)*174/rect.height;
-      ctx.drawImage(base,0,0);
-      ctx.save();
-      ctx.strokeStyle='#fff8b4';ctx.lineWidth=3;
-      ctx.beginPath();ctx.arc(x,y,36,0,7);ctx.stroke();ctx.clip();
-      ctx.beginPath();ctx.arc(80,100,48+offer.swell*9,0,7);ctx.clip();
-      const beam=ctx.createRadialGradient(x,y,0,x,y,36);
-      beam.addColorStop(0,'#fff9bc');beam.addColorStop(1,'#ffae36bc');
-      ctx.fillStyle=beam;ctx.fillRect(0,0,160,174);
-      slots.forEach(([dx,dy,w,a],i)=>{
-        ctx.save();ctx.translate(80+dx*130,100+dy*130);ctx.rotate(a);
-        ctx.filter='blur(3px)';ctx.fillStyle='#843608ad';ctx.beginPath();
-        if(out.egg) for(let j=0;j<10;j++){
-          const r=j%2?14:31;ctx.lineTo(r*Math.cos(j*.628),r*Math.sin(j*.628));
-        } else ctx.ellipse(0,0,w*48,w*31,0,0,7);
-        ctx.fill();ctx.filter='none';
-        if(out.lots[i].grade>=2 && Math.sin((x+y)*.17+i)>.65) star(ctx,4,-6,10);
-        ctx.restore();
-      });
+    ctx.save();
+    ctx.fillStyle='#ffe9a8';ctx.fillRect(0,0,216,216);
+    ctx.translate(108,108);ctx.scale(2.4,2.4);ctx.translate(-x,-y);
+    ctx.drawImage(tile,0,0);
+    ctx.strokeStyle='#fff8b4';ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(x,y,44,0,7);ctx.stroke();ctx.clip();
+    ctx.beginPath();ctx.arc(80,100,48+offer.swell*9,0,7);ctx.clip();
+    const beam=ctx.createRadialGradient(x,y,0,x,y,44);
+    beam.addColorStop(0,'#fff9bc');beam.addColorStop(1,'#ffae36bc');
+    ctx.fillStyle=beam;ctx.fillRect(0,0,160,174);
+    slots.forEach(([dx,dy,w,a],i)=>{
+      ctx.save();ctx.translate(80+dx*130,100+dy*130);ctx.rotate(a);
+      ctx.filter='blur(3px)';ctx.fillStyle='#843608ad';ctx.beginPath();
+      if(out.egg) for(let j=0;j<10;j++){
+        const r=j%2?14:31;ctx.lineTo(r*Math.cos(j*.628),r*Math.sin(j*.628));
+      } else ctx.ellipse(0,0,w*48,w*31,0,0,7);
+      ctx.fill();ctx.filter='none';
+      if(out.lots[i].grade>=2 && Math.sin((x+y)*.17+i)>.65) star(ctx,4,-6,10);
       ctx.restore();
-    }
-    tile.onpointerdown=e=>{tile.setPointerCapture(e.pointerId);light(e);};
-    tile.onpointermove=e=>{if(e.buttons)light(e);};
-    tile.onpointercancel=tile.onpointerup=()=>ctx.drawImage(base,0,0);
+    });
+    ctx.restore();
   }
-  return { grades, edges, scale, Engine, loadArt, profit, rank, results, thumbnail, berry, aurora, blackgold, offers, flashlight, displayOffer };
+  return { grades, edges, markets, level, art, Engine, loadArt, profit, rank, results, thumbnail, berry, aurora, blackgold, offers, flashlight, displayOffer };
 })();

@@ -368,7 +368,7 @@ h1 {font-size:5.8vh}
 .poll-send { padding:0 12px; border-radius:10px; background:#5b320e; color:#fff9eb; font-size:12.5px; font-weight:700 }
 
 .follow-card { position:relative; text-align:center }
-.follow-arrow { position:fixed; top:12px; right:18px; padding:7px 14px; border-radius:999px; background:#ffdf5d; border:2px solid #6b3808; color:#522704; font-size:13px; font-weight:900; box-shadow:0 6px 16px rgba(0,0,0,.22) }
+
 .follow-desc { margin:6px 0 14px; font-size:13px; line-height:1.55; color:#664123 }
 #guide { padding-bottom:5vh; pointer-events:none }
 
@@ -383,3 +383,35 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #shelf button{overflow-wrap:anywhere}
 #entries div:nth-child(-n+5){background:transparent}
 #entries div:nth-child(5n+1):nth-child(-n+30){background:transparent}
+#shop .modal-card{background:linear-gradient(var(--tint),#fffaf0 60%);padding:13px 15px 18px}
+#shop .modal-card,#atlas .modal-card,#followModal .modal-card{max-height:82vh;overflow:auto;touch-action:pan-y}
+#stall{position:relative;color:white;border-radius:15px;overflow:hidden}
+#panorama,#night{display:block;width:100%;border-radius:15px}
+#stall:after,#places button:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 34%,#181005cc);pointer-events:none}
+#stall>*:not(canvas){position:absolute;z-index:1}
+#coins,#chooseMarket{top:8px;line-height:30px;font-size:13px;border-radius:18px;font-weight:800;padding:0 11px}
+#coins{left:8px;background:#351912e8;color:#ffec9e}
+#chooseMarket{right:8px;background:#fff7dd;color:#4e2c14}
+#marketName{left:14px;bottom:10px;font-size:21px;letter-spacing:1px}
+#record,#journey{font-size:13px;line-height:1.6;color:var(--ink,#705228);font-weight:bold}
+#shelf{margin:10px 0 0;touch-action:none}
+#shelf button.selected{background:var(--tint);border-color:var(--ink)}
+#shelf canvas{pointer-events:none}
+#lens{position:fixed;z-index:42;width:112px;height:112px;pointer-events:none;border:4px solid #fffbe1;box-shadow:0 3px 0 #e3a433,0 8px 25px #31160066;border-radius:50%}
+#places{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+#places button{position:relative;border-radius:14px;overflow:hidden;color:white;text-align:left;background:#563719;isolation:isolate}
+#places button:last-child{grid-column:span 2}
+#places canvas{width:100%;display:block;height:clamp(77px,12.3vh,111px);object-fit:cover}
+#places button:disabled{opacity:1}
+#places button:disabled canvas{filter:saturate(.38) brightness(.72)}
+#places strong,#places small{position:absolute;left:9px;z-index:2;text-shadow:0 1px 4px #302107}
+#places strong{bottom:23px;font-size:14px}
+#places small{bottom:7px;font-size:11px;color:#fff3c0}
+#places button.active{outline:3px solid #ffb41e}
+#atlas{z-index:44}
+#followModal{z-index:45}
+.follow-arrow{position:fixed;min-width:164px;text-align:center;color:#542604;font-size:13px;font-weight:900;background:#ffe372;padding:8px;border-radius:30px}
+.follow-arrow b{position:absolute;bottom:90%;font-size:29px;color:#ffe372;transform:translateX(-50%);text-shadow:0 2px 4px #5c3109}
+#followSteps{line-height:1.65;font-size:15px;font-weight:900;color:#a14513;margin:14px 0}
+#btnFollowDone{width:100%;font-size:15px}
+#toast{z-index:50}

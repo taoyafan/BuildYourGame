@@ -2,7 +2,7 @@
 var Squish = (function () {
   const { GRID, SPAN, CELLS, CRUMBS, TOTAL, UP, CAMERA, SLIT, seeded } = DurianBody;
   const STEP = 1 / 120;
-  const SNAP_AT = 0.022;
+  const SNAP_AT = 0.105;
   const DEEPEST = 0.46;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -26,7 +26,7 @@ var Squish = (function () {
   }
 
   // 坑随深度变宽，边界外严格为 0。
-  const reach = f => 0.31 + 0.23 * Math.min(1, f / 0.42);
+  const reach = f => 0.168 + 0.212 * Math.min(1, f / 0.38);
   const profile = (r, wide) => 1 - smooth(wide * 0.16, wide, r);
 
   const cellX = new Float32Array(GRID * GRID);
@@ -120,13 +120,14 @@ var Squish = (function () {
     const base = this.sample(this.net, p[0], p[1]);
     // 双层脆壳先裂外层，再裂内层，之后才陷下去。
     const thick = this.shards.some(s => s.hp > 1 && this.near(s, p) < 0.34);
+    const shell = thick || this.shards.some(s => s.hp && this.near(s,p)<.205);
     this.contacts.set(id, {
       p: p.slice(), goal: p.slice(), base, thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
-      sinkAt: thick ? 0.16 : SNAP_AT,
+      sinkAt: thick ? .215 : shell ? SNAP_AT : .018,
       spread: Math.max(0, base - 0.21) * 0.54,
-      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.05 : 0.18)),
-      cap: Math.min(DEEPEST, Math.max(0.36, base + 0.07))
+      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .105 : .065)),
+      cap: Math.min(DEEPEST, Math.max(.32, base + .078))
     });
   };
   Sim.prototype.near = function (s, p) {
@@ -235,25 +236,32 @@ var Squish = (function () {
   Sim.prototype.step = function (h) {
     this.time += h;
     for (const [id, c] of this.contacts) {
+      if (c.released) { this.contacts.delete(id); continue; }
       c.age += h;
       const k = 1 - Math.exp(-h / 0.022);
       const mx = (c.goal[0] - c.p[0]) * k, my = (c.goal[1] - c.p[1]) * k, mz = (c.goal[2] - c.p[2]) * k;
       c.p[0] += mx; c.p[1] += my; c.p[2] += mz;
+      // 裂纹先沿受压点显现，抬手早于突破时只留下细纹。
+      if (c.age < c.sinkAt) {
+        for (const s of this.shards) if(s.hp){
+          const distance=this.near(s,c.p);
+          if(distance<.3) s.stress=Math.max(s.stress,(1-distance/.3)*c.age/c.sinkAt);
+        }
+      }
       if (!c.snapped && c.age >= SNAP_AT) {
         c.snapped = true;
         if (c.thick) {
-          for (const s of this.shards) if (s.hp > 1 && this.near(s, c.p) < 0.36) { s.hp = 1; s.stress = 1; this.fresh++; }
+          for (const s of this.shards) if (s.hp > 1 && this.near(s, c.p) < 0.25) { s.hp = 1; s.stress = 1; this.fresh++; }
           this.hear(0.8);
         }
       }
       if (c.age < c.sinkAt) continue;
       if (!c.sunk) { c.sunk = true; c.first = true; }
-      if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.018)));
-      else if (!c.released) c.f += (c.cap - c.f) * (1 - Math.exp(-h / 0.32));
+      if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.032)));
+      else c.f += (c.cap - c.f) * (1 - Math.exp(-h / 0.55));
       const moved = Math.hypot(mx, my, mz);
       c.travel += moved;
       if (moved > 0.0004) this.tow(c, mx, my);
-      if (c.released && c.f >= c.quick) c.done = true;
     }
     // 各房挤出后保留体积损失，裂口随下一房重新张开。
     const ease = 1 - Math.exp(-h / 0.07);
@@ -304,7 +312,7 @@ var Squish = (function () {
           const flow = this.flow[i];
           if (!flow) continue;
           this.net[i] += flow * (flow > 0 ? sink : rise);
-          if (this.net[i] > 0.004 || this.net[i] < -0.122) this.open(this.shards[this.owner[i]]);
+          if (this.net[i] > 0.009 || this.net[i] < -0.122) this.open(this.shards[this.owner[i]]);
         }
       }
       if (c.first || c.travel > 0.24) {
@@ -316,7 +324,7 @@ var Squish = (function () {
       if (this.fresh) { this.hear(c.first ? 1 : 0.65); c.travel = 0; }
       else if (c.first || c.travel > 0.24) { this.onCrack(0, c.first ? 0.9 : 0.6); c.travel = 0; }
       c.first = false;
-      if (c.done) this.contacts.delete(id);
+
     }
     const cell = 2 * SPAN / GRID;
     for (let y = 0; y < GRID; y++) {

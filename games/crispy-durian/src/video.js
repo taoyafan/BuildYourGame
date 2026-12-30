@@ -151,9 +151,9 @@ var DurianVideo = (function () {
           scene.sim.press(8, [-0.8, -0.04, 0.6]);
           scene.sim.press(9, [0.8, 0.04, 0.6]);
         }
-        const x=.73-.38*progress;
+        const x=.55+.18*Math.cos(progress*Math.PI);
         for(const side of [-1,1])scene.sim.move(side<0?8:9,[side*x,side*.165,Math.sqrt(.973-x*x)]);
-        scene.squeeze = progress;
+        scene.squeeze = .5-.5*Math.cos(progress*Math.PI);
       }
       if (t >= pokeAt && !poked) {
         for (const item of scene.items) item.poke = 1;
