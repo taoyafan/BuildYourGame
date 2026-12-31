@@ -338,8 +338,6 @@ h1 {font-size:5.8vh}
 #resultPanel { bottom:3%;bottom:max(3%,env(safe-area-inset-bottom,0px)) }
 
 .follow { margin:14px 0 8px; font-size:13px; text-align:center }
-#gift { height:40px;font-size:13px }
-#gift:disabled { background:#ffeec7; box-shadow:none; border:none }
 .links button {font-size:inherit;padding:.45em .36em}
 .links .vip-bid { color:#b84800; font-weight:900 }
 
@@ -401,8 +399,6 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #followModal{z-index:45}
 .follow-arrow{position:fixed;min-width:164px;text-align:center;color:#542604;font-size:13px;font-weight:900;background:#ffe372;padding:8px;border-radius:30px}
 .follow-arrow b{position:absolute;bottom:90%;font-size:29px;color:#ffe372;transform:translateX(-50%);text-shadow:0 2px 4px #5c3109}
-#followSteps{line-height:1.65;font-size:15px;font-weight:900;color:#a14513;margin:14px 0}
-#btnFollowDone{width:100%;font-size:15px}
 #toast{z-index:50}
 #shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:5px 0}
 #shelf button{width:100%;padding:1px;font-size:11px;background:#fff9;border-radius:13px;color:#613713}
@@ -527,7 +523,7 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #feel button{flex:1;padding:6px 0;border-radius:18px;color:#785831;font-size:13px;font-weight:bold}
 #feel button[aria-pressed=true]{background:var(--ink);color:white;box-shadow:0 2px 4px #50210026}
 
-#highlight{position:fixed;right:3vw;bottom:28vh;width:min(22vw,10.8vh);aspect-ratio:3/4;overflow:hidden;border:3px solid #fff8dc;border-radius:15px;background:#432916;box-shadow:0 4px 14px #46260045;pointer-events:auto;padding:0}
+#highlight{position:fixed;right:3vw;bottom:26.5vh;width:min(21vw,10.2vh);aspect-ratio:3/4;overflow:hidden;border:3px solid #fff8dc;border-radius:15px;background:#432916;box-shadow:0 4px 14px #46260045;pointer-events:auto;padding:0}
 #highlight canvas{display:block;width:100%;height:100%;object-fit:cover}
 #highlight span{position:absolute;bottom:0;left:0;width:100%;padding:9px 0 5px;background:linear-gradient(transparent,#301903ec);color:white;font-size:min(3.2vw,1.55vh);font-weight:bold}
 #replaySheet>div{width:min(88vw,44vh);position:relative;text-align:center}
@@ -538,17 +534,16 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #btnAgain{width:30%;background:#fffae9;box-shadow:0 3px 0 #d3a96e;border:1px solid #ebc081}
 #resultPanel .links button{font-size:min(3.45vw,1.7vh)}
 
-#gift{position:absolute;left:4%;top:26%;z-index:3;background:#fff1cc;border-radius:20px;padding:7px 10px;color:#a44315;font-size:13px;box-shadow:0 3px #e49c39}
-#gift:after,.unseenMap:after{content:"";position:absolute;right:1px;top:0;background:#fa3935;border:2px solid white;width:9px;height:9px;border-radius:50%}
+#gift.giftDot:after,.unseenMap:after{content:"";position:absolute;right:1px;top:0;background:#fa3935;border:2px solid white;width:9px;height:9px;border-radius:50%}
 #followModal{z-index:100;background:#25332880}
 #followModal .modal-card{background:linear-gradient(#ffefc0,#fffbef);max-height:82vh;overflow:auto;padding:16px}
 #packs article{background:white;border-radius:18px;box-shadow:0 2px 0 #efd9ad;margin-top:12px;padding:12px;color:#683908;text-align:center}
-#packs article+article{background:#f2f6ff;color:#473779}
+#packs .pack-social{background:#f2f6ff;color:#473779}
 #packs small{display:block;margin:6px 0;line-height:1.55}
 #packs .samples{display:flex;justify-content:center}
 .samples canvas{width:19%;height:auto}
 #packs button{padding:9px 20px;border-radius:24px;color:white;background:#b94824;font-weight:900;font-size:15px}
-#packs article+article button{background:#6554ba}
+#packs .pack-social button{background:#6554ba}
 #packs button:disabled{background:#67826e}
 .shop-tools{display:flex;justify-content:center;gap:5px;align-items:center}
 #shop .scan-btn{font-size:min(3.15vw,13px);padding:6px 8px}
@@ -557,6 +552,19 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #quote{font-size:min(3.35vw,1.75vh)}
 #quote:after{content:' 明细 ›'}
 
-#gift{top:29%;left:2%;font-size:12px;padding:6px 8px}
 #packs .samples{min-height:48px}
 #packs button:active{transform:scale(.98)}
+
+#shortcuts #gift{justify-content:center;width:35px;height:35px;padding:0;font-size:20px}
+#gift.giftDot:after{right:-3px;top:-4px}
+@media(max-width:380px){#shortcuts{gap:4px}#shortcuts button{padding:0 6px 0 3px;font-size:12px}#shortcuts canvas{width:21px}#shortcuts #gift{width:31px}}
+.skinGate{position:absolute;top:4px;right:4px;background:#69412c;color:white;border-radius:10px;font-size:10px;padding:2px 6px;line-height:1.35}
+#packs .nightPass{border-radius:13px;color:#fff7be;background:linear-gradient(115deg,#203369,#36376f,#09675f);font-size:15px;margin:7px auto 10px;padding:10px 3px}
+#packs .nightPass small{margin:3px 0 0;color:#dbfff1;font-size:11px}
+#followGuide{text-align:left;line-height:1.65;font-size:15px;padding:6px}
+#followGuide strong{color:#a84712;font-size:18px}
+#followGuide p{background:#fffaf1;padding:9px 10px;border-radius:12px;margin:10px 0}
+#followGuide small{color:#824316}
+#followArrow{top:96px;right:12px;width:180px;z-index:2;pointer-events:none}
+#followArrow b{left:65%;animation:guideNudge .85s ease-in-out infinite}
+@keyframes guideNudge{50%{transform:translate(-50%,-6px)}}

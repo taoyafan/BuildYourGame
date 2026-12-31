@@ -305,7 +305,7 @@
       }else if(f.from){
         node(box,'p','从'+markets[f.from].name+'开始出现，高级摊位更常见。');
       }else if(f.layers&&!wallet.vip){
-        node(box,'p','关注作者，解锁极光夜市里的两款双层脆。');
+        node(box,'p','关注解锁极光夜市，每日前 3 颗享果肉加成，另有 6 款限定彩蛋。');
         action('查看领取方式',openFollowModal);
       }else if(f===E.berry&&!wallet.berry){
         node(box,'p','去原笔记评论，领取蓝莓糖衣。');
@@ -372,12 +372,19 @@
         node(entries,'strong',r.title);grades.forEach((_,g)=>cell(r,g));
       }
       node(entries,'h4','隐藏款');
-      for(const r of [results[4],...results.slice(0,4),...results.slice(11)])cell(r);
+      for(const r of [results[4],...results.slice(0,4)])cell(r);
+      node(entries,'h4',wallet.vip?'极光夜市限定':'极光夜市限定 · 关注解锁');
+      for(const r of results.slice(11))cell(r);
     }else{
       for(const f of skins){
         const seen=wallet.skins.includes(f.id);
         const b=node(entries,'button','','collect '+(seen?'seen':'locked'));
         skinIcon(b,f);node(b,'span',f.name);
+        const gate=f.layers?'vip':f.pack;
+        if(gate){
+          const label=gate==='vip'?(wallet.vip?(f.layers?'夜市限定':'关注礼包'):'关注解锁'):(wallet.social?'互动礼包':'互动解锁');
+          node(b,'small',label,'skinGate');
+        }
         mark(b,f.id);b.onclick=()=>previewItem(null,null,f);
       }
     }
@@ -460,6 +467,7 @@
     stopPreview();
     engine.paused=true;
     sheet.hidden=false;
+    if(!Sound.isEnabled())showToast('声音已关闭，可在主界面开启');
     track('fullReplay');
     const full=byId('fullReplay');
     full.width=engine.quality<.8?720:1080;
@@ -710,6 +718,14 @@
         saveWallet();
         return;
       }
+      if(ticket.type==='social'){
+        // 部分容器只返回调用结果，页面不触发 visibilitychange。
+        ticket.accepted=true;
+        saveWallet();
+        if(!ticket.left && !document.hidden)openFollowModal();
+        else if(ticket.returned)onReturn();
+        return;
+      }
       settleComment();
       // 跳转后应用始终在前台，丢弃请求，避免后续无关切后台领奖。
       setTimeout(()=>{
@@ -760,12 +776,20 @@
     }
   }
   function onReturn(){
+    if(wallet.comment?.type==='social'){
+      wallet.comment.left=true;
+      wallet.comment.returned=true;
+      saveWallet();
+    }
     // 同一轮跳转的取消回执可能紧跟在页面恢复事件之后。
     setTimeout(settleComment,400);
   }
   document.addEventListener('visibilitychange',()=>document.hidden?onLeave():onReturn());
   window.addEventListener('pagehide',onLeave);
   window.addEventListener('pageshow',onReturn);
+  window.addEventListener('focus',()=>{
+    if(snapshotReady && wallet.comment?.type==='social')onReturn();
+  });
   window.xhs?.miniTool?.onHide?.(onLeave);
   window.xhs?.miniTool?.onShow?.(onReturn);
   btnComment.addEventListener('click',()=>{
@@ -854,34 +878,78 @@
     byId('bill').hidden=false;
   };
   byId('closeBill').onclick=()=>{byId('bill').hidden=true;};
-  const canConfirmFollow=!!wallet.followPending && !wallet.vip;
+  // 只接续本版明确打开过的引导。切前后台、关弹窗、评论返回均不能在本次会话解锁。
+  delete wallet.followPending;
+  const canConfirmFollow=!wallet.vip && wallet.followStep==='guide' &&
+    window.performance?.getEntriesByType?.('navigation')?.[0]?.type!=='reload';
+  if(!canConfirmFollow)delete wallet.followStep;
+  const arrow=byId('followArrow'),guidePanel=byId('followGuide');
+  async function locateMenu(){
+    let buttons={};
+    try{
+      const info=await window.xhs?.miniTool?.getWindowInfo?.();
+      buttons=info?.menuButtons||{};
+    }catch{}
+    if(guidePanel.hidden||giftModal.hidden)return;
+    const visible=r=>r?.width>0&&r.height>0;
+    const capsule=visible(buttons.capsule)||!visible(buttons.me);
+    const rect=capsule?buttons.capsule:buttons.me;
+    const x=visible(rect)?rect.left+rect.width*(capsule ? .25 : .5):innerWidth-76;
+    arrow.style.left=Math.max(8,Math.min(innerWidth-188,x-90))+'px';
+    arrow.style.top=visible(rect)?((rect.bottom||rect.top+rect.height)+30)+'px':'calc(env(safe-area-inset-top, 0px) + 84px)';
+    arrow.querySelector('b').style.left=(x-parseFloat(arrow.style.left))+'px';
+    arrow.querySelector('span').textContent=capsule?'点这里「···」':'点这里的头像';
+    byId('guideTarget').textContent=capsule?'① 点右上角「···」，找到作者头像':'① 点右上角的作者头像';
+  }
+  function beginFollow(){
+    wallet.followStep='guide';saveWallet();
+    byId('packs').hidden=true;
+    byId('packTitle').textContent='领取珍品礼包';
+    guidePanel.hidden=arrow.hidden=false;
+    locateMenu();
+  }
+  window.addEventListener('resize',()=>{if(!arrow.hidden)locateMenu();});
   const gift=byId('gift'),giftModal=byId('followModal');
   function giftState(){
     gift.hidden=!!(wallet.vip&&wallet.social);
+    gift.classList.toggle('giftDot',!wallet.giftSeen && !wallet.prompted);
   }
   function openFollowModal(){
-    wallet.prompted=true;saveWallet();
+    wallet.prompted=wallet.giftSeen=true;saveWallet();giftState();
+    guidePanel.hidden=arrow.hidden=true;
+    byId('packs').hidden=false;
+    byId('packTitle').textContent='我的礼包';
     giftModal.hidden=false;
     const packs=byId('packs');
     packs.replaceChildren();
-    for(const key of ['vip','social']){
+    for(const key of (wallet.socialReady?['social','vip']:['vip','social'])){
       const vip=key==='vip',done=wallet[key];
-      const card=node(packs,'article');
-      node(card,'b',vip?'珍品礼包 · 12 款糖衣':'梦幻礼包 · 12 款糖衣');
+      const card=node(packs,'article','','pack-'+key);
+      node(card,'b',vip?'关注礼包 · 珍品货架＋夜市':'互动礼包 · 梦幻糖衣＋补给');
       const row=node(card,'div','','samples');
       const pool=E.gifts.filter(f=>f.pack===key);
       for(const i of [0,3,6,9,11])skinIcon(row,pool[i]);
-      node(card,'small',vip?'下排珍品货架 · 极光夜市 · 6 款限定彩蛋':'手电筒 ×5　换货券 ×5');
+      if(vip){
+        node(card,'small','12 款糖衣 · 解锁下排 3 颗珍品');
+        const night=node(card,'div','','nightPass');
+        node(night,'b','极光夜市 · 每日前 3 颗果肉 ×1.6');
+        node(night,'small','双层脆皮 · 6 款限定彩蛋 · 普通独苗除外');
+      }else node(card,'small','12 款糖衣　🔦 手电筒 ×5　🎟 换货券 ×5');
+      const resume=!vip && wallet.comment?.type==='social' && wallet.comment.accepted;
       const confirm=vip?canConfirmFollow:wallet.socialReady;
-      if(!done && vip && wallet.followPending && !confirm)node(card,'small','点右上角「更多」关注作者，退出小游戏后从原笔记重新进入确认。');
-      const button=node(card,'button',done?'已领取':vip?(confirm?'我已关注':wallet.followPending?'知道了':'去关注'):(confirm?'我已完成三连':'点赞，收藏，评论'));
+      if(resume)node(card,'small','已回到小游戏？完成点赞、收藏和评论后请确认。');
+      const button=node(card,'button',done?'已领取':vip?(confirm?'我已关注':'去关注'):(confirm?'我已完成三连':resume?'我已完成三连':'点赞，收藏，评论'));
       button.disabled=!!done;
       button.onclick=()=>{
         if(wallet[key]||busyAction)return;
-        if(confirm){
+        if(resume){
+          delete wallet.comment;
+          track('commentReturned');
+        }
+        if(confirm||resume){
           wallet[key]=true;
           if(vip){
-            delete wallet.followPending;
+            delete wallet.followStep;
             wallet.newMaps=[...new Set([...(wallet.newMaps||[]),6])];
             mapNotice();
           }else{
@@ -896,15 +964,23 @@
           if(gift.hidden)giftModal.hidden=true;else openFollowModal();
           showToast(vip?'珍品货架与极光夜市已开通':'梦幻糖衣、手电筒和换货券已领取');
         }else if(vip){
-          if(wallet.followPending){giftModal.hidden=true;return;}
-          wallet.followPending=true;openFollowModal();
-        }else rewardComment('social','你们开到过最特别的榴莲是什么？');
+          beginFollow();
+        }else {
+          if(!canConfirmFollow)delete wallet.followStep;
+          rewardComment('social','你们开到过最特别的榴莲是什么？');
+        }
       };
     }
   }
   gift.onclick=openFollowModal;
-  byId('btnFollowClose').onclick=()=>giftModal.hidden=true;
-  giftModal.onclick=e=>{if(e.target===giftModal)giftModal.hidden=true;};
+  function closeGift(){
+    if(!guidePanel.hidden){
+      delete wallet.followStep;saveWallet();openFollowModal();return;
+    }
+    giftModal.hidden=true;
+  }
+  byId('btnFollowClose').onclick=closeGift;
+  giftModal.onclick=e=>{if(e.target===giftModal)closeGift();};
 
   function claimBerry() {
     if(!wallet.berry)rewardComment('berry','脆皮捏捏开榴莲太解压了，来领一个碎钻蓝莓脆皮试试！');
@@ -1101,8 +1177,8 @@
       card.disabled=!unlocked(m) && !m.exclusive;
       if(current)card.className='active';
       name.textContent=(wallet.newMaps.includes(m.id)?'新 · ':'')+(current?'✓ ':'')+m.name;
-      hint.textContent=unlocked(m)?m.variety+' '+priceOf(m).toLocaleString()+' 币'+(current?' · 当前':''):
-        m.exclusive?'关注作者领取':'峰值 '+m.unlock.toLocaleString()+' 币解锁';
+      hint.textContent=m.exclusive?(wallet.vip?'今日加成剩 '+nightLeft()+' 次 · 双层脆 · 6 款彩蛋':'关注解锁 · 每日 3 次果肉 ×1.6 · 6 款限定彩蛋'):unlocked(m)?m.variety+' '+priceOf(m).toLocaleString()+' 币'+(current?' · 当前':''):
+        '峰值 '+m.unlock.toLocaleString()+' 币解锁';
       card.append(cover,name,hint);
       list.appendChild(card);
       card.onclick=()=>{
@@ -1297,6 +1373,8 @@
       if (wallet.pending) engine.reset(wallet.pending);
       else if (!wallet.sold || saved && saved.outcome && saved.outcome.serial === wallet.sold) engine.restoreResult(saved);
       if (wallet.rounds && !wallet.pending && engine.phase !== 'revealed') openShop();
+      // 评论区可能直接销毁页面，新的文档启动即是一次返回。
+      if(wallet.comment?.type==='social')wallet.comment.left=true;
       if(wallet.comment && !wallet.comment.left){delete wallet.comment;saveWallet();}
       snapshotReady=true;
       if(!wallet.rounds && !wallet.events?.started)track('started');

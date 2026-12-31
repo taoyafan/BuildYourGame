@@ -275,14 +275,32 @@ var DurianVideo = (function () {
   }
   // 用导出视频的同一条时间轴直接绘制静音回放，不启动编码器。
   function preview(engine,canvas,short,done){
-    const {round}=warm(engine);
+    const {round,pcm}=warm(engine);
+    // 只在主动点开的完整回放中播放导出用音轨。保留点击手势解锁 AudioContext。
+    const audio=short?null:Sound.unlock();
+    let source,stopped=false;
+    function stopAudio(){
+      stopped=true;
+      if(source){source.stop();source.disconnect();source=null;}
+    }
+    if(audio)pcm.then(samples=>{
+      if(stopped||!samples||!Sound.isEnabled())return;
+      const buffer=audio.createBuffer(1,samples.length,44100);
+      buffer.getChannelData(0).set(samples);
+      const offset=start?Math.max(0,(performance.now()-start)/1000):0;
+      if(offset>=buffer.duration)return;
+      source=audio.createBufferSource();
+      source.buffer=buffer;
+      source.connect(audio.destination);
+      source.start(0,offset);
+    }).catch(err=>console.warn('回放音轨不可用',err));
     let paint=makeRenderer(round);
     const ctx=canvas.getContext('2d');
     let fps=short?15:30;
     const end=short?Math.min(9,seconds):seconds;
     function finish(){
       if(short){paint=makeRenderer(round);start=0;last=-1;frame=requestAnimationFrame(tick);return;}
-      done();
+      stopAudio();done();
     }
     let frame,start,last=-1,slow=0;
     function tick(now){
@@ -304,7 +322,7 @@ var DurianVideo = (function () {
       else finish();
     }
     frame=requestAnimationFrame(tick);
-    return ()=>cancelAnimationFrame(frame);
+    return ()=>{cancelAnimationFrame(frame);stopAudio();};
   }
   function cover(engine){
     return (cached?.round.outcome.serial===engine.outcome.serial && cached.cover) ||
