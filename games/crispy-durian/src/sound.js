@@ -171,16 +171,12 @@ function createSound(offline) {
     if (!c || !noiseBuf) return;
     var now = clock(c);
     if (grit) spawnSoft(c, now, 0.12, 4800, grit * 0.24);
-    spawnSoft(c, now, .19, 920, .56*p);
-    for(let j=0;j<5;j++){
-      const at=now+.018+j*.026+Math.random()*.012;
-      const pitch=360+Math.random()*410;
-      spawnTone(c,at,.033,pitch,pitch*1.75,'sine',p*(.10-j*.012));
-      spawnSoft(c,at,.032,1800+j*380,p*.16);
-    }
-    spawnTone(c, now, 0.1, 150, 82, 'sine', 0.2 * p);
-    for (var i = 0; i < 4; i++) {
-      spawnNoiseSnap(c, now + 0.012 + Math.random() * 0.09, 0.006 + Math.random() * 0.008, 3200 + Math.random() * 3600, 3.5, 0.17 * p, 1800);
+    // A short, dry crush with staggered air pockets, distinct from the release pop.
+    spawnSoft(c,now,.135,640,.62*p);
+    spawnTone(c,now,.082,178,86,'sine',.24*p);
+    for(let i=0;i<9;i++){
+      const t=now+i*.013+Math.random()*.007;
+      spawnNoiseSnap(c,t,.009+Math.random()*.014,950+Math.random()*1650,1.4,(.24-i*.016)*p,520);
     }
   }
 
@@ -194,7 +190,7 @@ function createSound(offline) {
     var now = clock(c);
     var p = progress || 0.3;
     spawnSoft(c,now,.092,740+p*1100,.15+p*.19);
-    spawnTone(c,now+.016,.05,280+p*240,550+p*360,'sine',.05+p*.09);
+    spawnSoft(c,now+.024,.054,1260+p*650,.11+p*.10);
     spawnNoiseSnap(c, now, 0.018, 2800 + p * 2800 + Math.random() * 1200, 2.8, 0.22, 1600);
     spawnTone(c, now, 0.03, 170 + p * 120, 130 + p * 80, 'triangle', 0.08);
   }

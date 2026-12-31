@@ -365,7 +365,7 @@ vec4 dent(vec2 p) { return texture(uField, p / ${(SPAN * 2).toFixed(3)} + 0.5); 
 // 壳与芯唯一的形变来源。
 vec3 squish(vec3 p, float side) {
   vec4 f = dent(p.xy) * smoothstep(-0.4, 0.2, p.z);
-  p -= normalize(vec3(p.xy * 0.34, p.z + 0.62)) * f.x;
+  p.z -= f.x;
   p.xy += f.zw;
   if (uSlit > 0.0) {
     vec2 across = vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)});
@@ -423,6 +423,7 @@ void main() {
     tilt=normalize(mix(up,tilt,cracked));
     crush = cracked * min(.985, look.z*.43+.93*smoothstep(.015,.18,dent(c.xy).x));
     vec3 local = aPos - c;
+    if(look.w<0.)local-=up*max(0.,dot(local,up))*.78;
     float rise = dot(local, up);
     local = (local - up * rise) * (1.0 - 0.042 * cracked - 0.63 * crush) + up * rise * (1.0 - crush);
     vec4 q = normalize(vec4(cross(up, tilt), max(.001,1.0 + dot(up, tilt))));
@@ -442,7 +443,7 @@ void main() {
   vRest = aPos;
   vMisc = aMisc;
   vFine = vec2(aPiece.w, crush);
-  vLook = vec4(place.w, look.yz, 0.0);
+  vLook = vec4(place.w, look.yz, float(look.w < 0.0));
   gl_Position = look.x < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : project(vPos);
 }`;
 
@@ -602,6 +603,10 @@ void main() {
     white = max(white, rim * cracked * 0.42);
     white = max(white, (1.0 - smoothstep(0.0, 0.009, vFine.x)) * cracked * (0.30 + 0.45 * vFine.y));
     white = max(white, stress * cracked * (0.03 + 0.03 * vFine.y));
+    if(vLook.w>.5){
+      col=mix(vec3(1.,.68,.30),vec3(1.,.97,.79),wrap);
+      white=max(white,stress*(1.-smoothstep(.015,.07,det.r)));
+    }
     if (!loose) col = mix(col, frost * (0.42 + 0.66 * wrap), clamp(white, 0.0, 0.92));
     if (!loose && cracked<.5 && vRest.z>.08) {
       float vein=dent(normalize(vRest).xy).y;
@@ -630,6 +635,11 @@ void main() {
       float d = length(fract(g) - 0.5 - (vec2(h2, fract(h2 * 57.3)) - 0.5) * 0.5);
       float tw = pow(0.5 + 0.5 * sin(uTime * (1.5 + h2 * 2.0) + h1 * 40.0 + dot(n, v) * 30.0), 9.0);
       col += (0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + h2 * 12.0)) * 1.6 * step(0.66, h1) * smoothstep(0.2, 0.02, d) * (0.15 + tw) * uSpark;
+      if(uSpark>1.1 && h1>.946){
+        vec2 a=abs(fract(g)-.5);
+        float ray=min(a.x,a.y)*5.+max(a.x,a.y);
+        col+=vec3(1.,.92,.7)*(1.-smoothstep(.08,.49,ray))*(.6+tw);
+      }
       vec3 iri = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + nv * 7.0 + vRest.y * 2.0);
       col += iri * pow(1.0 - nv, 1.6) * 0.32 * uSpark;
     }

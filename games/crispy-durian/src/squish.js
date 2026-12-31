@@ -25,9 +25,9 @@ var Squish = (function () {
     ];
   }
 
-  // 坑随深度变宽，边界外严格为 0。
-  const reach = f => 0.144 + .355 * Math.min(1, Math.max(0,f) / .65);
-  const profile = (r, wide) => (1 - smooth(wide * 0.39, wide, r)) * (1 - 0.13 * r / wide);
+  // 指腹宽度基本固定，压深后保留陡峭坑壁。
+  const reach = f => .202 + .048 * smooth(0,.29,f);
+  const profile = (r, wide) => (1 - smooth(wide*.79,wide,r)) * (1-.055*(r/wide)**2);
 
   const cellX = new Float32Array(GRID * GRID);
   const cellY = new Float32Array(GRID * GRID);
@@ -61,6 +61,7 @@ var Squish = (function () {
   }
 
   Sim.prototype.reset = function (layers) {
+    this.layers=layers;
     this.time = 0;
     this.lag = 0;
     for (const a of [this.net, this.dragX, this.dragY, this.field]) a.fill(0);
@@ -125,7 +126,7 @@ var Squish = (function () {
   Sim.prototype.press = function (id, p) {
     const base = Math.max(0,this.sample(this.net, p[0], p[1]));
     // 双层脆壳先裂外层，再裂内层，之后才陷下去。
-    const thick = this.shards.some(s => s.hp > 1 && this.near(s, p) < 0.34);
+    const thick = this.shards.some(s => s.hp > 1 && this.near(s, p) < .20);
     const shell = thick || this.shards.some(s => s.hp && this.near(s,p)<.205);
     if(shell){
       for(const s of this.shards)if(s.hp && this.near(s,p)<.26)s.stress=Math.max(s.stress,.27);
@@ -133,10 +134,9 @@ var Squish = (function () {
     this.contacts.set(id, {
       p: p.slice(), goal: p.slice(), base, thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
-      sinkAt: thick ? .205 : shell ? SNAP_AT : .018,
-      spread: Math.max(0,base-.36)*.08,
-      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .118 : .026)),
-      cap: Math.min(DEEPEST, Math.max(.575,base+.14))
+      sinkAt: thick ? .355 : shell ? SNAP_AT : .018,
+      quick: Math.min(DEEPEST, base + (base > .2 ? .062 : shell ? .155 : .104)),
+      cap: Math.min(DEEPEST, Math.max(.59,base+.16))
     });
   };
   Sim.prototype.near = function (s, p) {
@@ -181,13 +181,13 @@ var Squish = (function () {
     this.fresh = 0;
   };
 
-  Sim.prototype.spill = function (s, count, force) {
+  Sim.prototype.spill = function (s, count, force, scale=1) {
     const at = this.place(s);
     for (let k = 0; k < count; k++) {
       const c = this.crumbs[this.nextCrumb++ % CRUMBS];
       const r = this.random;
       c.life = 3.4 + r() * 1.6;
-      c.size = (0.016 + 0.034 * Math.pow(r(), 2)) / (1 + (s.wear || 0) * 0.4);
+      c.size = scale*(0.016 + 0.034 * Math.pow(r(), 2)) / (1 + (s.wear || 0) * 0.4);
       const out = [s.n0[0] + (r() - 0.5) * 1.2, s.n0[1] + (r() - 0.2) * 1.2, s.n0[2] * 0.8 + 0.3];
       const v = (0.7 + r() * 1.5) * force;
       c.pos = [at[0] + (r() - 0.5) * 0.12, at[1] + (r() - 0.5) * 0.12, at[2] + 0.05];
@@ -230,8 +230,7 @@ var Squish = (function () {
   Sim.prototype.place = function (s) {
     if (s.loose) return s.loose.pos.slice();
     const d = this.sample(this.net, s.c[0], s.c[1]);
-    const n = unit([s.c[0] * 0.85, s.c[1] * 0.85, s.c[2] + 0.22]);
-    return [0, 1, 2].map(k => s.c[k] - n[k] * d);
+    return [s.c[0],s.c[1],s.c[2]-d];
   };
 
   Sim.prototype.advance = function (dt) {
@@ -295,8 +294,11 @@ var Squish = (function () {
       if (!c.snapped && c.age >= SNAP_AT) {
         c.snapped = true;
         if (c.thick) {
-          for (const s of this.shards) if (s.hp > 1 && this.near(s, c.p) < 0.25) { s.hp = 1; s.stress = 1; this.fresh++; }
-          this.hear(0.8);
+          for (const s of this.shards) if (s.hp > 1 && this.near(s,c.p) < .34) {
+            s.hp=1; s.stress=.22; this.fresh++;
+            if(s.key>.68)this.spill(s,2,1.12,2.2);
+          }
+          this.hear(1.25);
         }
       }
       if (c.age < c.sinkAt) {
@@ -390,7 +392,7 @@ var Squish = (function () {
   Sim.prototype.imprint = function () {
     for (const [id, c] of this.contacts) {
       if (!c.sunk && !c.preload) continue;
-      const wide = reach(c.f) + c.spread;
+      const wide = reach(c.f);
       // 多孔软芯主要靠局部压实吸收位移。边缘仅堆起少量材料，已经压过的坑不再被填平。
       let removed = 0, room = 0;
       this.flow.fill(0);
@@ -429,7 +431,7 @@ var Squish = (function () {
           if (++s.wear <= 4 && this.random() < 0.25) this.spill(s,1,0.35);
         }
       }
-      if (this.fresh) { this.hear(c.first ? 1 : 0.65); c.travel = 0; }
+      if (this.fresh) { this.hear(c.first && this.layers!==2 ? 1 : .65); c.travel = 0; }
       else if (c.first || c.travel > 0.24) { this.onCrack(0, c.first ? 0.9 : 0.6); c.travel = 0; }
       c.first = false;
 
@@ -476,7 +478,7 @@ var Squish = (function () {
         st.set(s.loose.quat, row + o);
       }
       st[o + 3] = s.loose ? 2 : s.hp ? 0 : 1;
-      st.set([s.loose ? clamp(s.loose.life * 1.3, 0, 0.57) : 1, s.stress, Math.min(1, s.wear / 5), s.key], row * 2 + o);
+      st.set([s.loose ? clamp(s.loose.life * 1.3, 0, 0.57) : 1, s.stress, Math.min(1, s.wear / 5), this.layers===2 && s.hp===1 ? -1 : s.key], row * 2 + o);
       st.set(s.c, row * 3 + o);
     }
     for (let i = 0; i < CRUMBS; i++) {

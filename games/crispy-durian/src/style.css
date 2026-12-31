@@ -477,12 +477,7 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 .earned button{background:#fbc237;box-shadow:0 3px #d88e0d;color:#623602;min-width:68px}
 .earned small{color:#734017}
 .collected button{background:#e0f3e8;color:#377157}
-.stats{display:flex;border-radius:18px;padding:18px 0;margin:5px 0 15px;background:linear-gradient(120deg,#0d5448,#268268);color:#ffebad}
-.metric{flex:1;text-align:center;min-width:0}
-.metric+.metric{border-left:1px solid #fff3}
-.metric strong,.metric small{display:block}
-.metric strong{font-size:clamp(14px,4vw,17px)}
-.metric small{margin-top:5px;font-size:11px;color:#eeffed}
+
 .rankTabs{background:#f2e8d4}
 .rankTabs button{font-size:13px;line-height:31px}
 .rankTabs .chosen{background:white;box-shadow:0 2px #b5966b50;color:#19664d}
@@ -529,7 +524,8 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #replaySheet>div{width:min(88vw,44vh);position:relative;text-align:center}
 #fullReplay{display:block;width:100%;border-radius:20px}
 #dismissReplay{position:absolute;right:8px;top:8px;background:#301905aa;color:white;font-size:26px;border-radius:50%;width:36px;height:36px}
-#shareReplay{width:88%;margin:12px auto 0}
+#shareReplay{width:88%;margin:9px auto 0}
+#replaySheet>div{width:min(88vw,41vh)}
 #btnMovie{width:58%;margin-left:3%;font-size:min(4.8vw,2.3vh)}
 #btnAgain{width:30%;background:#fffae9;box-shadow:0 3px 0 #d3a96e;border:1px solid #ebc081}
 #resultPanel .links button{font-size:min(3.45vw,1.7vh)}
@@ -555,9 +551,9 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #packs .samples{min-height:48px}
 #packs button:active{transform:scale(.98)}
 
-#shortcuts #gift{justify-content:center;width:35px;height:35px;padding:0;font-size:20px}
+#gift{position:absolute;left:4%;top:calc(max(76px,9.3vh) + 46px);z-index:2;width:39px;height:39px;padding:0;font-size:23px;border:2px solid #fff;border-radius:50%;background:linear-gradient(#fffbea,#ffe297);box-shadow:0 3px #df9643,0 5px 9px #78451722}
 #gift.giftDot:after{right:-3px;top:-4px}
-@media(max-width:380px){#shortcuts{gap:4px}#shortcuts button{padding:0 6px 0 3px;font-size:12px}#shortcuts canvas{width:21px}#shortcuts #gift{width:31px}}
+@media(max-width:380px){#shortcuts{gap:4px}#shortcuts button{padding:0 6px 0 3px;font-size:12px}#shortcuts canvas{width:21px}}
 .skinGate{position:absolute;top:4px;right:4px;background:#69412c;color:white;border-radius:10px;font-size:10px;padding:2px 6px;line-height:1.35}
 #packs .nightPass{border-radius:13px;color:#fff7be;background:linear-gradient(115deg,#203369,#36376f,#09675f);font-size:15px;margin:7px auto 10px;padding:10px 3px}
 #packs .nightPass small{margin:3px 0 0;color:#dbfff1;font-size:11px}
@@ -568,3 +564,23 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #followArrow{top:96px;right:12px;width:180px;z-index:2;pointer-events:none}
 #followArrow b{left:65%;animation:guideNudge .85s ease-in-out infinite}
 @keyframes guideNudge{50%{transform:translate(-50%,-6px)}}
+
+#entries .nightCell{border-color:#ad85e5;background:linear-gradient(145deg,#f7edff,#e6d8ff);color:#9770ca}
+.nightCell.locked:after{content:"🔒";position:absolute;right:2px;bottom:2px;font-size:11px}
+#entries h4{display:flex;align-items:center;justify-content:space-between;margin:4px 0 0}
+.nightJump{padding:4px 8px;border-radius:12px;background:#ebdefe;color:#69449d;font-weight:800;font-size:12px}
+#entries.fruitGrid{gap:4px}
+#entries.fruitGrid .collect{height:min(6.1vh,13vw,54px)}
+#entries.fruitGrid canvas{max-width:5.7vh}
+.shop-tools .scan-btn{padding:7px 6px;font-size:min(3.2vw,13px);white-space:nowrap}
+#miniOpen,.filmReward{display:flex;align-items:center;justify-content:center;margin:1vh auto 0;background:linear-gradient(110deg,#322269,#673b95 68%,#3f296b);border:1px solid #f8d88a;color:#fff0bd;font-weight:850;font-size:min(3.45vw,1.65vh);border-radius:22px;padding:0 14px;min-height:4vh;white-space:nowrap;box-shadow:0 2px 4px #33103524}
+.filmReward canvas{width:3.8vh;height:4.1vh;margin-right:5px;animation:prizeIn .5s both}
+#miniOpen{padding:8px 18px;font-size:14px}
+#resultPanel .links{margin-top:.6vh}
+.prizeGrid{display:grid;grid-template-columns:repeat(4,1fr);margin:0 auto 12px}
+.prizeGrid canvas{width:100%;animation:prizeIn .42s both}
+.prizeGlow{display:block;padding:12px 0;border-radius:15px;background:linear-gradient(110deg,#251d5c,#096965);color:#ffefa1;animation:prizeIn .4s .55s both;font-size:14px}
+@keyframes prizeIn{from{opacity:0;transform:translateY(12px) scale(.48) rotate(-12deg)}75%{transform:scale(1.1)}to{opacity:1;transform:none}}
+.prizeMap{width:100%;display:block;border-radius:14px;margin-bottom:6px;animation:prizeIn .42s .44s both}
+#packs .claimReady{box-shadow:inset 0 0 0 2px #ffb43d,0 2px 10px #ec9b272e}
+#packs .claimReady button{background:linear-gradient(#ffe67b,#ffbc42);color:#68350c}

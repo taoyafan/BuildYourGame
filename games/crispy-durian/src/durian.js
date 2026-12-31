@@ -36,14 +36,22 @@ var DurianEngine = (function () {
     out.title = (out.full ? '全传说' : grades[out.top]) + ' · ' + results.find(r=>r.id===out.id).title;
     for (const p of out.lots) p.name = grades[p.grade];
   }
-  function rollOutcome(q = 0, rounds = 0, market = 0, night=false) {
-    const n = random(1000);
-    const item = night && rounds>=3 && n<48 ? nightItems[random(6)] : results[rounds===0 ? 8+random(2) : rounds<3 ? 6+random(4) :
-      n<3 ? 1 : n<12 ? 0 : n<26 ? 2 : n<48 ? 3 : n<80 ? 4 : 5+random(6)];
+  // 在照果前确定结果，首次套娃最迟第五颗出现。
+  function rollOutcome(q=0, rounds=0, market=0, night=false, lower=false, state={}) {
+    const rate=state.used ? .014 : state.found===false && rounds>=4 ? 1 :
+      rounds===1 ? .10 : rounds===2 ? .25 : .12;
+    const mini=!state.bonus && rounds>0 && Math.random()<rate;
+    const n=random(1000)/(lower?1.4:1);
+    const item=mini ? results[2] : state.bonus ? results[7+random(4)] :
+      rounds===0 ? results[8+random(2)] : rounds<3 ? results[6+random(4)] :
+      n<3 ? results[1] : n<12 ? results[0] : n<34 ? results[3] :
+      night && n<82 ? nightItems[random(6)] :
+      n<(night?114:66) ? results[4] : results[5+random(6)];
     const out = { tier:item.egg ? 'egg' : 'regular', serial:'NO.' + (1000 + random(9000)), ...item, lots:[] };
     // 最高档与款式独立。其余房可同级，顶级连中单独限频。
     const draw = random(100)-market;
-    const top = rounds===0 ? 0 : rounds===1 ? (draw<47 ? 1 : 0) : rounds<5 ? (draw<18 ? 2 : draw<56 ? 1 : 0) : draw < [5,10,16][q] ? 3 : draw < [19,32,45][q] ? 2 : draw < [55,68,78][q] ? 1 : 0;
+    const elite = lower && rounds>=3 ? (draw+market)/1.5-market : draw;
+    const top = state.bonus ? (draw<16?3:draw<67?2:1) : rounds===0 ? 0 : rounds===1 ? (draw<47 ? 1 : 0) : rounds<5 ? (elite<18 ? 2 : draw<56 ? 1 : 0) : elite < [5,10,16][q] ? 3 : elite < [19,32,45][q] ? 2 : draw < [55,68,78][q] ? 1 : 0;
     const winner = random(item.pods || 1);
     const mixed = random(100)<[0,18,30,100][top];
     for (let i=0; i<(item.egg ? 1 : item.pods); i++) {
@@ -186,7 +194,7 @@ var DurianEngine = (function () {
     } else if (offer && offer.presetOutcome) {
       this.outcome = Object.assign({}, offer.presetOutcome);
     } else {
-      this.outcome = rollOutcome(q, offer?.rounds ?? 0);
+      this.outcome = rollOutcome(q, offer?.rounds ?? 0,0,false,false,offer?.state);
     }
     if (!this.replay) {
       this.outcome.serial = this.outcome.serial + '-' + Date.now().toString(36);
@@ -221,7 +229,7 @@ var DurianEngine = (function () {
     if (!saved || saved.phase !== 'revealed' || !saved.outcome || this.hits) return;
     const result = results.find(r => r.id === saved.outcome.id);
     if (!result) return;
-    this.flavor = flavors.concat([berry, aurora, blackgold,honey,...specials,...gifts]).find(f => f.id === saved.flavorId) || flavors[0];
+    this.flavor = flavors.concat([berry, aurora, blackgold,honey,mystery,...specials,...gifts,...stars]).find(f => f.id === saved.flavorId) || flavors[0];
     this.outcome = Object.assign({ tier: result.egg ? 'egg' : 'regular', serial: saved.outcome.serial }, result);
     this.grips=Array.isArray(saved.grips)?saved.grips:[];
     if (Array.isArray(saved.path)) {
@@ -229,6 +237,7 @@ var DurianEngine = (function () {
     }
     Object.assign(this.outcome,{peel:!!saved.outcome.peel,pricing:saved.outcome.pricing,record:saved.outcome.record});
     this.outcome.market = saved.outcome.market || 0;
+    this.outcome.priceTier=saved.outcome.priceTier;
     this.outcome.cost = saved.outcome.cost || 0;
     this.outcome.value = Number.isFinite(saved.outcome.value) ? saved.outcome.value : 60;
     this.outcome.lots = saved.outcome.lots || [];
@@ -540,7 +549,7 @@ var DurianEngine = (function () {
       }
     }
     const squeezing = this.phase === 'squeeze';
-    sim.squashGoal = squeezing && !sim.peel ? 0.038 * (this.podsOut.length + this.squeeze) : 0;
+    sim.squashGoal = squeezing && !sim.peel ? 0.033 * this.podsOut.length : 0;
     sim.slitGoal = squeezing ? 0.01 + 0.24 * this.squeeze ** 1.6 : 0;
     sim.bloom += ((squeezing ? this.squeeze : 0) - sim.bloom) * Math.min(1, dt * 16);
     sim.advance(dt);
@@ -670,6 +679,14 @@ var DurianEngine = (function () {
         ctx.shadowBlur = 26;
         star(ctx, 0.35, -0.3, 0.19);
         star(ctx, -0.28, 0.25, 0.11);
+      }
+      if(outcome.egg==='mini' && !outcome.icon){
+        const pulse=Math.sin(time*4.6);
+        ctx.rotate(.07*pulse);
+        ctx.shadowColor='#ffd356';
+        ctx.shadowBlur=19+7*pulse;
+        star(ctx,.36,-.32,.11+.04*pulse);
+        star(ctx,-.39,.18,.08-.03*pulse);
       }
       if(outcome.night){
         ctx.scale(.01,.01);ctx.font='72px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
@@ -930,7 +947,17 @@ var DurianEngine = (function () {
     const mid=[n>>16,n>>8&255,n&255];
     return {id:'gift'+i,name,pack:i<12?'vip':'social',look:{mid,deep:mid.map(x=>x*.42),lite:mid.map(x=>180+x*.29),spark:.32+i%4*.17}};
   });
-  function offers(vipUnlocked, marketId, rounds, social=false,tier=0,boost=false) {
+  const stars='北极星 星云糖 银河霜 月光石 天琴座 蓝星雨 星河蜜 彗星尾 星愿粉 萤火星 星芒橙 暮星紫'.split(' ').map((name,i)=>{
+    const mid=[66+Math.round(60*Math.cos(i*.51)),54+Math.round(42*Math.sin(i*.51)),130+i*9];
+    return {id:'star'+i,pack:'stars',name,look:{deep:[16,10,62],mid,lite:[250,209+i*4,255],spark:1.3}};
+  });
+  const mystery={id:'mystery',name:'星愿套娃',layers:2,look:{deep:[32,8,61],mid:[171,45,132],lite:[255,222,95],spark:1}};
+  function bonusFruit(tier){
+    const presetOutcome=rollOutcome(2,6,tier,false,false,{bonus:true});
+    presetOutcome.market=presetOutcome.priceTier=tier;
+    return {cost:0,quality:2,flavor:mystery,presetOutcome};
+  }
+  function offers(vipUnlocked, marketId, rounds, social=false,tier=0,boost=false,state={}) {
     const market=markets[marketId];
     const gradeMap=market.exclusive?tier:marketId;
     const quality=gradeMap>=4?1:0;
@@ -939,12 +966,13 @@ var DurianEngine = (function () {
     const offset=random(4);
     return Array.from({length:6},(_,slot)=>{
       const lower=slot>=3, isVip=market.exclusive||lower;
-      const poolGift=social?gifts:gifts.slice(0,12);
+      const special=chance && random(100)<chance*(lower?1.28:1);
       const flavor=market.exclusive ? (random(2)?aurora:blackgold) :
-        lower && random(100)<78 ? poolGift[random(poolGift.length)] :
-        social && random(100)<25 ? gifts[12+random(12)] :
-        random(100)<chance ? pool[random(pool.length)] : flavors[(offset+slot)%4];
-      const presetOutcome=rollOutcome(quality,rounds,gradeMap,market.exclusive);
+        special ? pool[random(pool.length)] :
+        state.stars && random(100)<28 ? stars[random(12)] :
+        lower && random(100)<78 ? gifts[random(social?24:12)] :
+        social && random(100)<25 ? gifts[12+random(12)] : flavors[(offset+slot)%4];
+      const presetOutcome=rollOutcome(quality,rounds,gradeMap,market.exclusive,lower,state);
       presetOutcome.market=marketId;
       presetOutcome.priceTier=gradeMap;
       const bulk=presetOutcome.egg ? .5 : presetOutcome.lots.reduce((s,p)=>s+p.grams,0)/920;
@@ -1005,5 +1033,5 @@ var DurianEngine = (function () {
     });
     ctx.restore();
   }
-  return { grades, edges, markets, level, art, flavors, gifts, specials, oddPrices, Engine, loadArt, profit, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
+  return { grades, edges, markets, level, art, flavors, gifts, stars, mystery, bonusFruit, specials, oddPrices, Engine, loadArt, profit, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
 })();

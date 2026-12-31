@@ -20,8 +20,8 @@
       </svg>
     </button>
     <div id="balance"></div>
+    <button id="gift" hidden aria-label="我的礼包">🎁</button>
     <nav id="shortcuts">
-      <button id="gift" hidden aria-label="我的礼包">🎁</button>
       <button id="book" hidden></button>
       <button id="awards" hidden></button>
     </nav>
@@ -58,6 +58,7 @@
         <div id="shelf"></div>
         <p id="clue"></p>
         <button id="buy" class="btn-primary">买入</button>
+        <button id="miniOpen" hidden>✦ 免费开星愿套娃</button>
         <button id="free">领一颗免费果</button>
       </section>
     </div>
@@ -110,6 +111,7 @@
         <button id="btnAgain" class="btn-primary" type="button">下一颗 ›</button>
         <button id="btnMovie" class="btn-primary post" type="button">发布视频笔记</button>
       </div>
+      <button class="filmReward" hidden></button>
       <div class="links">
         <button id="btnComment" class="vip-bid" type="button">评论晒图，收益翻倍</button>
         <button id="btnSave" type="button">存图</button>
@@ -122,6 +124,7 @@
       <div><canvas id="fullReplay" width="720" height="1280"></canvas>
         <button id="dismissReplay" aria-label="关闭回放">×</button>
         <button id="shareReplay" class="btn-primary post">发布视频笔记</button>
+        <button class="filmReward" hidden></button>
       </div>
     </div>
     <div id="movieModal" class="modal-mask" role="dialog" aria-label="视频笔记" hidden>

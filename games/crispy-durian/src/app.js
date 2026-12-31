@@ -54,7 +54,7 @@
     found = keys.filter(key=>old.includes(key) || key.endsWith(':0') && old.includes(key.split(':')[0]));
   } catch (err) {}
   const E=DurianEngine;
-  const skins=[...E.flavors,...E.specials,...E.gifts,E.berry,E.aurora,E.blackgold,E.honey];
+  const skins=[...E.flavors,...E.specials,...E.gifts,...E.stars,E.mystery,E.berry,E.aurora,E.blackgold,E.honey];
   const trophies=[
     ['win','第一桶金','首次盈利','100 币',100],
     ['loss','看走眼','首次亏损','手电筒 +2',2],
@@ -178,17 +178,9 @@
     E.displayOffer(tile,{flavor:f,swell:.68,fresh:.7});
     return tile;
   }
-  function metric(root,label,amount){
-    const el=node(root,'div','','metric');
-    node(el,'strong',amount);node(el,'small',label);
-  }
   const coins=n=>n>=1e8?(n/1e8).toFixed(1)+'亿':n>=1e5?(n/1e4).toFixed(1)+'万':n.toLocaleString();
   function rankings(root){
     const s=scores();
-    const strip=node(root,'div','','stats');
-    metric(strip,'资产峰值',coins(wallet.peak));
-    metric(strip,'累计开果',s[1]+'颗');
-    metric(strip,'达成成就',s[2]+'项');
     const tabs=node(root,'div','','rankTabs'),body=node(root,'div','','scoreList');
     const units=['倍','颗','项','币','币'];
     let selected;
@@ -299,7 +291,11 @@
       skinIcon(box,f);
       node(box,'h3',f.name);
       const seen=wallet.skins.includes(f.id);
-      if(f.pack && !wallet[f.pack]){
+      if(f===E.mystery){
+        node(box,'p','开出榴莲套娃后，生成视频可再开一颗。');
+      }else if(f.pack==='stars'){
+        node(box,'p',wallet.stars?'星空糖衣已加入普通货架。':'首次生成视频，解锁整套星空糖衣。');
+      }else if(f.pack && !wallet[f.pack]){
         node(box,'p',f.pack==='vip'?'珍品礼包 · 12 款糖衣':'梦幻礼包 · 12 款糖衣');
         action('查看礼包',openFollowModal);
       }else if(f.from){
@@ -358,6 +354,22 @@
     function cell(r,g){
       const key=r.pods?r.id+':'+g:r.id,seen=found.includes(key);
       const b=node(entries,'button','','collect '+(seen?'seen':'locked'));
+      if(r.night){
+        b.classList.add('nightCell');
+        b.setAttribute('aria-label','极光夜市限定，查看获取方式');
+        if(!seen){
+          b.textContent='?';
+          b.onclick=()=>{
+            const box=byId('itemBody');
+            box.replaceChildren();
+            node(box,'h3','极光夜市限定');
+            node(box,'p',wallet.vip?'在极光夜市开榴莲，有机会遇见这款彩蛋。':'领取关注礼包，解锁极光夜市。');
+            node(box,'button',wallet.vip?'去极光夜市':'查看礼包','getItem').onclick=()=>wallet.vip?visitNight():openFollowModal();
+            byId('itemView').hidden=false;
+          };
+          return;
+        }
+      }
       if(!r.pods&&!seen){b.textContent='?';b.disabled=true;return;}
       if(r.pods)b.style.setProperty('--grade',edges[g]);
       renderIcon(b,r,g);
@@ -371,18 +383,18 @@
       for(const r of results.slice(5,11)){
         node(entries,'strong',r.title);grades.forEach((_,g)=>cell(r,g));
       }
-      node(entries,'h4','隐藏款');
-      for(const r of [results[4],...results.slice(0,4)])cell(r);
-      node(entries,'h4',wallet.vip?'极光夜市限定':'极光夜市限定 · 关注解锁');
-      for(const r of results.slice(11))cell(r);
+      const hidden=[results[4],...results.slice(0,4),...results.slice(11)];
+      const heading=node(entries,'h4','隐藏款  '+hidden.filter(r=>found.includes(r.id)).length+' / '+hidden.length);
+      node(heading,'button','✦ 极光夜市限定 ↓','nightJump').onclick=()=>entries.lastChild.scrollIntoView({block:'nearest'});
+      for(const r of hidden)cell(r);
     }else{
       for(const f of skins){
         const seen=wallet.skins.includes(f.id);
         const b=node(entries,'button','','collect '+(seen?'seen':'locked'));
         skinIcon(b,f);node(b,'span',f.name);
-        const gate=f.layers?'vip':f.pack;
+        const gate=f===E.mystery?'mini':f.layers?'vip':f.pack;
         if(gate){
-          const label=gate==='vip'?(wallet.vip?(f.layers?'夜市限定':'关注礼包'):'关注解锁'):(wallet.social?'互动礼包':'互动解锁');
+          const label=gate==='mini'?'套娃专属':gate==='stars'?(wallet.stars?'星空系列':'生成视频'):gate==='vip'?(wallet.vip?(f.layers?'夜市限定':'关注礼包'):'关注解锁'):(wallet.social?'互动礼包':'互动解锁');
           node(b,'small',label,'skinGate');
         }
         mark(b,f.id);b.onclick=()=>previewItem(null,null,f);
@@ -505,6 +517,7 @@
         if (fresh) {
           wallet.sold = out.serial;
           wallet.rounds++;
+          if(out.egg==='mini')wallet.miniFound=true;
           delete wallet.pending;
           credit(out, out.value);
           track('finished');
@@ -512,7 +525,7 @@
         }
         if (wallet.bonusSerial === out.serial && !out.doubled) { out.value *= 2; out.doubled = true; }
         finalizeAlbum(out,st.flavor,fresh);
-        if(fresh && wallet.rounds>=3 && !wallet.prompted && !(wallet.vip&&wallet.social)){
+        if(fresh && out.egg!=='mini' && wallet.rounds>=3 && !wallet.prompted && !(wallet.vip&&wallet.social)){
           setTimeout(()=>{
             if(engine.outcome!==out||busyAction||!sheet.hidden||!byId('shop').hidden||document.querySelector('.modal-mask:not([hidden])'))return;
             if(!wallet.prompted && !gift.hidden)openFollowModal();
@@ -524,6 +537,7 @@
         showNet(out);
         btnAgain.textContent = '下一颗 ›';
         btnAgain.disabled = false;
+        showFilmReward();
 
         if (fresh && out.full) showToast('每一房都是传说！');
         previewResult();
@@ -628,11 +642,59 @@
     movieStatus.textContent = '正在取消…';
   });
 
-  document.getElementById('btnMovie').addEventListener('click', async () => {
+  function prizeState(){
+    return {found:!!wallet.miniFound,used:wallet.miniDay===new Date().toDateString()||!!wallet.miniReady,stars:wallet.stars};
+  }
+  function miniEligible(){
+    return engine.outcome.egg==='mini' && !prizeState().used && wallet.miniClaim!==engine.outcome.serial;
+  }
+  function playMini(){
+    if(!wallet.miniReady || busyAction)return;
+    if(!sheet.hidden)closeReplay();
+    const fruit=wallet.miniReady;
+    delete wallet.miniReady;
+    startFruit(fruit);
+  }
+  function showFilmReward(){
+    const ready=!!wallet.miniReady,mini=miniEligible();
+    for(const button of document.querySelectorAll('.filmReward')){
+      button.replaceChildren();
+      button.hidden=!!wallet.stars&&!mini&&!ready&&wallet.starClaim!==engine.outcome.serial;
+      if(button.hidden)continue;
+      const claimed=wallet.stars&&!mini&&!ready;
+      skinIcon(button,ready||mini?E.mystery:E.stars[5]);
+      node(button,'span',ready?'套娃里藏着什么？免费再开 ›':mini?
+        (wallet.stars?'生成视频 · 免费开星愿套娃 ›':'生成视频 · 领套娃和星空糖衣 ›'):
+        claimed?'12 款星空糖衣已加入货架':'首次生成视频 · 领 12 款星空糖衣 ›');
+      button.disabled=claimed;
+      button.onclick=ready?playMini:()=>{
+        if(!sheet.hidden)closeReplay();
+        makeMovie(false);
+      };
+    }
+  }
+  function grantFilmReward(){
+    if(!wallet.stars){
+      wallet.stars=true;
+      wallet.starClaim=engine.outcome.serial;
+      track('starsUnlocked');
+    }
+    if(miniEligible()){
+      wallet.miniReady=E.bonusFruit(engine.outcome.priceTier??level(wallet.peak));
+      wallet.miniDay=new Date().toDateString();
+      wallet.miniClaim=engine.outcome.serial;
+      track('miniUnlocked');
+    }
+    saveWallet();
+    showFilmReward();
+  }
+  byId('miniOpen').onclick=playMini;
+  byId('btnMovie').onclick=()=>makeMovie(true);
+  async function makeMovie(publish){
     if (busyAction) return;
     busyAction = true;
     stopPreview();
-    track('videoRequested');
+    track(publish?'videoRequested':'rewardVideoRequested');
     cancelled = false;
     engine.paused = true;
     movieModal.hidden = movieProgress.hidden = false;
@@ -658,6 +720,13 @@
     try {
       movieBlob = await prepareMovie(report,check);
       check();
+      grantFilmReward();
+      if(!publish){
+        closeMovie();
+        previewResult();
+        showToast(wallet.miniReady?'星愿套娃已到手，点下方免费开':'星空糖衣已加入货架');
+        return;
+      }
       if (window.xhs && window.xhs.miniTool) {
         movieStatus.textContent = '正在打开小红书…';
         cancelMovie.disabled = true;
@@ -685,7 +754,7 @@
         showToast(err.message && err.message.includes('无法混音') ? err.message : '视频生成失败，请重试');
       }
     }
-  });
+  }
 
   sendMovie.addEventListener('click', async () => {
     if (!movieBlob || sendMovie.disabled) return;
@@ -776,8 +845,7 @@
     }
   }
   function onReturn(){
-    if(wallet.comment?.type==='social'){
-      wallet.comment.left=true;
+    if(wallet.comment?.type==='social' && wallet.comment.left){
       wallet.comment.returned=true;
       saveWallet();
     }
@@ -788,7 +856,7 @@
   window.addEventListener('pagehide',onLeave);
   window.addEventListener('pageshow',onReturn);
   window.addEventListener('focus',()=>{
-    if(snapshotReady && wallet.comment?.type==='social')onReturn();
+    if(snapshotReady && wallet.comment?.left && wallet.comment.type==='social')onReturn();
   });
   window.xhs?.miniTool?.onHide?.(onLeave);
   window.xhs?.miniTool?.onShow?.(onReturn);
@@ -825,6 +893,7 @@
   try {
     const parsed = JSON.parse(localStorage.getItem(walletKey));
     if (parsed) wallet = Object.assign(wallet, parsed);
+    if(wallet.odd?.egg_matryoshka)wallet.miniFound=true;
     if(wallet.claimed.full)wallet.title='传说收藏家';
     for(const card of [wallet.luck,wallet.priciest]){
       if(card?.name)card.name=card.name.replace('上等','稀有').replace('黄金','史诗').replace('钻石','传说');
@@ -912,17 +981,17 @@
   const gift=byId('gift'),giftModal=byId('followModal');
   function giftState(){
     gift.hidden=!!(wallet.vip&&wallet.social);
-    gift.classList.toggle('giftDot',!wallet.giftSeen && !wallet.prompted);
+    gift.classList.toggle('giftDot',!wallet.giftTapped);
   }
   function openFollowModal(){
-    wallet.prompted=wallet.giftSeen=true;saveWallet();giftState();
+    wallet.prompted=true;saveWallet();giftState();
     guidePanel.hidden=arrow.hidden=true;
     byId('packs').hidden=false;
     byId('packTitle').textContent='我的礼包';
     giftModal.hidden=false;
     const packs=byId('packs');
     packs.replaceChildren();
-    for(const key of (wallet.socialReady?['social','vip']:['vip','social'])){
+    for(const key of ['vip','social']){
       const vip=key==='vip',done=wallet[key];
       const card=node(packs,'article','','pack-'+key);
       node(card,'b',vip?'关注礼包 · 珍品货架＋夜市':'互动礼包 · 梦幻糖衣＋补给');
@@ -932,12 +1001,13 @@
       if(vip){
         node(card,'small','12 款糖衣 · 解锁下排 3 颗珍品');
         const night=node(card,'div','','nightPass');
-        node(night,'b','极光夜市 · 每日前 3 颗果肉 ×1.6');
-        node(night,'small','双层脆皮 · 6 款限定彩蛋 · 普通独苗除外');
-      }else node(card,'small','12 款糖衣　🔦 手电筒 ×5　🎟 换货券 ×5');
+        node(night,'b','极光夜市 · 每天 3 次高价收购');
+        node(night,'small','双层脆皮 · 6 款限定彩蛋');
+      }else node(card,'small','12 款糖衣　🔦 手电筒 ×5　🎟 免费换一批 ×5');
       const resume=!vip && wallet.comment?.type==='social' && wallet.comment.accepted;
       const confirm=vip?canConfirmFollow:wallet.socialReady;
       if(resume)node(card,'small','已回到小游戏？完成点赞、收藏和评论后请确认。');
+      if(!done && (confirm||resume))card.classList.add('claimReady');
       const button=node(card,'button',done?'已领取':vip?(confirm?'我已关注':'去关注'):(confirm?'我已完成三连':resume?'我已完成三连':'点赞，收藏，评论'));
       button.disabled=!!done;
       button.onclick=()=>{
@@ -961,8 +1031,7 @@
           byId('itemView').hidden=true;
           if(!byId('shop').hidden)openShop();
           if(!byId('atlas').hidden)byId('chooseMarket').click();
-          if(gift.hidden)giftModal.hidden=true;else openFollowModal();
-          showToast(vip?'珍品货架与极光夜市已开通':'梦幻糖衣、手电筒和换货券已领取');
+          revealPack(vip,pool);
         }else if(vip){
           beginFollow();
         }else {
@@ -972,7 +1041,39 @@
       };
     }
   }
-  gift.onclick=openFollowModal;
+  gift.onclick=()=>{wallet.giftTapped=true;openFollowModal();};
+  function visitNight(){
+    if(!wallet.vip)return;
+    wallet.market=6;
+    wallet.newMaps=wallet.newMaps.filter(id=>id!==6);
+    saveWallet();mapNotice();
+    for(const id of ['album','itemView','atlas','followModal'])byId(id).hidden=true;
+    if(engine.phase==='revealed'||!byId('shop').hidden)openShop();
+    else showToast('下一颗去极光夜市挑选');
+  }
+  function revealPack(vip,pool){
+    const packs=byId('packs');
+    packs.replaceChildren();
+    giftModal.querySelector('.modal-card').scrollTop=0;
+    byId('packTitle').textContent=vip?'珍品货架已解锁':'梦幻糖衣已解锁';
+    const card=node(packs,'article','','claimedPack');
+    const row=node(card,'div','','prizeGrid');
+    pool.forEach((f,i)=>{skinIcon(row,f).style.animationDelay=i*45+'ms';});
+    if(vip){
+      const view=node(card,'canvas','','prizeMap');
+      view.width=540;view.height=146;
+      paintMarket(view,markets[6]);
+    }
+    node(card,'b',vip?'✦ 极光夜市已点亮':'🔦 手电筒 +5　🎟 免费换一批 +5','prizeGlow');
+    node(card,'small',vip?'下排 3 个货位已开放 · 新增 12 款糖衣':'12 款新糖衣已加入货架');
+    Sound.playSquishPop(1.3);
+    node(card,'button',vip?'去极光夜市':'去挑榴莲').onclick=()=>{
+      giftModal.hidden=byId('album').hidden=byId('atlas').hidden=true;
+      if(vip)visitNight();
+      else if(engine.phase==='revealed'||!byId('shop').hidden)openShop();
+      else showToast('开完这颗就能挑选新糖衣');
+    };
+  }
   function closeGift(){
     if(!guidePanel.hidden){
       delete wallet.followStep;saveWallet();openFollowModal();return;
@@ -1006,6 +1107,7 @@
     const payload = offer ? Object.assign({}, offer, { albumMult: rk.mult }) : { cost: 0, quality: 0, albumMult: rk.mult };
     baskets.clear();lens.hidden=true;
     payload.rounds = wallet.rounds;
+    payload.state=prizeState();
     payload.peel=!!wallet.peel;
     if(payload.presetOutcome?.market===6){
       payload.bonus=nightLeft()?1.6:1;
@@ -1039,7 +1141,6 @@
     const tile=tiles[index],box=tile.getBoundingClientRect();
     const x=Math.max(32,Math.min(128,(e.clientX-box.left)*160/box.width));
     const y=Math.max(52,Math.min(148,(e.clientY-box.top)*174/box.height));
-    if(currentOffers[index]?.vipOnly){lens.hidden=true;return;}
     DurianEngine.flashlight(lens,tile,currentOffers[index],x,y);
     lens.style.left=Math.max(5,Math.min(innerWidth-117,e.clientX-56))+'px';
     lens.style.top=Math.max(4,e.clientY-162)+'px';
@@ -1078,15 +1179,19 @@
       shelf.appendChild(item);
       item.onclick = e => {
         if(scannedCurrent && e.detail)return;
-        if (offer.vipOnly) {
-          openFollowModal();
-          return;
-        }
+
         for (const other of shelf.children) other.classList.remove('selected');
         item.className = 'selected';
         const echo = offer.hollow;
         Sound.playSquishPop(echo ? 0.76 : 1.35);
         byId('clue').textContent = offer.flavor.name + (echo ? ' · 咚咚空响' : ' · 笃笃实响');
+        if(offer.vipOnly){
+          const buy=byId('buy');
+          buy.disabled=false;
+          buy.textContent='关注解锁这颗榴莲';
+          buy.onclick=openFollowModal;
+          return;
+        }
         byId('buy').disabled = wallet.coins < offer.cost + 100;
         byId('buy').textContent = byId('buy').disabled ? '需留 100 币周转' : '花 ' + offer.cost + ' 币开捏';
         byId('buy').onclick = () => startFruit(offer);
@@ -1177,7 +1282,7 @@
       card.disabled=!unlocked(m) && !m.exclusive;
       if(current)card.className='active';
       name.textContent=(wallet.newMaps.includes(m.id)?'新 · ':'')+(current?'✓ ':'')+m.name;
-      hint.textContent=m.exclusive?(wallet.vip?'今日加成剩 '+nightLeft()+' 次 · 双层脆 · 6 款彩蛋':'关注解锁 · 每日 3 次果肉 ×1.6 · 6 款限定彩蛋'):unlocked(m)?m.variety+' '+priceOf(m).toLocaleString()+' 币'+(current?' · 当前':''):
+      hint.textContent=m.exclusive?(wallet.vip?'高价收购剩 '+nightLeft()+' 次 · 双层脆皮 · 6 款彩蛋':'关注解锁 · 每天 3 次高价收购 · 6 款限定彩蛋'):unlocked(m)?m.variety+' '+priceOf(m).toLocaleString()+' 币'+(current?' · 当前':''):
         '峰值 '+m.unlock.toLocaleString()+' 币解锁';
       card.append(cover,name,hint);
       list.appendChild(card);
@@ -1206,10 +1311,11 @@
     byId('marketName').textContent=m.name+' · '+m.variety+' '+priceOf(m).toLocaleString()+' 币/颗';
     mapNotice();
     const next=markets[level(wallet.peak)+1];
-    byId('record').textContent=m.exclusive ? (nightLeft()?'今日加成剩 '+nightLeft()+' 次 · 果肉 ×1.6（普通独苗除外）':'今日加成已用完 · 常规售价') :
+    byId('record').textContent=m.exclusive ? (nightLeft()?'高价收购剩 '+nightLeft()+' 次 · 果肉 ×1.6':'今日加成已用完 · 常规售价') :
       wallet.newMaps.length ? '新解锁 · '+markets[wallet.newMaps[0]].name :
       next && !next.exclusive ? '再赚 '+(next.unlock-wallet.coins).toLocaleString()+' 币解锁'+next.name :
       DurianEngine.rank(found.length).title+' · 采购之旅已通关';
+    byId('miniOpen').hidden=!wallet.miniReady;
     byId('free').hidden = wallet.coins >= 200;
     byId('closeShop').hidden=engine.phase!=='revealed';
     shop.hidden=false;
@@ -1217,7 +1323,7 @@
     byId('buy').textContent='点榴莲挑选下一颗';
     const fee=Math.max(5,Math.round(priceOf(m)*.05));
     const reroll=byId('reroll');
-    reroll.textContent='换一批 · '+(!wallet.rolled?'免费':wallet.tickets?'券 '+wallet.tickets:fee.toLocaleString()+' 币');
+    reroll.textContent='↻ 换一批 · '+(!wallet.rolled?'免费':wallet.tickets?'免费 '+wallet.tickets+' 次':'🪙 '+coins(fee));
     reroll.onclick=()=>{
       if(!wallet.rolled)wallet.rolled=true;
       else if(wallet.tickets)wallet.tickets--;
@@ -1228,7 +1334,7 @@
     };
     if(m.exclusive && baskets.get(m.id)?.offers[0].cost!==priceOf(m))baskets.delete(m.id);
     if(!baskets.has(m.id)){
-      const offers=DurianEngine.offers(!!wallet.vip,m.id,wallet.rounds,wallet.social,level(wallet.peak),nightLeft()>0);
+      const offers=DurianEngine.offers(!!wallet.vip,m.id,wallet.rounds,wallet.social,level(wallet.peak),nightLeft()>0,prizeState());
       if(wallet.berry && !m.exclusive && Math.random()<.4)offers[Math.floor(Math.random()*3)].flavor=DurianEngine.berry;
       if(wallet.honey && !m.exclusive && Math.random()<.4)offers[Math.floor(Math.random()*3)].flavor=DurianEngine.honey;
       baskets.set(m.id,{offers,scanned:false});
@@ -1374,7 +1480,7 @@
       else if (!wallet.sold || saved && saved.outcome && saved.outcome.serial === wallet.sold) engine.restoreResult(saved);
       if (wallet.rounds && !wallet.pending && engine.phase !== 'revealed') openShop();
       // 评论区可能直接销毁页面，新的文档启动即是一次返回。
-      if(wallet.comment?.type==='social')wallet.comment.left=true;
+      if(wallet.comment?.type==='social' && window.performance?.getEntriesByType?.('navigation')?.[0]?.type!=='reload')wallet.comment.left=true;
       if(wallet.comment && !wallet.comment.left){delete wallet.comment;saveWallet();}
       snapshotReady=true;
       if(!wallet.rounds && !wallet.events?.started)track('started');
