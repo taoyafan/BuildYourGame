@@ -916,8 +916,7 @@
   window.xhs?.miniTool?.onHide?.(onLeave);
   window.xhs?.miniTool?.onShow?.(onReturn);
   btnComment.addEventListener('click',()=>{
-    const out=engine.outcome;
-    rewardComment('double',out.title+'，'+DurianEngine.profit(out)+'！你捏出什么榴莲了？');
+    rewardComment('double',Publish.pickComment('double',engine));
   });
 
   // 保存相册（严格按 JS-MEDIA-001 要求，直接写在点击手势回调词法作用域内）
@@ -1091,7 +1090,7 @@
           beginFollow();
         }else {
           if(!canConfirmFollow)delete wallet.followStep;
-          rewardComment('social','你们开到过最特别的榴莲是什么？');
+          rewardComment('social',Publish.pickComment('social',engine));
         }
       };
     }
@@ -1139,7 +1138,7 @@
   giftModal.onclick=e=>{if(e.target===giftModal)closeGift();};
 
   function claimBerry() {
-    if(!wallet.berry)rewardComment('berry','脆皮捏捏开榴莲太解压了，来领一个碎钻蓝莓脆皮试试！');
+    if(!wallet.berry)rewardComment('berry',Publish.pickComment('berry',engine));
   }
 
   const feelButtons=Array.from(byId('feel').children);
@@ -1279,7 +1278,7 @@
       return;
     }
     if (busyAction) return;
-    rewardComment('scan','来用鉴宝手电筒照一下今天的脆皮榴莲，希望能开出五房大爆肉！');
+    rewardComment('scan',Publish.pickComment('scan',engine));
   };
 
   const {markets,level} = DurianEngine;
@@ -1457,7 +1456,7 @@
 
   // 玩家在结算页主动点击许愿时展示。
   const POLL_WORDS = [
-    { label: '发财', lines: ['2027 愿望很实在，只想顺顺利利发财，顺便接一波报恩榴莲的好运', '新的一年先接个发财，2027 钱包鼓鼓、事事顺心'] },
+    { label: '发财', lines: ['2027 愿望很实在，只想顺顺利利发财，顺便沾点报恩榴莲的喜气', '新的一年先接个发财，2027 钱包鼓鼓、事事顺心'] },
     { label: '平安健康', lines: ['2027 最希望家人和自己都平安健康，顺遂无忧就很好了', '新年不求别的，2027 平平安安、健健康康最重要'] },
     { label: '幸福开心', lines: ['希望 2027 每天都能幸福开心，烦恼少一点，快乐多一点', '2027 想多攒点开心和好心情，天天像开出五房榴莲一样爽'] },
     { label: '睡个好觉', lines: ['2027 最大的愿望就是每天能沾枕头就睡，踏踏实实睡个好觉', '新的一年不熬夜不内耗，2027 祝我每天都能睡个安稳好觉'] }
@@ -1466,7 +1465,7 @@
     (a, b, c, d) => '新的一年，' + a + '、' + b + '、' + c + '、' + d + '，我全都要',
     (a, b, c, d) => '2027 不做选择了，' + a + '、' + b + '、' + c + '、' + d + ' 全都要',
     (a, b, c, d) => '小孩子才做选择，2027 我要' + a + '、' + b + '，也要' + c + '和' + d,
-    (a, b, c, d) => '2027 接住全部好运：' + a + '、' + b + '、' + c + '、' + d + ' 一个都不能少',
+    (a, b, c, d) => '2027 想要的都安排上：' + a + '、' + b + '、' + c + '、' + d + ' 一个都不能少',
     (a, b, c, d) => '希望 2027 能' + a + '、' + b + '，顺便把' + c + '和' + d + '也一起实现',
     (a, b, c, d) => '今年愿望不多，' + a + '、' + b + '、' + c + '、' + d + ' 全给我安排上'
   ];
