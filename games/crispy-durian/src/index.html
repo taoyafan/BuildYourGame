@@ -45,13 +45,13 @@
     <div id="bill" class="modal-mask" hidden><section class="modal-card"><div class="modal-head"><b>卖出明细</b><button id="closeBill" class="modal-close">×</button></div><div id="billRows"></div></section></div>
     <div id="shop" class="modal-mask" hidden>
       <section class="modal-card">
+        <div class="stallBar">
+          <strong id="coins"></strong>
+          <button id="chooseMarket">换地图 ›</button>
+          <button id="closeShop" hidden aria-label="回到上一颗">×</button>
+        </div>
         <div id="stall">
           <canvas id="panorama" width="620" height="216"></canvas>
-          <div class="stallBar">
-            <strong id="coins"></strong>
-            <button id="chooseMarket">换地图 ›</button>
-            <button id="closeShop" hidden aria-label="回到上一颗">×</button>
-          </div>
           <b id="marketName"></b>
         </div>
         <p id="record"></p>
@@ -95,7 +95,6 @@
           <strong>关注作者，开启极光夜市</strong>
           <p id="guideTarget">① 点右上角「···」，找到作者头像</p>
           <p>② 点作者旁的「关注」</p>
-          <p>③ 关掉菜单，点下方按钮领礼包</p>
           <button id="confirmFollow" type="button" disabled>我已关注</button>
         </div>
       </section>

@@ -373,12 +373,11 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 
 #shop .modal-card{background:linear-gradient(var(--tint),#fffaf0 60%);padding:13px 15px 18px}
 #shop .modal-card,#atlas .modal-card,#followModal .modal-card{max-height:82vh;overflow:auto;touch-action:pan-y}
-#stall{position:relative;isolation:isolate;color:white;margin:-13px -15px 0;border-radius:19px 19px 0 0;overflow:hidden}
-#stall #panorama{border-radius:0;min-height:104px;object-fit:cover}
+#stall{position:relative;isolation:isolate;color:white;border-radius:15px;overflow:hidden}
 #panorama,#night{display:block;width:100%;border-radius:15px}
 #stall:after,#places button:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 34%,#181005cc);pointer-events:none}
 #stall>*:not(canvas){position:absolute;z-index:1}
-#stall .stallBar{inset:0 0 auto;display:flex;align-items:center;gap:7px;padding:10px;background:linear-gradient(#24140470,transparent)}
+.stallBar{display:flex;align-items:center;gap:7px;margin-bottom:10px}
 #coins,#chooseMarket,#closeShop{display:flex;align-items:center;justify-content:center;min-height:34px;border:1px solid #fff6;border-radius:20px;box-shadow:0 2px 6px #2b190927;line-height:1;font-size:13px;font-weight:850;white-space:nowrap}
 #coins{gap:5px;margin-right:auto;background:#321c0ee0;color:#ffe599;padding:0 11px 0 7px;font-variant-numeric:tabular-nums}
 #coins:before{content:"";width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,#fff399,#ffab0d);border:1px solid #ffe986;box-shadow:inset 0 0 0 2px #e98c00,inset 0 1px 0 3px #fff499}
