@@ -1,4 +1,4 @@
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
 import { deflateRawSync } from 'node:zlib'
 import { runInNewContext } from 'node:vm'
 import { buildSync } from 'esbuild'
@@ -52,14 +52,16 @@ const result=buildSync({
 const dirs = isRelease ? [targetDir] : ['dist', targetDir]
 for (const dir of dirs) {
   mkdirSync(dir, { recursive: true })
+  rmSync(dir + '/cover.jpg', { force: true })
   writeFileSync(dir + '/encoder.js', result.outputFiles[0].contents)
   writeFileSync(dir + '/index.html', html, 'utf8')
   writeFileSync(dir + '/style.css', css, 'utf8')
   // 直接双击本地预览也能导出画布。平台包使用独立资源，避免大段内嵌数据。
+  // 分享封面直接传给发布接口，无需启动时下载、解码或重绘。
   const art = {}
   for (const key of ['fruit', 'surprises', 'table', 'press', 'markets', 'medals', 'cover']) {
     const name = key + (key==='cover'?'.jpg':'.webp')
-    if (dir === 'dist') {
+    if (dir === 'dist' || key === 'cover') {
       art[key] = 'data:image/'+(key==='cover'?'jpeg':'webp')+';base64,' + readFileSync('src/art/' + name).toString('base64')
     } else {
       writeFileSync(dir + '/' + name, readFileSync('src/art/' + name))

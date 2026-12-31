@@ -1,7 +1,7 @@
 // 玩法、果肉与成品画面。榴莲本体的形变见 squish.js，渲染见 body.js。
 var DurianEngine = (function () {
   const art = {};
-  const urls = ART_URLS;
+  const {cover:coverUrl,...urls} = ART_URLS;
   const flavors = [
     { id: 'caramel', name: '焦糖琥珀脆', look: { deep: [196, 66, 0], mid: [255, 142, 0], lite: [255, 210, 78] } },
     { id: 'strawberry', name: '草莓冰糖脆', look: { deep: [176, 14, 52], mid: [250, 78, 112], lite: [255, 190, 200] } },
@@ -99,7 +99,12 @@ var DurianEngine = (function () {
     return Promise.all(Object.keys(urls).map(key => new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => { art[key] = img; resolve(); };
-      img.onerror = reject;
+      let retried=false;
+      img.onerror=()=>{
+        if(retried){reject(new Error(key));return;}
+        retried=true;
+        setTimeout(()=>{img.src=urls[key];},300);
+      };
       img.src = urls[key];
     })));
   }
@@ -938,5 +943,5 @@ var DurianEngine = (function () {
     });
     ctx.restore();
   }
-  return { grades, edges, markets, level, art, flavors, specials, oddPrices, Engine, loadArt, profit, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
+  return { grades, edges, markets, level, art, coverUrl, flavors, specials, oddPrices, Engine, loadArt, profit, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
 })();

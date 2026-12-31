@@ -404,7 +404,8 @@
   }
   function previewResult(){
     stopPreview();
-    still.src=E.art.cover.src;
+    still.onerror=()=>{still.onerror=null;still.src=engine.exportPosterDataUrl('image/jpeg',.8);};
+    still.src=E.coverUrl;
     previewTimer=setTimeout(()=>{
       if(engine.phase!=='revealed'||busyAction||document.hidden||!byId('shop').hidden||!sheet.hidden)return;
       DurianVideo.warm(engine);
@@ -1206,10 +1207,14 @@
     Publish.postComment(engine, '2027 我最希望：' + val, false, showToast);
   };
 
+  let bootStage='素材';
   DurianEngine.loadArt().then(() => {
+    bootStage='果身';
     engine = new DurianEngine.Engine(canvas, updateUI);
+    bootStage='图鉴';
     refreshAlbumUI();
     byId('book').hidden = byId('awards').hidden = false;
+    bootStage='启动';
     engine.start();
     if(window.requestIdleCallback) window.requestIdleCallback(DurianVideo.preload,{timeout:2400});
     else setTimeout(DurianVideo.preload,1100);
@@ -1225,8 +1230,10 @@
       settleComment();
       checkFollow();
     });
-  }).catch(() => {
-    bootFallback.textContent = '榴莲加载失败，点这里重试';
+  }).catch(err => {
+    console.error('榴莲加载失败',bootStage,err);
+    const detail=bootStage==='素材'?err.message:bootStage;
+    bootFallback.textContent = '加载失败（'+detail+'），点这里重试';
     bootFallback.addEventListener('click', () => window.location.reload());
   });
 })();

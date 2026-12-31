@@ -87,12 +87,7 @@ var Publish = (function () {
       reader.readAsDataURL(video);
     });
     const videoPath = await toTempUrl(data);
-    const photo=DurianEngine.art.cover;
-    const still=document.createElement('canvas');
-    still.width=photo.naturalWidth;
-    still.height=photo.naturalHeight;
-    still.getContext('2d').drawImage(photo,0,0);
-    const cover=await toTempUrl(still.toDataURL('image/jpeg',.92));
+    const cover=await toTempUrl(DurianEngine.coverUrl);
     const copy = pickCopy(engine.getStatus());
     const result = await mt.postNote({
       title: copy.title.slice(0, 20),
