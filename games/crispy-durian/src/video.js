@@ -17,7 +17,9 @@ var DurianVideo = (function () {
     const length = round.path[round.path.length - 1][2] + 0.15;
     speed = Math.max(1, length / 4.8);
     breakAt = startAt + length / speed + 0.3;
-    openAt = breakAt + 1.05 + .43*((round.outcome.pods||1)-1);
+    const duration=round.grips?.[round.grips.length-1]?.[0]||0;
+    round.gripSpeed=Math.max(1,duration/6);
+    openAt=breakAt+(duration?duration/round.gripSpeed+.12:1.05+.43*((round.outcome.pods||1)-1));
     pokeAt = openAt + 2.1;
     seconds = Math.round((openAt + 4) * 10) / 10;
   }
@@ -49,13 +51,20 @@ var DurianVideo = (function () {
     }
     sound.at(breakAt);
     sound.playAllCracked();
-    for (let t = breakAt + 0.12; t < openAt; t += 0.085) {
+    if(round.grips.length){
+      for(const f of round.grips){
+        if(f.length<=3)continue;
+        sound.at(breakAt+f[0]/round.gripSpeed);
+        sound.playSqueezeCreak(f[2]);
+      }
+    }else for(let t=breakAt+.12;t<openAt;t+=.085){
       sound.at(t);
-      sound.playSqueezeCreak((t - breakAt) / (openAt - breakAt));
+      sound.playSqueezeCreak((t-breakAt)/(openAt-breakAt));
     }
     const count=round.outcome.pods || 1;
     round.outcome.lots.forEach((lot,i)=>{
-      sound.at(breakAt+(openAt-breakAt)*(i+1)/count);
+      const pop=round.grips.find(f=>f[1]===i&&f[2]===1);
+      sound.at(pop?breakAt+pop[0]/round.gripSpeed:breakAt+(openAt-breakAt)*(i+1)/count);
       if(lot.grade>=2) sound.playGoldClink();
       else if(i<count-1) sound.playSquishPop(1);
     });
@@ -140,7 +149,23 @@ var DurianVideo = (function () {
       }
       best.getContext('2d').drawImage(ctx.canvas,0,0);
     }
-    let scene, previous = 0, poked = false;
+    let scene, previous = 0, poked = false, cursor=0;
+    function playGrip(t){
+      const sim=scene.sim;
+      if(!cursor)sim.contacts.clear();
+      while(cursor<round.grips.length && round.grips[cursor][0]<=(t-breakAt)*round.gripSpeed){
+        const f=round.grips[cursor++];
+        scene.squeeze=f[2];
+        while(scene.podsOut.length<f[1])scene.podsOut.push({at:scene.time,x:[-.34,.34,-.115,.115][scene.podsOut.length]});
+        const active=new Set();
+        for(let j=3;j<f.length;j+=4){
+          const key=f[j],p=f.slice(j+1,j+4);
+          active.add(key);
+          if(sim.contacts.has(key))sim.move(key,p);else sim.press(key,p);
+        }
+        for(const key of sim.contacts.keys())if(!active.has(key))sim.contacts.delete(key);
+      }
+    }
     let tip,thumb,alpha=0;
     function follow(ctx,dt){
       const live=[];
@@ -161,7 +186,8 @@ var DurianVideo = (function () {
       previous = t;
       if (t >= breakAt && scene.phase === 'crack') scene.shellBroken();
       if (t >= openAt && scene.phase === 'squeeze') scene.reveal(false);
-      if (scene.phase === 'squeeze') {
+      if(scene.phase==='squeeze' && round.grips.length)playGrip(t);
+      else if (scene.phase === 'squeeze') {
         const k = Math.max(0, Math.min(1, (t - breakAt) / (openAt - breakAt)));
         const n=round.outcome.pods||1;
         const index=Math.min(n-1,Math.floor(k*n));
@@ -194,15 +220,16 @@ var DurianVideo = (function () {
         const press = Math.max(0, 1 - Math.abs(t - pokeAt) / 0.14);
         ReplayHand(ctx,scene.size,{x:scene.cx+it.x*scene.size,y:scene.cy+it.y*scene.size,press},null,env);
       }
-      drawText(ctx, round, t);
       remember(ctx);
+      drawText(ctx, round, t);
     };
   }
 
   function warm(engine) {
     const round=engine.getStatus();
-    const key=round.outcome.serial+':'+Sound.isEnabled();
+    const key=round.outcome.serial+':'+round.outcome.value+':'+Sound.isEnabled();
     if(cached && cached.key===key)return cached;
+    round.grips=engine.grips.slice();
     round.path=engine.path.length>3 ? engine.path.slice() : sampleTouches();
     plan(round);
     const pcm=soundtrack(round);
@@ -231,20 +258,30 @@ var DurianVideo = (function () {
     },check);
     console.info('视频阶段耗时 ms',last===prepared.key?'再次':'首次',
       {准备:mix-t,混音:encode-mix,编码:pack-encode,封装:performance.now()-pack});
-    prepared.cover=best.width?best.toDataURL('image/jpeg',.94):null;
+    if(best.width){
+      // 3:4 中央裁切，标题在正方形安全区内重新排版。
+      const cover=document.createElement('canvas');
+      cover.width=best.width;cover.height=best.width*4/3;
+      const c=cover.getContext('2d');
+      c.drawImage(best,0,(best.height-cover.height)/2,best.width,cover.height,0,0,best.width,cover.height);
+      c.scale(best.width/360,best.width/360);
+      c.textAlign='center';c.lineJoin='round';c.lineWidth=7;
+      c.font='900 35px sans-serif';c.strokeStyle='#562c0a';c.fillStyle='#ffef98';
+      c.strokeText('脆皮捏捏开榴莲',180,105,320);c.fillText('脆皮捏捏开榴莲',180,105,320);
+      prepared.cover=cover.toDataURL('image/jpeg',.94);
+    }
     last=prepared.key;
     return movie;
   }
   // 用导出视频的同一条时间轴直接绘制静音回放，不启动编码器。
   function preview(engine,canvas,short,done){
     const {round}=warm(engine);
-    const best=short?document.createElement('canvas'):null;
-    if(best)best.width=0;
-    const paint=makeRenderer(round,best),ctx=canvas.getContext('2d');
+    let paint=makeRenderer(round);
+    const ctx=canvas.getContext('2d');
     let fps=short?15:30;
-    const end=short?Math.min(2,seconds):seconds;
+    const end=short?Math.min(9,seconds):seconds;
     function finish(){
-      if(best?.width)ctx.drawImage(best,0,0);
+      if(short){paint=makeRenderer(round);start=0;last=-1;frame=requestAnimationFrame(tick);return;}
       done();
     }
     let frame,start,last=-1,slow=0;
@@ -256,12 +293,11 @@ var DurianVideo = (function () {
         const before=performance.now();
         // 短片略过开场，直接从本局首次触碰前开始。
         const offset=short ? startAt+round.path[0][2]/speed : 0;
-        paint(ctx,Math.min(1,(t+offset)/seconds));
+        paint(ctx,Math.min(1,offset/seconds+t/end*(1-offset/seconds)));
         last=t;
         if(performance.now()-before>48 && ++slow>=3){
-          if(short){finish();return;}
-          fps=20;
-          if(canvas.width>720 && t<end-.1){canvas.width=720;canvas.height=1280;}
+          fps=short?10:20;slow=0;
+          if(!short && canvas.width>720 && t<end-.1){canvas.width=720;canvas.height=1280;}
         }
       }
       if(t<end)frame=requestAnimationFrame(tick);

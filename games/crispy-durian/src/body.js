@@ -607,7 +607,7 @@ void main() {
       float vein=dent(normalize(vRest).xy).y;
       float edge=smoothstep(.16,.39,vein);
       col=mix(col,frost,edge*.78);
-      col=mix(col,uDeep*.42,smoothstep(.41,.67,vein)*.94);
+      col=mix(col,vec3(1.,.79,.42),smoothstep(.41,.67,vein)*.92);
     }
     if (wall > 0.5) col = mix(mix(frost, uLite, 0.35), uMid, clamp(vMisc.w - 1.0, 0.0, 1.0) * 0.75) * (0.60 + 0.5 * wrap);
 
@@ -663,7 +663,7 @@ void main() {
       col *= pow(vec3(hollow), vec3(0.62, 1.0, 1.35));
       if (inside) col = vec3(.69,.46,.205)*(.8+.25*wrap);
     }
-    if (uKind == 3) col = mix(vec3(.47,.24,.065), vec3(.9,.59,.20), wrap * wrap);
+    if (uKind == 3) col = mix(vec3(.73,.43,.13), vec3(1.,.79,.39), wrap * wrap);
   }
   col += vec3(1.0, 0.86, 0.48) * uGlow * (uKind == 0 ? 0.35 : 1.0);
   outColor = vec4(finish(col), 1.0);

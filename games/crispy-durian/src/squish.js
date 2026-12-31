@@ -419,6 +419,10 @@ var Squish = (function () {
         }
       }
       if (!c.sunk) continue;
+      if(!c.first && c.f>(c.lastBubble??c.base)+.095 && c.travel<.24){
+        c.lastBubble=c.f;
+        this.onCrack(0,.44+c.f*.35);
+      }
       if (c.first || c.travel > 0.24) {
         for (const s of this.shards) {
           if (s.hp || s.loose || this.near(s,c.p) > 0.38) continue;

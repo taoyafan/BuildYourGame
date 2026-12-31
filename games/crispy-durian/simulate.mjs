@@ -9,12 +9,12 @@ const runs=200;
 for(const m of game.markets){
   let loss=0,solo=0,total=0;
   for(let i=0;i<500;i++){
-    const offers=game.offers(true,m.id,10);
-    if(offers.length!==6 || offers.some(o=>o.cost!==m.price))throw Error('同价失败');
+    const offers=game.offers(true,m.id,10,true,2,true);
+    if(offers.length!==6 || offers.some(o=>o.cost!==(m.exclusive?game.markets[2]:m).price))throw Error('同价失败');
     for(const o of offers){
       const out=o.presetOutcome;
       out.cost=o.cost;
-      for(const boost of [1,1.6*(o.flavor.premium||1)]){
+      for(const boost of [1,m.exclusive?o.bonus:1.6*(o.flavor.premium||1)]){
         game.appraise(out,o.quality,boost,10);
         if(out.pods===1 && out.top===0){
           solo++;
@@ -33,7 +33,7 @@ for(const choice of ['随机','挑饱满','听敲声'])for(const bonus of [false
     let coins=500,bad=0;
     const seen=new Set();
     for(let n=0;n<100;n++){
-      const shelf=game.offers(false,game.level(coins),n);
+      const shelf=game.offers(false,game.level(coins),n).filter(o=>!o.vipOnly);
       const offer=choice==='随机'?shelf[0]:choice==='挑饱满'?shelf.sort((a,b)=>b.swell-a.swell)[0]:shelf.find(o=>!o.hollow)||shelf[0];
       const out=offer.presetOutcome;
       out.cost=n?offer.cost:0;
@@ -66,5 +66,5 @@ for(let q=0;q<3;q++){
       if(n===10000)throw Error('收集停滞');
     }
   }
-  console.log(q,'集齐',finish/runs,'各款普通到传说首次点亮',game.results.slice(5).map(o=>game.grades.map((_,g)=>Math.round(total.get(o.id+g)/runs)).join('/')));
+  console.log(q,'集齐',finish/runs,'各款普通到传说首次点亮',game.results.slice(5,11).map(o=>game.grades.map((_,g)=>Math.round(total.get(o.id+g)/runs)).join('/')));
 }

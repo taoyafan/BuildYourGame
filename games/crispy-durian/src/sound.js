@@ -171,7 +171,13 @@ function createSound(offline) {
     if (!c || !noiseBuf) return;
     var now = clock(c);
     if (grit) spawnSoft(c, now, 0.12, 4800, grit * 0.24);
-    spawnSoft(c, now, 0.15, 620, 0.52 * p);
+    spawnSoft(c, now, .19, 920, .56*p);
+    for(let j=0;j<5;j++){
+      const at=now+.018+j*.026+Math.random()*.012;
+      const pitch=360+Math.random()*410;
+      spawnTone(c,at,.033,pitch,pitch*1.75,'sine',p*(.10-j*.012));
+      spawnSoft(c,at,.032,1800+j*380,p*.16);
+    }
     spawnTone(c, now, 0.1, 150, 82, 'sine', 0.2 * p);
     for (var i = 0; i < 4; i++) {
       spawnNoiseSnap(c, now + 0.012 + Math.random() * 0.09, 0.006 + Math.random() * 0.008, 3200 + Math.random() * 3600, 3.5, 0.17 * p, 1800);
@@ -181,12 +187,14 @@ function createSound(offline) {
   // 按住揉捏脆皮或蓄力挤压时的咯吱声
   function playSqueezeCreak(progress) {
     var ts = offline ? cursor * 1000 : Date.now();
-    if (ts - lastCreakAt < 65) return;
+    if (ts - lastCreakAt < 85) return;
     lastCreakAt = ts;
     var c = ensureContext();
     if (!c || !noiseBuf) return;
     var now = clock(c);
     var p = progress || 0.3;
+    spawnSoft(c,now,.092,740+p*1100,.15+p*.19);
+    spawnTone(c,now+.016,.05,280+p*240,550+p*360,'sine',.05+p*.09);
     spawnNoiseSnap(c, now, 0.018, 2800 + p * 2800 + Math.random() * 1200, 2.8, 0.22, 1600);
     spawnTone(c, now, 0.03, 170 + p * 120, 130 + p * 80, 'triangle', 0.08);
   }
@@ -212,7 +220,8 @@ function createSound(offline) {
     if (!c) return;
     var now = clock(c);
     var base = pitchShift || 1;
-    spawnTone(c, now, 0.085, 220 * base, 520 * base, 'sine', 0.26);
+    spawnSoft(c,now,.055,1250,.45);
+    spawnTone(c, now, 0.11, 220 * base, 520 * base, 'sine', 0.26);
     spawnTone(c, now + 0.03, 0.07, 460 * base, 280 * base, 'triangle', 0.12);
   }
 

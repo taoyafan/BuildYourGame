@@ -20,7 +20,7 @@
       </svg>
     </button>
     <div id="balance"></div>
-    <nav id="shortcuts">
+    <button id="gift" hidden aria-label="福利中心">🎁 福利</button><nav id="shortcuts">
       <button id="book" hidden></button>
       <button id="awards" hidden></button>
     </nav>
@@ -51,7 +51,7 @@
         </div>
         <p id="record"></p>
         <div class="shop-tools">
-          <button id="btnScan" class="scan-btn" type="button">🔦 鉴宝手电筒 (1)</button>
+          <button id="reroll" class="scan-btn">换一批</button><button id="btnScan" class="scan-btn" type="button">🔦 鉴宝手电筒 (1)</button>
         </div>
         <div id="feel" role="group" aria-label="挑选手感"><button type="button" aria-pressed="true">软糯捏捏</button><button type="button" aria-pressed="false">脆皮剥剥</button></div>
         <div id="shelf"></div>
@@ -80,14 +80,9 @@
       </section>
     </div>
     <div id="followModal" class="modal-mask" hidden>
-      <div id="followArrow" class="follow-arrow" hidden><b>↑</b><span></span></div>
       <section class="modal-card follow-card">
-
-        <div class="modal-head"><b class="modal-title">解锁极光夜市</b><button class="modal-close" id="btnFollowClose" type="button">×</button></div>
-        <canvas id="night" width="620" height="216"></canvas>
-        <p class="follow-desc">在夜市挑选极光和黑金双层脆。</p>
-        <p id="followSteps">关注作者后，退出小游戏，再从原笔记进入领取。</p>
-        <button id="btnFollowDone" class="btn-primary" type="button">记下奖励，下次进入领取</button>
+        <div class="modal-head"><b class="modal-title">捏捏福利站</b><button class="modal-close" id="btnFollowClose" type="button">×</button></div>
+        <div id="packs"></div>
       </section>
     </div>
     <header class="heading">
@@ -101,7 +96,7 @@
     </section>
     <section id="resultPanel" class="bottom" hidden>
       <button id="highlight" aria-label="查看本局完整回放"><canvas id="clip" width="360" height="640"></canvas><span>▶ 看回放</span></button>
-      <div id="supportHint" hidden></div><div id="discoveries"></div><button id="quote"></button>
+      <div id="discoveries"></div><button id="quote"></button>
       <div class="actions">
         <button id="btnAgain" class="btn-primary" type="button">下一颗 ›</button>
         <button id="btnMovie" class="btn-primary post" type="button">发布视频笔记</button>

@@ -519,7 +519,7 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 
 #closeShop{top:8px;right:8px;color:#572e0a;background:#fff9eb;border-radius:50%;width:33px;height:33px;line-height:30px;font-size:24px}
 #closeShop:not([hidden])~#chooseMarket{right:48px}
-#supportHint{position:absolute;bottom:calc(100% + 11.7vh);width:100%;font-size:12px;color:#734119;text-shadow:0 1px 2px white;font-weight:bold;pointer-events:none}
+
 .rankTabs{gap:2px}
 .rankTabs button{font-size:12px;white-space:nowrap}
 
@@ -527,13 +527,36 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #feel button{flex:1;padding:6px 0;border-radius:18px;color:#785831;font-size:13px;font-weight:bold}
 #feel button[aria-pressed=true]{background:var(--ink);color:white;box-shadow:0 2px 4px #50210026}
 
-#highlight{position:fixed;right:3vw;bottom:30vh;width:min(24vw,11.8vh);aspect-ratio:3/4;overflow:hidden;border:3px solid #fff8dc;border-radius:15px;background:#432916;box-shadow:0 4px 14px #46260045;pointer-events:auto;padding:0}
+#highlight{position:fixed;right:3vw;bottom:28vh;width:min(22vw,10.8vh);aspect-ratio:3/4;overflow:hidden;border:3px solid #fff8dc;border-radius:15px;background:#432916;box-shadow:0 4px 14px #46260045;pointer-events:auto;padding:0}
 #highlight canvas{display:block;width:100%;height:100%;object-fit:cover}
 #highlight span{position:absolute;bottom:0;left:0;width:100%;padding:9px 0 5px;background:linear-gradient(transparent,#301903ec);color:white;font-size:min(3.2vw,1.55vh);font-weight:bold}
 #replaySheet>div{width:min(88vw,44vh);position:relative;text-align:center}
 #fullReplay{display:block;width:100%;border-radius:20px}
 #dismissReplay{position:absolute;right:8px;top:8px;background:#301905aa;color:white;font-size:26px;border-radius:50%;width:36px;height:36px}
-#shareReplay{width:88%;margin:12px 0 0}
+#shareReplay{width:88%;margin:12px auto 0}
 #btnMovie{width:58%;margin-left:3%;font-size:min(4.8vw,2.3vh)}
 #btnAgain{width:30%;background:#fffae9;box-shadow:0 3px 0 #d3a96e;border:1px solid #ebc081}
 #resultPanel .links button{font-size:min(3.45vw,1.7vh)}
+
+#gift{position:absolute;left:4%;top:26%;z-index:3;background:#fff1cc;border-radius:20px;padding:7px 10px;color:#a44315;font-size:13px;box-shadow:0 3px #e49c39}
+#gift:after,.unseenMap:after{content:"";position:absolute;right:1px;top:0;background:#fa3935;border:2px solid white;width:9px;height:9px;border-radius:50%}
+#followModal{z-index:100;background:#25332880}
+#followModal .modal-card{background:linear-gradient(#ffefc0,#fffbef);max-height:82vh;overflow:auto;padding:16px}
+#packs article{background:white;border-radius:18px;box-shadow:0 2px 0 #efd9ad;margin-top:12px;padding:12px;color:#683908;text-align:center}
+#packs article+article{background:#f2f6ff;color:#473779}
+#packs small{display:block;margin:6px 0;line-height:1.55}
+#packs .samples{display:flex;justify-content:center}
+.samples canvas{width:19%;height:auto}
+#packs button{padding:9px 20px;border-radius:24px;color:white;background:#b94824;font-weight:900;font-size:15px}
+#packs article+article button{background:#6554ba}
+#packs button:disabled{background:#67826e}
+.shop-tools{display:flex;justify-content:center;gap:5px;align-items:center}
+#shop .scan-btn{font-size:min(3.15vw,13px);padding:6px 8px}
+#btnAgain.unseenMap:after{right:7%;top:7%}
+#chooseMarket.unseenMap:after{right:-3px;top:-3px}
+#quote{font-size:min(3.35vw,1.75vh)}
+#quote:after{content:' 明细 ›'}
+
+#gift{top:29%;left:2%;font-size:12px;padding:6px 8px}
+#packs .samples{min-height:48px}
+#packs button:active{transform:scale(.98)}
