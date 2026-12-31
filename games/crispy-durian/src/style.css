@@ -522,3 +522,7 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #supportHint{position:absolute;bottom:calc(100% + 11.7vh);width:100%;font-size:12px;color:#734119;text-shadow:0 1px 2px white;font-weight:bold;pointer-events:none}
 .rankTabs{gap:2px}
 .rankTabs button{font-size:12px;white-space:nowrap}
+
+#feel{display:flex;border-radius:20px;background:#71390014;padding:3px;margin:6px auto;width:90%}
+#feel button{flex:1;padding:6px 0;border-radius:18px;color:#785831;font-size:13px;font-weight:bold}
+#feel button[aria-pressed=true]{background:var(--ink);color:white;box-shadow:0 2px 4px #50210026}

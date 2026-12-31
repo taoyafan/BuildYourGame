@@ -180,12 +180,14 @@ var DurianEngine = (function () {
     }
     if (!this.replay) {
       this.outcome.serial = this.outcome.serial + '-' + Date.now().toString(36);
+      this.outcome.peel=!!offer?.peel;
       this.outcome.cost = offer ? offer.cost : 0;
       const mult = (offer && offer.albumMult ? offer.albumMult : 1) * (this.flavor.premium || 1);
       appraise(this.outcome, q, mult, offer && offer.rounds || 0);
     }
     if(!this.replay) describe(this.outcome);
     this.sim.reset(this.flavor.layers || 1);
+    this.sim.peel=!!this.outcome.peel;
     this.sim.golden = !!this.outcome.pods;
     this.pointers.clear();
     this.pressDown = false;
@@ -214,7 +216,7 @@ var DurianEngine = (function () {
     if (Array.isArray(saved.path)) {
       this.path = saved.path.slice(0, 480).filter(p => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite));
     }
-    Object.assign(this.outcome,{pricing:saved.outcome.pricing,record:saved.outcome.record});
+    Object.assign(this.outcome,{peel:!!saved.outcome.peel,pricing:saved.outcome.pricing,record:saved.outcome.record});
     this.outcome.market = saved.outcome.market || 0;
     this.outcome.cost = saved.outcome.cost || 0;
     this.outcome.value = Number.isFinite(saved.outcome.value) ? saved.outcome.value : 60;
@@ -492,7 +494,7 @@ var DurianEngine = (function () {
       }
     }
     const squeezing = this.phase === 'squeeze';
-    sim.squashGoal = squeezing ? 0.066 * (this.podsOut.length + this.squeeze) : 0;
+    sim.squashGoal = squeezing && !sim.peel ? 0.066 * (this.podsOut.length + this.squeeze) : 0;
     sim.slitGoal = squeezing ? 0.01 + 0.32 * this.squeeze ** 1.6 : 0;
     sim.bloom += ((squeezing ? this.squeeze : 0) - sim.bloom) * Math.min(1, dt * 16);
     sim.advance(dt);

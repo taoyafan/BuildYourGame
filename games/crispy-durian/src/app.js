@@ -786,11 +786,24 @@
     });
   };
 
+  const feelButtons=Array.from(byId('feel').children);
+  function showFeel(){
+    feelButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(!!wallet.peel===!!i)));
+  }
+  showFeel();
+  feelButtons.forEach((btn,i)=>btn.onclick=()=>{
+    wallet.peel=!!i;
+    showFeel();
+    saveWallet();
+    showToast(i?'滑动剥脆皮，果身保持饱满':'长按压出坑，双指往里捏');
+  });
+
   function startFruit(offer) {
     const rk = DurianEngine.rank(found.length);
     const payload = offer ? Object.assign({}, offer, { albumMult: rk.mult }) : { cost: 0, quality: 0, albumMult: rk.mult };
     baskets.clear();lens.hidden=true;
     payload.rounds = wallet.rounds;
+    payload.peel=!!wallet.peel;
     wallet.pending = payload;
     wallet.coins -= payload.cost || 0;
     cancelAnimationFrame(balanceFrame);

@@ -67,6 +67,7 @@ var Squish = (function () {
     this.contacts = new Map();
     this.squash = this.squashGoal = 0;
     this.pair=null;
+    for(const s of this.shards)s.peelAt=0;
     // 累积平面压缩张量，换方向捏时保留前一次的形状。
     this.compression=new Float32Array(3);
     this.fold=new Float32Array(4);
@@ -158,6 +159,7 @@ var Squish = (function () {
     this.fresh++;
     if (!s.front) return;
     this.cracked++;
+    if(this.peel)this.shed(s,.26+.21*this.random());
     this.spill(s, this.random() < 0.55 ? 2 : 1, 0.8);
   };
 
@@ -233,7 +235,7 @@ var Squish = (function () {
     const steps = Math.floor(this.lag / STEP);
     this.lag -= steps * STEP;
     for (let i = 0; i < steps; i++) this.step(STEP);
-    if (steps && this.contacts.size) this.imprint();
+    if (steps && this.contacts.size && !this.peel) this.imprint();
     this.refreshState(dt);
   };
 
@@ -261,6 +263,21 @@ var Squish = (function () {
       }
       if (c.age < c.sinkAt) continue;
       if (!c.sunk) { c.sunk = true; c.first = true; }
+      if(this.peel){
+        const radius=Math.min(.34,.08+1.8*(c.age-c.sinkAt));
+        for(const piece of this.shards){
+          if(!piece.hp || this.near(piece,c.p)>=radius*(.88+.3*piece.key))continue;
+          if(piece.hp>1){
+            piece.hp=1;
+            piece.stress=1;
+            piece.peelAt=this.time+.12;
+            this.fresh++;
+          }else if(!(piece.peelAt>this.time))this.open(piece);
+        }
+        this.hear(c.first?1:.72);
+        c.first=false;
+        continue;
+      }
       if(c.age-c.sinkAt<.12){
         const radius=.07+1.68*(c.age-c.sinkAt);
         for(const piece of this.shards) if(piece.hp===1 && this.near(piece,c.p)<radius*(.88+.3*piece.key))this.open(piece);
@@ -275,7 +292,7 @@ var Squish = (function () {
       c.travel += moved;
       if (moved > 0.0004) this.tow(c, mx, my);
     }
-    this.compressPair();
+    if(!this.peel)this.compressPair();
     // 各房挤出后保留体积损失，裂口随下一房重新张开。
     const ease = 1 - Math.exp(-h / 0.07);
     this.squash += Math.max(0, this.squashGoal - this.squash) * ease;
