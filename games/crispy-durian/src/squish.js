@@ -3,7 +3,7 @@ var Squish = (function () {
   const { GRID, SPAN, CELLS, CRUMBS, TOTAL, UP, CAMERA, SLIT, seeded } = DurianBody;
   const STEP = 1 / 120;
   const SNAP_AT = 0.088;
-  const DEEPEST = .69;
+  const DEEPEST = .81;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
@@ -26,7 +26,7 @@ var Squish = (function () {
   }
 
   // 指腹宽度基本固定，压深后保留陡峭坑壁。
-  const reach = f => .202 + .048 * smooth(0,.29,f);
+  const reach = f => .21 + .067 * smooth(0,.59,f);
   const profile = (r, wide) => (1 - smooth(wide*.79,wide,r)) * (1-.055*(r/wide)**2);
 
   const cellX = new Float32Array(GRID * GRID);
@@ -135,8 +135,8 @@ var Squish = (function () {
       p: p.slice(), goal: p.slice(), base, thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
       sinkAt: thick ? .355 : shell ? SNAP_AT : .018,
-      quick: Math.min(DEEPEST, base + (base > .2 ? .062 : shell ? .155 : .104)),
-      cap: Math.min(DEEPEST, Math.max(.59,base+.16))
+      quick: Math.min(DEEPEST, base + (base > .2 ? .085 : shell ? .175 : .14)),
+      cap: Math.min(DEEPEST, Math.max(.71,base+.18))
     });
   };
   Sim.prototype.near = function (s, p) {
@@ -335,7 +335,7 @@ var Squish = (function () {
       else {
         // 持续按压时保留明显的行程，压到底前逐渐增大阻力。
         const remaining=Math.max(0,c.cap-c.f);
-        c.f+=Math.min(remaining,h*(.082+.146*Math.min(1,remaining/.34)));
+        c.f+=Math.min(remaining,h*(.16+.35*Math.min(1,remaining/.38)));
       }
       const moved = Math.hypot(mx, my, mz);
       c.travel += moved;
@@ -421,9 +421,9 @@ var Squish = (function () {
         }
       }
       if (!c.sunk) continue;
-      if(!c.first && c.f>(c.lastBubble??c.base)+.095 && c.travel<.24){
+      if(!c.first && c.f>(c.lastBubble??c.base)+.035 && c.travel<.24){
         c.lastBubble=c.f;
-        this.onCrack(0,.44+c.f*.35);
+        this.onCrack(0,.44+c.f*.70);
       }
       if (c.first || c.travel > 0.24) {
         for (const s of this.shards) {

@@ -292,9 +292,9 @@
       node(box,'h3',f.name);
       const seen=wallet.skins.includes(f.id);
       if(f===E.mystery){
-        node(box,'p','开出榴莲套娃后，生成视频可再开一颗。');
+        node(box,'p','开出榴莲套娃后，发布视频笔记可再开一颗。');
       }else if(f.pack==='stars'){
-        node(box,'p',wallet.stars?'星空糖衣已加入普通货架。':'首次生成视频，解锁整套星空糖衣。');
+        node(box,'p',wallet.stars?'星空糖衣已加入普通货架。':'首次发布视频笔记，解锁整套星空糖衣。');
       }else if(f.pack && !wallet[f.pack]){
         node(box,'p',f.pack==='vip'?'珍品礼包 · 12 款糖衣':'梦幻礼包 · 12 款糖衣');
         action('查看礼包',openFollowModal);
@@ -394,7 +394,7 @@
         skinIcon(b,f);node(b,'span',f.name);
         const gate=f===E.mystery?'mini':f.layers?'vip':f.pack;
         if(gate){
-          const label=gate==='mini'?'套娃专属':gate==='stars'?(wallet.stars?'星空系列':'生成视频'):gate==='vip'?(wallet.vip?(f.layers?'夜市限定':'关注礼包'):'关注解锁'):(wallet.social?'互动礼包':'互动解锁');
+          const label=gate==='mini'?'套娃专属':gate==='stars'?(wallet.stars?'星空系列':'发布笔记'):gate==='vip'?(wallet.vip?(f.layers?'夜市限定':'关注礼包'):'关注解锁'):(wallet.social?'互动礼包':'互动解锁');
           node(b,'small',label,'skinGate');
         }
         mark(b,f.id);b.onclick=()=>previewItem(null,null,f);
@@ -657,23 +657,34 @@
   }
   function showFilmReward(){
     const ready=!!wallet.miniReady,mini=miniEligible();
+    const confirm=wallet.filmPending===engine.outcome.serial && (mini||!wallet.stars);
+    resultPanel.classList.toggle('miniPrize',mini||ready);
+    btnAgain.textContent=mini?'暂时跳过':'下一颗 ›';
+    if(mini){
+      title.textContent='开出了榴莲套娃！';
+      subtitle.textContent='里面还藏着什么？';
+    }
+    for(const button of [byId('btnMovie'),byId('shareReplay')]){
+      button.textContent=confirm?'我已发布，领取奖励':mini?'发布视频笔记，再开一次':'发布视频笔记';
+    }
     for(const button of document.querySelectorAll('.filmReward')){
       button.replaceChildren();
       button.hidden=!!wallet.stars&&!mini&&!ready&&wallet.starClaim!==engine.outcome.serial;
       if(button.hidden)continue;
       const claimed=wallet.stars&&!mini&&!ready;
       skinIcon(button,ready||mini?E.mystery:E.stars[5]);
-      node(button,'span',ready?'套娃里藏着什么？免费再开 ›':mini?
-        (wallet.stars?'生成视频 · 免费开星愿套娃 ›':'生成视频 · 领套娃和星空糖衣 ›'):
-        claimed?'12 款星空糖衣已加入货架':'首次生成视频 · 领 12 款星空糖衣 ›');
+      node(button,'span',ready?'星愿套娃已到手 · 免费开 ›':confirm?'还没发布？重新打开发布页 ›':mini?
+        (wallet.stars?'今日奇遇 · 免费再开星愿套娃':'今日奇遇 · 星愿套娃＋12 款星空糖衣'):
+        claimed?'12 款星空糖衣已加入货架':'首次发布视频笔记 · 领 12 款星空糖衣');
       button.disabled=claimed;
       button.onclick=ready?playMini:()=>{
         if(!sheet.hidden)closeReplay();
-        makeMovie(false);
+        makeMovie();
       };
     }
   }
   function grantFilmReward(){
+    delete wallet.filmPending;
     if(!wallet.stars){
       wallet.stars=true;
       wallet.starClaim=engine.outcome.serial;
@@ -689,12 +700,21 @@
     showFilmReward();
   }
   byId('miniOpen').onclick=playMini;
-  byId('btnMovie').onclick=()=>makeMovie(true);
-  async function makeMovie(publish){
+  byId('btnMovie').onclick=()=>{
+    if(busyAction)return;
+    if(wallet.filmPending===engine.outcome.serial && (miniEligible()||!wallet.stars)){
+      grantFilmReward();
+      Sound.playGoldClink();
+      showToast(wallet.miniReady?'星愿套娃已到手！':'已解锁 12 款星空糖衣');
+      return;
+    }
+    makeMovie();
+  };
+  async function makeMovie(){
     if (busyAction) return;
     busyAction = true;
     stopPreview();
-    track(publish?'videoRequested':'rewardVideoRequested');
+    track('videoRequested');
     cancelled = false;
     engine.paused = true;
     movieModal.hidden = movieProgress.hidden = false;
@@ -720,22 +740,22 @@
     try {
       movieBlob = await prepareMovie(report,check);
       check();
-      grantFilmReward();
-      if(!publish){
-        closeMovie();
-        previewResult();
-        showToast(wallet.miniReady?'星愿套娃已到手，点下方免费开':'星空糖衣已加入货架');
-        return;
-      }
       if (window.xhs && window.xhs.miniTool) {
         movieStatus.textContent = '正在打开小红书…';
         cancelMovie.disabled = true;
         try {
-          await Publish.postVideoNote(engine, movieBlob);
+          await Publish.postVideoNote(engine,movieBlob,null,()=>{
+            // 打开编辑器前存本局编号，容器销毁后重进仍可自主确认。
+            if(miniEligible()||!wallet.stars){
+              wallet.filmPending=engine.outcome.serial;
+              saveWallet();
+            }
+          });
           track('videoPageOpened');
         } catch (err) {
+          delete wallet.filmPending;saveWallet();
           showToast(/cancel|取消/i.test(err.errMsg || err.message || '') ? '已取消发布' : '打开失败，请重试');
-        } finally { closeMovie(); }
+        } finally { closeMovie();showFilmReward();previewResult(); }
         return;
       }
       movieUrl = URL.createObjectURL(movieBlob);
@@ -1003,7 +1023,7 @@
         const night=node(card,'div','','nightPass');
         node(night,'b','极光夜市 · 每天 3 次高价收购');
         node(night,'small','双层脆皮 · 6 款限定彩蛋');
-      }else node(card,'small','12 款糖衣　🔦 手电筒 ×5　🎟 免费换一批 ×5');
+      }else node(card,'small','12 款糖衣　🔦 手电筒 ×5　↻ 免费换一批 5 次');
       const resume=!vip && wallet.comment?.type==='social' && wallet.comment.accepted;
       const confirm=vip?canConfirmFollow:wallet.socialReady;
       if(resume)node(card,'small','已回到小游戏？完成点赞、收藏和评论后请确认。');
@@ -1064,7 +1084,7 @@
       view.width=540;view.height=146;
       paintMarket(view,markets[6]);
     }
-    node(card,'b',vip?'✦ 极光夜市已点亮':'🔦 手电筒 +5　🎟 免费换一批 +5','prizeGlow');
+    node(card,'b',vip?'✦ 极光夜市已点亮':'🔦 手电筒 +5　↻ 免费换一批 5 次','prizeGlow');
     node(card,'small',vip?'下排 3 个货位已开放 · 新增 12 款糖衣':'12 款新糖衣已加入货架');
     Sound.playSquishPop(1.3);
     node(card,'button',vip?'去极光夜市':'去挑榴莲').onclick=()=>{
@@ -1102,6 +1122,7 @@
   function startFruit(offer) {
     discardMovie();
     stopPreview();
+    delete wallet.filmPending;
     delete wallet.comment;
     const rk = DurianEngine.rank(found.length);
     const payload = offer ? Object.assign({}, offer, { albumMult: rk.mult }) : { cost: 0, quality: 0, albumMult: rk.mult };

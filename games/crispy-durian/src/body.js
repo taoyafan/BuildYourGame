@@ -365,6 +365,8 @@ vec4 dent(vec2 p) { return texture(uField, p / ${(SPAN * 2).toFixed(3)} + 0.5); 
 // 壳与芯唯一的形变来源。
 vec3 squish(vec3 p, float side) {
   vec4 f = dent(p.xy) * smoothstep(-0.4, 0.2, p.z);
+  // 指腹下方偏移一点，正面也能看见坑壁。
+  p.y -= .135*max(0.,f.x);
   p.z -= f.x;
   p.xy += f.zw;
   if (uSlit > 0.0) {
@@ -430,7 +432,7 @@ void main() {
     if(uClue.y>0.0) local -= up*max(0.0,rise)*uClue.y*smoothstep(.15,.38,sin(c.x*18.0+c.y*8.0));
     // 裂片绕切线翘起，揉过的薄片沉入软芯。
     float seed=fract(sin(dot(c,vec3(51.7,35.2,23.9)))*913.2);
-    float bend=cracked*(seed-.5)*(.51+.32*crush);
+    float bend=cracked*((seed-.5)*(.51+.32*crush)+.48*dot(tilt,s));
     vec4 fold=vec4(t*sin(bend),cos(bend));
     local=turn(fold,local)+s*bend*.07;
     local-=up*crush*(.046+.035*look.z);
@@ -666,7 +668,10 @@ void main() {
       col=mix(col,vec3(1.,.84,.53)*(.68+.39*wrap),.86);
       col*=.89+.16*crumb;
       // 阴影随坑壁坡度和受光方向变化，使哑光软芯保留清晰的指腹印。
-      float impression=smoothstep(.012,.18,depth);
+      float impression=smoothstep(.012,.72,depth);
+      float slope=1.-abs(dot(n,v));
+      col=mix(col,vec3(1.,.81,.48)*(.74+.28*wrap),impression*.55);
+      col+=vec3(.13,.10,.06)*slope*wrap;
       col*=mix(vec3(1.),vec3(.99,.91,.83),impression);
       col+=vec3(.13,.095,.04)*smoothstep(.55,.9,wrap)*smoothstep(.01,.07,depth)*(1.-impression);
       col *= mix(1.0, mix(0.55, 1.0, 1.0 - smoothstep(0.012, 0.10, vMisc.y)), covered);

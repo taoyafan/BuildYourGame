@@ -1,11 +1,10 @@
-// Web Audio 实时合成「脆皮 ASMR」音效引擎（零外部音频依赖，低延迟）
+// 软芯使用单声道颗粒采样，和实时脆响共用音频总线。
 function createSound(offline) {
   var ctx = offline || null;
   var cursor = 0;
   function clock(c) { return offline ? cursor : c.currentTime; }
   var noiseBuf = null;
   var enabled = true;
-  var lastCreakAt = 0;
 
   function ensureContext() {
     if (!enabled) return null;
@@ -164,38 +163,49 @@ function createSound(offline) {
   }
 
   // 揉到已经碎过的地方：软闷的陷入声，夹几粒碎壳摩擦。
-  function playDough(strength, grit) {
-    var c = ensureContext();
-    var p = Math.max(0.3, Math.min(1, strength || 0.6));
-    haptic(10);
-    if (!c || !noiseBuf) return;
-    var now = clock(c);
-    if (grit) spawnSoft(c, now, 0.12, 4800, grit * 0.24);
-    // A short, dry crush with staggered air pockets, distinct from the release pop.
-    spawnSoft(c,now,.135,640,.62*p);
-    spawnTone(c,now,.082,178,86,'sine',.24*p);
-    for(let i=0;i<9;i++){
-      const t=now+i*.013+Math.random()*.007;
-      spawnNoiseSnap(c,t,.009+Math.random()*.014,950+Math.random()*1650,1.4,(.24-i*.016)*p,520);
+  let core, lastPress=-1, grains=[];
+  function stopDough(){
+    if(!ctx||offline)return;
+    const t=ctx.currentTime;
+    for(const {gain,end} of grains)if(end>t){
+      gain.cancelScheduledValues(t);
+      gain.setTargetAtTime(.0001,t,.009);
     }
+    grains=[];
+    lastPress=-1;
   }
-
-  // 按住揉捏脆皮或蓄力挤压时的咯吱声
-  function playSqueezeCreak(progress) {
-    var ts = offline ? cursor * 1000 : Date.now();
-    if (ts - lastCreakAt < 85) return;
-    lastCreakAt = ts;
-    var c = ensureContext();
-    if (!c || !noiseBuf) return;
-    var now = clock(c);
-    var p = progress || 0.3;
-    spawnSoft(c,now,.092,740+p*1100,.15+p*.19);
-    spawnSoft(c,now+.024,.054,1260+p*650,.11+p*.10);
-    spawnNoiseSnap(c, now, 0.018, 2800 + p * 2800 + Math.random() * 1200, 2.8, 0.22, 1600);
-    spawnTone(c, now, 0.03, 170 + p * 120, 130 + p * 80, 'triangle', 0.08);
+  function playDough(strength=.6){
+    const c=ensureContext();
+    if(!c)return;
+    const now=clock(c);
+    if(now-lastPress<.076)return;
+    if(!core){
+      const bytes=atob('PRESS_PCM');
+      core=c.createBuffer(1,bytes.length/2,16000);
+      const samples=core.getChannelData(0);
+      for(let i=0;i<samples.length;i++){
+        const n=bytes.charCodeAt(2*i)+256*bytes.charCodeAt(2*i+1);
+        samples[i]=(n>=32768?n-65536:n)/32768;
+      }
+    }
+    const p=Math.min(1,strength);
+    const src=c.createBufferSource(),env=c.createGain(),gain=env.gain;
+    src.buffer=core;
+    src.playbackRate.value=.83+.18*p+Math.random()*.14;
+    gain.setValueAtTime(.0001,now);
+    gain.linearRampToValueAtTime(.6+.52*p,now+.012);
+    gain.setTargetAtTime(.0001,now+.07,.038);
+    src.connect(env);env.connect(output(c));
+    src.start(now,Math.random()*(core.duration-.32),.26);
+    if(now-lastPress>.24){
+      haptic(9);
+      spawnTone(c,now,.09,170,86,'sine',.14);
+    }
+    lastPress=now;
+    if(!offline)grains=grains.filter(g=>g.end>now).concat({gain,end:now+.33});
   }
+  function playSqueezeCreak(progress){playDough(.44+progress*.48);}
 
-  // 全壳酥碎收官：“咔啦啦啦——”
   function playAllCracked() {
     var c = ensureContext();
     haptic(18);
@@ -272,6 +282,12 @@ function createSound(offline) {
       playAirPuff();
       return;
     }
+    if(outcome.egg==='mini'){
+      playSquishPop(1.22);
+      spawnTone(c,now+.10,.25,790,820,'sine',.21);
+      spawnTone(c,now+.19,.34,1210,1250,'sine',.16);
+      return;
+    }
     if (outcome.egg === 'cat') {
       playSquishPop(1.1);
       if (offline) { cursor += 0.12; playMeow(); }
@@ -302,6 +318,7 @@ function createSound(offline) {
 
   function setEnabled(v) {
     enabled = !!v;
+    if(!enabled)stopDough();
     if (enabled) ensureContext();
   }
 
@@ -315,7 +332,7 @@ function createSound(offline) {
     setEnabled: setEnabled,
     isEnabled: isEnabled,
     playCrunch: playCrunch,
-    playDough: playDough,
+    playDough,stopDough,
     playSqueezeCreak: playSqueezeCreak,
     playAllCracked: playAllCracked,
     playSquishPop: playSquishPop,

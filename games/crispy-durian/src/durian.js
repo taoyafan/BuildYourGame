@@ -295,7 +295,7 @@ var DurianEngine = (function () {
       Sound.playCrunch(strength);
       this.record(3, 0, strength, 0);
     } else {
-      Sound.playDough(force, this.phase === 'crack' ? 1 - this.sim.fraction() : 0);
+      Sound.playDough(force);
       this.record(3, 0, -force, 0);
     }
     this.notify();
@@ -410,6 +410,7 @@ var DurianEngine = (function () {
     }
     if(this.phase==='squeeze')this.captureGrip(true);
     if (this.pointers.size) return;
+    if(!this.replay)Sound.stopDough();
     this.pressDown = false;
     if (this.grab) this.grab.poke = 0.84;
     this.grab = null;
@@ -448,6 +449,7 @@ var DurianEngine = (function () {
         Sound.playGoldClink();
         this.sparkle(this.cx,this.by,22);
       }
+      Sound.stopDough();
       if (index + 1 >= (this.outcome.pods || 1)) {
         this.reveal(false);
         return;
@@ -489,7 +491,7 @@ var DurianEngine = (function () {
     this.items = slots.map(([x, y, w, angle]) => ({ x, y, w, angle, poke: 0 }));
     if (!instant) {
       this.sim.burst();
-      this.sparkle(this.cx, this.by, this.outcome.full ? 96 : 26);
+      this.sparkle(this.cx, this.by, this.outcome.full ? 96 : this.outcome.egg==='mini' ? 68 : 26);
       if (!this.replay) Sound.playReveal(this.outcome);
     }
     this.notify();

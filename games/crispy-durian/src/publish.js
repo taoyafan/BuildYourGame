@@ -72,7 +72,7 @@ var Publish = (function () {
     a.remove();
   }
 
-  async function postVideoNote(engine, video, url) {
+  async function postVideoNote(engine, video, url, onOpen) {
     const mt = getMiniTool();
     if (!mt) {
       triggerBrowserDownload(url, '脆皮榴莲-' + engine.outcome.serial + '.mp4');
@@ -89,6 +89,7 @@ var Publish = (function () {
     const videoPath = await toTempUrl(data);
     const cover=await toTempUrl(DurianVideo.cover(engine));
     const copy = pickCopy(engine.getStatus());
+    onOpen?.();
     const result = await mt.postNote({
       title: copy.title.slice(0, 20),
       content: copy.content,
