@@ -62,6 +62,7 @@ var Squish = (function () {
 
   Sim.prototype.reset = function (layers) {
     this.layers=layers;
+    this.pierce=null;
     this.time = 0;
     this.lag = 0;
     for (const a of [this.net, this.dragX, this.dragY, this.field]) a.fill(0);

@@ -589,3 +589,8 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 .miniPrize #btnMovie{width:70%;margin:0;font-size:min(4.4vw,2.15vh);background:linear-gradient(#ff646b,#e82847);color:white;box-shadow:0 4px #ac1638,0 0 20px #ffbf4da8;animation:prizeIn .42s both}
 .miniPrize #btnAgain{width:23%;font-size:min(3.55vw,1.72vh);color:#79462b;background:#fff8e4a8;border:0;box-shadow:none;padding:0}
 .miniPrize .filmReward{border-color:#ffd775;color:#ffe293;box-shadow:0 0 12px #ffd37888}
+
+#places .mapDot{position:absolute;z-index:3;right:8px;top:8px;width:13px;height:13px;border-radius:50%;background:#ff353d;border:2px solid white;box-shadow:0 1px 5px #64111380}
+#resultPanel #btnMovie.rewardAction,#shareReplay.rewardAction{font-size:min(4.1vw,2.1vh);padding:0 4px;white-space:nowrap;background:linear-gradient(#fff198,#ffb324);color:#76350a;border-color:#a14a08;box-shadow:0 4px #af510b,0 0 14px #ffc14080}
+#resultPanel #btnAgain[hidden]+#btnMovie{width:88%;margin:0}
+#stage .filmReward.secondaryFilm{background:#fffae9;color:#824715;border:0;box-shadow:none}

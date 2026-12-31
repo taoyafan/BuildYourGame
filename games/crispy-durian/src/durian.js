@@ -124,6 +124,7 @@ var DurianEngine = (function () {
   // 果身半径为 1 时，图集里带果梗的参照尺寸
   const STEM = { x: 765, y: 4, w: 350, h: 148, cx: 934, cy: 352, r: 226 };
   const DONE = 0.81;
+  const PIERCE = .61;
 
   function surface(w, h) {
     const canvas = document.createElement('canvas');
@@ -181,6 +182,8 @@ var DurianEngine = (function () {
     this.grab = null;
     this.podsOut = [];
     this.waitRelease = false;
+    this.nextPressAt=0;
+    this.deepest=0;
     this.path = [];
     this.grips=[];this.gripClock=0;this.gripIdle=0;this.lastGrip=0;
     this.cursor = 0;
@@ -237,6 +240,7 @@ var DurianEngine = (function () {
     }
     Object.assign(this.outcome,{peel:!!saved.outcome.peel,pricing:saved.outcome.pricing,record:saved.outcome.record});
     this.outcome.market = saved.outcome.market || 0;
+    if(!this.outcome.peel && saved.outcome.pierce)this.outcome.pierce=saved.outcome.pierce;
     this.outcome.priceTier=saved.outcome.priceTier;
     this.outcome.cost = saved.outcome.cost || 0;
     this.outcome.value = Number.isFinite(saved.outcome.value) ? saved.outcome.value : 60;
@@ -248,7 +252,7 @@ var DurianEngine = (function () {
   };
   Engine.prototype.notify = function () {
     if(this.phase==='revealed' && this.opened<.48)return;
-    const pct = this.phase === 'crack' ? Math.min(100, Math.round(100 * this.sim.fraction() / DONE)) :
+    const pct = this.phase === 'crack' ? Math.min(100, Math.round(100 * Math.max(this.sim.fraction()/DONE,this.deepest/PIERCE))) :
       this.phase === 'squeeze' ? Math.floor(100 * this.squeeze) : 100;
     if (this.lastPct === pct && this.lastPhase === this.phase) return;
     this.lastPct = pct;
@@ -422,11 +426,16 @@ var DurianEngine = (function () {
   };
 
   Engine.prototype.shellBroken = function () {
-    this.sim.crackAll();
+    const hit=this.sim.peel?null:this.outcome.pierce;
+    if(hit){
+      this.sim.pierce=hit;
+      this.sim.crack(hit,.36);
+      if(!this.replay)this.sparkle(this.cx+hit[0]*this.radius,this.by-hit[1]*this.radius,15);
+    }else this.sim.crackAll();
     this.phase = 'squeeze';
     this.pressWork=0;
     this.finale = null;
-    if (!this.replay) Sound.playAllCracked();
+    if (!this.replay && !hit) Sound.playAllCracked();
     this.notify();
   };
 
@@ -440,7 +449,7 @@ var DurianEngine = (function () {
     if(this.grips.length>1200)this.grips=this.grips.filter((v,i,a)=>i%2===0||v[2]===1||v[1]!==a[i-1][1]);
   };
   Engine.prototype.charge = function (amount) {
-    if (this.waitRelease || this.phase !== 'squeeze') return;
+    if (this.waitRelease || this.phase !== 'squeeze' || this.time<this.nextPressAt) return;
     this.squeeze = clamp(this.squeeze + amount);
     if (this.squeeze >= 1) {
       this.captureGrip(true);
@@ -457,13 +466,15 @@ var DurianEngine = (function () {
       this.podsOut.push({ at: this.time, x: [-0.34, 0.34, -0.115, 0.115][index] });
       this.sparkle(this.cx, this.by, 9);
       this.sim.glow = 0.35;
-      this.sim.releaseAll();
       this.squeeze = 0;
-      this.waitRelease = true;
+      if(this.sim.peel){
+        this.sim.releaseAll();
+        this.waitRelease = true;
+        const [a,b]=this.pointers.values();
+        this.gripMin=b?Math.hypot(a.x-b.x,a.y-b.y):Infinity;
+        this.pressDown = false;
+      }else this.nextPressAt=this.time+.22;
       this.captureGrip(true);
-      const [a,b]=this.pointers.values();
-      this.gripMin=b?Math.hypot(a.x-b.x,a.y-b.y):Infinity;
-      this.pressDown = false;
       this.lastPct = -1;
       Sound.playSquishPop(1 + index * 0.12);
       this.notify();
@@ -523,7 +534,18 @@ var DurianEngine = (function () {
       if (sim.touching()) this.idle = 0; else this.idle += dt;
       if (this.replay || this.idle < 0.22) this.playT += dt;
       if (this.replay) this.feed();
-      if (!this.replay && !this.finale && sim.fraction() >= DONE) {
+      if(!this.replay && !sim.peel && !this.finale){
+        for(const c of sim.contacts.values()){
+          if(c.released || !c.sunk)continue;
+          const depth=sim.sample(sim.net,c.p[0],c.p[1]);
+          if(depth>this.deepest){this.deepest=depth;this.notify();}
+          if(depth<PIERCE && c.f<.70)continue;
+          this.outcome.pierce=c.p.slice();
+          this.shellBroken();
+          break;
+        }
+      }
+      if (this.phase==='crack' && !this.replay && !this.finale && sim.fraction() >= DONE) {
         const c = Array.from(sim.contacts.values())[0];
         this.finale = { p: c ? c.p.slice() : [0, 0, 1], t: 0, next: 0 };
       }
@@ -543,7 +565,11 @@ var DurianEngine = (function () {
       this.lastGrip=this.squeeze;
       if(this.gripIdle<.24)this.gripClock+=dt;
       this.captureGrip(false);
-      if (this.pressDown && !this.waitRelease && this.pressWork<.44) {
+      if(!sim.peel && !this.replay && this.pressDown){
+        let count=0;
+        for(const c of sim.contacts.values())if(!c.released)count++;
+        if(count)this.charge(dt*(count>1?1.26:.86));
+      }else if (sim.peel && this.pressDown && !this.waitRelease && this.pressWork<.44) {
         // 静压能把肉顶到裂缝，继续揉、向内推或换位置按才能挤出。
         const effort = Math.min(.44-this.pressWork,dt*.52);
         this.pressWork+=effort;
@@ -553,7 +579,7 @@ var DurianEngine = (function () {
     const squeezing = this.phase === 'squeeze';
     sim.squashGoal = squeezing && !sim.peel ? 0.033 * this.podsOut.length : 0;
     sim.slitGoal = squeezing ? 0.01 + 0.24 * this.squeeze ** 1.6 : 0;
-    sim.bloom += ((squeezing ? this.squeeze : 0) - sim.bloom) * Math.min(1, dt * 16);
+    sim.bloom += ((squeezing ? (sim.pierce ? .25+.75*this.squeeze:this.squeeze) : 0) - sim.bloom) * Math.min(1, dt * 16);
     sim.advance(dt);
 
     for (const item of this.items) {
@@ -776,6 +802,12 @@ var DurianEngine = (function () {
       ctx.strokeStyle = '#fff3cf';
       ctx.stroke();
     }
+    if(sim.pierce && sim.golden){
+      ctx.translate(sim.pierce[0]*r,-sim.pierce[1]*r);
+      const width=r*(.26+sim.bloom*.42);
+      ctx.scale(width,width);
+      pulp(ctx,0);
+    }
     ctx.restore();
   }
 
@@ -862,7 +894,9 @@ var DurianEngine = (function () {
         const r = 0.29 + Math.sin(k*Math.PI)*0.16;
         ctx.save();
         if (k > 0.7) shadow(ctx,p.x,0.5,0.17,0.046);
-        ctx.translate(p.x*k, 0.42*k*k - 0.20*Math.sin(k*Math.PI));
+        const origin=sim.pierce,blend=origin?(1-k)*this.radius/s:0;
+        ctx.translate(p.x*k+(origin?origin[0]*blend:0),
+          .42*k*k-.20*Math.sin(k*Math.PI)-(origin?origin[1]*blend:0));
         ctx.rotate(0.45 + (i%2 ? -1 : 1)*Math.sin(k*Math.PI));
         ctx.save();ctx.scale(r,r);pulp(ctx,grade);ctx.restore();
         if(k>.85){ctx.rotate(-.45);badge(ctx,grade,.09);}

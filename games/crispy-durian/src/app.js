@@ -510,7 +510,9 @@
         title.appendChild(span);
       }
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
-      guide.textContent = phase === 'crack' ? '按住等它裂开，再慢慢揉' : '往中间揉，把果肉挤出来';
+      guide.textContent=st.outcome.peel?
+        (phase==='crack'?'按住等它裂开，再慢慢揉':'往中间揉，把果肉挤出来'):
+        (phase==='crack'?'按住一处，按穿脆皮':'按住出肉 · 双指夹得更快');
       if (revealed) {
         const out = st.outcome;
         const fresh=wallet.sold!==out.serial;
@@ -528,7 +530,7 @@
         if(fresh && out.egg!=='mini' && wallet.rounds>=3 && !wallet.prompted && !(wallet.vip&&wallet.social)){
           setTimeout(()=>{
             if(engine.outcome!==out||busyAction||!sheet.hidden||!byId('shop').hidden||document.querySelector('.modal-mask:not([hidden])'))return;
-            if(!wallet.prompted && !gift.hidden)openFollowModal();
+            if(!wallet.prompted && !gift.hidden && !wallet.filmPending)openFollowModal();
           },3200);
         }
         subtitle.textContent=(out.record||out.egg||!out.cost)?out.desc:DurianEngine.profit(out);
@@ -554,7 +556,9 @@
         const total = lots.reduce((sum,p) => sum+p.value,0);
         subtitle.textContent = lot.name + ' ' + lot.grams + 'g · 共 ' + total + ' 币';
       }
-      guide.textContent = st.waitRelease ? '两指张开再捏，或松手再按' : pct>=38 ? '往中间推，或换个位置捏' : '向内揉挤 · 双指也能捏';
+      guide.textContent=st.outcome.peel?
+        (st.waitRelease?'两指张开再捏，或松手再按':pct>=38?'往中间推，或换个位置捏':'向内揉挤 · 双指也能捏'):
+        '按住出肉 · 双指夹得更快';
     }
   }
 
@@ -659,27 +663,30 @@
     const ready=!!wallet.miniReady,mini=miniEligible();
     const confirm=wallet.filmPending===engine.outcome.serial && (mini||!wallet.stars);
     resultPanel.classList.toggle('miniPrize',mini||ready);
-    btnAgain.textContent=mini?'暂时跳过':'下一颗 ›';
-    if(mini){
-      title.textContent='开出了榴莲套娃！';
+    btnAgain.hidden=!!ready;
+    btnAgain.textContent=mini||confirm?'暂时跳过':'下一颗 ›';
+    if(mini||ready){
+      title.textContent=ready?'星愿套娃已解锁':'开出了榴莲套娃！';
       subtitle.textContent='里面还藏着什么？';
     }
     for(const button of [byId('btnMovie'),byId('shareReplay')]){
-      button.textContent=confirm?'我已发布，领取奖励':mini?'发布视频笔记，再开一次':'发布视频笔记';
+      button.classList.toggle('rewardAction',!!(ready||confirm));
+      button.textContent=ready?'继续开套娃':confirm?(mini?'我已发布，继续开套娃':'我已发布，领星空糖衣'):mini?'发布视频笔记，再开一次':'发布视频笔记';
     }
     for(const button of document.querySelectorAll('.filmReward')){
       button.replaceChildren();
       button.hidden=!!wallet.stars&&!mini&&!ready&&wallet.starClaim!==engine.outcome.serial;
       if(button.hidden)continue;
       const claimed=wallet.stars&&!mini&&!ready;
-      skinIcon(button,ready||mini?E.mystery:E.stars[5]);
-      node(button,'span',ready?'星愿套娃已到手 · 免费开 ›':confirm?'还没发布？重新打开发布页 ›':mini?
+      if(!confirm&&!ready)skinIcon(button,mini?E.mystery:E.stars[5]);
+      node(button,'span',ready?'稍后再开':confirm?'重新发布　↗':mini?
         (wallet.stars?'今日奇遇 · 免费再开星愿套娃':'今日奇遇 · 星愿套娃＋12 款星空糖衣'):
         claimed?'12 款星空糖衣已加入货架':'首次发布视频笔记 · 领 12 款星空糖衣');
+      button.classList.toggle('secondaryFilm',!!(ready||confirm));
       button.disabled=claimed;
-      button.onclick=ready?playMini:()=>{
+      button.onclick=()=>{
         if(!sheet.hidden)closeReplay();
-        makeMovie();
+        if(ready)openShop();else makeMovie();
       };
     }
   }
@@ -697,17 +704,30 @@
       track('miniUnlocked');
     }
     saveWallet();
+    Sound.playGoldClink();
+    if(wallet.miniReady){
+      playMini();
+      showToast('星愿套娃已解锁，按住继续开！');
+    }else{
+      showFilmReward();
+      showToast('已解锁 12 款星空糖衣');
+    }
+  }
+  function resumeFilm(){
+    if(engine.phase!=='revealed'||wallet.filmPending!==engine.outcome.serial)return;
+    if(busyAction && !movieModal.hidden)closeMovie();
+    if(wallet.stars&&miniEligible()){
+      grantFilmReward();
+      return;
+    }
     showFilmReward();
+    previewResult();
   }
   byId('miniOpen').onclick=playMini;
   byId('btnMovie').onclick=()=>{
     if(busyAction)return;
-    if(wallet.filmPending===engine.outcome.serial && (miniEligible()||!wallet.stars)){
-      grantFilmReward();
-      Sound.playGoldClink();
-      showToast(wallet.miniReady?'星愿套娃已到手！':'已解锁 12 款星空糖衣');
-      return;
-    }
+    if(wallet.miniReady)return playMini();
+    if(wallet.filmPending===engine.outcome.serial && (miniEligible()||!wallet.stars))return grantFilmReward();
     makeMovie();
   };
   async function makeMovie(){
@@ -743,6 +763,7 @@
       if (window.xhs && window.xhs.miniTool) {
         movieStatus.textContent = '正在打开小红书…';
         cancelMovie.disabled = true;
+        const serial=engine.outcome.serial;
         try {
           await Publish.postVideoNote(engine,movieBlob,null,()=>{
             // 打开编辑器前存本局编号，容器销毁后重进仍可自主确认。
@@ -752,10 +773,18 @@
             }
           });
           track('videoPageOpened');
+          // 有些容器只回传打开编辑器成功，套娃自动续开等待真正的返回事件。
         } catch (err) {
+          if(engine.outcome.serial!==serial)return;
           delete wallet.filmPending;saveWallet();
           showToast(/cancel|取消/i.test(err.errMsg || err.message || '') ? '已取消发布' : '打开失败，请重试');
-        } finally { closeMovie();showFilmReward();previewResult(); }
+        } finally {
+          if(engine.outcome.serial===serial){
+            closeMovie();
+            if(!document.hidden)showFilmReward();
+            if(!document.hidden)previewResult();
+          }
+        }
         return;
       }
       movieUrl = URL.createObjectURL(movieBlob);
@@ -856,15 +885,21 @@
     }
     track('commentReturned');
   }
+  let filmLeft=false;
   function onLeave(){
     if(!sheet.hidden)closeReplay();
     else stopPreview();
+    if(wallet.filmPending)filmLeft=true;
     if(wallet.comment){
       wallet.comment.left=true;
       saveWallet();
     }
   }
   function onReturn(){
+    if(filmLeft){
+      filmLeft=false;
+      setTimeout(()=>{if(!document.hidden)resumeFilm();},420);
+    }
     if(wallet.comment?.type==='social' && wallet.comment.left){
       wallet.comment.returned=true;
       saveWallet();
@@ -876,7 +911,7 @@
   window.addEventListener('pagehide',onLeave);
   window.addEventListener('pageshow',onReturn);
   window.addEventListener('focus',()=>{
-    if(snapshotReady && wallet.comment?.left && wallet.comment.type==='social')onReturn();
+    if(snapshotReady && (filmLeft||wallet.comment?.left && wallet.comment.type==='social'))onReturn();
   });
   window.xhs?.miniTool?.onHide?.(onLeave);
   window.xhs?.miniTool?.onShow?.(onReturn);
@@ -1302,7 +1337,8 @@
       const current=wallet.market===m.id;
       card.disabled=!unlocked(m) && !m.exclusive;
       if(current)card.className='active';
-      name.textContent=(wallet.newMaps.includes(m.id)?'新 · ':'')+(current?'✓ ':'')+m.name;
+      if(wallet.newMaps.includes(m.id))node(card,'span','','mapDot').setAttribute('aria-label','新解锁');
+      name.textContent=(current?'✓ ':'')+m.name;
       hint.textContent=m.exclusive?(wallet.vip?'高价收购剩 '+nightLeft()+' 次 · 双层脆皮 · 6 款彩蛋':'关注解锁 · 每天 3 次高价收购 · 6 款限定彩蛋'):unlocked(m)?m.variety+' '+priceOf(m).toLocaleString()+' 币'+(current?' · 当前':''):
         '峰值 '+m.unlock.toLocaleString()+' 币解锁';
       card.append(cover,name,hint);
@@ -1504,10 +1540,11 @@
       if(wallet.comment?.type==='social' && window.performance?.getEntriesByType?.('navigation')?.[0]?.type!=='reload')wallet.comment.left=true;
       if(wallet.comment && !wallet.comment.left){delete wallet.comment;saveWallet();}
       snapshotReady=true;
+      if(wallet.filmPending)resumeFilm();
       if(!wallet.rounds && !wallet.events?.started)track('started');
       settleComment();
       giftState();
-      if((canConfirmFollow || wallet.socialReady) && !gift.hidden)openFollowModal();
+      if(!wallet.filmPending && !wallet.pending && (canConfirmFollow || wallet.socialReady) && !gift.hidden)openFollowModal();
     });
   }).catch(err => {
     console.error('榴莲加载失败',bootStage,err);

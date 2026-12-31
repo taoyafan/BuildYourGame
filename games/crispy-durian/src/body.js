@@ -332,6 +332,7 @@ uniform vec4 uFold;
 uniform float uWide;
 uniform vec2 uClue;
 uniform float uSlit;
+uniform vec3 uPierce;
 uniform sampler2D uField;
 const vec3 UP = vec3(0.0, ${UP[1].toFixed(6)}, ${UP[2].toFixed(6)});
 vec3 body(vec3 p) {
@@ -369,7 +370,11 @@ vec3 squish(vec3 p, float side) {
   p.y -= .135*max(0.,f.x);
   p.z -= f.x;
   p.xy += f.zw;
-  if (uSlit > 0.0) {
+  if(uPierce.z>0.0){
+    vec2 d=p.xy-uPierce.xy;
+    float r=length(d);
+    p.xy+=d/max(.01,r)*uSlit*.38*(1.-smoothstep(.14,.46,r))*smoothstep(-.1,.25,p.z);
+  }else if (uSlit > 0.0) {
     vec2 across = vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)});
     float w = max(0.0, 1.0 - p.y * p.y / 0.42) * smoothstep(0.02, 0.32, p.z);
     float open = uSlit * w * exp(-abs(dot(p.xy, across)) * 1.9);
@@ -468,7 +473,8 @@ vec3 pod(vec3 u) {
   float fold = sin(u.x * 8.0 + sin(u.y * 3.2 + 0.6) * 1.7);
   float lobes = 1.0 + 0.06 * fold * smoothstep(1.0, 0.6, abs(u.y)) + 0.02 * sin(u.y * 9.0 + u.x * 5.0);
   u.x += 0.22 * (0.4 - u.y * u.y);
-  return vec3(u.x * uFlesh.x * lobes, u.y * uFlesh.y, uFlesh.w + u.z * uFlesh.z * lobes);
+  return vec3(uPierce.xy+vec2(u.x*uFlesh.x*lobes,u.y*uFlesh.y),
+    uFlesh.w+u.z*uFlesh.z*lobes-.33*dot(uPierce.xy,uPierce.xy));
 }
 void main() {
   vec3 p, a, b;
@@ -564,6 +570,10 @@ void main() {
   bool inside = !gl_FrontFacing;
   vec3 v = normalize(vec3(0.0, 0.0, ${CAMERA.toFixed(1)}) - vPos);
   bool loose = uKind == 0 && vLook.x > 1.5;
+  if(uPierce.z>0. && uKind<=1 && !loose && vRest.z>0.){
+    vec2 delta=(vRest.xy-uPierce.xy)*vec2(1.,.82);
+    if(length(delta)<.115+.45*uSlit+.008*sin(64.*delta.y))discard;
+  }
   vec4 field = texture(uField, vFlat.xy / ${(SPAN * 2).toFixed(3)} + 0.5);
   float depth = max(0.0, field.x);
   float lit = loose || uKind == 3 ? 1.0 : pitShadow(vFlat);
@@ -780,6 +790,8 @@ void main() {
         gl.uniform3fv(u.uCompression,sim.compression);
         gl.uniform4fv(u.uFold,sim.fold);
         gl.uniform1f(u.uSlit, sim.slit);
+        const hit=sim.pierce;
+        gl.uniform3f(u.uPierce,hit?hit[0]:0,hit?hit[1]:0,hit?1:0);
         gl.uniform1f(u.uWide, view.wide || 1);
         gl.uniform2f(u.uClue,view.clue?.swell||0,view.clue?.fresh||0);
         gl.uniform1f(u.uTime, sim.time);
