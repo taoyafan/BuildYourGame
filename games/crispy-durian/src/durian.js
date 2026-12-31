@@ -124,7 +124,9 @@ var DurianEngine = (function () {
   // 果身半径为 1 时，图集里带果梗的参照尺寸
   const STEM = { x: 765, y: 4, w: 350, h: 148, cx: 934, cy: 352, r: 226 };
   const DONE = 0.81;
-  const PIERCE = .61;
+  // 软糯款按实际接触时间蓄力，深度、滑动距离与手指数都不折算时间。
+  const SOFT_OPEN_SECONDS = 7.8;
+  const SOFT_POD_SECONDS = 3.45;
 
   function surface(w, h) {
     const canvas = document.createElement('canvas');
@@ -183,7 +185,7 @@ var DurianEngine = (function () {
     this.podsOut = [];
     this.waitRelease = false;
     this.nextPressAt=0;
-    this.deepest=0;
+    this.heldSeconds=0;
     this.path = [];
     this.grips=[];this.gripClock=0;this.gripIdle=0;this.lastGrip=0;
     this.cursor = 0;
@@ -252,7 +254,7 @@ var DurianEngine = (function () {
   };
   Engine.prototype.notify = function () {
     if(this.phase==='revealed' && this.opened<.48)return;
-    const pct = this.phase === 'crack' ? Math.min(100, Math.round(100 * Math.max(this.sim.fraction()/DONE,this.deepest/PIERCE))) :
+    const pct = this.phase === 'crack' ? Math.min(100, Math.round(100 * (this.sim.peel?this.sim.fraction()/DONE:this.heldSeconds/SOFT_OPEN_SECONDS))) :
       this.phase === 'squeeze' ? Math.floor(100 * this.squeeze) : 100;
     if (this.lastPct === pct && this.lastPhase === this.phase) return;
     this.lastPct = pct;
@@ -397,9 +399,9 @@ var DurianEngine = (function () {
       if(this.waitRelease){
         this.gripMin=Math.min(this.gripMin,dist);
         if(dist-this.gripMin>this.radius*.22)this.resumeGrip();
-      }else if (this.phase === 'squeeze' && a.live && b.live && dist < this.pinchLast) this.charge(Math.min(.18,(this.pinchLast - dist) / this.radius * .84));
+      }else if (this.sim.peel && this.phase === 'squeeze' && a.live && b.live && dist < this.pinchLast) this.charge(Math.min(.18,(this.pinchLast - dist) / this.radius * .84));
       this.pinchLast = dist;
-    } else if (this.phase === 'squeeze' && p.live && d>0 && Math.hypot(...this.local(x,y))<1.13) {
+    } else if (this.sim.peel && this.phase === 'squeeze' && p.live && d>0 && Math.hypot(...this.local(x,y))<1.13) {
       this.charge(Math.min(.14,(d*.34+Math.max(0,inward)*.85)/this.radius));
     }
   };
@@ -534,18 +536,20 @@ var DurianEngine = (function () {
       if (sim.touching()) this.idle = 0; else this.idle += dt;
       if (this.replay || this.idle < 0.22) this.playT += dt;
       if (this.replay) this.feed();
-      if(!this.replay && !sim.peel && !this.finale){
+      if(!this.replay && !sim.peel){
+        let touch=null;
         for(const c of sim.contacts.values()){
-          if(c.released || !c.sunk)continue;
-          const depth=sim.sample(sim.net,c.p[0],c.p[1]);
-          if(depth>this.deepest){this.deepest=depth;this.notify();}
-          if(depth<PIERCE && c.f<.70)continue;
-          this.outcome.pierce=c.p.slice();
-          this.shellBroken();
-          break;
+          if(!c.released && (!touch || c.f>touch.f))touch=c;
+        }
+        if(touch){
+          this.heldSeconds+=dt;
+          if(this.heldSeconds>=SOFT_OPEN_SECONDS && touch.sunk){
+            this.outcome.pierce=touch.p.slice();
+            this.shellBroken();
+          }else this.notify();
         }
       }
-      if (this.phase==='crack' && !this.replay && !this.finale && sim.fraction() >= DONE) {
+      if (sim.peel && !this.replay && !this.finale && sim.fraction() >= DONE) {
         const c = Array.from(sim.contacts.values())[0];
         this.finale = { p: c ? c.p.slice() : [0, 0, 1], t: 0, next: 0 };
       }
@@ -568,7 +572,7 @@ var DurianEngine = (function () {
       if(!sim.peel && !this.replay && this.pressDown){
         let count=0;
         for(const c of sim.contacts.values())if(!c.released)count++;
-        if(count)this.charge(dt*(count>1?1.26:.86));
+        if(count)this.charge(dt/(this.podsOut.length?SOFT_POD_SECONDS:1.35));
       }else if (sim.peel && this.pressDown && !this.waitRelease && this.pressWork<.44) {
         // 静压能把肉顶到裂缝，继续揉、向内推或换位置按才能挤出。
         const effort = Math.min(.44-this.pressWork,dt*.52);
@@ -579,7 +583,7 @@ var DurianEngine = (function () {
     const squeezing = this.phase === 'squeeze';
     sim.squashGoal = squeezing && !sim.peel ? 0.033 * this.podsOut.length : 0;
     sim.slitGoal = squeezing ? 0.01 + 0.24 * this.squeeze ** 1.6 : 0;
-    sim.bloom += ((squeezing ? (sim.pierce ? .25+.75*this.squeeze:this.squeeze) : 0) - sim.bloom) * Math.min(1, dt * 16);
+    sim.bloom += ((squeezing ? (sim.pierce ? .06+.94*this.squeeze:this.squeeze) : 0) - sim.bloom) * Math.min(1, dt * 16);
     sim.advance(dt);
 
     for (const item of this.items) {
@@ -801,6 +805,19 @@ var DurianEngine = (function () {
       ctx.lineWidth = 2;
       ctx.strokeStyle = '#fff3cf';
       ctx.stroke();
+    }
+    if(!sim.peel && sim.coreVisible){
+      // 无 WebGL 时同样从保留的压痕绘制坑口和侧壁。
+      for(const shard of sim.shards){
+        if(!shard.front)continue;
+        const [x,y]=shard.c,d=sim.sample(sim.net,x,y);
+        if(d<.12)continue;
+        const size=r*(.12+.13*d),cx=x*r,cy=-y*r;
+        const wall=ctx.createRadialGradient(cx,cy+size*.28,size*.23,cx,cy,size);
+        wall.addColorStop(0,'#ab5824');wall.addColorStop(.65,'#e9a34d');
+        wall.addColorStop(.91,'#ffe6a2');wall.addColorStop(1,'#ffdfa000');
+        ctx.fillStyle=wall;ctx.fillRect(cx-size,cy-size,size*2,size*2);
+      }
     }
     if(sim.pierce && sim.golden){
       ctx.translate(sim.pierce[0]*r,-sim.pierce[1]*r);

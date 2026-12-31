@@ -366,9 +366,10 @@ vec4 dent(vec2 p) { return texture(uField, p / ${(SPAN * 2).toFixed(3)} + 0.5); 
 // 壳与芯唯一的形变来源。
 vec3 squish(vec3 p, float side) {
   vec4 f = dent(p.xy) * smoothstep(-0.4, 0.2, p.z);
-  // 指腹下方偏移一点，正面也能看见坑壁。
-  p.y -= .135*max(0.,f.x);
-  p.z -= f.x;
+  // 按局部厚度下陷，靠边时也让坑底停在果肉层。偏移坑底露出背光侧壁。
+  float sink=max(0.,f.x)*max(0.,p.z);
+  p.y -= .205*sink;
+  p.z -= sink+min(0.,f.x);
   p.xy += f.zw;
   if(uPierce.z>0.0){
     vec2 d=p.xy-uPierce.xy;
@@ -576,11 +577,17 @@ void main() {
   }
   vec4 field = texture(uField, vFlat.xy / ${(SPAN * 2).toFixed(3)} + 0.5);
   float depth = max(0.0, field.x);
+  if(uKind==1 && vRest.z>.08){
+    // 侧壁的受光随真实落差变化，避免用偏移后的坐标重新取到坑外的深度。
+    depth=max(0.,(vRest.z-vFlat.z)/max(.3,vRest.z));
+  }
   float lit = loose || uKind == 3 ? 1.0 : pitShadow(vFlat);
   float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.29 : 0.78) * smoothstep(0.025, uKind == 1 ? 0.60 : 0.38, depth);
   vec3 col;
 
   if (uKind == 0) {
+    // 深坑中的碎壳只留在边沿，避免跨在坑口遮住下陷的软芯。
+    if(!loose && vRest.z>.1 && dent(vRest.xy).x>.24)discard;
     if (dot(n, v) < 0.0) n = -n;
     float nv = clamp(dot(n, v), 0.0, 1.0);
     float cracked = min(1.0, vLook.x);
@@ -678,11 +685,14 @@ void main() {
       col=mix(col,vec3(1.,.84,.53)*(.68+.39*wrap),.86);
       col*=.89+.16*crumb;
       // 阴影随坑壁坡度和受光方向变化，使哑光软芯保留清晰的指腹印。
-      float impression=smoothstep(.012,.72,depth);
+      float impression=smoothstep(.012,.96,depth);
       float slope=1.-abs(dot(n,v));
       col=mix(col,vec3(1.,.81,.48)*(.74+.28*wrap),impression*.55);
       col+=vec3(.13,.10,.06)*slope*wrap;
-      col*=mix(vec3(1.),vec3(.99,.91,.83),impression);
+      col*=mix(vec3(1.),vec3(.86,.65,.49),impression);
+      float lip=smoothstep(.012,.07,depth)*(1.-smoothstep(.08,.21,depth));
+      col+=vec3(.27,.20,.11)*lip*(.35+wrap);
+      col*=1.-.29*slope*smoothstep(.12,.42,depth);
       col+=vec3(.13,.095,.04)*smoothstep(.55,.9,wrap)*smoothstep(.01,.07,depth)*(1.-impression);
       col *= mix(1.0, mix(0.55, 1.0, 1.0 - smoothstep(0.012, 0.10, vMisc.y)), covered);
       col *= pow(vec3(hollow), vec3(0.62, 1.0, 1.35));

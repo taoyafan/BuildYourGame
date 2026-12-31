@@ -543,7 +543,6 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #packs button:disabled{background:#67826e}
 .shop-tools{display:flex;justify-content:center;gap:5px;align-items:center}
 #shop .scan-btn{font-size:min(3.15vw,13px);padding:6px 8px}
-#btnAgain.unseenMap:after{right:7%;top:7%}
 #chooseMarket.unseenMap:after{right:-3px;top:-3px}
 #quote{font-size:min(3.35vw,1.75vh)}
 #quote:after{content:' 明细 ›'}

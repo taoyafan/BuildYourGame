@@ -3,7 +3,8 @@ var Squish = (function () {
   const { GRID, SPAN, CELLS, CRUMBS, TOTAL, UP, CAMERA, SLIT, seeded } = DurianBody;
   const STEP = 1 / 120;
   const SNAP_AT = 0.088;
-  const DEEPEST = .81;
+  // 果身半径为 1，指腹最多压到接近中心的果肉层。
+  const DEEPEST = .96;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
@@ -26,8 +27,8 @@ var Squish = (function () {
   }
 
   // 指腹宽度基本固定，压深后保留陡峭坑壁。
-  const reach = f => .21 + .067 * smooth(0,.59,f);
-  const profile = (r, wide) => (1 - smooth(wide*.79,wide,r)) * (1-.055*(r/wide)**2);
+  const reach = f => .218 + .117 * smooth(0,DEEPEST,f);
+  const profile = (r, wide) => (1 - smooth(wide*.75,wide,r)) * (1-.055*(r/wide)**2);
 
   const cellX = new Float32Array(GRID * GRID);
   const cellY = new Float32Array(GRID * GRID);
@@ -136,8 +137,7 @@ var Squish = (function () {
       p: p.slice(), goal: p.slice(), base, thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
       sinkAt: thick ? .355 : shell ? SNAP_AT : .018,
-      quick: Math.min(DEEPEST, base + (base > .2 ? .085 : shell ? .175 : .14)),
-      cap: Math.min(DEEPEST, Math.max(.71,base+.18))
+      quick: Math.min(DEEPEST, base + (base>.36 ? .08 : .205))
     });
   };
   Sim.prototype.near = function (s, p) {
@@ -334,9 +334,22 @@ var Squish = (function () {
       }
       if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.024)));
       else {
-        // 持续按压时保留明显的行程，压到底前逐渐增大阻力。
-        const remaining=Math.max(0,c.cap-c.f);
-        c.f+=Math.min(remaining,h*(.16+.35*Math.min(1,remaining/.38)));
+        // 先快速陷入，接触果肉时逐渐增加阻力。
+        c.f=Math.min(DEEPEST,c.f+h*(.285+.435*(1-smooth(.24,DEEPEST,c.f))));
+        if(c.f>=DEEPEST && this.time>=(c.nextCrumbAt||0)){
+          c.nextCrumbAt=this.time+.18+this.random()*.09;
+          c.compact=(c.compact||0)+1;
+          const radius=Math.min(.48,.32+c.compact*.009);
+          for(const piece of this.shards){
+            if(!piece.front || piece.loose || this.near(piece,c.p)>radius)continue;
+            if(piece.hp===1)this.open(piece);
+            else if(!piece.hp && piece.wear<5 && this.random()<.32){
+              piece.wear++;
+              this.spill(piece,1,.34);
+            }
+          }
+          if(!this.fresh && !this.pierce)this.onCrack(0,.45+this.random()*.24);
+        }
       }
       const moved = Math.hypot(mx, my, mz);
       c.travel += moved;
@@ -399,7 +412,7 @@ var Squish = (function () {
       this.flow.fill(0);
       for (let i = 0; i < this.net.length; i++) {
         const dx = cellX[i] - c.p[0], dy = cellY[i] - c.p[1], dz = cellZ[i] - c.p[2];
-        const r = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const r = Math.sqrt(dx * dx + dy * dy + .25 * dz * dz);
         if (cellZ[i] <= 0 || r >= wide + 0.13) continue;
         if (r < wide) {
           const demand = Math.max(0, c.f * profile(r, wide) - this.net[i]);
@@ -424,7 +437,7 @@ var Squish = (function () {
       if (!c.sunk) continue;
       if(!c.first && c.f>(c.lastBubble??c.base)+.035 && c.travel<.24){
         c.lastBubble=c.f;
-        this.onCrack(0,.44+c.f*.70);
+        this.onCrack(0,.44+c.f*.37);
       }
       if (c.first || c.travel > 0.24) {
         for (const s of this.shards) {

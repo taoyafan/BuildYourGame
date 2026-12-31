@@ -512,7 +512,7 @@
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
       guide.textContent=st.outcome.peel?
         (phase==='crack'?'按住等它裂开，再慢慢揉':'往中间揉，把果肉挤出来'):
-        (phase==='crack'?'按住一处，按穿脆皮':'按住出肉 · 双指夹得更快');
+        (phase==='crack'?'按下去，换个地方继续捏':'继续按，挤出果肉');
       if (revealed) {
         const out = st.outcome;
         const fresh=wallet.sold!==out.serial;
@@ -558,7 +558,7 @@
       }
       guide.textContent=st.outcome.peel?
         (st.waitRelease?'两指张开再捏，或松手再按':pct>=38?'往中间推，或换个位置捏':'向内揉挤 · 双指也能捏'):
-        '按住出肉 · 双指夹得更快';
+        '继续按，挤出果肉';
     }
   }
 
@@ -1302,7 +1302,7 @@
     }
   }
   function mapNotice(){
-    for(const button of [btnAgain,byId('chooseMarket')])button.classList.toggle('unseenMap',!!wallet.newMaps?.length);
+    byId('chooseMarket').classList.toggle('unseenMap',!!wallet.newMaps?.length);
   }
   wallet.newMaps=wallet.newMaps||(wallet.newPlace?[wallet.newPlace]:[]);
   delete wallet.newPlace;
@@ -1320,8 +1320,6 @@
     mapNotice();
     showToast('解锁「'+m.name+'」· 下一颗可换地图');
     Sound.playGoldClink();
-    const button=byId('btnAgain');
-    button.animate([{transform:'scale(.95)'},{transform:'scale(1.09)'},{transform:'scale(1)'}],{duration:510,iterations:2});
   }
   byId('chooseMarket').onclick=()=>{
     byId('atlas').hidden=false;
