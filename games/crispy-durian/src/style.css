@@ -526,3 +526,14 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #feel{display:flex;border-radius:20px;background:#71390014;padding:3px;margin:6px auto;width:90%}
 #feel button{flex:1;padding:6px 0;border-radius:18px;color:#785831;font-size:13px;font-weight:bold}
 #feel button[aria-pressed=true]{background:var(--ink);color:white;box-shadow:0 2px 4px #50210026}
+
+#highlight{position:fixed;right:3vw;bottom:30vh;width:min(24vw,11.8vh);aspect-ratio:3/4;overflow:hidden;border:3px solid #fff8dc;border-radius:15px;background:#432916;box-shadow:0 4px 14px #46260045;pointer-events:auto;padding:0}
+#highlight img,#highlight canvas{display:block;width:100%;height:100%;object-fit:cover}
+#highlight span{position:absolute;bottom:0;left:0;width:100%;padding:9px 0 5px;background:linear-gradient(transparent,#301903ec);color:white;font-size:min(3.2vw,1.55vh);font-weight:bold}
+#replaySheet>div{width:min(88vw,44vh);position:relative;text-align:center}
+#fullReplay{display:block;width:100%;border-radius:20px}
+#dismissReplay{position:absolute;right:8px;top:8px;background:#301905aa;color:white;font-size:26px;border-radius:50%;width:36px;height:36px}
+#shareReplay{width:88%;margin:12px 0 0}
+#btnMovie{width:58%;margin-left:3%;font-size:min(4.8vw,2.3vh)}
+#btnAgain{width:30%;background:#fffae9;box-shadow:0 3px 0 #d3a96e;border:1px solid #ebc081}
+#resultPanel .links button{font-size:min(3.45vw,1.7vh)}

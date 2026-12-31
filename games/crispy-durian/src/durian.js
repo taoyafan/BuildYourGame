@@ -357,7 +357,7 @@ var DurianEngine = (function () {
     if (this.pointers.size > 1) {
       const [a, b] = Array.from(this.pointers.values());
       const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      if (this.phase === 'squeeze' && a.live && b.live && dist < this.pinchLast) this.charge(Math.min(.18,(this.pinchLast - dist) / this.radius * 1.24));
+      if (this.phase === 'squeeze' && a.live && b.live && dist < this.pinchLast) this.charge(Math.min(.18,(this.pinchLast - dist) / this.radius * .84));
       this.pinchLast = dist;
     } else if (this.phase === 'squeeze' && p.live && d>0 && Math.hypot(...this.local(x,y))<1.13) {
       this.charge(Math.min(.14,(d*.34+Math.max(0,inward)*.85)/this.radius));
@@ -488,14 +488,14 @@ var DurianEngine = (function () {
     } else if (this.phase === 'squeeze') {
       if (this.pressDown && !this.waitRelease && this.pressWork<.44) {
         // 静压能把肉顶到裂缝，继续揉、向内推或换位置按才能挤出。
-        const effort = Math.min(.44-this.pressWork,dt*.85);
+        const effort = Math.min(.44-this.pressWork,dt*.52);
         this.pressWork+=effort;
         this.charge(effort);
       }
     }
     const squeezing = this.phase === 'squeeze';
-    sim.squashGoal = squeezing && !sim.peel ? 0.066 * (this.podsOut.length + this.squeeze) : 0;
-    sim.slitGoal = squeezing ? 0.01 + 0.32 * this.squeeze ** 1.6 : 0;
+    sim.squashGoal = squeezing && !sim.peel ? 0.038 * (this.podsOut.length + this.squeeze) : 0;
+    sim.slitGoal = squeezing ? 0.01 + 0.24 * this.squeeze ** 1.6 : 0;
     sim.bloom += ((squeezing ? this.squeeze : 0) - sim.bloom) * Math.min(1, dt * 16);
     sim.advance(dt);
 
@@ -782,7 +782,7 @@ var DurianEngine = (function () {
       if(next && next.grade>=2 && this.squeeze>.4){
         const glow=ctx.createRadialGradient(0,0,0,0,0,.26);
         glow.addColorStop(0,'white');glow.addColorStop(.3,edges[next.grade]);glow.addColorStop(1,'transparent');
-        ctx.save();ctx.globalAlpha=this.squeeze*.85;ctx.scale(.42,1);ctx.fillStyle=glow;
+        ctx.save();ctx.globalAlpha=this.squeeze*.42;ctx.scale(.42,1);ctx.fillStyle=glow;
         ctx.fillRect(-.3,-.3,.6,.6);ctx.restore();
       }
       this.podsOut.forEach((p,i) => {

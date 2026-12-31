@@ -207,5 +207,29 @@ var DurianVideo = (function () {
     last=prepared.key;
     return movie;
   }
-  return { render,warm,preload:()=>loadEncoder().catch(()=>{}),get seconds(){return seconds;} };
+  // 用导出视频的同一条时间轴直接绘制静音回放，不启动编码器。
+  function preview(engine,canvas,short,done){
+    const {round}=warm(engine);
+    const paint=makeRenderer(round),ctx=canvas.getContext('2d');
+    const fps=short?15:25, end=short?Math.min(2,seconds):seconds;
+    let frame,start,last=-1,slow=0;
+    function tick(now){
+      if(document.hidden || canvas.closest('[hidden]'))return;
+      if(!start)start=now;
+      const t=Math.min(end,(now-start)/1000);
+      if(t-last>=1/fps || t===end){
+        const before=performance.now();
+        // 短片略过开场，直接从本局首次触碰前开始。
+        const offset=short ? startAt+round.path[0][2]/speed : 0;
+        paint(ctx,Math.min(1,(t+offset)/seconds));
+        last=t;
+        if(short && performance.now()-before>60 && ++slow>=3){done(false);return;}
+      }
+      if(t<end)frame=requestAnimationFrame(tick);
+      else done(true);
+    }
+    frame=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(frame);
+  }
+  return { render,warm,preview,preload:()=>loadEncoder().catch(()=>{}),get seconds(){return seconds;} };
 })();

@@ -87,7 +87,12 @@ var Publish = (function () {
       reader.readAsDataURL(video);
     });
     const videoPath = await toTempUrl(data);
-    const cover = await toTempUrl(engine.exportPosterDataUrl('image/jpeg', 0.92));
+    const photo=DurianEngine.art.cover;
+    const still=document.createElement('canvas');
+    still.width=photo.naturalWidth;
+    still.height=photo.naturalHeight;
+    still.getContext('2d').drawImage(photo,0,0);
+    const cover=await toTempUrl(still.toDataURL('image/jpeg',.92));
     const copy = pickCopy(engine.getStatus());
     const result = await mt.postNote({
       title: copy.title.slice(0, 20),
@@ -98,33 +103,7 @@ var Publish = (function () {
     if (result && result.errMsg && !/:ok$/.test(result.errMsg)) throw result;
   }
 
-  function postImageNote(engine, notify) {
-    var status = engine.getStatus();
-    var dataUrl = engine.exportPosterDataUrl('image/jpeg', 0.92);
-    var copy = pickCopy(status);
-    var mt = getMiniTool();
-    if (!mt || typeof mt.postNote !== 'function') {
-      triggerBrowserDownload(dataUrl, '脆皮榴莲-' + status.outcome.serial + '.jpg');
-      notify('已在浏览器下载成品图（小红书内将直达发笔记页）');
-      return Promise.resolve();
-    }
-    return saveSnapshot(engine.getSnapshot())
-      .then(function () { return toTempUrl(dataUrl); })
-      .then(function (url) {
-        return mt.postNote({
-          title: copy.title.slice(0, 20),
-          content: copy.content,
-          pageType: 'photo_publish',
-          mediaInfo: { image_resources: [{ url: url }] }
-        });
-      })
-      .catch(function (err) {
-        var msg = (err && (err.errMsg || err.message)) || '';
-        notify(/cancel|取消/i.test(msg) ? '已取消发布，当前成品已保留' : '未能打开发布页，请稍后重试');
-      });
-  }
-
-  function postComment(engine, text, withImage, notify) {
+  function postComment(engine, text, withImage, notify, onOpen) {
     var mt = getMiniTool();
     if (!mt || typeof mt.interactionOpenApi !== 'function') {
       if (withImage) {
@@ -145,6 +124,7 @@ var Publish = (function () {
         };
         if (text) payload.content = text;
         if (imgUrl) payload.media_bean = [{ media_type: 'image', cover_image_url: imgUrl }];
+        if(onOpen)onOpen();
         return mt.interactionOpenApi({ payload: payload, saveToAlbum: false }).then(res =>
           !(res && (res.success === false || /cancel|fail|取消/i.test(res.errMsg || res.status || ''))));
       })
@@ -161,7 +141,6 @@ var Publish = (function () {
     toTempUrl: toTempUrl,
     triggerBrowserDownload: triggerBrowserDownload,
     postVideoNote: postVideoNote,
-    postImageNote: postImageNote,
     postComment: postComment
   };
 })();

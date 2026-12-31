@@ -2,7 +2,7 @@
 var Squish = (function () {
   const { GRID, SPAN, CELLS, CRUMBS, TOTAL, UP, CAMERA, SLIT, seeded } = DurianBody;
   const STEP = 1 / 120;
-  const SNAP_AT = 0.136;
+  const SNAP_AT = 0.195;
   const DEEPEST = .69;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -129,9 +129,9 @@ var Squish = (function () {
     this.contacts.set(id, {
       p: p.slice(), goal: p.slice(), base, thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
-      sinkAt: thick ? .26 : shell ? SNAP_AT : .018,
+      sinkAt: thick ? .36 : shell ? SNAP_AT : .018,
       spread: Math.max(0,base-.36)*.08,
-      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .105 : .035)),
+      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .064 : .026)),
       cap: Math.min(DEEPEST, Math.max(.575,base+.14))
     });
   };
@@ -282,11 +282,11 @@ var Squish = (function () {
         const radius=.07+1.68*(c.age-c.sinkAt);
         for(const piece of this.shards) if(piece.hp===1 && this.near(piece,c.p)<radius*(.88+.3*piece.key))this.open(piece);
       }
-      if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.021)));
+      if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.039)));
       else {
         // 持续按压时保留明显的行程，压到底前逐渐增大阻力。
         const remaining=Math.max(0,c.cap-c.f);
-        c.f+=Math.min(remaining,h*(.135+.17*Math.min(1,remaining/.28)));
+        c.f+=Math.min(remaining,h*(.082+.146*Math.min(1,remaining/.34)));
       }
       const moved = Math.hypot(mx, my, mz);
       c.travel += moved;
@@ -310,10 +310,12 @@ var Squish = (function () {
     }
     if(!a.sunk||!b.sunk)return;
     const pair=this.pair,{x,y}=pair;
-    const target=Math.min(.42,Math.max(0,pair.start-d)*.42+Math.min(a.f,b.f)*.31);
+    // 指距不变时只压实两处软芯，主动夹紧才压缩轮廓。
+    const travel=Math.max(0,pair.start-d-.045);
+    const target=Math.min(.30,travel*.29)*Math.min(1,Math.min(a.age,b.age)/.58);
     const m=this.compression;
-    const added=Math.min(.012,target-pair.amount,.52-m[0]-m[2]);
-    if(added<=0)return;
+    const added=Math.min(.0028,(target-pair.amount)*.075,.36-m[0]-m[2]);
+    if(added<.000005)return;
     pair.amount+=added;
     m[0]+=added*x*x;m[1]+=added*x*y;m[2]+=added*y*y;
     // 两个指腹之间挤出一道厚褶，中心位置固定在这次抓握处。
@@ -359,7 +361,7 @@ var Squish = (function () {
         }
       }
       if (removed) {
-        const rise = room ? Math.min(1, .095 * removed / room) : 0;
+        const rise = room ? Math.min(1, .052 * removed / room) : 0;
         for (let i = 0; i < this.net.length; i++) {
           const flow = this.flow[i];
           if (!flow) continue;
@@ -434,7 +436,7 @@ var Squish = (function () {
     }
 
     const g = this.golden ? this.bloom : 0;
-    this.flesh.set([0.05 + 0.27 * g, 0.12 + 0.4 * g, 0.12 + 0.26 * g, 0.54 + 0.61 * g]);
+    this.flesh.set([0.05 + 0.27 * g, 0.12 + 0.4 * g, 0.12 + 0.26 * g, 0.36 + 0.79 * g]);
     if (!g) this.flesh[0] = 0;
   };
 

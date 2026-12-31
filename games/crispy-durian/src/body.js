@@ -342,8 +342,11 @@ vec3 body(vec3 p) {
     float band=exp(-across*across*1.65);
     mat2 press=mat2(uCompression.xy,uCompression.yz);
     p.xy-=press*p.xy*(.57+.43*band);
-    float ridge=exp(-along*along*15.0)*band*smoothstep(-.2,.4,p.z);
-    p.z+=ridge*uFold.w*.88;
+    float gathered=smoothstep(.055,.29,uFold.w);
+    float ridge=exp(-along*along*11.0)*band*smoothstep(-.2,.4,p.z)*gathered;
+    p.z+=ridge*uFold.w*.91;
+    // 沿垂直于夹挤的方向堆积，靠近盘底处保持接触。
+    p.xy+=vec2(-axis.y,axis.x)*across*gathered*uFold.w*.48*exp(-along*along*2.8);
     p.xy+=vec2(-axis.y,axis.x)*across*ridge*uFold.w*.33;
   }
   float h = dot(p, UP);
@@ -365,7 +368,7 @@ vec3 squish(vec3 p, float side) {
   p.xy += f.zw;
   if (uSlit > 0.0) {
     vec2 across = vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)});
-    float w = max(0.0, 1.0 - p.y * p.y / 0.42) * smoothstep(0.1, 0.5, p.z);
+    float w = max(0.0, 1.0 - p.y * p.y / 0.42) * smoothstep(0.02, 0.32, p.z);
     float open = uSlit * w * exp(-abs(dot(p.xy, across)) * 1.9);
     p.xy += across * side * open;
     p.z += open * 0.35;
@@ -479,7 +482,7 @@ void main() {
     a = squish(base + t * 0.022, aMisc.w);
     b = squish(base + s * 0.022, aMisc.w);
   } else if (uPart == 1) {
-    p = aPos * vec3(0.78, 0.93, 0.76) + vec3(0.0, 0.0, -0.36);
+    p = aPos * vec3(0.65, 0.84, 0.61) + vec3(0.0, 0.0, -0.49);
     a = p + t * 0.02;
     b = p + s * 0.02;
   } else {
@@ -560,7 +563,7 @@ void main() {
   vec4 field = texture(uField, vFlat.xy / ${(SPAN * 2).toFixed(3)} + 0.5);
   float depth = max(0.0, field.x);
   float lit = loose || uKind == 3 ? 1.0 : pitShadow(vFlat);
-  float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.46 : 0.78) * smoothstep(0.025, uKind == 1 ? 0.60 : 0.38, depth);
+  float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.29 : 0.78) * smoothstep(0.025, uKind == 1 ? 0.60 : 0.38, depth);
   vec3 col;
 
   if (uKind == 0) {
@@ -643,7 +646,7 @@ void main() {
       // 裂片仍贴着时，芯只从缝里透光；裂片掉走后完整受光。
       float covered = vLook.x < .5 ? 1.0 : 0.0;
       float crumb=texture(uDetail,vRest.xy*3.7).g;
-      col=mix(col,vec3(1.,.81,.48)*(.54+.50*wrap),.78);
+      col=mix(col,vec3(1.,.84,.53)*(.68+.39*wrap),.86);
       col*=.89+.16*crumb;
       // 阴影随坑壁坡度和受光方向变化，使哑光软芯保留清晰的指腹印。
       float impression=smoothstep(.012,.18,depth);
@@ -651,9 +654,9 @@ void main() {
       col+=vec3(.13,.095,.04)*smoothstep(.55,.9,wrap)*smoothstep(.01,.07,depth)*(1.-impression);
       col *= mix(1.0, mix(0.55, 1.0, 1.0 - smoothstep(0.012, 0.10, vMisc.y)), covered);
       col *= pow(vec3(hollow), vec3(0.62, 1.0, 1.35));
-      if (inside) col = deep * 0.55;
+      if (inside) col = vec3(.69,.46,.205)*(.8+.25*wrap);
     }
-    if (uKind == 3) col = mix(vec3(0.16, 0.045, 0.004), vec3(0.62, 0.22, 0.02), wrap * wrap);
+    if (uKind == 3) col = mix(vec3(.47,.24,.065), vec3(.9,.59,.20), wrap * wrap);
   }
   col += vec3(1.0, 0.86, 0.48) * uGlow * (uKind == 0 ? 0.35 : 1.0);
   outColor = vec4(finish(col), 1.0);

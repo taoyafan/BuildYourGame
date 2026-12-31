@@ -100,20 +100,26 @@
       <p id="guide">按下去，捏碎它</p>
     </section>
     <section id="resultPanel" class="bottom" hidden>
+      <button id="highlight" aria-label="查看本局完整回放"><img id="still" alt=""><canvas id="clip" width="216" height="384" hidden></canvas><span>▶ 看回放</span></button>
       <div id="supportHint" hidden></div><div id="discoveries"></div><button id="quote"></button>
       <div class="actions">
         <button id="btnAgain" class="btn-primary" type="button">下一颗 ›</button>
         <button id="btnMovie" class="btn-primary post" type="button">发布视频笔记</button>
       </div>
       <div class="links">
-        <button id="btnComment" class="vip-bid" type="button">晒图赚双倍</button>
-        <button id="btnPostNote" type="button">发图文</button>
+        <button id="btnComment" class="vip-bid" type="button">评论晒图，收益翻倍</button>
         <button id="btnSave" type="button">存图</button>
         <button id="btnWish" type="button">许愿</button>
         <button id="btnFeedback" type="button">吐槽</button>
       </div>
     </section>
 
+    <div id="replaySheet" class="modal-mask" hidden>
+      <div><canvas id="fullReplay" width="360" height="640"></canvas>
+        <button id="dismissReplay" aria-label="关闭回放">×</button>
+        <button id="shareReplay" class="btn-primary post">发布视频笔记</button>
+      </div>
+    </div>
     <div id="movieModal" class="modal-mask" role="dialog" aria-label="视频笔记" hidden>
       <div class="movie-card">
         <div id="movieStatus" role="status">正在准备视频…</div>
