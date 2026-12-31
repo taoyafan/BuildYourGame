@@ -585,7 +585,7 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #packs .claimReady button{background:linear-gradient(#ffe67b,#ffbc42);color:#68350c}
 
 .miniPrize .actions{flex-direction:row-reverse;gap:2%}
-.miniPrize #btnMovie{width:70%;margin:0;font-size:min(4.4vw,2.15vh);background:linear-gradient(#ff646b,#e82847);color:white;box-shadow:0 4px #ac1638,0 0 20px #ffbf4da8;animation:prizeIn .42s both}
+.miniPrize #btnMovie{width:71%;margin:0;padding:0 3px;white-space:nowrap;font-size:min(4vw,2.08vh);background:linear-gradient(#ff646b,#e82847);color:white;box-shadow:0 4px #ac1638,0 0 20px #ffbf4da8;animation:prizeIn .42s both}
 .miniPrize #btnAgain{width:23%;font-size:min(3.55vw,1.72vh);color:#79462b;background:#fff8e4a8;border:0;box-shadow:none;padding:0}
 .miniPrize .filmReward{border-color:#ffd775;color:#ffe293;box-shadow:0 0 12px #ffd37888}
 

@@ -292,7 +292,7 @@
       node(box,'h3',f.name);
       const seen=wallet.skins.includes(f.id);
       if(f===E.mystery){
-        node(box,'p','开出榴莲套娃后，发布视频笔记可再开一颗。');
+        node(box,'p','开出榴莲套娃后，发布视频笔记就能捏开里面的小榴莲。');
       }else if(f.pack==='stars'){
         node(box,'p',wallet.stars?'星空糖衣已加入普通货架。':'首次发布视频笔记，解锁整套星空糖衣。');
       }else if(f.pack && !wallet[f.pack]){
@@ -666,12 +666,12 @@
     btnAgain.hidden=!!ready;
     btnAgain.textContent=mini||confirm?'暂时跳过':'下一颗 ›';
     if(mini||ready){
-      title.textContent=ready?'星愿套娃已解锁':'开出了榴莲套娃！';
-      subtitle.textContent='里面还藏着什么？';
+      title.textContent=ready?'小榴莲已解锁':'里面还有一颗小榴莲！';
+      subtitle.textContent='捏开小榴莲，看看里面藏着什么';
     }
     for(const button of [byId('btnMovie'),byId('shareReplay')]){
       button.classList.toggle('rewardAction',!!(ready||confirm));
-      button.textContent=ready?'继续开套娃':confirm?(mini?'我已发布，继续开套娃':'我已发布，领星空糖衣'):mini?'发布视频笔记，再开一次':'发布视频笔记';
+      button.textContent=ready?'捏开这颗小榴莲':confirm?(mini?'我已发布，开小榴莲':'我已发布，领星空糖衣'):mini?'发布视频笔记，开这颗小榴莲':'发布视频笔记';
     }
     for(const button of document.querySelectorAll('.filmReward')){
       button.replaceChildren();
@@ -680,7 +680,7 @@
       const claimed=wallet.stars&&!mini&&!ready;
       if(!confirm&&!ready)skinIcon(button,mini?E.mystery:E.stars[5]);
       node(button,'span',ready?'稍后再开':confirm?'重新发布　↗':mini?
-        (wallet.stars?'今日奇遇 · 免费再开星愿套娃':'今日奇遇 · 星愿套娃＋12 款星空糖衣'):
+        (wallet.stars?'免费捏开这颗小榴莲':'开小榴莲，首发再领 12 款糖衣'):
         claimed?'12 款星空糖衣已加入货架':'首次发布视频笔记 · 领 12 款星空糖衣');
       button.classList.toggle('secondaryFilm',!!(ready||confirm));
       button.disabled=claimed;
@@ -707,7 +707,7 @@
     Sound.playGoldClink();
     if(wallet.miniReady){
       playMini();
-      showToast('星愿套娃已解锁，按住继续开！');
+      showToast('小榴莲已解锁，按住开捏！');
     }else{
       showFilmReward();
       showToast('已解锁 12 款星空糖衣');

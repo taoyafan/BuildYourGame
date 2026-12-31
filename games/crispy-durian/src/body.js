@@ -525,7 +525,7 @@ flat in vec4 vLook;
 uniform sampler2D uDetail;
 uniform int uKind;
 uniform int uHoleCount;
-uniform vec3 uHoles[12];
+uniform vec3 uHoles[24];
 uniform vec3 uDeep;
 uniform vec3 uMid;
 uniform vec3 uLite;
@@ -577,7 +577,7 @@ void main() {
   bool loose = uKind == 0 && vLook.x > 1.5;
   float tornEdge=0.;
   if(uHoleCount>0 && uKind<=1 && !loose && vRest.z>0.){
-    for(int i=0;i<12;i++){
+    for(int i=0;i<24;i++){
       if(i>=uHoleCount)break;
       vec2 d=(vRest.xy-uHoles[i].xy)*vec2(1.,.89);
       float gap=length(d)-uHoles[i].z*(1.+.05*sin(62.*d.y)+.04*sin(73.*d.x));
@@ -700,6 +700,8 @@ void main() {
       col=mix(col,vec3(1.,.81,.48)*(.74+.28*wrap),impression*.55);
       col+=vec3(.13,.10,.06)*slope*wrap;
       col*=mix(vec3(1.),vec3(.86,.65,.49),impression);
+      // 最后一层绷紧时出现薄而亮的反光，按破后由破口边缘接替。
+      col+=vec3(.22,.16,.08)*smoothstep(.7,.89,depth)*pow(max(0.,dot(n,v)),6.);
       float lip=smoothstep(.012,.07,depth)*(1.-smoothstep(.08,.21,depth));
       col+=vec3(.27,.20,.11)*lip*(.35+wrap);
       col*=1.-.29*slope*smoothstep(.12,.42,depth);

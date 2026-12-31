@@ -65,7 +65,7 @@ var Squish = (function () {
     this.layers=layers;
     this.pierce=null;
     this.holes=[];
-    this.rims=new Float32Array(12*3);
+    this.rims=new Float32Array(24*3);
     this.time = 0;
     this.lag = 0;
     for (const a of [this.net, this.dragX, this.dragY, this.field]) a.fill(0);
@@ -236,16 +236,44 @@ var Squish = (function () {
     return [s.c[0],s.c[1],s.c[2]-d];
   };
 
-  // 同一处破口可以继续揉开，避免重复触发突破反馈。
+  // 沿坑沿撕开相交的小口，保留原来的轮廓。中心复按只揉动果肉。
+  Sim.prototype.nearestHole=function(p){
+    let nearest=null,d=Infinity;
+    for(const hole of this.holes){
+      const dist=Math.hypot(p[0]-hole.p[0],(p[1]-hole.p[1])*.89);
+      if(dist<d){d=dist;nearest=hole;}
+    }
+    return {nearest,d};
+  };
   Sim.prototype.puncture=function(p){
-    const old=this.holes.find(h=>Math.hypot(h.p[0]-p[0],h.p[1]-p[1])<.36);
-    if(old)return old;
+    const {nearest,d}=this.nearestHole(p);
+    if(d<.105 || this.holes.length>=this.rims.length/3)return nearest;
     const hole={p:p.slice(),at:this.time};
-    if(this.holes.length===12)this.holes.shift();
     this.holes.push(hole);
     this.fracture(p);
     this.crack(p,.34);
     return hole;
+  };
+  Sim.prototype.tear=function(c){
+    if(!c.sunk || c.released)return false;
+    const {nearest,d}=this.nearestHole(c.p);
+    if(d<.105){
+      nearest.press=this.time;
+      nearest.drag=c.p;
+      c.rimAt=null;
+      return false;
+    }
+    if(d<.335){
+      if(c.rimAt==null)c.rimAt=this.time;
+      if(this.time-c.rimAt<.19 || c.f<.45)return false;
+    }else{
+      c.rimAt=null;
+      if(c.f<.9 || c.age-c.sinkAt<.32)return false;
+    }
+    const count=this.holes.length;
+    this.puncture(c.p);
+    c.rimAt=null;
+    return count<this.holes.length;
   };
   Sim.prototype.advance = function (dt) {
     this.lag = Math.min(0.1, this.lag + dt);
@@ -352,7 +380,7 @@ var Squish = (function () {
       if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.024)));
       else {
         // 先快速陷入，接触果肉时逐渐增加阻力。
-        c.f=Math.min(DEEPEST,c.f+h*(.285+.435*(1-smooth(.24,DEEPEST,c.f))));
+        c.f=Math.min(DEEPEST,c.f+h*(.285+.435*(1-smooth(.24,DEEPEST,c.f)))*(1-.36*smooth(.69,.8,c.f)));
         if(c.f>=DEEPEST && this.time>=(c.nextCrumbAt||0)){
           c.nextCrumbAt=this.time+.18+this.random()*.09;
           c.compact=(c.compact||0)+1;

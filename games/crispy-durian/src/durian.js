@@ -538,7 +538,7 @@ var DurianEngine = (function () {
       if (this.replay){
         this.feed();
         if(!sim.peel)for(const c of sim.contacts.values()){
-          if(c.sunk && c.f>=.88 && !c.broken){c.broken=true;sim.puncture(c.p);}
+          sim.tear(c);
         }
       }
       if(!this.replay && !sim.peel){
@@ -546,14 +546,10 @@ var DurianEngine = (function () {
         for(const c of sim.contacts.values()){
           if(c.released)continue;
           if(!touch || c.f>touch.f)touch=c;
-          if(c.sunk && c.f>=.88 && !c.broken){
-            c.broken=true;
-            const hole=sim.puncture(c.p);
-            if(hole.at===sim.time){
-              Sound.playBreakthrough();
-              this.record(3,0,-2,0);
-              this.sparkle(this.cx+c.p[0]*this.radius,this.by-c.p[1]*this.radius,7);
-            }
+          if(sim.tear(c)){
+            Sound.playBreakthrough();
+            this.record(3,0,-2,0);
+            this.sparkle(this.cx+c.p[0]*this.radius,this.by-c.p[1]*this.radius,7);
           }
         }
         if(touch){
@@ -716,51 +712,74 @@ var DurianEngine = (function () {
     const lot=outcome.lots[podsOut.length];
     const tint=['#ffda72','#95ee91','#c6a0ff','#ff659b'][lot?.grade||0];
     let origin;
+    const groups=[];
     for(const hole of sim.holes){
-      const active=sim.pierce===hole.p;
       const [x,y]=hole.p;
-      const k=clamp((sim.time-hole.at)/.18);
-      const rise=active?engine.squeeze:0;
       const px=(x*(1-xx)-xy*y)*.94,py=(y*(1-yy)-xy*x-yy*.83)*(1-sim.squash)-sim.squash;
+      const active=sim.pierce===hole.p;
       if(active)origin=[px,py];
-      if(k<=0)continue;
-      ctx.save();
-      ctx.translate(engine.cx+px*engine.radius,engine.by-py*engine.radius);
-      ctx.scale(engine.radius,engine.radius);
-      const size=(.184+rise*.092)*k;
-      ctx.save();
-      ctx.scale(size,size*1.1);
-      ctx.beginPath();
-      for(let i=0;i<48;i++){
-        const a=i*Math.PI/24,r=1+.052*Math.sin(7*a+x*17)+.035*Math.sin(11*a+y*11);
-        ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);
+      const k=clamp((sim.time-hole.at)/.18);
+      if(!k)continue;
+      const size=(.184+(active?engine.squeeze*.092:0))*k;
+      const mouth={hole,px,py,size,k,active};
+      const group=[mouth];
+      // 新破口可能同时接触两边。连通部分共用一层内壁和一房果肉。
+      for(let i=groups.length-1;i>=0;i--){
+        if(groups[i].some(m=>Math.hypot(px-m.px,(py-m.py)/1.1)<size+m.size)){
+          group.push(...groups[i]);
+          groups.splice(i,1);
+        }
       }
-      ctx.closePath();
-      ctx.lineWidth=.085;ctx.strokeStyle='#ffdc92';ctx.stroke();
+      groups.push(group);
+    }
+    for(const group of groups){
+      const anchor=group.find(m=>m.active)||group[group.length-1];
+      const rise=anchor.active?engine.squeeze:0;
+      const pressed=group.find(m=>sim.time-m.hole.press<.26);
+      const force=pressed?clamp(1-(sim.time-pressed.hole.press)/.26):0;
+      const drag=pressed?pressed.hole.drag:null;
+      ctx.save();
+      ctx.translate(engine.cx,engine.by);
+      ctx.scale(engine.radius,engine.radius);
+      ctx.beginPath();
+      for(const {px,py,size} of group){
+        for(let i=0;i<48;i++){
+          const a=i*Math.PI/24,r=size*(1+.052*Math.sin(7*a+px*17)+.035*Math.sin(11*a+py*11));
+          const x=px+Math.cos(a)*r,y=-py+Math.sin(a)*r*1.1;
+          if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+        }
+        ctx.closePath();
+      }
+      ctx.lineWidth=.016;ctx.strokeStyle='#ffdc92';ctx.stroke();
+      ctx.save();
       ctx.clip();
-      const wall=ctx.createRadialGradient(0,y*.42,.06,0,0,1.08);
+      const spread=Math.max(...group.map(m=>m.size+Math.hypot(m.px-anchor.px,m.py-anchor.py)));
+      const wall=ctx.createRadialGradient(anchor.px,-anchor.py*.94,0,anchor.px,-anchor.py,spread*1.1);
       wall.addColorStop(0,'#693413');wall.addColorStop(.59,'#85441d');
       wall.addColorStop(.88,'#cc813a');wall.addColorStop(1,'#ffdd88');
-      ctx.fillStyle=wall;ctx.fillRect(-1.2,-1.2,2.4,2.4);
-      ctx.restore();
-      if(lot && (!sim.pierce||active)){
-        // 同一张果肉沿坑壁上移，越过坑口后逐渐展开裁剪范围。
+      ctx.fillStyle=wall;ctx.fillRect(-2,-2,4,4);
+      if(lot && (!sim.pierce||anchor.active)){
         const lift=clamp((rise-.24)/.76);
-        ctx.save();
-        ctx.scale(size,size*1.1);
-        ctx.beginPath();
-        ctx.ellipse(0,-lift*.4,1+lift*.6,1+lift*.95,0,0,Math.PI*2);
-        ctx.clip();
-        ctx.translate(0,1.03*(1-rise));
-        ctx.rotate(-.36+.81*rise);
-        const width=1.46+lift*.96;
-        ctx.scale(width,width*.91);
-        ctx.globalAlpha=k*(.67+.33*rise);
+        // 冒出前只允许在连通破口里看见果肉。
+        if(lift>0){
+          ctx.restore();
+          ctx.save();
+          ctx.moveTo(anchor.px+anchor.size*(1+lift*.6),-anchor.py-lift*.09);
+          ctx.ellipse(anchor.px,-anchor.py-lift*.09,anchor.size*(1+lift*.6),anchor.size*(1.1+lift),0,0,Math.PI*2);
+          ctx.clip();
+        }
+        const size=anchor.size;
+        const dx=drag?(drag[0]-anchor.px)*force*.52:0;
+        ctx.translate(anchor.px+dx,-anchor.py+size*(1.13*(1-rise)-.25*force));
+        ctx.rotate(-.36+.81*rise+dx);
+        const width=size*(1.46+lift*.96);
+        ctx.scale(width*(1+.13*force),width*(1-.19*force));
+        ctx.globalAlpha=anchor.k*(.67+.33*rise);
         if(lot.grade){ctx.shadowBlur=10+8*rise;ctx.shadowColor=tint;}
         if(outcome.egg)drawSurprise(ctx,outcome);else pulp(ctx,lot.grade);
         if(lot.grade>=2 && lift>.5)star(ctx,.31,-.2,.085);
-        ctx.restore();
       }
+      ctx.restore();
       ctx.restore();
     }
     return origin;
