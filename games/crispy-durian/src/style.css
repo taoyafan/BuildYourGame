@@ -316,12 +316,9 @@ h1.reward { font-size: 4.9vh; animation: pop .38s ease-out; }
 .movie-card .post { margin: 0; }
 #cancelMovie { padding: 14px 20px 4px; }
 
-#book { left:auto; right:3%; width:54px; height:34px; border-radius:18px; font-size:14px; font-weight:800 }
 
 
 
-#entries .locked { filter:brightness(0) opacity(.34) }
-#album .modal-card { max-height:74%; touch-action:pan-y }
 .heading {top:14.1%}
 h1 {font-size:5.8vh}
 @media(max-aspect-ratio:1/2){ h1 {font-size:12vw} }
@@ -334,9 +331,7 @@ h1 {font-size:5.8vh}
 #clue,#free {padding:12px 0;font-weight:bold;font-size:14px}
 #buy:disabled {opacity:.5}
 #toast {top:30%;font-size:13px}
-#book {top:84px}
 .sound {top:84px}
-@media(max-height:740px){#book,.sound{top:22%}}
 
 #quote { position:absolute;bottom:calc(100% + 2.3vh); width:100%;font-size:1.9vh;font-weight:900;color:#6b340f;text-shadow:0 1px 3px white }
 #record { margin-top:9px;font-size:13px;color:#88603a }
@@ -348,12 +343,6 @@ h1 {font-size:5.8vh}
 .links button {font-size:inherit;padding:.45em .36em}
 .links .vip-bid { color:#b84800; font-weight:900 }
 
-.rank-info { margin:0 0 10px; padding:6px 10px; border-radius:10px; background:#fff1cc; color:#733f0d; font-size:12px; font-weight:800; text-align:center }
-.unlock-box { margin-top:12px; display:flex; flex-direction:column; gap:8px }
-.unlock-vip { height:44px; font-size:13px }
-.unlock-vip:disabled { background:#e8f5e9; border-color:#74b486; color:#1f6137; box-shadow:none }
-.unlock-like { width:100%; border-radius:999px; border:2px solid #9666d6; background:#f5edff; color:#54268c; font-weight:800 }
-.unlock-like:disabled { background:#f0ebf8; border-color:#cfc2e4; color:#8677a0 }
 
 .shop-tools { margin:10px 0 2px; display:flex; justify-content:center }
 .scan-btn { padding:6px 14px; border-radius:999px; background:#fff0bd; border:2px solid #d4891c; color:#6b3808; font-size:12.5px; font-weight:800 }
@@ -420,35 +409,110 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #shelf canvas{max-height:12vh;width:auto;max-width:100%;margin:auto}
 #marketName{font-size:16px}
 #clue{font-size:13px;padding:7px 0}
-#book{width:auto;padding:0 9px;font-size:12px}
-#book.pending:after,.unread:after{content:'';position:absolute;right:0;top:0;width:10px;height:10px;background:#f34e2f;border-radius:100%;border:1px solid white}
-#album .modal-card{display:flex;flex-direction:column;height:77vh;max-height:80vh;overflow:hidden;padding:16px}
-#album .modal-head{margin-bottom:4px}
-#albumScroll{overflow:auto;touch-action:pan-y;min-height:0;padding:4px}
-#entries{display:grid;gap:5px;text-align:center;align-items:stretch;margin:9px 0;font-size:12px}
-.fruitGrid{grid-template-columns:repeat(5,1fr)}
-.skinGrid{grid-template-columns:repeat(2,1fr)}
-#entries b{align-self:center;font-size:11px}
-#entries canvas{display:block;width:100%;margin:auto;max-width:90px}
-.collect{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;border-radius:10px;font-size:11px;background:#efdcbc;color:#54280d;font-weight:bold;padding:2px 0}
-.collect small{color:#844620;margin:4px}
-.collect:only-child,.skinGrid .collect:not(:has(canvas)){min-height:110px;font-size:34px}
-.focusCell{outline:2px solid #da6430}
-.tabline{display:flex;gap:3px;margin:9px 0}
-.tabline button{flex:1;padding:9px 0;border-radius:11px;font-size:12px;font-weight:bold;background:#f6e8cb;color:#693c1e}
-.tabline .chosen{color:#fff;background:#277457}
-#tip,#rankInfo,#detail,#billRows,.summaryRows{font-size:13px;line-height:1.5;color:#643e19}
-#detail{display:flex;align-items:center;white-space:pre-line}
-#detail canvas{width:42%}
-.infoRow{padding:9px;margin:4px 0;white-space:pre-line;border-radius:12px;font-size:13px;background:#f7e8c9;line-height:1.6;color:#54280d}
-button.infoRow:enabled{background:#ffe08c;font-weight:bold}
 #quote,#discoveries{left:0;pointer-events:auto;text-align:center}
 #quote{bottom:calc(100% + 1.6vh);padding:4px 0;background:transparent}
-#quote:after{content:' 明细 ›';color:#a14614}
+#quote:after{content:'   明细 ›';color:#a14614}
 #discoveries{position:absolute;bottom:calc(100% + 5.8vh);width:100%;display:flex;justify-content:safe center;overflow-x:auto;touch-action:pan-x;gap:4px}
 .newDrop{display:flex;align-items:center;white-space:nowrap;padding:2px 7px 2px 1px;font-size:11px;font-weight:bold;background:#fff4d1;color:#9d3817;border-radius:30px;box-shadow:inset 0 0 0 1px #eeb966}
 .newDrop canvas{width:30px}
 
-#entries.skinGrid .collect{min-height:110px}
-#entries.skinGrid .collect:only-child{font-size:14px}
-#billRows{white-space:pre-line}
+/* 收藏与荣誉 */
+#shortcuts,.sound,#balance{top:max(76px,9.3vh)}
+#shortcuts{position:absolute;right:3.6%;display:flex;gap:8px;z-index:2}
+#shortcuts button{position:relative;display:flex;align-items:center;height:35px;color:#294c3b;font-size:13px;font-weight:900;padding:0 10px 0 4px;border:2px solid white;background:#fff9e6;border-radius:20px;box-shadow:0 3px #78b498,0 6px 12px #1460422b}
+#shortcuts canvas{width:28px;margin-right:3px}
+#balance{left:calc(4% + 45px);transform:none;line-height:32px;padding:0 10px;font-size:13px;max-width:32%;overflow:hidden}
+.heading{top:max(122px,14.8vh)}
+@media(max-width:365px){#shortcuts button{padding-right:6px;font-size:12px}#shortcuts canvas{width:22px}#balance{font-size:11px;padding:0 6px}}
+@media(max-height:735px){.heading{top:16.7vh}h1{font-size:5vh}.heading p{margin-top:1.35vh}#shortcuts,.sound,#balance{top:9.9vh}}
+#album,#hall,#itemView,#bill{background:#0d281cb3;padding:14px}
+.gallery.modal-card{--ink:#433121;--leaf:#116852;display:flex;flex-direction:column;width:100%;max-width:390px;height:78vh;max-height:735px;overflow:hidden;background:linear-gradient(#ffefbe,#fff9ea 22%);border:3px solid #fffef7;border-radius:28px;box-shadow:0 5px #daa561,0 19px 35px #0a1a1380;padding:0 14px 10px;color:var(--ink)}
+.gallery header{display:flex;align-items:center;gap:10px;padding:15px 1px 12px}
+.gallery h2{font-size:23px;letter-spacing:1px;font-weight:950}
+#progress{background:#ffe299;border-radius:16px;padding:4px 10px;font-size:12px;font-weight:900;color:#81520e}
+.gallery .modal-close,#itemView .modal-close{margin-left:auto;width:34px;height:34px;border-radius:50%;background:#fffaf0;box-shadow:0 2px #dabc8c;font-size:23px;color:#855328;line-height:1}
+.switch,.rankTabs{display:flex;border-radius:16px;background:#eadfc6;padding:4px;gap:5px;flex-shrink:0}
+.switch button,.rankTabs button{flex:1;position:relative;line-height:34px;border-radius:13px;color:#79604a;font-size:15px;font-weight:900}
+.switch .chosen,.getItem{background:linear-gradient(#308866,#14674d);color:white;box-shadow:0 2px 0 #0b503a}
+.galleryScroll{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;min-height:0;margin-top:9px;padding:0 1px 12px;scrollbar-width:none}
+.galleryScroll::-webkit-scrollbar{display:none}
+#tip,.subtle{font-size:13px;text-align:center;color:#896542;padding:5px 0 10px}
+#entries{display:grid;text-align:center;align-items:center;gap:6px}
+.fruitGrid{grid-template-columns:1.04fr repeat(4,1fr)}
+.fruitGrid b,.fruitGrid strong{font-size:12px;color:#715137}
+.fruitGrid b:not(:first-child):before{content:'';display:inline-block;width:9px;height:9px;background:var(--grade);transform:rotate(45deg);border-radius:2px;margin-right:5px;box-shadow:inset 0 -2px #0001}
+#entries h4,#hall h4{grid-column:1/-1;font-size:15px;text-align:left;margin:10px 0 4px}
+.collect{display:grid;justify-items:center;align-content:center;position:relative;overflow:hidden;min-width:0;width:100%;border-radius:14px;border:2px solid var(--grade,#f6c370);background:linear-gradient(#fffdf8,#ffe3a6);box-shadow:inset 0 1px 0 white,0 2px #7c421619;color:#573c23;opacity:1}
+.fruitGrid .collect{aspect-ratio:1;font-weight:900;font-size:25px}
+.collect canvas{display:block;width:100%;max-width:100%;margin:0}
+.fruitGrid .collect canvas{width:90%}
+.collect.locked{color:#bfad8b;box-shadow:none;background:#f0e9da;border:1px solid #e7ddc8}
+.fruitGrid .locked canvas{filter:grayscale(1) brightness(.47);opacity:.22}
+.skinGrid{grid-template-columns:repeat(3,1fr)}
+.skinGrid .collect{font-size:12px;font-weight:800;padding:4px 0 10px}
+.skinGrid canvas{width:90%;margin-bottom:4px}
+.skinGrid .locked{color:#80796b}
+.skinGrid .locked canvas{filter:grayscale(1);opacity:.6}
+.spark:before{content:'✦';position:absolute;top:-8px;right:0;color:#ffbd15;line-height:1;font-size:20px;text-shadow:1px 1px 0 #fff,-1px -1px 0 #fff;animation:twinkle 1.45s ease infinite}
+@keyframes twinkle{50%{transform:scale(.72) rotate(20deg)}}
+.gleam:after,.newDrop:after{content:'';position:absolute;inset:-35%;background:linear-gradient(110deg,transparent 33%,#fff9 44%,#fff 49%,#fff8 54%,transparent 65%);transform:translateX(-100%);animation:sweep 1.3s ease-in-out 3;pointer-events:none}
+@keyframes sweep{0%{transform:translateX(-95%)}76%,100%{transform:translateX(95%)}}
+.newDrop{position:relative;overflow:hidden}
+#itemView{z-index:38}
+#itemView .modal-card{max-width:292px;text-align:center;position:relative;border-radius:26px;background:#fff9e7}
+#itemView .modal-close{position:absolute;right:12px;top:12px}
+#itemBody canvas{width:60%;display:block;margin:auto}
+#itemBody h3{font-size:21px;margin:6px 0}
+#itemBody p{font-size:14px;line-height:1.65;color:#825936}
+.getItem{padding:10px 22px;border-radius:24px;font-weight:800;margin-top:14px}
+#hall .gallery{background:linear-gradient(#d2f2df,#fffaee 31%)}
+#hall .switch{background:#c6dfd1}
+.statusLine,.scoreRow,.billLine{display:flex;align-items:center;justify-content:space-between;padding:7px 3px;font-size:14px}
+.statusLine span{font-size:12px;color:#456956}
+.track{height:7px;border-radius:8px;background:#eadfc9;margin:0 0 13px;overflow:hidden}
+.track i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#f5990b,#ffca36)}
+.medalRow,.recordRow{display:flex;gap:10px;align-items:center;padding:9px;margin:7px 0;background:#fffef8;border:1px solid #ede1cb;border-radius:18px;box-shadow:0 2px #7e4f1910;text-align:left}
+.medalRow canvas,.recordRow canvas{width:53px}
+.medalRow b,.recordRow b{font-size:15px}
+.medalRow small,.recordRow small{display:block;font-size:12px;color:#8b775c;margin-top:3px}
+.medalRow button,.recordRow strong{margin-left:auto;font-size:12px;color:#905011;font-weight:800;flex-shrink:0;opacity:1}
+.medalRow button{background:#fff2d5;padding:7px;border-radius:12px;max-width:32%}
+.medalRow.earned{background:linear-gradient(110deg,#ffedaf,#fff9e3);border-color:#ffd473}
+.earned button{background:#fbc237;box-shadow:0 3px #d88e0d;color:#623602;min-width:68px}
+.earned small{color:#734017}
+.collected button{background:#e0f3e8;color:#377157}
+.stats{display:flex;border-radius:18px;padding:18px 0;margin:5px 0 15px;background:linear-gradient(120deg,#0d5448,#268268);color:#ffebad}
+.metric{flex:1;text-align:center;min-width:0}
+.metric+.metric{border-left:1px solid #fff3}
+.metric strong,.metric small{display:block}
+.metric strong{font-size:clamp(14px,4vw,17px)}
+.metric small{margin-top:5px;font-size:11px;color:#eeffed}
+.rankTabs{background:#f2e8d4}
+.rankTabs button{font-size:13px;line-height:31px}
+.rankTabs .chosen{background:white;box-shadow:0 2px #b5966b50;color:#19664d}
+.scoreList{margin:8px 0 14px}
+.scoreRow{padding:12px 10px;gap:14px;border-bottom:1px solid #eee3d0}
+.scoreRow:first-child{background:#ffedbd;border:0;border-radius:14px}
+.scoreRow span,.place strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.scoreRow strong{margin-left:auto;flex-shrink:0}
+.podium{display:flex;align-items:end;justify-content:center;gap:5px;margin-top:14px}
+.place{width:32%;text-align:center;font-size:12px}
+.place canvas{width:55px}
+.place strong,.place span,.place b{display:block}
+.place span{color:#7a602c;margin:3px 0}
+.place b{font-size:19px;padding:7px 0;background:#e1eee6;border-radius:10px 10px 0 0}
+.place0{order:2}.place1{order:1}.place2{order:3}
+.place0 b{background:#ffdc76;padding-bottom:29px}
+.place1 b{background:#dde3ed;padding-bottom:17px}
+#billRows{line-height:1.8;font-size:14px}
+.billLine{border-bottom:1px dashed #dfcdad}
+#billRows p{margin-top:10px;color:#865829}
+#billRows strong{color:#117254;font-size:21px}
+
+#entries.fruitGrid{gap:5px}
+.fruitGrid .collect{max-height:6.55vh;aspect-ratio:auto;height:clamp(44px,14vw,58px)}
+.fruitGrid .collect canvas{max-width:6.2vh}
+#toast{pointer-events:none}
+#stage:has(#hall:not([hidden])) #toast{top:76%}
+#quote{background:#fff8e9e6;border-radius:20px;width:auto;max-width:100%;white-space:nowrap;padding:5px 11px;left:50%;transform:translateX(-50%)}
+#quote:active{transform:translateX(-50%)}

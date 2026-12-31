@@ -66,5 +66,5 @@ for(let q=0;q<3;q++){
       if(n===10000)throw Error('收集停滞');
     }
   }
-  console.log(q,'集齐',finish/runs,'各款普通到钻石首次点亮',game.results.slice(5).map(o=>game.grades.map((_,g)=>Math.round(total.get(o.id+g)/runs)).join('/')));
+  console.log(q,'集齐',finish/runs,'各款普通到传说首次点亮',game.results.slice(5).map(o=>game.grades.map((_,g)=>Math.round(total.get(o.id+g)/runs)).join('/')));
 }

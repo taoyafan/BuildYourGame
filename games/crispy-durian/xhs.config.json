@@ -25,7 +25,8 @@
       "surprises.webp",
       "table.webp",
       "press.webp",
-      "markets.webp"
+      "markets.webp",
+      "medals.webp"
     ],
     "checkBuildMode": true
   },
@@ -45,7 +46,8 @@
       "surprises.webp",
       "table.webp",
       "press.webp",
-      "markets.webp"
+      "markets.webp",
+      "medals.webp"
     ],
     "checkBuildMode": true
   }

@@ -2,7 +2,7 @@
 var Squish = (function () {
   const { GRID, SPAN, CELLS, CRUMBS, TOTAL, UP, CAMERA, SLIT, seeded } = DurianBody;
   const STEP = 1 / 120;
-  const SNAP_AT = 0.105;
+  const SNAP_AT = 0.136;
   const DEEPEST = 0.46;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -26,8 +26,8 @@ var Squish = (function () {
   }
 
   // 坑随深度变宽，边界外严格为 0。
-  const reach = f => 0.175 + 0.255 * Math.min(1, f / 0.38);
-  const profile = (r, wide) => 1 - smooth(wide * 0.16, wide, r);
+  const reach = f => 0.164 + 0.19 * Math.min(1, Math.max(0,f) / 0.35);
+  const profile = (r, wide) => (1 - smooth(wide * 0.32, wide, r)) * (1 - 0.13 * r / wide);
 
   const cellX = new Float32Array(GRID * GRID);
   const cellY = new Float32Array(GRID * GRID);
@@ -117,17 +117,17 @@ var Squish = (function () {
   };
 
   Sim.prototype.press = function (id, p) {
-    const base = this.sample(this.net, p[0], p[1]);
+    const base = Math.max(0,this.sample(this.net, p[0], p[1]));
     // 双层脆壳先裂外层，再裂内层，之后才陷下去。
     const thick = this.shards.some(s => s.hp > 1 && this.near(s, p) < 0.34);
     const shell = thick || this.shards.some(s => s.hp && this.near(s,p)<.205);
     this.contacts.set(id, {
       p: p.slice(), goal: p.slice(), base, thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
-      sinkAt: thick ? .215 : shell ? SNAP_AT : .018,
-      spread: Math.max(0, base - 0.21) * 0.54,
-      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .185 : .09)),
-      cap: Math.min(DEEPEST, Math.max(.407, base + .10))
+      sinkAt: thick ? .26 : shell ? SNAP_AT : .018,
+      spread: Math.max(0, base - 0.21) * 0.28,
+      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .155 : .052)),
+      cap: Math.min(DEEPEST, Math.max(.335, base + .082))
     });
   };
   Sim.prototype.near = function (s, p) {
@@ -208,7 +208,7 @@ var Squish = (function () {
   };
 
   Sim.prototype.burst = function () {
-    for (const s of this.shards) if (!s.loose) this.shed(s, 1.7 + this.random() * 1.5);
+    for (const s of this.shards) if (!s.loose) this.shed(s, .60 + this.random() * .95);
     for (const s of this.shards) if (s.front && s.key > 0.35) this.spillLoose(s);
     this.coreVisible = false;
     this.contacts.clear();
@@ -258,11 +258,11 @@ var Squish = (function () {
       if (c.age < c.sinkAt) continue;
       if (!c.sunk) { c.sunk = true; c.first = true; }
       if(c.age-c.sinkAt<.12){
-        const radius=.09+2.2*(c.age-c.sinkAt);
-        for(const piece of this.shards) if(piece.hp===1 && this.near(piece,c.p)<radius)this.open(piece);
+        const radius=.07+1.68*(c.age-c.sinkAt);
+        for(const piece of this.shards) if(piece.hp===1 && this.near(piece,c.p)<radius*(.88+.3*piece.key))this.open(piece);
       }
       if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.021)));
-      else c.f += (c.cap - c.f) * (1 - Math.exp(-h / 0.47));
+      else c.f += (c.cap - c.f) * (1 - Math.exp(-h / 0.56));
       const moved = Math.hypot(mx, my, mz);
       c.travel += moved;
       if (moved > 0.0004) this.tow(c, mx, my);
@@ -281,9 +281,9 @@ var Squish = (function () {
       if (this.net[i] < 0.02) continue;
       const r = Math.hypot(cellX[i] - c.p[0], cellY[i] - c.p[1], cellZ[i] - c.p[2]);
       if (r >= wide) continue;
-      const w = profile(r, wide) * 0.3 * Math.min(1, this.net[i] / 0.1);
-      this.dragX[i] = clamp(this.dragX[i] + mx * w, -0.08, 0.08);
-      this.dragY[i] = clamp(this.dragY[i] + my * w, -0.08, 0.08);
+      const w = profile(r, wide) * 0.11 * Math.min(1, this.net[i] / 0.1);
+      this.dragX[i] = clamp(this.dragX[i] + mx * w, -0.038, 0.038);
+      this.dragY[i] = clamp(this.dragY[i] + my * w, -0.038, 0.038);
     }
   };
 
@@ -292,31 +292,31 @@ var Squish = (function () {
     for (const [id, c] of this.contacts) {
       if (!c.sunk) continue;
       const wide = reach(c.f) + c.spread;
-      // 正值为坑，负值为隆起。以网格高度积分近似体积，环带空间不足时限制压入量。
+      // 多孔软芯主要靠局部压实吸收位移。边缘仅堆起少量材料，已经压过的坑不再被填平。
       let removed = 0, room = 0;
       this.flow.fill(0);
       for (let i = 0; i < this.net.length; i++) {
         const dx = cellX[i] - c.p[0], dy = cellY[i] - c.p[1], dz = cellZ[i] - c.p[2];
         const r = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (cellZ[i] <= 0 || r >= wide + 0.27) continue;
+        if (cellZ[i] <= 0 || r >= wide + 0.13) continue;
         if (r < wide) {
           const demand = Math.max(0, c.f * profile(r, wide) - this.net[i]);
           this.flow[i] = demand;
           removed += demand;
         } else {
-          const weight = Math.sin((r - wide) * Math.PI / 0.27);
-          const available = Math.max(0, this.net[i] + 0.208) * weight * weight;
+          const weight = Math.sin((r - wide) * Math.PI / 0.13);
+          const available = this.net[i] > 0 ? 0 : Math.max(0, this.net[i]+.036)*weight*weight;
           this.flow[i] = -available;
           room += available;
         }
       }
-      if (room && removed) {
-        const sink = Math.min(1, room / removed), rise = Math.min(1, removed / room);
+      if (removed) {
+        const rise = room ? Math.min(1, .095 * removed / room) : 0;
         for (let i = 0; i < this.net.length; i++) {
           const flow = this.flow[i];
           if (!flow) continue;
-          this.net[i] += flow * (flow > 0 ? sink : rise);
-          if (this.net[i] > 0.009 || this.net[i] < -0.15) this.open(this.shards[this.owner[i]]);
+          this.net[i] += flow * (flow > 0 ? 1 : rise);
+          if (this.net[i] > .023) this.open(this.shards[this.owner[i]]);
         }
       }
       if (c.first || c.travel > 0.24) {
@@ -337,8 +337,8 @@ var Squish = (function () {
         const gx = (this.net[x < GRID - 1 ? i + 1 : i] - this.net[x ? i - 1 : i]) / (2 * cell);
         const gy = (this.net[y < GRID - 1 ? i + GRID : i] - this.net[y ? i - GRID : i]) / (2 * cell);
         this.field[o] = this.net[i];
-        this.field[o + 2] = gx * 0.05 + this.dragX[i];
-        this.field[o + 3] = gy * 0.05 + this.dragY[i];
+        this.field[o + 2] = clamp(gx * .006,-.012,.012) + this.dragX[i];
+        this.field[o + 3] = clamp(gy * .006,-.012,.012) + this.dragY[i];
       }
     }
   };
@@ -372,7 +372,7 @@ var Squish = (function () {
         st.set(s.loose.quat, row + o);
       }
       st[o + 3] = s.loose ? 2 : s.hp ? 0 : 1;
-      st.set([s.loose ? clamp(s.loose.life * 3, 0, 0.93) : 1, s.stress, Math.min(1, s.wear / 5), s.key], row * 2 + o);
+      st.set([s.loose ? clamp(s.loose.life * 1.3, 0, 0.57) : 1, s.stress, Math.min(1, s.wear / 5), s.key], row * 2 + o);
       st.set(s.c, row * 3 + o);
     }
     for (let i = 0; i < CRUMBS; i++) {

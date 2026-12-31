@@ -18,3 +18,4 @@ Tall portrait 9:16 background art ONLY for premium playful tropical dessert game
 
 - `markets.webp` 为生成的六宫格热带采购场景插画，按行排列。极光夜市使用街头摊位的夜景配色。
 - `press.webp` 为生成的写实右手透明素材。食指按压点锚定在指腹，双指挤压采用左右手分别跟随。
+- `medals.webp` 为生成的透明奖章图集，包含成就徽章、奖杯和图鉴入口插画。

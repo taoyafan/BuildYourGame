@@ -23,13 +23,13 @@ var DurianEngine = (function () {
   ];
   const random = n => Math.floor(Math.random() * n);
   const clamp = n => Math.max(0, Math.min(1, n));
-  const grades = ['普通','上等','黄金','钻石'];
+  const grades = ['普通','稀有','史诗','传说'];
   const edges = ['#c1c5ce','#70ef98','#76c8ff','#ffcf39'];
   function describe(out) {
     if (!out.pods || !out.lots.length) return;
     out.top = Math.max(...out.lots.map(p => p.grade));
     out.full = out.pods > 1 && out.lots.every(p => p.grade === 3);
-    out.title = (out.full ? '全钻石' : grades[out.top]) + ' · ' + results.find(r=>r.id===out.id).title;
+    out.title = (out.full ? '全传说' : grades[out.top]) + ' · ' + results.find(r=>r.id===out.id).title;
     for (const p of out.lots) p.name = grades[p.grade];
   }
   function rollOutcome(q = 0, rounds = 0, market = 0) {
@@ -488,7 +488,7 @@ var DurianEngine = (function () {
       }
     }
     const squeezing = this.phase === 'squeeze';
-    sim.squashGoal = squeezing ? 0.085 * (this.podsOut.length + this.squeeze) : 0;
+    sim.squashGoal = squeezing ? 0.066 * (this.podsOut.length + this.squeeze) : 0;
     sim.slitGoal = squeezing ? 0.01 + 0.32 * this.squeeze ** 1.6 : 0;
     sim.bloom += ((squeezing ? this.squeeze : 0) - sim.bloom) * Math.min(1, dt * 16);
     sim.advance(dt);
@@ -591,7 +591,7 @@ var DurianEngine = (function () {
     const pop = 1 + Math.sin(Math.PI * opening) * 0.13;
     ctx.save();
     ctx.scale(pop, pop * (0.74 + 0.26 * opening));
-    ctx.drawImage(art.fruit, 28, 641, 578, 609, -0.47, -0.49, 0.94, 0.95);
+    if(!outcome.icon || !items.length)ctx.drawImage(art.fruit, 28, 641, 578, 609, -0.47, -0.49, 0.94, 0.95);
     ctx.restore();
     items.forEach((item, i) => {
       const previous = tray && tray[i];
@@ -623,7 +623,7 @@ var DurianEngine = (function () {
         if(outcome.newLots?.includes(i) && t<2.2){
           ctx.save();
           ctx.beginPath();ctx.ellipse(0,0,.39,.31,-.36,0,7);ctx.clip();
-          const x=(t*1.15)%1.35-.68;
+          const x=((t-.48)*1.65)%1.35-.68;
           const shine=ctx.createLinearGradient(x-.14,0,x+.14,.07);
           shine.addColorStop(0,'#fff0');shine.addColorStop(.5,'#fffD');shine.addColorStop(1,'#fff0');
           ctx.fillStyle=shine;ctx.fillRect(-.5,-.5,1,1);ctx.restore();
@@ -648,10 +648,9 @@ var DurianEngine = (function () {
       if (lot && t>(tray?0:.26*i)+.43) {
         ctx.save();
         ctx.translate(item.x+(item.dragx||0),item.y+(item.dragy||0));
-        badge(ctx,lot.grade,item.w*.20);
+        if(outcome.lots.some(p=>p.grade!==lot.grade))badge(ctx,lot.grade,item.w*.20);
         if(outcome.newLots?.includes(i) && t<3){
-          ctx.scale(.001,.001);ctx.fillStyle='#b33710';ctx.beginPath();ctx.arc(87,item.w*200-16,27,0,7);ctx.fill();
-          ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText('新',87,item.w*200-3);
+          star(ctx,.09,-.065,.034+.018*Math.sin(t*10));
         }
         ctx.restore();
       }
@@ -760,7 +759,7 @@ var DurianEngine = (function () {
       shadow(ctx, this.cx, this.floor - s * 0.012, s * 0.55 * wide * fade, s * 0.105 * fade);
       shadow(ctx, this.cx, this.floor - s * 0.018, s * 0.34 * wide * fade, s * 0.05 * fade);
     }
-    if (this.phase !== 'revealed' || this.opened < 3.4) {
+    if (this.phase !== 'revealed' || this.opened < 2.35) {
       drawBody(ctx, sim, {
         w: this.w, h: this.h, x: this.cx, y: this.by - drop * this.radius, r: this.radius,
         scale: Math.min(2, this.dpr) * this.quality, look: this.flavor.look
@@ -850,8 +849,9 @@ var DurianEngine = (function () {
   function thumbnail(canvas, result, grade=0) {
     result={...result,icon:true,lots:Array.from({length:result.pods||0},()=>({grade}))};
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(150, 0, 0, 150, 80, 80);
-    const slots = result.egg ? [[0, -0.065, 0.68, 0]] : positions[result.pods];
+    const size=Math.min(canvas.width,canvas.height);
+    ctx.setTransform(size,0,0,size,canvas.width/2,canvas.height/2);
+    const slots = result.egg ? [[0,0,.98,0]] : result.pods===1 ? [[0,0,.69,.12]] : positions[result.pods];
     drawReward(ctx, result, slots.map(([x,y,w,angle]) => ({x,y,w,angle,poke:0})), 2, 0);
   }
   const honey={id:'honey',name:'星蜜琉璃脆',look:{deep:[93,31,130],mid:[181,93,231],lite:[252,208,252],spark:1},premium:1.1};

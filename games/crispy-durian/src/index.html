@@ -20,18 +20,25 @@
       </svg>
     </button>
     <div id="balance"></div>
-    <button id="book" class="sound" hidden>图鉴</button>
+    <nav id="shortcuts">
+      <button id="book" hidden></button>
+      <button id="awards" hidden></button>
+    </nav>
     <div id="album" class="modal-mask" hidden>
-      <section class="modal-card">
-        <div class="modal-head"><b id="collection"></b><button class="modal-close" id="closeBook">×</button></div>
-        <p id="rankInfo" class="rank-info"></p>
-        <div class="tabline" id="tabs"></div>
-        <div id="albumScroll"><p id="tip"></p><div id="detail"></div><div id="entries"></div>
-        <div id="unlock" class="unlock-box">
-          <button id="btnVipFollow" class="btn-primary unlock-vip" type="button">关注作者 · 永久开极光/黑金双层脆</button>
-          <button id="gift" class="unlock-like" type="button">赞评本篇笔记 · 领碎钻蓝莓釉</button>
-        </div>
-        </div>
+      <section class="modal-card gallery">
+        <header><h2>我的图鉴</h2><span id="progress"></span><button id="closeBook" class="modal-close" aria-label="关闭">×</button></header>
+        <div class="switch" id="tabs"></div>
+        <div id="albumScroll" class="galleryScroll"><p id="tip"></p><div id="entries"></div></div>
+      </section>
+    </div>
+    <div id="itemView" class="modal-mask" hidden>
+      <section class="modal-card"><button class="modal-close" id="closeItem" aria-label="关闭">×</button><div id="itemBody"></div></section>
+    </div>
+    <div id="hall" class="modal-mask" hidden>
+      <section class="modal-card gallery">
+        <header><h2>荣誉室</h2><button class="modal-close" id="closeHall" aria-label="关闭">×</button></header>
+        <div class="switch" id="hallTabs"></div>
+        <div id="hallContent" class="galleryScroll"></div>
       </section>
     </div>
     <div id="bill" class="modal-mask" hidden><section class="modal-card"><div class="modal-head"><b>收购明细</b><button id="closeBill" class="modal-close">×</button></div><div id="billRows"></div></section></div>
@@ -75,9 +82,9 @@
       <div id="followArrow" class="follow-arrow" hidden><b>↑</b><span></span></div>
       <section class="modal-card follow-card">
 
-        <div class="modal-head"><b class="modal-title">永久解锁隐藏顶级货源</b><button class="modal-close" id="btnFollowClose" type="button">×</button></div>
+        <div class="modal-head"><b class="modal-title">解锁极光夜市</b><button class="modal-close" id="btnFollowClose" type="button">×</button></div>
         <canvas id="night" width="620" height="216"></canvas>
-        <p class="follow-desc">解锁极光夜市，挑选极光双层脆和黑金猫山王。</p>
+        <p class="follow-desc">在夜市挑选极光和黑金双层脆。</p>
         <p id="followSteps">关注作者后，退出小游戏，再从原笔记进入领取。</p>
         <button id="btnFollowDone" class="btn-primary" type="button">记下奖励，下次进入领取</button>
       </section>
@@ -98,7 +105,7 @@
         <button id="btnMovie" class="btn-primary post" type="button">发布视频笔记</button>
       </div>
       <div class="links">
-        <button id="btnComment" class="vip-bid" type="button">晒评拍卖 ×2</button>
+        <button id="btnComment" class="vip-bid" type="button">晒图赚双倍</button>
         <button id="btnPostNote" type="button">发图文</button>
         <button id="btnSave" type="button">存图</button>
         <button id="btnWish" type="button">许愿</button>

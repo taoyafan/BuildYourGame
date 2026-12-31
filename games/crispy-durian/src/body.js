@@ -336,7 +336,7 @@ vec3 body(vec3 p) {
   float h = dot(p, UP);
   vec3 side = p - UP * h;
   float low = clamp(-h, 0.0, 1.2);
-  side *= 1.0 + uFlat * (0.26 + 0.30 * low * low);
+  side *= 1.0 + uFlat * (0.055 + 0.06 * low * low);
   h = -1.0 + (h + 1.0) * (1.0 - uFlat);
   h = mix(h, -0.975 + 0.06 * (h + 0.975), smoothstep(-0.86, -1.04, h));
   p = side + UP * h;
@@ -348,7 +348,7 @@ vec4 dent(vec2 p) { return texture(uField, p / ${(SPAN * 2).toFixed(3)} + 0.5); 
 // 壳与芯唯一的形变来源。
 vec3 squish(vec3 p, float side) {
   vec4 f = dent(p.xy) * smoothstep(-0.4, 0.2, p.z);
-  p -= normalize(vec3(p.xy * 0.85, p.z + 0.22)) * f.x;
+  p -= normalize(vec3(p.xy * 0.34, p.z + 0.62)) * f.x;
   p.xy += f.zw;
   if (uSlit > 0.0) {
     vec2 across = vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)});
@@ -401,20 +401,21 @@ void main() {
     vec3 t = normalize(cross(abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), up));
     vec3 s = cross(up, t);
     float side = dot(c.xy, vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)})) < 0.0 ? -1.0 : 1.0;
-    vec3 at = squish(c, side);
+    vec3 at = mix(c,squish(c,side),cracked);
     vec3 tilt = normalize(cross(squish(c + t * 0.03, side) - at, squish(c + s * 0.03, side) - at));
-    crush = cracked * min(0.96, look.z * 0.55 + 0.72 * smoothstep(0.04, 0.26, dent(c.xy).x));
+    tilt=normalize(mix(up,tilt,cracked));
+    crush = cracked * min(.985, look.z*.43+.93*smoothstep(.015,.18,dent(c.xy).x));
     vec3 local = aPos - c;
     float rise = dot(local, up);
-    local = (local - up * rise) * (1.0 - 0.065 * cracked - 0.38 * crush) + up * rise * (1.0 - crush);
+    local = (local - up * rise) * (1.0 - 0.042 * cracked - 0.63 * crush) + up * rise * (1.0 - crush);
     vec4 q = normalize(vec4(cross(up, tilt), 1.0 + dot(up, tilt)));
     if(uClue.y>0.0) local -= up*max(0.0,rise)*uClue.y*smoothstep(.15,.38,sin(c.x*18.0+c.y*8.0));
     // 裂片绕切线翘起，揉过的薄片沉入软芯。
     float seed=fract(sin(dot(c,vec3(51.7,35.2,23.9)))*913.2);
-    float bend=cracked*(seed-.5)*(.34+.8*crush);
+    float bend=cracked*(seed-.5)*(.51+.32*crush);
     vec4 fold=vec4(t*sin(bend),cos(bend));
     local=turn(fold,local)+s*bend*.07;
-    local-=up*crush*(.021+.055*look.z);
+    local-=up*crush*(.046+.035*look.z);
     p = at + turn(q, local);
     n = turn(q, normalize(mix(turn(fold,aNrm), up, crush * 0.9 * step(aMisc.w, 0.5))));
   }
@@ -546,7 +547,7 @@ void main() {
   vec4 field = texture(uField, vFlat.xy / ${(SPAN * 2).toFixed(3)} + 0.5);
   float depth = max(0.0, field.x);
   float lit = loose || uKind == 3 ? 1.0 : pitShadow(vFlat);
-  float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.78 : 0.72) * smoothstep(0.025, 0.38, depth);
+  float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.73 : 0.78) * smoothstep(0.025, 0.38, depth);
   vec3 col;
 
   if (uKind == 0) {
@@ -594,9 +595,9 @@ void main() {
     float hot = smoothstep(1.6, 4.0, spec.r);
     spec = mix(spec * mix(uMid, uLite, 0.5) * 1.15, spec, hot);
     float gloss = (1.0 - wall * 0.7) * mix(0.05, 1.0, smoothstep(0.04, 0.26, tip)) * (1.0 - 0.45 * vFine.y) * (1.0 - 0.55 * line * stress);
-    col += spec * fres * gloss * mix(0.45, 1.0, lit);
+    col += spec * (.58-.42*cracked) * fres * gloss * mix(0.45, 1.0, lit);
     vec3 halfV = normalize(KEY + v);
-    col += vec3(1.0, 0.97, 0.9) * pow(max(dot(n, halfV), 0.0), 26.0) * 0.16 * lit;
+    col += vec3(1.0, 0.97, 0.9) * pow(max(dot(n, halfV), 0.0), 26.0) * .07 * lit;
 
     if (uSpark > 0.0) {
       vec2 g = vRest.xy * 34.0 + vRest.z * 13.0;
@@ -609,7 +610,7 @@ void main() {
       vec3 iri = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + nv * 7.0 + vRest.y * 2.0);
       col += iri * pow(1.0 - nv, 1.6) * 0.32 * uSpark;
     }
-    col += frost * (vLook.z * .14 + .38*smoothstep(.02,.145,-field.x)*lit);
+    col += frost * (vLook.z * .14 + .08*smoothstep(.02,.145,-field.x)*lit);
     col *= mix(vec3(hollow), vec3(1.0), 0.45 * (1.0 - hollow) * uMid / (max(uMid.r, max(uMid.g, uMid.b)) + 0.01));
   } else {
     if (inside) n = -n;
@@ -624,10 +625,17 @@ void main() {
     col *= uKind == 2 ? 0.55 + 0.42 * wrap : 0.80 + 0.32 * wrap;
     col += mid * pow(1.0 - nv, 2.0) * 0.22;
     vec3 r = reflect(-v, n);
-    col += studio(r, 0.16) * mid * (0.045 + 0.30 * pow(1.0 - nv, 5.0)) * (uKind == 2 ? 2.4 : 1.0) * lit;
+    if(uKind==2)col+=studio(r,.19)*mid*.09*lit;
     if (uKind == 1) {
       // 裂片仍贴着时，芯只从缝里透光；裂片掉走后完整受光。
-      float covered = vLook.x < 1.5 ? 1.0 : 0.0;
+      float covered = vLook.x < .5 ? 1.0 : 0.0;
+      float crumb=texture(uDetail,vRest.xy*3.7).g;
+      col=mix(col,vec3(1.,.77,.39)*(.46+.56*wrap),.66);
+      col*=.89+.16*crumb;
+      // 阴影随坑壁坡度和受光方向变化，使哑光软芯保留清晰的指腹印。
+      float impression=smoothstep(.012,.18,depth);
+      col*=mix(vec3(1.),vec3(.88,.69,.5),impression);
+      col+=vec3(.13,.095,.04)*smoothstep(.55,.9,wrap)*smoothstep(.01,.07,depth)*(1.-impression);
       col *= mix(1.0, mix(0.55, 1.0, 1.0 - smoothstep(0.012, 0.10, vMisc.y)), covered);
       col *= pow(vec3(hollow), vec3(0.62, 1.0, 1.35));
       if (inside) col = deep * 0.55;
