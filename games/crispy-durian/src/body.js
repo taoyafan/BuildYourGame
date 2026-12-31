@@ -368,7 +368,9 @@ vec3 squish(vec3 p, float side) {
   vec4 f = dent(p.xy) * smoothstep(-0.4, 0.2, p.z);
   // 按局部厚度下陷，靠边时也让坑底停在果肉层。偏移坑底露出背光侧壁。
   float sink=max(0.,f.x)*max(0.,p.z);
-  p.y -= .205*sink;
+  // 朝果心一侧收拢坑底，下半球从下缘看见受光的坑壁。
+  p.xy -= p.xy*.14*sink;
+  p.y -= .19*sink*smoothstep(-.48,.12,p.y);
   p.z -= sink+min(0.,f.x);
   p.xy += f.zw;
   if(uPierce.z>0.0){
@@ -522,6 +524,8 @@ in vec2 vFine;
 flat in vec4 vLook;
 uniform sampler2D uDetail;
 uniform int uKind;
+uniform int uHoleCount;
+uniform vec3 uHoles[12];
 uniform vec3 uDeep;
 uniform vec3 uMid;
 uniform vec3 uLite;
@@ -571,9 +575,15 @@ void main() {
   bool inside = !gl_FrontFacing;
   vec3 v = normalize(vec3(0.0, 0.0, ${CAMERA.toFixed(1)}) - vPos);
   bool loose = uKind == 0 && vLook.x > 1.5;
-  if(uPierce.z>0. && uKind<=1 && !loose && vRest.z>0.){
-    vec2 delta=(vRest.xy-uPierce.xy)*vec2(1.,.82);
-    if(length(delta)<.115+.45*uSlit+.008*sin(64.*delta.y))discard;
+  float tornEdge=0.;
+  if(uHoleCount>0 && uKind<=1 && !loose && vRest.z>0.){
+    for(int i=0;i<12;i++){
+      if(i>=uHoleCount)break;
+      vec2 d=(vRest.xy-uHoles[i].xy)*vec2(1.,.89);
+      float gap=length(d)-uHoles[i].z*(1.+.05*sin(62.*d.y)+.04*sin(73.*d.x));
+      if(gap<0.)discard;
+      tornEdge=max(tornEdge,1.-smoothstep(.0,.032,gap));
+    }
   }
   vec4 field = texture(uField, vFlat.xy / ${(SPAN * 2).toFixed(3)} + 0.5);
   float depth = max(0.0, field.x);
@@ -701,6 +711,7 @@ void main() {
     if (uKind == 3) col = mix(vec3(.73,.43,.13), vec3(1.,.79,.39), wrap * wrap);
   }
   col += vec3(1.0, 0.86, 0.48) * uGlow * (uKind == 0 ? 0.35 : 1.0);
+  col=mix(col,vec3(1.,.72,.36),tornEdge*.78);
   outColor = vec4(finish(col), 1.0);
 }`;
 
@@ -800,6 +811,8 @@ void main() {
         gl.uniform3fv(u.uCompression,sim.compression);
         gl.uniform4fv(u.uFold,sim.fold);
         gl.uniform1f(u.uSlit, sim.slit);
+        gl.uniform1i(u.uHoleCount,sim.holes.length);
+        if(sim.holes.length)gl.uniform3fv(u['uHoles[0]'],sim.rims);
         const hit=sim.pierce;
         gl.uniform3f(u.uPierce,hit?hit[0]:0,hit?hit[1]:0,hit?1:0);
         gl.uniform1f(u.uWide, view.wide || 1);
@@ -820,8 +833,8 @@ void main() {
         const u = use(programs.core);
         gl.uniform4fv(u.uFlesh, sim.flesh);
         const part = (id, kind, m) => { gl.uniform1i(u.uPart, id); gl.uniform1i(u.uKind, kind); issue(m); };
-        if (sim.slit > 0.004) part(1, 3, meshes.ball);
-        if (sim.slit > 0.004 && sim.flesh[0] > 0.01) part(2, 2, meshes.ball);
+        if (sim.slit > 0.004 && sim.peel) part(1, 3, meshes.ball);
+        if (sim.peel && sim.slit > 0.004 && sim.flesh[0] > 0.01) part(2, 2, meshes.ball);
         if (sim.anyCracked) part(0, 1, meshes.core);
       }
       gl.uniform1i(use(programs.shell).uKind, 0);

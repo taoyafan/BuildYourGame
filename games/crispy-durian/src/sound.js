@@ -263,6 +263,15 @@ function createSound(offline) {
   }
 
   // 空壳空气包漏气「噗嗤——」
+  function playBreakthrough(){
+    const c=ensureContext();
+    haptic(15);
+    if(!c||!noiseBuf)return;
+    const t=clock(c);
+    spawnSoft(c,t,.12,790,.63);
+    spawnTone(c,t,.085,304,78,'sine',.43);
+    spawnNoiseSnap(c,t,.037,1850,1.2,.27,680);
+  }
   function playAirPuff() {
     var c = ensureContext();
     haptic(16);
@@ -338,6 +347,7 @@ function createSound(offline) {
     playSquishPop: playSquishPop,
     playMeow: playMeow,
     playGoldClink: playGoldClink,
+    playBreakthrough,
     playAirPuff: playAirPuff,
     playReveal: playReveal
   };

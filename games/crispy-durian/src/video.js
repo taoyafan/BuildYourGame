@@ -46,11 +46,12 @@ var DurianVideo = (function () {
     for (const [level, , t, code] of round.path) {
       if (code % 4 !== 3) continue;
       sound.at(startAt + t / speed);
-      if (level > 0) sound.playCrunch(level);
+      if(level===-2)sound.playBreakthrough();
+      else if (level > 0) sound.playCrunch(level);
       else sound.playDough(-level);
     }
     sound.at(breakAt);
-    sound.playAllCracked();
+    if(round.outcome.peel)sound.playAllCracked();
     if(round.grips.length){
       for(const f of round.grips){
         if(f.length<=3)continue;

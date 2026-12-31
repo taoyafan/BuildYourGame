@@ -126,7 +126,7 @@ var DurianEngine = (function () {
   const DONE = 0.81;
   // 软糯款按实际接触时间蓄力，深度、滑动距离与手指数都不折算时间。
   const SOFT_OPEN_SECONDS = 7.8;
-  const SOFT_POD_SECONDS = 3.45;
+  const SOFT_POD_SECONDS = 1.16;
 
   function surface(w, h) {
     const canvas = document.createElement('canvas');
@@ -430,7 +430,7 @@ var DurianEngine = (function () {
   Engine.prototype.shellBroken = function () {
     const hit=this.sim.peel?null:this.outcome.pierce;
     if(hit){
-      this.sim.pierce=hit;
+      this.sim.pierce=this.sim.puncture(hit).p;
       this.sim.crack(hit,.36);
       if(!this.replay)this.sparkle(this.cx+hit[0]*this.radius,this.by-hit[1]*this.radius,15);
     }else this.sim.crackAll();
@@ -475,7 +475,7 @@ var DurianEngine = (function () {
         const [a,b]=this.pointers.values();
         this.gripMin=b?Math.hypot(a.x-b.x,a.y-b.y):Infinity;
         this.pressDown = false;
-      }else this.nextPressAt=this.time+.22;
+      }else this.nextPressAt=this.time+.13;
       this.captureGrip(true);
       this.lastPct = -1;
       Sound.playSquishPop(1 + index * 0.12);
@@ -535,11 +535,26 @@ var DurianEngine = (function () {
     if (this.phase === 'crack') {
       if (sim.touching()) this.idle = 0; else this.idle += dt;
       if (this.replay || this.idle < 0.22) this.playT += dt;
-      if (this.replay) this.feed();
+      if (this.replay){
+        this.feed();
+        if(!sim.peel)for(const c of sim.contacts.values()){
+          if(c.sunk && c.f>=.88 && !c.broken){c.broken=true;sim.puncture(c.p);}
+        }
+      }
       if(!this.replay && !sim.peel){
         let touch=null;
         for(const c of sim.contacts.values()){
-          if(!c.released && (!touch || c.f>touch.f))touch=c;
+          if(c.released)continue;
+          if(!touch || c.f>touch.f)touch=c;
+          if(c.sunk && c.f>=.88 && !c.broken){
+            c.broken=true;
+            const hole=sim.puncture(c.p);
+            if(hole.at===sim.time){
+              Sound.playBreakthrough();
+              this.record(3,0,-2,0);
+              this.sparkle(this.cx+c.p[0]*this.radius,this.by-c.p[1]*this.radius,7);
+            }
+          }
         }
         if(touch){
           this.heldSeconds+=dt;
@@ -572,7 +587,7 @@ var DurianEngine = (function () {
       if(!sim.peel && !this.replay && this.pressDown){
         let count=0;
         for(const c of sim.contacts.values())if(!c.released)count++;
-        if(count)this.charge(dt/(this.podsOut.length?SOFT_POD_SECONDS:1.35));
+        if(count)this.charge(dt*(count>1?1.46:1)/SOFT_POD_SECONDS);
       }else if (sim.peel && this.pressDown && !this.waitRelease && this.pressWork<.44) {
         // 静压能把肉顶到裂缝，继续揉、向内推或换位置按才能挤出。
         const effort = Math.min(.44-this.pressWork,dt*.52);
@@ -683,6 +698,73 @@ var DurianEngine = (function () {
     ctx.fillText(grades[g],0,y*1000);
     ctx.restore();
   }
+  function drawSurprise(ctx,outcome){
+    if(outcome.night){
+      ctx.scale(.01,.01);ctx.font='72px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='#91faff';ctx.shadowBlur=16;
+      ctx.fillText(outcome.glyph,0,0);
+    }else{
+      const cell=['cat','gold','mini','banana'].indexOf(outcome.egg);
+      ctx.drawImage(art.surprises,(cell%2)*627,Math.floor(cell/2)*627,627,627,-.5,-.54,1,1);
+    }
+  }
+
+  // 破口和落盘复用同一房的素材。先在深处露出一角，挤出时沿坑壁升起。
+  function drawOpenings(ctx,engine){
+    const {sim,outcome,podsOut}=engine;
+    const [xx,xy,yy]=sim.compression;
+    const lot=outcome.lots[podsOut.length];
+    const tint=['#ffda72','#95ee91','#c6a0ff','#ff659b'][lot?.grade||0];
+    let origin;
+    for(const hole of sim.holes){
+      const active=sim.pierce===hole.p;
+      const [x,y]=hole.p;
+      const k=clamp((sim.time-hole.at)/.18);
+      const rise=active?engine.squeeze:0;
+      const px=(x*(1-xx)-xy*y)*.94,py=(y*(1-yy)-xy*x-yy*.83)*(1-sim.squash)-sim.squash;
+      if(active)origin=[px,py];
+      if(k<=0)continue;
+      ctx.save();
+      ctx.translate(engine.cx+px*engine.radius,engine.by-py*engine.radius);
+      ctx.scale(engine.radius,engine.radius);
+      const size=(.184+rise*.092)*k;
+      ctx.save();
+      ctx.scale(size,size*1.1);
+      ctx.beginPath();
+      for(let i=0;i<48;i++){
+        const a=i*Math.PI/24,r=1+.052*Math.sin(7*a+x*17)+.035*Math.sin(11*a+y*11);
+        ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);
+      }
+      ctx.closePath();
+      ctx.lineWidth=.085;ctx.strokeStyle='#ffdc92';ctx.stroke();
+      ctx.clip();
+      const wall=ctx.createRadialGradient(0,y*.42,.06,0,0,1.08);
+      wall.addColorStop(0,'#693413');wall.addColorStop(.59,'#85441d');
+      wall.addColorStop(.88,'#cc813a');wall.addColorStop(1,'#ffdd88');
+      ctx.fillStyle=wall;ctx.fillRect(-1.2,-1.2,2.4,2.4);
+      ctx.restore();
+      if(lot && (!sim.pierce||active)){
+        // 同一张果肉沿坑壁上移，越过坑口后逐渐展开裁剪范围。
+        const lift=clamp((rise-.24)/.76);
+        ctx.save();
+        ctx.scale(size,size*1.1);
+        ctx.beginPath();
+        ctx.ellipse(0,-lift*.4,1+lift*.6,1+lift*.95,0,0,Math.PI*2);
+        ctx.clip();
+        ctx.translate(0,1.03*(1-rise));
+        ctx.rotate(-.36+.81*rise);
+        const width=1.46+lift*.96;
+        ctx.scale(width,width*.91);
+        ctx.globalAlpha=k*(.67+.33*rise);
+        if(lot.grade){ctx.shadowBlur=10+8*rise;ctx.shadowColor=tint;}
+        if(outcome.egg)drawSurprise(ctx,outcome);else pulp(ctx,lot.grade);
+        if(lot.grade>=2 && lift>.5)star(ctx,.31,-.2,.085);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    return origin;
+  }
   function drawReward(ctx, outcome, items, t, time, tray) {
     const opening = clamp(t / 0.27);
     const pop = 1 + Math.sin(Math.PI * opening) * 0.13;
@@ -720,13 +802,8 @@ var DurianEngine = (function () {
         star(ctx,.36,-.32,.11+.04*pulse);
         star(ctx,-.39,.18,.08-.03*pulse);
       }
-      if(outcome.night){
-        ctx.scale(.01,.01);ctx.font='72px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
-        ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='#91faff';ctx.shadowBlur=16;
-        ctx.fillText(outcome.glyph,0,0);
-      }else if (outcome.egg) {
-        const cell = ['cat', 'gold', 'mini', 'banana'].indexOf(outcome.egg);
-        ctx.drawImage(art.surprises, (cell % 2) * 627, Math.floor(cell / 2) * 627, 627, 627, -0.5, -0.54, 1, 1);
+      if(outcome.egg){
+        drawSurprise(ctx,outcome);
       } else {
         pulp(ctx,lot && lot.grade);
         if(outcome.newLots?.includes(i) && t<2.2){
@@ -819,12 +896,6 @@ var DurianEngine = (function () {
         ctx.fillStyle=wall;ctx.fillRect(cx-size,cy-size,size*2,size*2);
       }
     }
-    if(sim.pierce && sim.golden){
-      ctx.translate(sim.pierce[0]*r,-sim.pierce[1]*r);
-      const width=r*(.26+sim.bloom*.42);
-      ctx.scale(width,width);
-      pulp(ctx,0);
-    }
     ctx.restore();
   }
 
@@ -894,12 +965,13 @@ var DurianEngine = (function () {
         scale: Math.min(2, this.dpr) * this.quality, look: this.flavor.look
       });
     }
+    const opening=sim.coreVisible && sim.holes.length?drawOpenings(ctx,this):null;
     if (this.phase === 'squeeze') {
       ctx.save();
       ctx.translate(this.cx, this.cy);
       ctx.scale(s,s);
       const next=this.outcome.lots[this.podsOut.length];
-      if(next && next.grade>=2 && this.squeeze>.4){
+      if(sim.peel && next && next.grade>=2 && this.squeeze>.4){
         const glow=ctx.createRadialGradient(0,0,0,0,0,.26);
         glow.addColorStop(0,'white');glow.addColorStop(.3,edges[next.grade]);glow.addColorStop(1,'transparent');
         ctx.save();ctx.globalAlpha=this.squeeze*.42;ctx.scale(.42,1);ctx.fillStyle=glow;
@@ -911,7 +983,7 @@ var DurianEngine = (function () {
         const r = 0.29 + Math.sin(k*Math.PI)*0.16;
         ctx.save();
         if (k > 0.7) shadow(ctx,p.x,0.5,0.17,0.046);
-        const origin=sim.pierce,blend=origin?(1-k)*this.radius/s:0;
+        const origin=opening||sim.pierce,blend=origin?(1-k)*this.radius/s:0;
         ctx.translate(p.x*k+(origin?origin[0]*blend:0),
           .42*k*k-.20*Math.sin(k*Math.PI)-(origin?origin[1]*blend:0));
         ctx.rotate(0.45 + (i%2 ? -1 : 1)*Math.sin(k*Math.PI));

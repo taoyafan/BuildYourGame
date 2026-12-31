@@ -64,6 +64,8 @@ var Squish = (function () {
   Sim.prototype.reset = function (layers) {
     this.layers=layers;
     this.pierce=null;
+    this.holes=[];
+    this.rims=new Float32Array(12*3);
     this.time = 0;
     this.lag = 0;
     for (const a of [this.net, this.dragX, this.dragY, this.field]) a.fill(0);
@@ -234,12 +236,27 @@ var Squish = (function () {
     return [s.c[0],s.c[1],s.c[2]-d];
   };
 
+  // 同一处破口可以继续揉开，避免重复触发突破反馈。
+  Sim.prototype.puncture=function(p){
+    const old=this.holes.find(h=>Math.hypot(h.p[0]-p[0],h.p[1]-p[1])<.36);
+    if(old)return old;
+    const hole={p:p.slice(),at:this.time};
+    if(this.holes.length===12)this.holes.shift();
+    this.holes.push(hole);
+    this.fracture(p);
+    this.crack(p,.34);
+    return hole;
+  };
   Sim.prototype.advance = function (dt) {
     this.lag = Math.min(0.1, this.lag + dt);
     const steps = Math.floor(this.lag / STEP);
     this.lag -= steps * STEP;
     for (let i = 0; i < steps; i++) this.step(STEP);
     if (steps && this.contacts.size && !this.peel) this.imprint();
+    for(let i=0;i<this.holes.length;i++){
+      const hole=this.holes[i],k=smooth(0,.18,this.time-hole.at);
+      this.rims.set([hole.p[0],hole.p[1],.164*k],i*3);
+    }
     this.refreshState(dt);
   };
 
