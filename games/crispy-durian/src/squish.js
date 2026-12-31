@@ -2,7 +2,7 @@
 var Squish = (function () {
   const { GRID, SPAN, CELLS, CRUMBS, TOTAL, UP, CAMERA, SLIT, seeded } = DurianBody;
   const STEP = 1 / 120;
-  const SNAP_AT = 0.195;
+  const SNAP_AT = 0.088;
   const DEEPEST = .69;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -67,8 +67,9 @@ var Squish = (function () {
     this.contacts = new Map();
     this.squash = this.squashGoal = 0;
     this.pair=null;
+    this.fissures=[];
     for(const s of this.shards)s.peelAt=0;
-    // 累积平面压缩张量，换方向捏时保留前一次的形状。
+    // 轮廓跟随夹挤方向变化，指印单独保存在高度场。
     this.compression=new Float32Array(3);
     this.fold=new Float32Array(4);
     this.slit = this.slitGoal = 0;
@@ -126,12 +127,15 @@ var Squish = (function () {
     // 双层脆壳先裂外层，再裂内层，之后才陷下去。
     const thick = this.shards.some(s => s.hp > 1 && this.near(s, p) < 0.34);
     const shell = thick || this.shards.some(s => s.hp && this.near(s,p)<.205);
+    if(shell){
+      for(const s of this.shards)if(s.hp && this.near(s,p)<.26)s.stress=Math.max(s.stress,.27);
+    }
     this.contacts.set(id, {
       p: p.slice(), goal: p.slice(), base, thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
-      sinkAt: thick ? .36 : shell ? SNAP_AT : .018,
+      sinkAt: thick ? .205 : shell ? SNAP_AT : .018,
       spread: Math.max(0,base-.36)*.08,
-      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .064 : .026)),
+      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .118 : .026)),
       cap: Math.min(DEEPEST, Math.max(.575,base+.14))
     });
   };
@@ -160,7 +164,7 @@ var Squish = (function () {
     if (!s.front) return;
     this.cracked++;
     if(this.peel)this.shed(s,.26+.21*this.random());
-    this.spill(s, this.random() < 0.55 ? 2 : 1, 0.8);
+    this.spill(s, this.random() < 0.55 ? 4 : 2, 0.8);
   };
 
   // 收尾时残壳就地裂开，不产生位移。
@@ -239,8 +243,42 @@ var Squish = (function () {
     this.refreshState(dt);
   };
 
+  // 高度场的第二通道保存裂纹。沿不规则折线逐段推进，细支线只伤壳，不开洞。
+  Sim.prototype.fracture = function(p){
+    if(!this.shards.some(s=>s.hp && this.near(s,p)<.29))return;
+    const seed=p[0]*41+p[1]*93+this.cracked;
+    const angle=hash(seed)*6.28;
+    for(let i=0;i<5;i++){
+      this.fissures.push({x:p[0],y:p[1],a:angle+i*1.257+hash(seed+i)*.4,
+        seed:seed+i,n:0,limit:8+Math.floor(5*hash(seed-i)),branch:false});
+    }
+  };
+  Sim.prototype.spreadCracks = function(){
+    const scale=GRID/(SPAN*2);
+    for(let i=this.fissures.length-1;i>=0;i--){
+      const f=this.fissures[i];
+      const a=f.a+(hash(f.seed+f.n*17)-.5)*1.06;
+      const dx=.061*Math.cos(a),dy=.061*Math.sin(a);
+      for(let j=1;j<=4;j++){
+        const x=(f.x+dx*j/4+SPAN)*scale-.5,y=(f.y+dy*j/4+SPAN)*scale-.5;
+        const ix=Math.floor(x),iy=Math.floor(y);
+        if(ix<0||iy<0||ix>=GRID-1||iy>=GRID-1)continue;
+        for(let v=iy;v<=iy+1;v++)for(let u=ix;u<=ix+1;u++){
+          const index=v*GRID+u,off=index*4+1;
+          const k=Math.max(0,1-((x-u)**2+(y-v)**2)*1.25)*(f.branch ? .66 : 1);
+          this.field[off]=Math.max(this.field[off],k);
+          if(k>.48)this.shards[this.owner[index]].stress=Math.max(.22,this.shards[this.owner[index]].stress);
+        }
+      }
+      f.x+=dx;f.y+=dy;f.n++;
+      if(f.n===5 && !f.branch)this.fissures.push({...f,a:a+(hash(f.seed)>.5 ? .84 : -.84),n:0,branch:true,limit:4});
+      if(f.n>=f.limit || f.x*f.x+f.y*f.y>1.06)this.fissures.splice(i,1);
+    }
+  };
+
   Sim.prototype.step = function (h) {
     this.time += h;
+    if(this.fissures.length)this.spreadCracks();
     for (const [id, c] of this.contacts) {
       if (c.released) { this.contacts.delete(id); continue; }
       c.age += h;
@@ -251,7 +289,7 @@ var Squish = (function () {
       if (c.age < c.sinkAt) {
         for (const s of this.shards) if(s.hp){
           const distance=this.near(s,c.p);
-          if(distance<.42) s.stress=Math.max(s.stress,Math.min(1,Math.max(0,1.8*c.age/c.sinkAt-distance*4)));
+          if(distance<.42) s.stress=Math.max(s.stress,Math.min(1,Math.max(0,.75+1.2*c.age/c.sinkAt-distance*3.7)));
         }
       }
       if (!c.snapped && c.age >= SNAP_AT) {
@@ -261,8 +299,14 @@ var Squish = (function () {
           this.hear(0.8);
         }
       }
-      if (c.age < c.sinkAt) continue;
-      if (!c.sunk) { c.sunk = true; c.first = true; }
+      if (c.age < c.sinkAt) {
+        if(!this.peel && !c.thick){
+          c.f=Math.max(c.f,.021*c.age/c.sinkAt);
+          c.preload=true;
+        }
+        continue;
+      }
+      if (!c.sunk) { this.fracture(c.p);c.sunk = true; c.first = true; }
       if(this.peel){
         const radius=Math.min(.34,.08+1.8*(c.age-c.sinkAt));
         for(const piece of this.shards){
@@ -279,10 +323,13 @@ var Squish = (function () {
         continue;
       }
       if(c.age-c.sinkAt<.12){
-        const radius=.07+1.68*(c.age-c.sinkAt);
-        for(const piece of this.shards) if(piece.hp===1 && this.near(piece,c.p)<radius*(.88+.3*piece.key))this.open(piece);
+        const radius=.15+1.32*(c.age-c.sinkAt);
+        for(const piece of this.shards) if(piece.hp===1 && this.near(piece,c.p)<radius*(.88+.3*piece.key)){
+          this.open(piece);
+          if(this.near(piece,c.p)<.18)piece.wear=3;
+        }
       }
-      if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.039)));
+      if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.024)));
       else {
         // 持续按压时保留明显的行程，压到底前逐渐增大阻力。
         const remaining=Math.max(0,c.cap-c.f);
@@ -304,24 +351,26 @@ var Squish = (function () {
     if(this.contacts.size!==2){this.pair=null;return;}
     const [a,b]=this.contacts.values();
     const dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1],d=Math.hypot(dx,dy);
-    if(!this.pair || a!==this.pair.a || b!==this.pair.b){
-      if(d<.20)return;
-      this.pair={a,b,start:d,x:dx/d,y:dy/d,amount:0};
+    if(!this.pair || a!==this.pair.a || b!==this.pair.b || d>this.pair.low+.13){
+      if(d<.2)return;
+      this.pair={a,b,start:d,low:d,amount:0};
     }
-    if(!a.sunk||!b.sunk)return;
-    const pair=this.pair,{x,y}=pair;
-    // 指距不变时只压实两处软芯，主动夹紧才压缩轮廓。
-    const travel=Math.max(0,pair.start-d-.045);
-    const target=Math.min(.30,travel*.29)*Math.min(1,Math.min(a.age,b.age)/.58);
-    const m=this.compression;
-    const added=Math.min(.0028,(target-pair.amount)*.075,.36-m[0]-m[2]);
-    if(added<.000005)return;
-    pair.amount+=added;
-    m[0]+=added*x*x;m[1]+=added*x*y;m[2]+=added*y*y;
-    // 两个指腹之间挤出一道厚褶，中心位置固定在这次抓握处。
-    if(!this.fold[3] || pair.amount>=this.fold[3]){
-      this.fold.set([x,y,clamp(((a.p[0]+b.p[0])*x+(a.p[1]+b.p[1])*y)/2,-.52,.52),pair.amount]);
-    }
+    const pair=this.pair;
+    pair.low=Math.min(pair.low,d);
+    if(!a.sunk||!b.sunk||d<.04)return;
+    const target=Math.min(.32,Math.max(0,pair.start-d-.035)*.34);
+    const push=Math.min(.004,(target-pair.amount)*.09);
+    if(push<.00001)return;
+    pair.amount+=push;
+    const x=dx/d,y=dy/d,m=this.compression;
+    // 当前夹挤逐步重塑旧轮廓，宽度有下限，换方向时释放垂直轴的压缩。
+    const blend=push*4;
+    m[0]+=(.36*x*x-m[0])*blend;
+    m[1]+=(.36*x*y-m[1])*blend;
+    m[2]+=(.36*y*y-m[2])*blend;
+    const mid=clamp(((a.p[0]+b.p[0])*x+(a.p[1]+b.p[1])*y)/2,-.52,.52);
+    const strength=m[0]*x*x+2*m[1]*x*y+m[2]*y*y;
+    this.fold.set([x,y,mid,Math.min(.32,strength+.055*Math.sin(pair.amount*9))]);
   };
 
   // 拖动时坑内的软芯被手指带走一点；坑外不动。
@@ -331,16 +380,16 @@ var Squish = (function () {
       if (this.net[i] < 0.02) continue;
       const r = Math.hypot(cellX[i] - c.p[0], cellY[i] - c.p[1], cellZ[i] - c.p[2]);
       if (r >= wide) continue;
-      const w = profile(r, wide) * 0.11 * Math.min(1, this.net[i] / 0.1);
-      this.dragX[i] = clamp(this.dragX[i] + mx * w, -0.038, 0.038);
-      this.dragY[i] = clamp(this.dragY[i] + my * w, -0.038, 0.038);
+      const w = profile(r, wide) * 0.19 * Math.min(1, this.net[i] / 0.1);
+      this.dragX[i] = clamp(this.dragX[i] + mx * w, -0.067, 0.067);
+      this.dragY[i] = clamp(this.dragY[i] + my * w, -0.067, 0.067);
     }
   };
 
   // 把手指当前深度印进软芯。凹陷碰到哪片壳，哪片壳就同时裂开。
   Sim.prototype.imprint = function () {
     for (const [id, c] of this.contacts) {
-      if (!c.sunk) continue;
+      if (!c.sunk && !c.preload) continue;
       const wide = reach(c.f) + c.spread;
       // 多孔软芯主要靠局部压实吸收位移。边缘仅堆起少量材料，已经压过的坑不再被填平。
       let removed = 0, room = 0;
@@ -369,6 +418,7 @@ var Squish = (function () {
           if (this.net[i] > .023) this.open(this.shards[this.owner[i]]);
         }
       }
+      if (!c.sunk) continue;
       if (c.first || c.travel > 0.24) {
         for (const s of this.shards) {
           if (s.hp || s.loose || this.near(s,c.p) > 0.38) continue;

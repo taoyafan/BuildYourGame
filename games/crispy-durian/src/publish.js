@@ -87,7 +87,7 @@ var Publish = (function () {
       reader.readAsDataURL(video);
     });
     const videoPath = await toTempUrl(data);
-    const cover=await toTempUrl(DurianEngine.coverUrl);
+    const cover=await toTempUrl(DurianVideo.cover(engine));
     const copy = pickCopy(engine.getStatus());
     const result = await mt.postNote({
       title: copy.title.slice(0, 20),

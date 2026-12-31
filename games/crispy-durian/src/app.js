@@ -394,27 +394,25 @@
     saveWallet();
   }
   let stopReplay,previewTimer;
-  const sheet=byId('replaySheet'),still=byId('still'),clip=byId('clip');
+  const sheet=byId('replaySheet'),clip=byId('clip');
   function stopPreview(){
     clearTimeout(previewTimer);
     if(stopReplay)stopReplay();
     stopReplay=null;
-    clip.hidden=true;
-    still.hidden=false;
   }
   function previewResult(){
     stopPreview();
-    still.onerror=()=>{still.onerror=null;still.src=engine.exportPosterDataUrl('image/jpeg',.8);};
-    still.src=E.coverUrl;
+    // 等待回放首帧时保留本局实际画面，避免闪入上一颗。
+    const ctx=clip.getContext('2d');
+    const width=Math.min(canvas.width,canvas.height*9/16);
+    ctx.drawImage(canvas,(canvas.width-width)/2,0,width,canvas.height,0,0,clip.width,clip.height);
     previewTimer=setTimeout(()=>{
       if(engine.phase!=='revealed'||busyAction||document.hidden||!byId('shop').hidden||!sheet.hidden)return;
       DurianVideo.warm(engine);
-      if(engine.quality<.7)return;
-      still.hidden=true;
-      clip.hidden=false;
+
       track('clipStarted');
       stopReplay=DurianVideo.preview(engine,clip,true,()=>stopPreview());
-    },950);
+    },350);
   }
   function closeReplay(){
     stopPreview();
@@ -427,7 +425,10 @@
     engine.paused=true;
     sheet.hidden=false;
     track('fullReplay');
-    stopReplay=DurianVideo.preview(engine,byId('fullReplay'),false,()=>{});
+    const full=byId('fullReplay');
+    full.width=engine.quality<.8?720:1080;
+    full.height=full.width*16/9;
+    stopReplay=DurianVideo.preview(engine,full,false,()=>{});
   };
   byId('dismissReplay').onclick=closeReplay;
   byId('shareReplay').onclick=()=>{closeReplay();byId('btnMovie').click();};
@@ -486,7 +487,7 @@
         const total = lots.reduce((sum,p) => sum+p.value,0);
         subtitle.textContent = lot.name + ' ' + lot.grams + 'g · 共 ' + total + ' 币';
       }
-      guide.textContent = st.waitRelease ? '松手，再捏一下' : pct>=38 ? '往中间推，或换个位置捏' : '向内揉挤 · 双指也能捏';
+      guide.textContent = st.waitRelease ? '两指张开再捏，或松手再按' : pct>=38 ? '往中间推，或换个位置捏' : '向内揉挤 · 双指也能捏';
     }
   }
 

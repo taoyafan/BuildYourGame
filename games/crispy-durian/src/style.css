@@ -528,7 +528,7 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #feel button[aria-pressed=true]{background:var(--ink);color:white;box-shadow:0 2px 4px #50210026}
 
 #highlight{position:fixed;right:3vw;bottom:30vh;width:min(24vw,11.8vh);aspect-ratio:3/4;overflow:hidden;border:3px solid #fff8dc;border-radius:15px;background:#432916;box-shadow:0 4px 14px #46260045;pointer-events:auto;padding:0}
-#highlight img,#highlight canvas{display:block;width:100%;height:100%;object-fit:cover}
+#highlight canvas{display:block;width:100%;height:100%;object-fit:cover}
 #highlight span{position:absolute;bottom:0;left:0;width:100%;padding:9px 0 5px;background:linear-gradient(transparent,#301903ec);color:white;font-size:min(3.2vw,1.55vh);font-weight:bold}
 #replaySheet>div{width:min(88vw,44vh);position:relative;text-align:center}
 #fullReplay{display:block;width:100%;border-radius:20px}

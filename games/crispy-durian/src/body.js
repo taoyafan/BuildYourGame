@@ -342,6 +342,7 @@ vec3 body(vec3 p) {
     float band=exp(-across*across*1.65);
     mat2 press=mat2(uCompression.xy,uCompression.yz);
     p.xy-=press*p.xy*(.57+.43*band);
+    p.y-=uCompression.z*.83;
     float gathered=smoothstep(.055,.29,uFold.w);
     float ridge=exp(-along*along*11.0)*band*smoothstep(-.2,.4,p.z)*gathered;
     p.z+=ridge*uFold.w*.91;
@@ -602,6 +603,12 @@ void main() {
     white = max(white, (1.0 - smoothstep(0.0, 0.009, vFine.x)) * cracked * (0.30 + 0.45 * vFine.y));
     white = max(white, stress * cracked * (0.03 + 0.03 * vFine.y));
     if (!loose) col = mix(col, frost * (0.42 + 0.66 * wrap), clamp(white, 0.0, 0.92));
+    if (!loose && cracked<.5 && vRest.z>.08) {
+      float vein=dent(normalize(vRest).xy).y;
+      float edge=smoothstep(.16,.39,vein);
+      col=mix(col,frost,edge*.78);
+      col=mix(col,uDeep*.42,smoothstep(.41,.67,vein)*.94);
+    }
     if (wall > 0.5) col = mix(mix(frost, uLite, 0.35), uMid, clamp(vMisc.w - 1.0, 0.0, 1.0) * 0.75) * (0.60 + 0.5 * wrap);
 
     vec3 r = reflect(-v, normalize(n + (fine.b - 0.5) * 0.035));

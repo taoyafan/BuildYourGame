@@ -22,4 +22,4 @@ Tall portrait 9:16 background art ONLY for premium playful tropical dessert game
 
 ## 视频笔记封面
 
-`src/art/cover.jpg` 使用俯拍的双手按压金黄脆皮榴莲特写，顶部大字标题，保留自然光线与美甲细节。视频笔记共用这张封面，片内回放呈现当局糖衣与结果。评论使用结算海报。
+视频编码时从本局回放取清晰帧。普通果优先双指入画、糖衣局部碎开的时刻，传说与隐藏款优先对应果肉或彩蛋揭晓前的夹挤画面。评论沿用结算海报。

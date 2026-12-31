@@ -116,14 +116,37 @@ var DurianVideo = (function () {
     ctx.restore();
   }
 
-  function makeRenderer(round) {
+  // 只保留最高分的实际回放帧。特殊果优先抓取对应房即将挤出的时刻。
+  function makeRenderer(round, best) {
+    const out=round.outcome;
+    const rare=out.egg?0:out.lots.findIndex(l=>l.grade===3);
+    let bestScore=-1;
+    function remember(ctx){
+      if(!best || scene.phase==='revealed' || !tip || alpha<.42)return;
+      let score;
+      if(scene.phase==='crack'){
+        const ratio=scene.sim.fraction();
+        if(!ratio)return;
+        const centered=Math.abs(tip.x/ctx.canvas.width-.5)<.34;
+        score=1-Math.abs(ratio-.34)+(thumb ? .38 : 0)+(centered ? .14 : 0);
+      }else{
+        const special=rare>=0 && scene.podsOut.length===rare;
+        score=(special?3:.68)-Math.abs(scene.squeeze-.82);
+      }
+      if(score<bestScore+.025)return;
+      bestScore=score;
+      if(best.width!==ctx.canvas.width || best.height!==ctx.canvas.height){
+        best.width=ctx.canvas.width;best.height=ctx.canvas.height;
+      }
+      best.getContext('2d').drawImage(ctx.canvas,0,0);
+    }
     let scene, previous = 0, poked = false;
     let tip,thumb,alpha=0;
     function follow(ctx,dt){
       const live=[];
       for(const c of scene.sim.contacts.values()){
         if(!c.released)live.push({x:scene.cx+c.p[0]*scene.radius,
-          y:scene.by-c.p[1]*scene.radius+scene.sim.squash*scene.radius,press:Math.min(1,c.f/.3)});
+          y:scene.by+(scene.sim.squash+scene.sim.compression[2]*.83-c.p[1])*scene.radius,press:Math.min(1,c.f/.3)});
       }
       live.sort((a,b)=>b.x-a.x);
       if(live.length) [tip,thumb]=live;
@@ -132,6 +155,7 @@ var DurianVideo = (function () {
     }
     return (ctx, fraction) => {
       if (!scene) scene = new DurianEngine.Engine(ctx.canvas, function () {}, round);
+      else if(scene.w!==ctx.canvas.width)scene.resize();
       const t = fraction * seconds;
       const dt = t - previous;
       previous = t;
@@ -171,6 +195,7 @@ var DurianVideo = (function () {
         ReplayHand(ctx,scene.size,{x:scene.cx+it.x*scene.size,y:scene.cy+it.y*scene.size,press},null,env);
       }
       drawText(ctx, round, t);
+      remember(ctx);
     };
   }
 
@@ -198,20 +223,30 @@ var DurianVideo = (function () {
     check();
     const encode=performance.now();
     let pack=encode;
-    const movie=await window.encodeDurianMovie(()=>makeRenderer(prepared.round),seconds,pcm,(...args)=>{
+    const best=document.createElement('canvas');
+    best.width=0;
+    const movie=await window.encodeDurianMovie(()=>makeRenderer(prepared.round,best),seconds,pcm,(...args)=>{
       if(args[5]==='封装')pack=performance.now();
       report(...args);
     },check);
     console.info('视频阶段耗时 ms',last===prepared.key?'再次':'首次',
       {准备:mix-t,混音:encode-mix,编码:pack-encode,封装:performance.now()-pack});
+    prepared.cover=best.width?best.toDataURL('image/jpeg',.94):null;
     last=prepared.key;
     return movie;
   }
   // 用导出视频的同一条时间轴直接绘制静音回放，不启动编码器。
   function preview(engine,canvas,short,done){
     const {round}=warm(engine);
-    const paint=makeRenderer(round),ctx=canvas.getContext('2d');
-    const fps=short?15:25, end=short?Math.min(2,seconds):seconds;
+    const best=short?document.createElement('canvas'):null;
+    if(best)best.width=0;
+    const paint=makeRenderer(round,best),ctx=canvas.getContext('2d');
+    let fps=short?15:30;
+    const end=short?Math.min(2,seconds):seconds;
+    function finish(){
+      if(best?.width)ctx.drawImage(best,0,0);
+      done();
+    }
     let frame,start,last=-1,slow=0;
     function tick(now){
       if(document.hidden || canvas.closest('[hidden]'))return;
@@ -223,13 +258,21 @@ var DurianVideo = (function () {
         const offset=short ? startAt+round.path[0][2]/speed : 0;
         paint(ctx,Math.min(1,(t+offset)/seconds));
         last=t;
-        if(short && performance.now()-before>60 && ++slow>=3){done(false);return;}
+        if(performance.now()-before>48 && ++slow>=3){
+          if(short){finish();return;}
+          fps=20;
+          if(canvas.width>720 && t<end-.1){canvas.width=720;canvas.height=1280;}
+        }
       }
       if(t<end)frame=requestAnimationFrame(tick);
-      else done(true);
+      else finish();
     }
     frame=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(frame);
   }
-  return { render,warm,preview,preload:()=>loadEncoder().catch(()=>{}),get seconds(){return seconds;} };
+  function cover(engine){
+    return (cached?.round.outcome.serial===engine.outcome.serial && cached.cover) ||
+      engine.exportPosterDataUrl('image/jpeg',.92);
+  }
+  return { render,warm,preview,cover,preload:()=>loadEncoder().catch(()=>{}),get seconds(){return seconds;} };
 })();

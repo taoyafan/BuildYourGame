@@ -1,7 +1,7 @@
 // 玩法、果肉与成品画面。榴莲本体的形变见 squish.js，渲染见 body.js。
 var DurianEngine = (function () {
   const art = {};
-  const {cover:coverUrl,...urls} = ART_URLS;
+  const urls = ART_URLS;
   const flavors = [
     { id: 'caramel', name: '焦糖琥珀脆', look: { deep: [196, 66, 0], mid: [255, 142, 0], lite: [255, 210, 78] } },
     { id: 'strawberry', name: '草莓冰糖脆', look: { deep: [176, 14, 52], mid: [250, 78, 112], lite: [255, 190, 200] } },
@@ -309,9 +309,21 @@ var DurianEngine = (function () {
     }
     this.pointers.set(slot, { x, y, x0: x, y0: y, live: false });
     if (this.pointers.size === 2) this.beginPinch();
+    if(this.waitRelease){this.resumeGrip();return;}
     this.aim(slot);
   };
 
+  Engine.prototype.resumeGrip = function(){
+    this.waitRelease=false;
+    this.lastPct=-1;
+    this.pressWork=0;
+    for(const [slot,p] of this.pointers){
+      p.live=false;
+      p.x0=p.x;p.y0=p.y;
+      this.aim(slot);
+    }
+    this.notify();
+  };
   Engine.prototype.beginPinch = function () {
     const [a, b] = Array.from(this.pointers.values());
     for (const p of [a, b]) { p.x0 = p.x; p.y0 = p.y; }
@@ -331,6 +343,7 @@ var DurianEngine = (function () {
     }
     // 已经收窄的果身要把屏幕触点映射回压缩前的位置。
     const [xx,xy,yy]=this.sim.compression;
+    y+=yy*.83;
     const det=(1-xx)*(1-yy)-xy*xy;
     const near = Math.hypot(x, y) < (pinching ? 1.7 : 1.22);
     if(!pinching)[x,y]=[((1-yy)*x+xy*y)/det,(xy*x+(1-xx)*y)/det];
@@ -362,7 +375,10 @@ var DurianEngine = (function () {
     if (this.pointers.size > 1) {
       const [a, b] = Array.from(this.pointers.values());
       const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      if (this.phase === 'squeeze' && a.live && b.live && dist < this.pinchLast) this.charge(Math.min(.18,(this.pinchLast - dist) / this.radius * .84));
+      if(this.waitRelease){
+        this.gripMin=Math.min(this.gripMin,dist);
+        if(dist-this.gripMin>this.radius*.22)this.resumeGrip();
+      }else if (this.phase === 'squeeze' && a.live && b.live && dist < this.pinchLast) this.charge(Math.min(.18,(this.pinchLast - dist) / this.radius * .84));
       this.pinchLast = dist;
     } else if (this.phase === 'squeeze' && p.live && d>0 && Math.hypot(...this.local(x,y))<1.13) {
       this.charge(Math.min(.14,(d*.34+Math.max(0,inward)*.85)/this.radius));
@@ -416,6 +432,8 @@ var DurianEngine = (function () {
       this.sim.releaseAll();
       this.squeeze = 0;
       this.waitRelease = true;
+      const [a,b]=this.pointers.values();
+      this.gripMin=b?Math.hypot(a.x-b.x,a.y-b.y):Infinity;
       this.pressDown = false;
       this.lastPct = -1;
       Sound.playSquishPop(1 + index * 0.12);
@@ -719,7 +737,8 @@ var DurianEngine = (function () {
     if (sim.coreVisible) {
       ctx.save();
       ctx.translate(view.x, view.y);
-      ctx.translate(0, (sim.squash * 1.9 + 0.03) * view.r);
+      const [,xy,yy]=sim.compression;
+      ctx.translate(-xy*.92*view.r,(sim.squash*1.9+.03+yy*1.84*(1-sim.squash))*view.r);
       if(view.clue){
         ctx.rotate((1-view.clue.fresh)*.32);
         ctx.filter='saturate('+(.26+view.clue.fresh)+')';
@@ -943,5 +962,5 @@ var DurianEngine = (function () {
     });
     ctx.restore();
   }
-  return { grades, edges, markets, level, art, coverUrl, flavors, specials, oddPrices, Engine, loadArt, profit, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
+  return { grades, edges, markets, level, art, flavors, specials, oddPrices, Engine, loadArt, profit, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
 })();
