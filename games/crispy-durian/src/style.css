@@ -516,3 +516,9 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #stage:has(#hall:not([hidden])) #toast{top:76%}
 #quote{background:#fff8e9e6;border-radius:20px;width:auto;max-width:100%;white-space:nowrap;padding:5px 11px;left:50%;transform:translateX(-50%)}
 #quote:active{transform:translateX(-50%)}
+
+#closeShop{top:8px;right:8px;color:#572e0a;background:#fff9eb;border-radius:50%;width:33px;height:33px;line-height:30px;font-size:24px}
+#closeShop:not([hidden])~#chooseMarket{right:48px}
+#supportHint{position:absolute;bottom:calc(100% + 11.7vh);width:100%;font-size:12px;color:#734119;text-shadow:0 1px 2px white;font-weight:bold;pointer-events:none}
+.rankTabs{gap:2px}
+.rankTabs button{font-size:12px;white-space:nowrap}

@@ -209,7 +209,7 @@ var DurianEngine = (function () {
     if (!saved || saved.phase !== 'revealed' || !saved.outcome || this.hits) return;
     const result = results.find(r => r.id === saved.outcome.id);
     if (!result) return;
-    this.flavor = flavors.concat([berry, aurora, blackgold,honey]).find(f => f.id === saved.flavorId) || flavors[0];
+    this.flavor = flavors.concat([berry, aurora, blackgold,honey,...specials]).find(f => f.id === saved.flavorId) || flavors[0];
     this.outcome = Object.assign({ tier: result.egg ? 'egg' : 'regular', serial: saved.outcome.serial }, result);
     if (Array.isArray(saved.path)) {
       this.path = saved.path.slice(0, 480).filter(p => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite));
@@ -319,10 +319,14 @@ var DurianEngine = (function () {
     let [x, y] = this.local(p.x, p.y);
     if (pinching && p.live) {
       const [hx, hy] = this.local(p.x0, p.y0);
-      x = hx + (x - hx) * 0.35;
-      y = hy + (y - hy) * 0.35;
+      x = hx + (x - hx) * 0.87;
+      y = hy + (y - hy) * 0.87;
     }
+    // 已经收窄的果身要把屏幕触点映射回压缩前的位置。
+    const [xx,xy,yy]=this.sim.compression;
+    const det=(1-xx)*(1-yy)-xy*xy;
     const near = Math.hypot(x, y) < (pinching ? 1.7 : 1.22);
+    if(!pinching)[x,y]=[((1-yy)*x+xy*y)/det,(xy*x+(1-xx)*y)/det];
     if (!p.live) {
       if (!near) return;
       p.live = true;
@@ -547,19 +551,22 @@ var DurianEngine = (function () {
       const tile=surface(256,230), c=tile.getContext('2d');
       c.drawImage(art.fruit,639,665,591,531,0,0,256,230);
       if(g>=2){
+        // 保留原果肉纤维，高级果肉用蜜色、珠光与星斑区分。
         c.globalCompositeOperation='source-atop';
-        const paint=c.createLinearGradient(40,0,164,220);
-        const palette=g===2 ? ['#ffed87','#b46910','#fff5ae','#ffbd20','#fff18a','#a35408'] :
-          ['#72bfff','#eefcff','#6295fa','#bdf8ff','#5586ea','#95eaff'];
-        palette.forEach((color,i)=>paint.addColorStop(i/5,color));
-        c.globalAlpha=g===3?.85:.62;
-        c.fillStyle=paint;
-        c.fillRect(0,0,256,230);
-        if(g===3) for(let y=0;y<260;y+=46) for(let x=-48;x<300;x+=48){
-          c.fillStyle=(x/48+y/46)%2?'#fff9':'#325edb65';
-          c.beginPath();c.moveTo(x,y);c.lineTo(x+48,y);c.lineTo(x+18,y+46);c.fill();
-        }
+        const tint=c.createLinearGradient(38,0,160,220);
+        const palette=g===3 ? ['#fff5be','#ffcb55','#ff9a24','#fff6b0','#ff9714'] :
+          ['#fff4d1','#ffd690','#ffbd65','#fff0cc','#e39344'];
+        palette.forEach((color,j)=>tint.addColorStop(j/4,color));
+        c.globalAlpha=g===3?.38:.29;
+        c.fillStyle=tint;c.fillRect(0,0,256,230);
         c.globalAlpha=1;
+        if(g===3){
+          c.fillStyle='#fff5b4';
+          for(let j=0;j<48;j++){
+            c.beginPath();c.arc(24+(j*73)%205,18+(j*43)%192,.7+j%4*.43,0,7);c.fill();
+          }
+          star(c,126,114,12);star(c,160,76,7);
+        }
       }
       {
         const rim=surface(256,230),mask=rim.getContext('2d');
@@ -754,7 +761,7 @@ var DurianEngine = (function () {
       glints(ctx, t);
       ctx.restore();
     } else {
-      const wide = 1 + sim.squash * 0.9;
+      const wide = (1 + sim.squash * .13)*(1-sim.compression[0]*.8);
       const fade = 1 - drop * 0.5;
       shadow(ctx, this.cx, this.floor - s * 0.012, s * 0.55 * wide * fade, s * 0.105 * fade);
       shadow(ctx, this.cx, this.floor - s * 0.018, s * 0.34 * wide * fade, s * 0.05 * fade);
@@ -854,6 +861,11 @@ var DurianEngine = (function () {
     const slots = result.egg ? [[0,0,.98,0]] : result.pods===1 ? [[0,0,.69,.12]] : positions[result.pods];
     drawReward(ctx, result, slots.map(([x,y,w,angle]) => ({x,y,w,angle,poke:0})), 2, 0);
   }
+  const specials=[
+    {id:'jade',name:'翡翠荔枝脆',from:1,look:{deep:[7,92,76],mid:[13,195,147],lite:[209,255,210],spark:.3}},
+    {id:'sunset',name:'落霞蜜桃脆',from:3,look:{deep:[183,29,80],mid:[255,113,83],lite:[255,230,149],spark:.55}},
+    {id:'pearl',name:'月光珍珠脆',from:4,look:{deep:[85,65,180],mid:[168,172,255],lite:[255,248,254],spark:1}}
+  ];
   const honey={id:'honey',name:'星蜜琉璃脆',look:{deep:[93,31,130],mid:[181,93,231],lite:[252,208,252],spark:1},premium:1.1};
   const berry = { id:'berry', name:'碎钻蓝莓釉', look:{ deep:[52,22,150], mid:[126,84,236], lite:[214,196,255], spark:0.9 }, premium:1.15 };
   const aurora = { id:'aurora', name:'极光双层脆', look:{ deep:[36,92,190], mid:[104,190,246], lite:[226,246,255], spark:1 }, layers:2, premium:1.5 };
@@ -862,10 +874,13 @@ var DurianEngine = (function () {
   function offers(vipUnlocked, marketId, rounds) {
     const market=markets[marketId];
     const quality=market.id>=4 && !market.exclusive ? 1 : 0;
+    const pool=specials.filter(f=>market.id>=f.from);
+    const chance=[0,12,22,32,44,56,0][market.id];
     const offset=random(4);
     return Array.from({length:6},(_,slot)=>{
       const isVip=market.exclusive || (vipUnlocked && slot>=4);
-      const flavor=isVip ? (slot%2 ? aurora : blackgold) : flavors[(offset+slot)%4];
+      const flavor=isVip ? (slot%2 ? aurora : blackgold) :
+        random(100)<chance ? pool[random(pool.length)] : flavors[(offset+slot)%4];
       const presetOutcome=rollOutcome(quality,rounds,market.exclusive?2:market.id);
       presetOutcome.market=marketId;
       const bulk = presetOutcome.egg ? .5 : presetOutcome.lots.reduce((s,p)=>s+p.grams,0)/920;
@@ -921,5 +936,5 @@ var DurianEngine = (function () {
     });
     ctx.restore();
   }
-  return { grades, edges, markets, level, art, flavors, oddPrices, Engine, loadArt, profit, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
+  return { grades, edges, markets, level, art, flavors, specials, oddPrices, Engine, loadArt, profit, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
 })();

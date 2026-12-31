@@ -55,7 +55,7 @@
     found = keys.filter(key=>old.includes(key) || key.endsWith(':0') && old.includes(key.split(':')[0]));
   } catch (err) {}
   const E=DurianEngine;
-  const skins=[...E.flavors,E.berry,E.aurora,E.blackgold,E.honey];
+  const skins=[...E.flavors,...E.specials,E.berry,E.aurora,E.blackgold,E.honey];
   const trophies=[
     ['win','第一桶金','首次盈利','100 币',100],
     ['loss','看走眼','首次亏损','手电筒 +2',2],
@@ -150,7 +150,16 @@
     if(out.record||out.egg)out.desc=(out.record?'新纪录 · ':'')+card.grams+'g'+(ratio?' · '+ratio.toFixed(2)+' 倍回报':'');
     if(IS_RELEASE)submitRanks();
   }
-  function scores(){return [Math.round((wallet.luck?.ratio||0)*100),wallet.rounds,trophies.filter(([id])=>wallet.stats[id]).length];}
+  // 云榜保留五位有效数字，本地记录保留精确值。
+  function moneyScore(n){
+    const exp=Math.max(0,Math.floor(Math.log10(Math.max(1,n)))-4);
+    return exp*90000+Math.floor(n/10**exp);
+  }
+  function readMoney(n){
+    const exp=Math.max(0,Math.floor((n-10000)/90000));
+    return (n-exp*90000)*10**exp;
+  }
+  function scores(){return [Math.round((wallet.luck?.ratio||0)*100),wallet.rounds,trophies.filter(([id])=>wallet.stats[id]).length,moneyScore(wallet.peak),moneyScore(wallet.priciest?.value||0)];}
   async function rankingAPI(){
     const x=window.xhs,mt=x?.miniTool;
     if(!mt?.getRankList||!mt.submitScore)return null;
@@ -182,17 +191,20 @@
     metric(strip,'累计开果',s[1]+'颗');
     metric(strip,'达成成就',s[2]+'项');
     const tabs=node(root,'div','','rankTabs'),body=node(root,'div','','scoreList');
-    const units=['倍','颗','项'];
+    const units=['倍','颗','项','币','币'];
     let selected;
-    ['回报榜','开果榜','成就榜'].forEach((label,i)=>{
+    ['回报榜','开果榜','成就榜','财富榜','天价榜'].forEach((label,i)=>{
       const b=node(tabs,'button',label);
       b.onclick=async()=>{
         selected=i;
         for(const tab of tabs.children)tab.classList.toggle('chosen',b===tab);
+        function formatScore(amount){
+          return (i>=3?coins(readMoney(amount)):i?amount:(amount/100).toFixed(2))+units[i];
+        }
         function scoreRow(rank,name,amount){
           const row=node(body,'div','','scoreRow');
           node(row,'b',rank);node(row,'span',name);
-          node(row,'strong',(i?amount:(amount/100).toFixed(2))+units[i]);
+          node(row,'strong',formatScore(amount));
         }
         body.replaceChildren();
         if(s[i])scoreRow('★','我的纪录',s[i]);
@@ -212,7 +224,7 @@
             const el=node(podium,'div','','place place'+j);
             badgeIcon(el,[10,4,0][j]);
             node(el,'strong',p.nickname||'匿名摊主');
-            node(el,'span',(i?p.score:(p.score/100).toFixed(2))+units[i]);
+            node(el,'span',formatScore(p.score));
             node(el,'b',j+1);
           }
         }catch{if(selected===i)status.textContent='仅显示个人纪录';}
@@ -288,11 +300,13 @@
       skinIcon(box,f);
       node(box,'h3',f.name);
       const seen=wallet.skins.includes(f.id);
-      if(f.layers&&!wallet.vip){
+      if(f.from){
+        node(box,'p','从'+markets[f.from].name+'开始出现，高级摊位更常见。');
+      }else if(f.layers&&!wallet.vip){
         node(box,'p','关注作者，解锁极光夜市里的两款双层脆。');
         action('查看领取方式',openFollowModal);
       }else if(f===E.berry&&!wallet.berry){
-        node(box,'p','到原笔记留言，领取蓝莓糖衣。');
+        node(box,'p','去原笔记评论，领取蓝莓糖衣。');
         action('去评论区',claimBerry);
       }else if(f===E.honey&&!wallet.honey){
         node(box,'p','捏出五房，去成就里领取。');
@@ -401,6 +415,9 @@
         }
         if (wallet.bonusSerial === out.serial && !out.doubled) { out.value *= 2; out.doubled = true; }
         finalizeAlbum(out,st.flavor,fresh);
+        const invite=byId('supportHint');
+        invite.hidden=!fresh || wallet.rounds%4!==2;
+        if(!invite.hidden)invite.textContent='喜欢这次开果？给原笔记点个赞、收藏起来吧';
         subtitle.textContent=(out.record||out.egg||!out.cost)?out.desc:DurianEngine.profit(out);
         const canDouble = !out.doubled && out.value > 0 && wallet.bonusSerial !== out.serial;
         btnComment.textContent = canDouble ? '晒图赚双倍' : (out.egg ? '晒彩蛋' : out.value < out.cost ? '晒翻车' : '晒收益');
@@ -858,7 +875,7 @@
   function refreshScanButton() {
     byId('btnScan').textContent = scannedCurrent ? '已开启 · 按住扫过六颗果' : wallet.scans > 0
       ? ('🔦 鉴宝手电筒（余 ' + wallet.scans + ' 次）')
-      : '🔦 到笔记留言，领 3 次照果';
+      : '🔦 去原笔记评论，领 3 次手电筒';
   }
 
   byId('btnScan').onclick = () => {
@@ -965,6 +982,7 @@
       next && !next.exclusive ? '再赚 '+(next.unlock-wallet.coins).toLocaleString()+' 币解锁'+next.name :
       DurianEngine.rank(found.length).title+' · 采购之旅已通关';
     byId('free').hidden = wallet.coins >= 200;
+    byId('closeShop').hidden=engine.phase!=='revealed';
     shop.hidden=false;
     byId('buy').disabled=true;
     byId('buy').textContent='点榴莲挑选下一颗';
@@ -981,6 +999,13 @@
     refreshScanButton();
     renderShelfItems();
   }
+  function backToFruit(){
+    if(engine.phase!=='revealed')return;
+    byId('shop').hidden=lens.hidden=true;
+    drag=null;
+  }
+  byId('closeShop').onclick=backToFruit;
+  byId('shop').onclick=e=>{if(e.target===byId('shop'))backToFruit();};
   byId('free').onclick = () => startFruit(wallet.berry ? { cost:0, quality:0, flavor:DurianEngine.berry } : null);
   btnAgain.onclick = () => { if (!busyAction) openShop(); };
 

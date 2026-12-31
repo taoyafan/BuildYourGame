@@ -46,7 +46,7 @@
       <section class="modal-card">
         <div id="stall">
           <canvas id="panorama" width="620" height="216"></canvas>
-          <strong id="coins"></strong><button id="chooseMarket">换地图 ›</button>
+          <strong id="coins"></strong><button id="closeShop" hidden aria-label="回到上一颗">×</button><button id="chooseMarket">换地图 ›</button>
           <b id="marketName"></b>
         </div>
         <p id="record"></p>
@@ -99,7 +99,7 @@
       <p id="guide">按下去，捏碎它</p>
     </section>
     <section id="resultPanel" class="bottom" hidden>
-      <div id="discoveries"></div><button id="quote"></button>
+      <div id="supportHint" hidden></div><div id="discoveries"></div><button id="quote"></button>
       <div class="actions">
         <button id="btnAgain" class="btn-primary" type="button">下一颗 ›</button>
         <button id="btnMovie" class="btn-primary post" type="button">发布视频笔记</button>

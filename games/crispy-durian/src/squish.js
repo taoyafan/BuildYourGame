@@ -3,7 +3,7 @@ var Squish = (function () {
   const { GRID, SPAN, CELLS, CRUMBS, TOTAL, UP, CAMERA, SLIT, seeded } = DurianBody;
   const STEP = 1 / 120;
   const SNAP_AT = 0.136;
-  const DEEPEST = 0.46;
+  const DEEPEST = .69;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
@@ -26,8 +26,8 @@ var Squish = (function () {
   }
 
   // 坑随深度变宽，边界外严格为 0。
-  const reach = f => 0.164 + 0.19 * Math.min(1, Math.max(0,f) / 0.35);
-  const profile = (r, wide) => (1 - smooth(wide * 0.32, wide, r)) * (1 - 0.13 * r / wide);
+  const reach = f => 0.144 + .355 * Math.min(1, Math.max(0,f) / .65);
+  const profile = (r, wide) => (1 - smooth(wide * 0.39, wide, r)) * (1 - 0.13 * r / wide);
 
   const cellX = new Float32Array(GRID * GRID);
   const cellY = new Float32Array(GRID * GRID);
@@ -66,6 +66,10 @@ var Squish = (function () {
     for (const a of [this.net, this.dragX, this.dragY, this.field]) a.fill(0);
     this.contacts = new Map();
     this.squash = this.squashGoal = 0;
+    this.pair=null;
+    // 累积平面压缩张量，换方向捏时保留前一次的形状。
+    this.compression=new Float32Array(3);
+    this.fold=new Float32Array(4);
     this.slit = this.slitGoal = 0;
     this.bloom = 0;
     this.golden = true;
@@ -125,9 +129,9 @@ var Squish = (function () {
       p: p.slice(), goal: p.slice(), base, thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
       sinkAt: thick ? .26 : shell ? SNAP_AT : .018,
-      spread: Math.max(0, base - 0.21) * 0.28,
-      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .155 : .052)),
-      cap: Math.min(DEEPEST, Math.max(.335, base + .082))
+      spread: Math.max(0,base-.36)*.08,
+      quick: Math.min(DEEPEST, base + (base > 0.2 ? 0.036 : shell ? .105 : .035)),
+      cap: Math.min(DEEPEST, Math.max(.575,base+.14))
     });
   };
   Sim.prototype.near = function (s, p) {
@@ -262,16 +266,43 @@ var Squish = (function () {
         for(const piece of this.shards) if(piece.hp===1 && this.near(piece,c.p)<radius*(.88+.3*piece.key))this.open(piece);
       }
       if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.021)));
-      else c.f += (c.cap - c.f) * (1 - Math.exp(-h / 0.56));
+      else {
+        // 持续按压时保留明显的行程，压到底前逐渐增大阻力。
+        const remaining=Math.max(0,c.cap-c.f);
+        c.f+=Math.min(remaining,h*(.135+.17*Math.min(1,remaining/.28)));
+      }
       const moved = Math.hypot(mx, my, mz);
       c.travel += moved;
       if (moved > 0.0004) this.tow(c, mx, my);
     }
+    this.compressPair();
     // 各房挤出后保留体积损失，裂口随下一房重新张开。
     const ease = 1 - Math.exp(-h / 0.07);
     this.squash += Math.max(0, this.squashGoal - this.squash) * ease;
     this.slit += (this.slitGoal - this.slit) * ease;
     this.glow = Math.max(0, this.glow - h * 3);
+  };
+
+  Sim.prototype.compressPair = function(){
+    if(this.contacts.size!==2){this.pair=null;return;}
+    const [a,b]=this.contacts.values();
+    const dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1],d=Math.hypot(dx,dy);
+    if(!this.pair || a!==this.pair.a || b!==this.pair.b){
+      if(d<.20)return;
+      this.pair={a,b,start:d,x:dx/d,y:dy/d,amount:0};
+    }
+    if(!a.sunk||!b.sunk)return;
+    const pair=this.pair,{x,y}=pair;
+    const target=Math.min(.42,Math.max(0,pair.start-d)*.42+Math.min(a.f,b.f)*.31);
+    const m=this.compression;
+    const added=Math.min(.012,target-pair.amount,.52-m[0]-m[2]);
+    if(added<=0)return;
+    pair.amount+=added;
+    m[0]+=added*x*x;m[1]+=added*x*y;m[2]+=added*y*y;
+    // 两个指腹之间挤出一道厚褶，中心位置固定在这次抓握处。
+    if(!this.fold[3] || pair.amount>=this.fold[3]){
+      this.fold.set([x,y,clamp(((a.p[0]+b.p[0])*x+(a.p[1]+b.p[1])*y)/2,-.52,.52),pair.amount]);
+    }
   };
 
   // 拖动时坑内的软芯被手指带走一点；坑外不动。

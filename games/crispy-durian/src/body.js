@@ -327,12 +327,25 @@ precision highp sampler2D;
 uniform vec2 uView;
 uniform vec3 uPlace;
 uniform float uFlat;
+uniform vec3 uCompression;
+uniform vec4 uFold;
 uniform float uWide;
 uniform vec2 uClue;
 uniform float uSlit;
 uniform sampler2D uField;
 const vec3 UP = vec3(0.0, ${UP[1].toFixed(6)}, ${UP[2].toFixed(6)});
 vec3 body(vec3 p) {
+  if(uFold.w>0.0){
+    vec2 axis=uFold.xy;
+    float along=dot(p.xy,axis)-uFold.z;
+    float across=dot(p.xy,vec2(-axis.y,axis.x));
+    float band=exp(-across*across*1.65);
+    mat2 press=mat2(uCompression.xy,uCompression.yz);
+    p.xy-=press*p.xy*(.57+.43*band);
+    float ridge=exp(-along*along*15.0)*band*smoothstep(-.2,.4,p.z);
+    p.z+=ridge*uFold.w*.88;
+    p.xy+=vec2(-axis.y,axis.x)*across*ridge*uFold.w*.33;
+  }
   float h = dot(p, UP);
   vec3 side = p - UP * h;
   float low = clamp(-h, 0.0, 1.2);
@@ -408,7 +421,7 @@ void main() {
     vec3 local = aPos - c;
     float rise = dot(local, up);
     local = (local - up * rise) * (1.0 - 0.042 * cracked - 0.63 * crush) + up * rise * (1.0 - crush);
-    vec4 q = normalize(vec4(cross(up, tilt), 1.0 + dot(up, tilt)));
+    vec4 q = normalize(vec4(cross(up, tilt), max(.001,1.0 + dot(up, tilt))));
     if(uClue.y>0.0) local -= up*max(0.0,rise)*uClue.y*smoothstep(.15,.38,sin(c.x*18.0+c.y*8.0));
     // 裂片绕切线翘起，揉过的薄片沉入软芯。
     float seed=fract(sin(dot(c,vec3(51.7,35.2,23.9)))*913.2);
@@ -547,7 +560,7 @@ void main() {
   vec4 field = texture(uField, vFlat.xy / ${(SPAN * 2).toFixed(3)} + 0.5);
   float depth = max(0.0, field.x);
   float lit = loose || uKind == 3 ? 1.0 : pitShadow(vFlat);
-  float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.73 : 0.78) * smoothstep(0.025, 0.38, depth);
+  float hollow = loose ? 1.0 : 1.0 - (uKind == 1 ? 0.46 : 0.78) * smoothstep(0.025, uKind == 1 ? 0.60 : 0.38, depth);
   vec3 col;
 
   if (uKind == 0) {
@@ -630,11 +643,11 @@ void main() {
       // 裂片仍贴着时，芯只从缝里透光；裂片掉走后完整受光。
       float covered = vLook.x < .5 ? 1.0 : 0.0;
       float crumb=texture(uDetail,vRest.xy*3.7).g;
-      col=mix(col,vec3(1.,.77,.39)*(.46+.56*wrap),.66);
+      col=mix(col,vec3(1.,.81,.48)*(.54+.50*wrap),.78);
       col*=.89+.16*crumb;
       // 阴影随坑壁坡度和受光方向变化，使哑光软芯保留清晰的指腹印。
       float impression=smoothstep(.012,.18,depth);
-      col*=mix(vec3(1.),vec3(.88,.69,.5),impression);
+      col*=mix(vec3(1.),vec3(.99,.91,.83),impression);
       col+=vec3(.13,.095,.04)*smoothstep(.55,.9,wrap)*smoothstep(.01,.07,depth)*(1.-impression);
       col *= mix(1.0, mix(0.55, 1.0, 1.0 - smoothstep(0.012, 0.10, vMisc.y)), covered);
       col *= pow(vec3(hollow), vec3(0.62, 1.0, 1.35));
@@ -739,6 +752,8 @@ void main() {
         gl.uniform2f(u.uView, view.w, view.h);
         gl.uniform3f(u.uPlace, view.x, view.y, view.r);
         gl.uniform1f(u.uFlat, sim.squash);
+        gl.uniform3fv(u.uCompression,sim.compression);
+        gl.uniform4fv(u.uFold,sim.fold);
         gl.uniform1f(u.uSlit, sim.slit);
         gl.uniform1f(u.uWide, view.wide || 1);
         gl.uniform2f(u.uClue,view.clue?.swell||0,view.clue?.fresh||0);
