@@ -32,7 +32,7 @@ async function restore() {
     const lines=state.lines.filter(line=>line.length).map((line,i)=>({...makeStroke(line),nib:state.widths?.[i]??2}))
     applyStyle(state.paletteIndex??(state.cold?1:0))
     glass=!!(state.glass??state.moon)
-    nib=state.nib??2
+    nib=state.nib??1
     eraser=!!state.eraser
     closePoll()
     demo=!!state.demo
