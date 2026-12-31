@@ -1438,7 +1438,7 @@
     feedbackModal.hidden = false;
   }
 
-  btnWish.addEventListener('click', function () { if(!maybeShowPoll())openFeedbackModal('wish'); });
+  btnWish.addEventListener('click', function () { openFeedbackModal('wish'); });
   btnFeedback.addEventListener('click', function () { openFeedbackModal('feedback'); });
   btnModalClose.addEventListener('click', function () { feedbackModal.hidden = true; });
   feedbackModal.addEventListener('click', function (e) {
@@ -1495,9 +1495,9 @@
     }
     byId('btnPollSkip').hidden = true;
     byId('pollModal').hidden = false;
-    return true;
     window.clearTimeout(pollCloseTimer);
     pollCloseTimer = window.setTimeout(() => { byId('btnPollSkip').hidden = false; }, 3200);
+    return true;
   }
   byId('btnPollSkip').onclick = markPollDone;
   byId('pollModal').onclick = e => { if (e.target === byId('pollModal')) markPollDone(); };
@@ -1543,7 +1543,8 @@
       if(!wallet.rounds && !wallet.events?.started)track('started');
       settleComment();
       giftState();
-      if(!wallet.filmPending && !wallet.pending && (canConfirmFollow || wallet.socialReady) && !gift.hidden)openFollowModal();
+      const pollShown = !wallet.rounds && !wallet.filmPending && !wallet.pending && engine.phase !== 'revealed' ? maybeShowPoll() : false;
+      if(!pollShown && !wallet.filmPending && !wallet.pending && (canConfirmFollow || wallet.socialReady) && !gift.hidden)openFollowModal();
     });
   }).catch(err => {
     console.error('榴莲加载失败',bootStage,err);
