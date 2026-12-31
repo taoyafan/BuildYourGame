@@ -916,7 +916,9 @@
   window.xhs?.miniTool?.onHide?.(onLeave);
   window.xhs?.miniTool?.onShow?.(onReturn);
   btnComment.addEventListener('click',()=>{
-    rewardComment('double',Publish.pickComment('double',engine));
+    const out=engine.outcome;
+    const canDouble=!out.doubled && out.value>0 && wallet.bonusSerial!==out.serial;
+    rewardComment('double',Publish.pickComment('double',engine,canDouble));
   });
 
   // 保存相册（严格按 JS-MEDIA-001 要求，直接写在点击手势回调词法作用域内）

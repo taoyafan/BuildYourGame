@@ -9,6 +9,7 @@
     "photos", "apiCloudStore"
   ],
   "advancedAbilities": ["apiCloudStore"],
+  "requireReleaseForIcon": true,
   "dev": {
     "build": [
       "node",
