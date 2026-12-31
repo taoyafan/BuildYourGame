@@ -46,6 +46,14 @@ export interface StudioAchievements {
   report(count: number): Promise<void>;
 }
 
+// Normalized screen rectangle (0..1, origin top-left) for a native button layered over a drawn row.
+export interface ClubRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 // What the host platform offers beyond storage. Each platform fills in what it supports; null means
 // the feature is hidden there.
 export interface StudioServices {
@@ -53,6 +61,8 @@ export interface StudioServices {
   share: StudioShare | null;
   achievements: StudioAchievements | null;
   club: (() => boolean) | null;
+  // Positions the native GameClubButton over the 玩家社区 row, or hides it when passed null.
+  clubOverlay?: ((rect: ClubRect | null) => void) | null;
 }
 
 export const platform = {

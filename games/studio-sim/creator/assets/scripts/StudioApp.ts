@@ -8,7 +8,7 @@ import * as core from './core/Studio';
 import * as content from './core/Content';
 import { Pen, drawRoom, drawTrophy, drawBrick, drawModulePlate, drawWork, seatLayout, roomProps } from './ui/Art';
 import { platform } from './Platform';
-import type { StudioServices, RankingSnapshot, RankingPeriod } from './Platform';
+import type { StudioServices, RankingSnapshot, RankingPeriod, ClubRect } from './Platform';
 import { ArtPack, Look, RoomRect, Station, officeRooms } from './ui/People';
 import { WorkPreviews } from './ui/WorkPreview';
 
@@ -201,6 +201,7 @@ export class StudioApp extends Component {
   }
 
   onDestroy() {
+    this.services?.clubOverlay?.(null);
     this.flushSave();
     this.art.destroy();
     this.workPreviews.destroy();
@@ -231,6 +232,7 @@ export class StudioApp extends Component {
   }
 
   private background() {
+    this.services?.clubOverlay?.(null);
     this.activeTouches.clear();
     this.staffSwipe = null;
     this.music?.pause();
@@ -264,7 +266,39 @@ export class StudioApp extends Component {
     if (!this.activeTouches.size && this.renderPending) this.scheduleOnce(() => this.render(), 0);
   }
 
+  // Keep the native GameClubButton aligned with the 玩家社区 row on the company page. It is hidden
+  // whenever a tip/guide is open, the game is not on that page, or the row scrolls outside the list
+  // viewport, so the native layer never floats above dialogs or bottom navigation.
+  private syncClubOverlay() {
+    const sync = this.services?.clubOverlay;
+    if (!sync) return;
+    const route = this.routes[this.routes.length - 1];
+    let rect: ClubRect | null = null;
+    if (route && (route.menu === 'finance' || route.menu === 'archive') && !this.tip && !this.guideAnchor && !this.state?.over) {
+      const target = this.anchors.get('game-club');
+      const transform = target?.isValid ? target.getComponent(UITransform) : null;
+      if (transform) {
+        const bounds = transform.getBoundingBoxToWorld();
+        const stageLocal = this.stage.getComponent(UITransform).convertToNodeSpaceAR(new Vec3(bounds.x, bounds.y + bounds.height, 0));
+        const top = -stageLocal.y;
+        const viewportTop = this.top + 68;
+        const viewportBottom = viewportTop + this.scrollHeight;
+        if (top >= viewportTop && top + bounds.height <= viewportBottom) {
+          const cam = this.camera.node.getWorldPosition(new Vec3());
+          rect = {
+            x: (bounds.x - cam.x) / this.width + 0.5,
+            y: (cam.y - (bounds.y + bounds.height)) / this.height + 0.5,
+            w: bounds.width / this.width,
+            h: bounds.height / this.height
+          };
+        }
+      }
+    }
+    sync(rect);
+  }
+
   update(delta: number) {
+    this.syncClubOverlay();
     this.art.update(delta, this.playing && !this.routes.length && !this.state?.event && !this.state?.over);
     // Real time with the game open, for the founder's dream; not scaled by game speed.
     if (this.state?.company) this.state.playSeconds = (this.state.playSeconds || 0) + Math.min(delta, 1);

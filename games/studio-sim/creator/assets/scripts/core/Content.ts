@@ -1399,7 +1399,7 @@ function financeMenu(state: any, onlineRankings: boolean, canClub = false) {
       { type: 'section', title: '作品履历', help: '粉丝随作品销售、入榜和获奖增加；每次立项，新作会从粉丝里带来一部分初始关注。' },
       { type: 'lines', items: [['公司粉丝', number(Math.round(state.fans || 0)) + ' 人'], ['已发售作品', state.catalog.length + ' 部'], ['年度获奖', wins + ' 次']] },
       ...(state.catalog.length ? [{ type: 'catalog' }] : []),
-      ...(canClub ? [{ type: 'buttons', items: [{ text: '玩家社区', action: 'game-club', icon: 'Users' }] }] : []),
+      ...(canClub ? [{ type: 'buttons', items: [{ text: '玩家社区', action: 'game-club', icon: 'Users', anchor: 'game-club' }] }] : []),
       { type: 'section', title: '存档与设置' },
       { type: 'buttons', columns: 3, items: [
         { text: '存档管理', action: 'menu', data: { menu: 'slots' } },
