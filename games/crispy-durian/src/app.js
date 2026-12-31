@@ -1003,11 +1003,10 @@
     byId('bill').hidden=false;
   };
   byId('closeBill').onclick=()=>{byId('bill').hidden=true;};
-  // 只接续本版明确打开过的引导。切前后台、关弹窗、评论返回均不能在本次会话解锁。
-  delete wallet.followPending;
-  const canConfirmFollow=!wallet.vip && wallet.followStep==='guide' &&
-    window.performance?.getEntriesByType?.('navigation')?.[0]?.type!=='reload';
-  if(!canConfirmFollow)delete wallet.followStep;
+  // 倒计时只控制按钮可用时间，关注由玩家自行确认。
+  const confirmFollow=byId('confirmFollow');
+  let followTimer;
+  const canConfirmFollow=()=>!wallet.vip && wallet.followAt>0 && Date.now()>=wallet.followAt;
   const arrow=byId('followArrow'),guidePanel=byId('followGuide');
   async function locateMenu(){
     let buttons={};
@@ -1026,8 +1025,26 @@
     arrow.querySelector('span').textContent=capsule?'点这里「···」':'点这里的头像';
     byId('guideTarget').textContent=capsule?'① 点右上角「···」，找到作者头像':'① 点右上角的作者头像';
   }
-  function beginFollow(){
-    wallet.followStep='guide';saveWallet();
+  function beginFollow(claim){
+    if(!wallet.followAt){
+      wallet.followAt=Date.now()+3000;
+      saveWallet();
+    }
+    function refresh(){
+      clearTimeout(followTimer);
+      const left=Math.max(0,wallet.followAt-Date.now());
+      confirmFollow.disabled=left>0;
+      confirmFollow.textContent=left?'我已关注（'+Math.ceil(left/1000)+' 秒）':'我已关注';
+      if(left)followTimer=setTimeout(refresh,left%1000||1000);
+    }
+    confirmFollow.onclick=()=>{
+      if(!canConfirmFollow()||busyAction)return;
+      guidePanel.hidden=arrow.hidden=true;
+      byId('packs').hidden=false;
+      claim();
+    };
+    refresh();
+    giftModal.querySelector('.modal-card').scrollTop=0;
     byId('packs').hidden=true;
     byId('packTitle').textContent='领取珍品礼包';
     guidePanel.hidden=arrow.hidden=false;
@@ -1040,6 +1057,7 @@
     gift.classList.toggle('giftDot',!wallet.giftTapped);
   }
   function openFollowModal(){
+    clearTimeout(followTimer);
     wallet.prompted=true;saveWallet();giftState();
     guidePanel.hidden=arrow.hidden=true;
     byId('packs').hidden=false;
@@ -1061,7 +1079,7 @@
         node(night,'small','双层脆皮 · 6 款限定彩蛋');
       }else node(card,'small','12 款糖衣　🔦 手电筒 ×5　↻ 免费换一批 5 次');
       const resume=!vip && wallet.comment?.type==='social' && wallet.comment.accepted;
-      const confirm=vip?canConfirmFollow:wallet.socialReady;
+      const confirm=vip?canConfirmFollow():wallet.socialReady;
       if(resume)node(card,'small','已回到小游戏？完成点赞、收藏和评论后请确认。');
       if(!done && (confirm||resume))card.classList.add('claimReady');
       const button=node(card,'button',done?'已领取':vip?(confirm?'我已关注':'去关注'):(confirm?'我已完成三连':resume?'我已完成三连':'点赞，收藏，评论'));
@@ -1072,29 +1090,28 @@
           delete wallet.comment;
           track('commentReturned');
         }
-        if(confirm||resume){
-          wallet[key]=true;
-          if(vip){
-            delete wallet.followStep;
-            wallet.newMaps=[...new Set([...(wallet.newMaps||[]),6])];
-            mapNotice();
-          }else{
-            wallet.scans+=5;wallet.tickets=(wallet.tickets||0)+5;
-            delete wallet.socialReady;
-          }
-          saveWallet();giftState();
-          for(const {offers} of baskets.values())for(const o of offers)if(vip)o.vipOnly=false;
-          byId('itemView').hidden=true;
-          if(!byId('shop').hidden)openShop();
-          if(!byId('atlas').hidden)byId('chooseMarket').click();
-          revealPack(vip,pool);
-        }else if(vip){
-          beginFollow();
-        }else {
-          if(!canConfirmFollow)delete wallet.followStep;
-          rewardComment('social',Publish.pickComment('social',engine));
-        }
+        if(confirm||resume)claim();
+        else if(vip)beginFollow(claim);
+        else rewardComment('social',Publish.pickComment('social',engine));
       };
+      function claim(){
+        if(wallet[key]||busyAction)return;
+        wallet[key]=true;
+        if(vip){
+          delete wallet.followAt;
+          wallet.newMaps=[...new Set([...(wallet.newMaps||[]),6])];
+          mapNotice();
+        }else{
+          wallet.scans+=5;wallet.tickets=(wallet.tickets||0)+5;
+          delete wallet.socialReady;
+        }
+        saveWallet();giftState();
+        for(const {offers} of baskets.values())for(const o of offers)if(vip)o.vipOnly=false;
+        byId('itemView').hidden=true;
+        if(!byId('shop').hidden)openShop();
+        if(!byId('atlas').hidden)byId('chooseMarket').click();
+        revealPack(vip,pool);
+      }
     }
   }
   gift.onclick=()=>{wallet.giftTapped=true;openFollowModal();};
@@ -1132,7 +1149,7 @@
   }
   function closeGift(){
     if(!guidePanel.hidden){
-      delete wallet.followStep;saveWallet();openFollowModal();return;
+      openFollowModal();return;
     }
     giftModal.hidden=true;
   }
@@ -1363,7 +1380,9 @@
     shop.style.setProperty('--ink',m.ink);
     shop.style.setProperty('--tint',m.tint);
     paintMarket(byId('panorama'),m);
-    byId('coins').textContent=wallet.coins.toLocaleString()+' 金币';
+    const balance=byId('coins');
+    balance.textContent=coins(wallet.coins);
+    balance.setAttribute('aria-label',wallet.coins.toLocaleString()+' 金币');
     byId('marketName').textContent=m.name+' · '+m.variety+' '+priceOf(m).toLocaleString()+' 币/颗';
     mapNotice();
     const next=markets[level(wallet.peak)+1];
@@ -1544,7 +1563,7 @@
       settleComment();
       giftState();
       const pollShown = !wallet.rounds && !wallet.filmPending && !wallet.pending && engine.phase !== 'revealed' ? maybeShowPoll() : false;
-      if(!pollShown && !wallet.filmPending && !wallet.pending && (canConfirmFollow || wallet.socialReady) && !gift.hidden)openFollowModal();
+      if(!pollShown && !wallet.filmPending && !wallet.pending && wallet.socialReady && !gift.hidden)openFollowModal();
     });
   }).catch(err => {
     console.error('榴莲加载失败',bootStage,err);

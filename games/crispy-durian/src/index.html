@@ -47,7 +47,11 @@
       <section class="modal-card">
         <div id="stall">
           <canvas id="panorama" width="620" height="216"></canvas>
-          <strong id="coins"></strong><button id="closeShop" hidden aria-label="回到上一颗">×</button><button id="chooseMarket">换地图 ›</button>
+          <div class="stallBar">
+            <strong id="coins"></strong>
+            <button id="chooseMarket">换地图 ›</button>
+            <button id="closeShop" hidden aria-label="回到上一颗">×</button>
+          </div>
           <b id="marketName"></b>
         </div>
         <p id="record"></p>
@@ -91,8 +95,8 @@
           <strong>关注作者，开启极光夜市</strong>
           <p id="guideTarget">① 点右上角「···」，找到作者头像</p>
           <p>② 点作者旁的「关注」</p>
-          <p>③ 退出小游戏，从原笔记重新进入</p>
-          <small>重进后点「我已关注」，确认领取珍品礼包</small>
+          <p>③ 关掉菜单，点下方按钮领礼包</p>
+          <button id="confirmFollow" type="button" disabled>我已关注</button>
         </div>
       </section>
     </div>
