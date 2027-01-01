@@ -2,12 +2,16 @@ import { createFlightEngine } from '../../shared/src/flight-engine.js';
 import { theme } from './theme.js';
 
 const intro = {
-  x: -4, y: 14.6, firstZ: 26,
+  x: 0, y: 14.6, firstZ: 26,
   lessons: [
-    { name: 'climb', start: { z: 1, y: 14.6 }, x: -4, y: 15.7, r: 3, gap: 36 },
-    { name: 'right', start: { z: 29, y: 15 }, x: 0.3, y: 11.5, r: 3.8, gap: 30, boost: false },
+    { name: 'climb', start: { z: 1, y: 14.6 }, x: 0, y: 15.7, r: 3.9, gap: 39 },
+    { name: 'glide', start: { z: 29, y: 15.5 }, x: 0.4, y: 14, r: 4.2, gap: 54 },
   ],
-  exit: { x: 2.6, y: 8.2, r: 3.6, gap: 56 },
+  route: [
+    { x: 1.8, y: 15, r: 3.8, gap: 56 },
+    { x: 0.3, y: 13.6, r: 3.7, gap: 56 },
+    { x: 0, y: 14.5, r: 4.1 },
+  ],
 };
 
 // 教学示范手势唯一数据源：实机 canvas-ui 绘制高亮圆圈与自动化测试 100% 共用此函数
@@ -18,26 +22,26 @@ export function getTutorialDemoInput(mode, elapsedMs) {
     const v = Math.cos(phase * Math.PI * 2) * 0.7;
     return { left: v, right: v };
   }
-  if (mode === 'right') {
-    if (elapsedMs < 850) return { left: 0.45, right: -0.45 };
-    if (elapsedMs < 1700) return { left: 0, right: 0 };
-    if (elapsedMs < 2450) return { left: -0.45, right: 0.45 };
+  if (mode === 'glide') {
+    // 先平飞，再轻扇一次，示范怎样控制缓降。
+    const phase = Math.min(1, Math.max(0, (elapsedMs - 750) / 1550));
+    const v = 0.56 * Math.sin(2 * Math.PI * phase);
+    return { left: v, right: v };
   }
   return { left: 0, right: 0 };
 }
 
-function stepVertical(state, dt, events, totalLift, stabilizing) {
+function stepVertical(state, dt, events, totalLift) {
   const leftDown = Math.max(0, -state.leftVel);
   const rightDown = Math.max(0, -state.rightVel);
 
-  // 双指停在最顶端才收翅俯冲。
-  const bothTop = state.leftAngle > 0.78 && state.rightAngle > 0.78 && Math.abs(state.leftVel) < 0.9 && Math.abs(state.rightVel) < 0.9;
-  if (!stabilizing && bothTop) {
-    state.diveHoldTimer += dt;
-  } else {
-    state.diveHoldTimer = 0;
+  if (!state.course.skipTutorial) {
+    const limit = Math.PI / 9;
+    if (Math.abs(state.roll) > limit) {
+      state.roll = Math.sign(state.roll) * limit;
+      if (state.rollVel * state.roll > 0) state.rollVel = 0;
+    }
   }
-  state.isDiving = state.diveHoldTimer >= 0.18;
 
   // 只要往下扇翅膀就实打实给上升速度，上抬零惩罚！
   state.stamina = 100;
@@ -51,13 +55,11 @@ function stepVertical(state, dt, events, totalLift, stabilizing) {
     if (events.onFlap) events.onFlap('right', Math.min(1, rightDown / 5));
   }
 
-  // 街机匀速垂直模型：
-  // 滑翔与静态左右拐弯统一缓降 (-1.65 m/s)，收翅俯冲匀速快降 (-4.4 m/s)，往下扇翅直接稳升一段
-  const targetSink = state.isDiving ? -4.4 : -1.65;
+  const targetSink = -1.65;
   const cosRoll = Math.max(0.35, Math.cos(state.roll));
   const netLift = totalLift * 0.68 * cosRoll;
 
-  const settleRate = state.isDiving ? 7.0 : 3.2;
+  const settleRate = 3.2;
   state.vy += ((targetSink - state.vy) * settleRate + netLift) * dt;
   state.vy = Math.max(-4.8, Math.min(11.0, state.vy));
 

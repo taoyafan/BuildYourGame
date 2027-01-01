@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createCommuter } from './commuter.js';
 import { createCity, skyTexture } from './city.js';
 import { createOffice } from './office.js';
-import { group, cutout, mesh } from './shapes.js';
+import { group, cutout, mesh, box, batch } from './shapes.js';
 
 export function createScene3D(canvas, theme) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -172,6 +172,20 @@ export function createScene3D(canvas, theme) {
       }
       const ring = ringMeshes[i];
       ring.data = data;
+      if (data.kind === 'finish' && !ring.banner) {
+        const flag = ring.banner = group(ring.root, 0, 1.17, 0);
+        for (const side of [-1, 1]) {
+          box(flag, 0xffbb32, side * .78, -.36, 0, .05, 1, .05);
+          mesh(flag, star, gleam, side * .78, .19, 0, 1.6, 1.6, 1);
+        }
+        for (let i = 0; i < 14; i++) {
+          for (let j = 0; j < 2; j++) {
+            box(flag, (i+j)%2 ? 0xfff9e5 : 0x412755, (i-6.5)*.11, j*.11-.055, 0, .111, .111, .04);
+          }
+        }
+        batch(flag);
+      }
+      if (ring.banner) ring.banner.visible = data.kind === 'finish';
       ring.root.visible = true;
       ring.root.position.set(-data.x, data.y, data.z);
       ring.root.scale.setScalar(data.r);

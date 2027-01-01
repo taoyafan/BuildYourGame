@@ -5,8 +5,9 @@
       </div>
       <div class="title-bottom">
         <button id="btn-start" class="btn btn-primary btn-lg btn-start-hero" type="button">
-          <svg width="25" height="22" viewBox="0 0 30 24" aria-hidden="true"><path fill="currentColor" d="M2 20C5 5 13 11 28 1Q27 8 18 11L25 9Q23 15 14 16L20 16Q16 22 6 20L2 23Z"/></svg>开始起飞
+          <svg width="25" height="22" viewBox="0 0 30 24" aria-hidden="true"><path fill="currentColor" d="M2 20C5 5 13 11 28 1Q27 8 18 11L25 9Q23 15 14 16L20 16Q16 22 6 20L2 23Z"/></svg><span id="stage-label">第一关 · 逃离公司</span>
         </button>
+        <button id="btn-first" class="btn btn-pill-light hidden" type="button">重玩第一关</button>
         <div class="title-actions">
           <button id="btn-rank-title" class="btn btn-pill-light" type="button">🏆 排行榜</button>
           <button id="btn-sound" class="btn sound-button" type="button" aria-label="静音" aria-pressed="false">
@@ -18,5 +19,14 @@
           </button>
           <span id="title-best" class="best-text best-text-light">最佳：0m</span>
         </div>
+      </div>
+    </section>
+    <section id="modal-cleared" class="overlay hidden">
+      <div class="card modal-card stage-win">
+        <div class="finish-ribbon">第一关 · 逃离公司</div>
+        <h2 class="modal-title">准点下班啦！</h2>
+        <p id="finish-summary" class="modal-desc"></p>
+        <button id="btn-endless" class="btn btn-primary btn-lg" type="button">第二关 · 无尽飞行</button>
+        <button id="btn-replay-first" class="btn btn-link" type="button">再飞一次第一关</button>
       </div>
     </section>

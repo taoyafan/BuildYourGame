@@ -161,9 +161,10 @@ export async function triggerCommentChoice() {
 export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {
   const toy = toySdk();
   if (!toy || typeof toy.submitScore !== 'function') return;
-  const boards = [
-    { board: 1, score: Math.max(-16777216, Math.min(16777215, Math.floor(mainScore))) },
-  ];
+  const boards = [];
+  if (Number.isFinite(mainScore)) {
+    boards.push({ board: 1, score: Math.max(-16777216, Math.min(16777215, Math.floor(mainScore))) });
+  }
   if (totalRuns > 0) boards.push({ board: 2, score: Math.min(16777215, Math.floor(totalRuns)) });
   if (totalFlightSec > 0) boards.push({ board: 3, score: Math.min(16777215, Math.floor(totalFlightSec)) });
   await Promise.all(boards.map(async item => {

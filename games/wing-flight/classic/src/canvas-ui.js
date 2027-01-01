@@ -73,7 +73,7 @@ export function createCanvasUI(canvas) {
       clientY >= b.y - 6 && clientY <= b.y + b.h + 6;
   }
 
-  function drawTrackAndKnob(tr, targetVal, active, boostFlash, dragFlash, isDiving, label) {
+  function drawTrackAndKnob(tr, targetVal, active, boostFlash, dragFlash, label) {
     // 轨道外框
     drawRoundRect(ctx, tr.x, tr.y, tr.w, tr.h, tr.w * 0.5);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
@@ -116,11 +116,10 @@ export function createCanvasUI(canvas) {
     const radius = active ? 34 : 31;
 
     // 操作状态光晕（录屏极度醒目）
-    if (boostFlash > 0 || dragFlash > 0 || isDiving || active) {
+    if (boostFlash > 0 || dragFlash > 0 || active) {
       ctx.beginPath();
       ctx.arc(cx, ky, radius + 7, 0, Math.PI * 2);
-      if (isDiving) ctx.fillStyle = 'rgba(30, 144, 255, 0.36)';
-      else if (dragFlash > 0) ctx.fillStyle = 'rgba(255, 107, 129, 0.35)';
+      if (dragFlash > 0) ctx.fillStyle = 'rgba(255, 107, 129, 0.35)';
       else if (boostFlash > 0) ctx.fillStyle = 'rgba(46, 213, 115, 0.38)';
       else ctx.fillStyle = 'rgba(255, 211, 42, 0.32)';
       ctx.fill();
@@ -137,8 +136,7 @@ export function createCanvasUI(canvas) {
     ctx.fill();
 
     ctx.lineWidth = 3;
-    if (isDiving) ctx.strokeStyle = '#1e90ff';
-    else if (dragFlash > 0) ctx.strokeStyle = '#ff6b81';
+    if (dragFlash > 0) ctx.strokeStyle = '#ff6b81';
     else if (boostFlash > 0) ctx.strokeStyle = '#2ed573';
     else if (active) ctx.strokeStyle = '#ffd32a';
     else ctx.strokeStyle = '#ffffff';
@@ -196,10 +194,7 @@ export function createCanvasUI(canvas) {
     const topY = lt.y + lt.pad;
     const botY = lt.y + lt.h - lt.pad;
 
-    // 悬停时：右转固定展示清晰的左高右低，爬升按周期循环；起飞后使用与物理层同源的 tutDemoMs 实时引导
-    const demoMs = isPaused
-      ? (mode === 'right' ? 0 : nowMs)
-      : (tutDemoMs || 0);
+    const demoMs = isPaused ? (mode === 'glide' ? nowMs % 3000 : nowMs) : tutDemoMs;
     const demo = getTutorialDemoInput(mode, demoMs);
     const ly = topY + (1 - demo.left) * 0.5 * (botY - topY);
     const ry = topY + (1 - demo.right) * 0.5 * (botY - topY);
@@ -211,24 +206,10 @@ export function createCanvasUI(canvas) {
       color = 'rgba(46, 213, 115, 0.95)';
       title = '👆 扇翅爬升';
       sub = isPaused ? '双指一起下扇，再抬回去' : '跟绿圈一起下扇、抬回';
-    } else if (mode === 'right') {
+    } else if (mode === 'glide') {
       color = 'rgba(255, 211, 42, 0.98)';
-      if (isPaused) {
-        title = '➡️ 向右转';
-        sub = '左拉高 · 右拉低起倾';
-      } else if (demoMs < 850) {
-        title = '➡️ 向右转';
-        sub = '保持左高右低起倾';
-      } else if (demoMs < 1700) {
-        title = '回中滑行';
-        sub = '双指回中，向右滑过去';
-      } else if (demoMs < 2450) {
-        title = '摆平身体';
-        sub = '右翅稍高，收住右倾';
-      } else {
-        title = '稳住双翅';
-        sub = '回中，滑过金环';
-      }
+      title = '稳住高度';
+      sub = '双手放平缓降，低了再轻扇';
     } else {
       return;
     }
@@ -291,10 +272,11 @@ export function createCanvasUI(canvas) {
     ctx.fill();
     ctx.fillStyle = '#5b6b82';
     ctx.font = 'bold 10px sans-serif';
-    ctx.fillText('穿金环', midX + 12, topY + 6);
+    const goal = state.course.finishCount;
+    ctx.fillText(goal ? '第一关' : '无尽 · 穿环', midX + 12, topY + 6);
     ctx.fillStyle = '#172338';
     ctx.font = '900 18px sans-serif';
-    ctx.fillText(String(state.ringsPassed), midX + 12, topY + 19);
+    ctx.fillText(goal ? state.ringsPassed + ' / ' + goal : String(state.ringsPassed), midX + 12, topY + 19);
 
     // 3. 顶部右图标按钮：排行榜
     const rb = layout.rankBtn;
@@ -354,11 +336,11 @@ export function createCanvasUI(canvas) {
     if (ready || state.phase === 'flying') {
       drawTrackAndKnob(
         layout.leftTrack, state.leftTarget, activeSides.left,
-        state.leftBoostFlash, state.leftDragFlash, state.isDiving, '左翅'
+        state.leftBoostFlash, state.leftDragFlash, '左翅'
       );
       drawTrackAndKnob(
         layout.rightTrack, state.rightTarget, activeSides.right,
-        state.rightBoostFlash, state.rightDragFlash, state.isDiving, '右翅'
+        state.rightBoostFlash, state.rightDragFlash, '右翅'
       );
       const showTut = ready ? state.readyTutorial : tutorialMode;
       if (showTut) {

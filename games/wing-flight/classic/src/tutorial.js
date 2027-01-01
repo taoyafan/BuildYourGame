@@ -1,6 +1,6 @@
 import { createFlightState, resetRun, restartLesson, resumeFromReady, stepFlight, getTutorialDemoInput } from './flight-physics.js';
 
-export function createTutorial({ state, profile, recorder, scene3d, canvasUI, clearFlightInput, showToast }) {
+export function createTutorial({ state, recorder, scene3d, canvasUI, clearFlightInput, showToast }) {
   // 失败时复用真实飞行场景和物理，仅以隔离状态演示；不计成绩、不写存档、不拍进复活录像。
   let lessonDemo = null;
   const demoBanner = document.createElement('div');
@@ -85,7 +85,7 @@ export function createTutorial({ state, profile, recorder, scene3d, canvasUI, cl
     if (state.phase === 'flying') {
       for (let i = 0; i < state.course.rings.length; i++) {
         const r = state.course.rings[i];
-        if (!r.passed && r.tutorial && (profile.tutPass[r.tutorial] || 0) < 1) {
+        if (!r.passed && r.tutorial && (state.tutPass[r.tutorial] || 0) < 1) {
           const distToRing = r.z - state.z;
           if (distToRing > -2 && distToRing < 72) {
             tutorialMode = r.tutorial;
@@ -107,7 +107,7 @@ export function createTutorial({ state, profile, recorder, scene3d, canvasUI, cl
       return true;
     },
     onPass() {
-      showToast(Math.abs(state.roll) > .22 ? (state.roll > 0 ? '右翅稍高，摆平后回中' : '左翅稍高，摆平后回中') : '稳住双翅，飞向下一环', 1.6);
+      showToast('左翅稍高向右飞，右翅稍高向左飞', 2.6);
     },
   };
 }

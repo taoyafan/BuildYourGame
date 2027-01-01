@@ -31,6 +31,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
     const skip = !intro || !!skipTutorial;
     const course = {
       block: block(0),
+      finishCount: skip ? 0 : intro.lessons.length + intro.route.length,
       rings: [],
       obstacles: [],
       winds: [],
@@ -52,7 +53,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
     const horizon = playerZ + 320;
     let added = false;
 
-    while (course.nextRingZ < horizon) {
+    while (course.nextRingZ < horizon && (!course.finishCount || course.nextRingIndex < course.finishCount)) {
       const idx = course.nextRingIndex++;
       const z = course.nextRingZ;
       let rx = 0;
@@ -66,9 +67,12 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
       const lesson = !course.skipTutorial && intro.lessons[idx];
       if (lesson) {
         ({ x: rx, y: ry, r: radius, gap: stepZ, name: tutorial } = lesson);
+      } else if (!course.skipTutorial) {
+        const gate = intro.route[idx - intro.lessons.length];
+        ({ x: rx, y: ry, r: radius, gap: stepZ = 0 } = gate);
+        if (idx + 1 === course.finishCount) kind = 'finish';
       } else {
-        const baseOffset = course.skipTutorial ? 0 : intro.lessons.length;
-        const challengeIdx = idx - baseOffset;
+        const challengeIdx = idx;
         const wave = Math.floor(challengeIdx / 4);
         const posInWave = challengeIdx % 4;
         const tier = Math.min(1, wave / 3.5);
@@ -80,9 +84,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
         const r2 = seededRand(course.runSeed + idx * 29.3);
         const r3 = seededRand(course.runSeed + idx * 47.1);
 
-        if (!course.skipTutorial && challengeIdx === 0) {
-          ({ x: rx, y: ry, r: radius, gap: stepZ } = intro.exit);
-        } else if (isHard) {
+        if (isHard) {
           kind = 'hard';
           stepZ = Math.round(50 - tier * 4);
           radius = Math.max(1.9, 2.35 - tier * 0.45);
@@ -157,7 +159,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
 
   function createFlightState() {
     const state = {
-      phase: 'title', // title | launch | flying | crashed | ready
+      phase: 'title', // title | launch | flying | crashed | ready | cleared
       launchProgress: 0,
       x: 0,
       y: intro?.y ?? START_HEIGHT,
@@ -180,7 +182,6 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
       ringsPassed: 0,
       stamina: 100, // 翅膀体力 0~100：扇翅消耗体力，钻进金色加速环瞬间回满
       emptyStaminaTimer: 0,
-      diveHoldTimer: 0,
       isDiving: false,
       boostTimer: 0,
       invulnTimer: 0,
@@ -219,7 +220,6 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
     state.rightVel = 0;
     state.stamina = 100;
     state.emptyStaminaTimer = 0;
-    state.diveHoldTimer = 0;
     state.isDiving = false;
     state.boostTimer = 0;
     state.windForce = 0;
@@ -401,7 +401,9 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
             state.boostTimer = 0.7;
             state.vz = Math.max(state.vz + 5.5, 21.0);
           }
+          if (ring.kind === 'finish') state.phase = 'cleared';
           if (events.onRing) events.onRing(ring);
+          if (state.phase === 'cleared') return;
           continue;
         }
       }

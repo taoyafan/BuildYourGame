@@ -258,9 +258,11 @@ export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {
   const mt = getMiniTool();
   const ver = await getClientVersion();
   if (!mt || ver === null || ver < 9510 || typeof mt.submitScore !== 'function') return;
-  try {
-    await mt.submitScore({ board: 1, score: Math.max(-1000000, Math.min(1000000, mainScore)) });
-  } catch (e) {}
+  if (Number.isFinite(mainScore)) {
+    try {
+      await mt.submitScore({ board: 1, score: Math.max(-1000000, Math.min(1000000, mainScore)) });
+    } catch (e) {}
+  }
   if (totalRuns > 0) {
     try {
       await mt.submitScore({ board: 2, score: Math.min(1000000, Math.floor(totalRuns)) });

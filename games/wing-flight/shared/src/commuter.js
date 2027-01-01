@@ -6,30 +6,48 @@ const hair = 0x292237;
 const navy = 0x293762;
 const skin = 0xffb079;
 
-function makeHead(parent) {
+function blossom(parent, x, y, z, scale) {
+  const flower = group(parent, x, y, z);
+  flower.scale.setScalar(scale);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2 * Math.PI / 5;
+    ball(flower, 0xff83b3, Math.sin(a) * .11, Math.cos(a) * .11, 0,
+      .145, .216, .085).rotation.z = -a;
+  }
+  ball(flower, 0xffdc64, 0, 0, 0, .15, .15, .14);
+}
+
+function makeHead(parent, sakura) {
   const head = group(parent, 0, 0.94, 0.06);
   ball(head, skin, 0, 0, 0, 1.25, 1.13, 1.13);
   ball(head, hair, 0, 0.16, -0.13, 1.41, 1.25, 1.28);
   facet(head, 0x34293d, -0.12, 0.48, 0.2, 1.24, 0.64, 0.78).rotation.z = 0.22;
   facet(head, hair, 0.35, 0.44, 0.12, 0.68, 0.64, 0.9);
-  mesh(
-    head,
-    cutout(
-      [
-        [-0.15, 0],
-        [-0.26, 0.23],
-        [0.11, 0.43],
-        [-0.02, 0.23],
-        [0.12, 0],
-      ],
-      0.12,
-      0.022,
-    ),
-    hair,
-    0.03,
-    0.67,
-    -0.08,
-  );
+  if (sakura) {
+    for (const side of [-1, 1]) {
+      facet(head, hair, side * .55, -.02, .23, .27, .85, .46).rotation.z = side * .19;
+    }
+    blossom(head, -.51, .37, .46, .9);
+  } else {
+    mesh(
+      head,
+      cutout(
+        [
+          [-0.15, 0],
+          [-0.26, 0.23],
+          [0.11, 0.43],
+          [-0.02, 0.23],
+          [0.12, 0],
+        ],
+        0.12,
+        0.022,
+      ),
+      hair,
+      0.03,
+      0.67,
+      -0.08,
+    );
+  }
   // 黑框镜片留空，眉眼和笑脸由薄片组成。
   const smile = cutout(
     [
@@ -45,10 +63,17 @@ function makeHead(parent) {
   );
   mesh(head, smile, 0x5a1832, 0, -0.19, 0.54);
   ball(head, 0xff696c, 0, -0.295, 0.56, 0.19, 0.067, 0.035);
-  box(head, ink, 0, 0.04, 0.61, 0.14, 0.048, 0.07);
+  if (!sakura) box(head, ink, 0, 0.04, 0.61, 0.14, 0.048, 0.07);
   for (const s of [-1, 1]) {
     ball(head, skin, 0.61 * s, -0.08, 0, 0.27, 0.34, 0.24);
     ball(head, 0xff786a, 0.39 * s, -0.18, 0.434, 0.18, 0.084, 0.055);
+    if (sakura) {
+      ball(head, ink, .243*s, .01, .54, .137, .206, .084);
+      ball(head, 0xffffff, .243*s-.02, .052, .583, .05, .055, .028);
+      box(head, hair, .25*s, .196, .51, .18, .036, .04).rotation.z = -s*.1;
+      box(head, ink, .32*s, .055, .533, .11, .032, .034).rotation.z = s*.42;
+      continue;
+    }
     box(head, ink, s * 0.56, 0.05, 0.278, 0.058, 0.07, 0.64).rotation.y = -s * 0.13;
     const frame = group(head, s * 0.278, 0.022, 0.588);
     frame.rotation.y = s * 0.17;
@@ -119,6 +144,10 @@ function makeWing(parent, sign, theme) {
       tuft.rotation.z = 0.178 - i * 0.246;
     }
   }
+  if (theme.sakura) {
+    blossom(cover, .8, .04, -.49, 1.05);
+    blossom(cover, 1.12, .2, -.42, .62);
+  }
   batch(cover);
   return { root, feathers, sign };
 }
@@ -141,7 +170,19 @@ export function createCommuter(scene, theme) {
   box(body, 0xffba1c, 0, 0.022, -0.69, 0.147, 0.117, 0.06);
   facet(body, scarlet, 0, 0.355, 0.385, 0.19, 0.19, 0.17);
   batch(body);
-  const head = makeHead(player);
+  const head = makeHead(player, theme.sakura);
+  let ponytail;
+  if (theme.sakura) {
+    ponytail = group(head, 0, .54, -.41);
+    ball(ponytail, hair, 0, .06, -.22, .67, .65, .67);
+    facet(ponytail, 0x402341, .06, -.18, -.52, .7, .83, .6);
+    facet(ponytail, hair, .13, -.54, -.68, .52, .68, .43).rotation.z = .24;
+    for (const side of [-1, 1]) {
+      facet(ponytail, 0xec427b, side*.31, .08, -.59, .54, .44, .18).rotation.z = side*.22;
+    }
+    blossom(ponytail, 0, .065, -.76, 1);
+    batch(ponytail);
+  }
   const tie = group(player, 0, 0.34, 0.39);
   const ribbon = cutout(
     [
@@ -196,6 +237,10 @@ export function createCommuter(scene, theme) {
     const stride = Math.sin(phase);
     const kick = stride * (0.12 + bank * 0.11 + run * 0.30);
     head.rotation.y = opening ? 0.16 : 0.05 * Math.sin(time * 4);
+    if (ponytail) {
+      ponytail.rotation.z = .15 * Math.sin(5*time) - state.roll*.28;
+      ponytail.rotation.x = .12 * Math.sin(7*time) + .07 * state.vy;
+    }
     tie.rotation.set(0, opening ? 2.92 : 0.57, (opening ? -0.05 : 0.18) + 0.135 * Math.sin(time * 12));
     for (let i = 0; i < wings.length; i++) {
       const { root, feathers, sign } = wings[i];
