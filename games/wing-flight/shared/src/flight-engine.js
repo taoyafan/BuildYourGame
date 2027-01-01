@@ -46,6 +46,13 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
     return course;
   }
 
+  function lastPassedRing(rings) {
+    for (let i = rings.length - 1; i >= 0; i--) {
+      if (rings[i].passed) return rings[i];
+    }
+    return null;
+  }
+
   function ensureCourseAhead(course, playerZ) {
     const horizon = playerZ + 320;
     let added = false;
@@ -148,7 +155,8 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
 
     if (added) {
       // 保留复活回退距离及相机后方的物件，限制长局内存和每帧遍历量。
-      course.rings = course.rings.filter(r => r.z >= playerZ - 50);
+      const checkpoint = intro && lastPassedRing(course.rings);
+      course.rings = course.rings.filter(r => r === checkpoint || r.z >= playerZ - 50);
       course.winds = course.winds.filter(w => w.zEnd >= playerZ - 50);
     }
     return added;
@@ -258,7 +266,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
 
   function pendingLesson(state) {
     if (state.course.skipTutorial) return null;
-    return state.course.rings.find(r => r.tutorial && !r.passed);
+    return state.course.rings.find(r => r.tutorial && !r.passed && !r.replay);
   }
 
   function restartLesson(state, ring) {
@@ -278,10 +286,10 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
   }
 
   function reviveRun(state) {
-    // 以撞击时的里程选最近的环，忽略坠落动画中的漂移。向前看得到环，也不跳过未飞路段。
-    const ring = state.course.rings.reduce((best, candidate) =>
-      Math.abs(candidate.z - state.maxDist) < Math.abs(best.z - state.maxDist) ? candidate : best
-    );
+    const rings = state.course.rings;
+    // 分关版从最后穿过的环前续飞；无尽首环前失误则从首环前准备。
+    const ring = intro ? (lastPassedRing(rings) ?? rings[0])
+      : rings.reduce((best, r) => Math.abs(r.z - state.maxDist) < Math.abs(best.z - state.maxDist) ? r : best);
     resetMotion(state);
     state.phase = 'ready';
     state.readyTutorial = '';

@@ -94,7 +94,7 @@ export function startGame({
 
   const profile = {
     runs: 0,
-    challengeRuns: 0,
+
     bestDist: 0,
     bestTime: null,
     totalFlightSec: 0,
@@ -104,10 +104,16 @@ export function startGame({
   };
 
   const staged = !!els.finish;
+  // 无尽首局独立计次，避免普通挑战的历史次数占用首局。
+  const runKey = staged ? 'endlessRuns' : 'challengeRuns';
+  profile[runKey] = 0;
   let replayFirst = false;
   function updateStageTitle() {
     if (!staged || !profile.endlessUnlocked) return;
-    $('stage-label').textContent = '第二关 · 无尽飞行';
+    const label = !profile.followUnlocked && profile[runKey] < FREE_CHALLENGE_RUNS
+      ? '第二关 · 首局免费' : '第二关 · 无尽飞行';
+    $('stage-label').textContent = label;
+    $('btn-endless').textContent = label;
     $('btn-first').classList.remove('hidden');
   }
 
@@ -166,7 +172,7 @@ export function startGame({
         if (parsed && typeof parsed === 'object') {
           profile.runs = Number(parsed.runs) || 0;
           if (staged) profile.endlessUnlocked = !!parsed.endlessUnlocked;
-          profile.challengeRuns = staged && !profile.endlessUnlocked ? 0 : Number(parsed.challengeRuns) || 0;
+          profile[runKey] = staged && !profile.endlessUnlocked ? 0 : Number(parsed[runKey]) || 0;
           profile.bestDist = Number(parsed.bestDist) || 0;
           profile.bestTime = typeof parsed.bestTime === 'number' ? parsed.bestTime : null;
           profile.totalFlightSec = Number(parsed.totalFlightSec) || 0;
@@ -302,7 +308,7 @@ export function startGame({
     unlockAudio();
     await profileReady;
     const skipTutorial = !staged || (!!profile.endlessUnlocked && !replayFirst);
-    if (skipTutorial && profile.challengeRuns >= FREE_CHALLENGE_RUNS && !profile.followUnlocked) {
+    if (skipTutorial && profile[runKey] >= FREE_CHALLENGE_RUNS && !profile.followUnlocked) {
       const checkingAgain = !els.modalFollow.classList.contains('hidden');
       if (IS_TOY && checkingAgain) els.followDesc.textContent = '正在确认关注状态…';
       const check = await checkAuthorFollowed();
@@ -346,6 +352,11 @@ export function startGame({
 
   function beginFlight() {
     state.phase = game.waitForTouch ? 'ready' : 'flying';
+    if (staged && state.course.skipTutorial) {
+      profile[runKey] += 1;
+      updateStageTitle();
+      void saveProfile();
+    }
     recorder.start();
   }
 
@@ -359,7 +370,7 @@ export function startGame({
 
     profile.runs += 1;
     // 第一关只累计次数和时长，距离榜按无尽成绩结算。
-    if (state.course.skipTutorial) profile.challengeRuns += 1;
+    if (!staged) profile[runKey] += 1;
     profile.totalFlightSec += state.elapsed;
     if (state.course.skipTutorial && dist > profile.bestDist) profile.bestDist = dist;
     await saveProfile();
@@ -820,7 +831,7 @@ export function startGame({
         window.setTimeout(() => els.finish.classList.remove('hidden'), 700);
       } else if (state.course.finishCount && !ring.tutorial) {
         showToast('最后一环，冲线！', 1.6);
-      } else if (tutorial && ring.tutorial && !flight.pendingLesson(state)) {
+      } else if (tutorial && ring.tutorial && !state.revivedThisRun && !flight.pendingLesson(state)) {
         tutorial.onPass();
       } else if (ring && ring.kind === 'hard') {
         showToast('🔥 险环突破！', 1.0);
