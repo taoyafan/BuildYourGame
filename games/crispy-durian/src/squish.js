@@ -329,7 +329,7 @@ var Squish = (function () {
         c.first=false;
         continue;
       }
-      c.f=clamp(this.sample(this.net,c.p[0],c.p[1])/Math.max(.36,c.p[2]));
+      c.f=clamp(this.sample(this.net,c.p[0],c.p[1])/Math.max(.36,c.p[2]),0,1);
       c.travel+=Math.hypot(mx,my,mz);
       if(c.first||c.travel>.064){
         if(!c.first && this.time-(c.lastVein||0)>.14){
