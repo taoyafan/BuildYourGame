@@ -4,29 +4,30 @@ import { theme } from './theme.js';
 const intro = {
   x: 0, y: 14.6, firstZ: 26,
   lessons: [
-    { name: 'climb', start: { z: 1, y: 14.6 }, x: 0, y: 15.7, r: 3.9, gap: 39 },
-    { name: 'glide', start: { z: 29, y: 15.5 }, x: 0.4, y: 14, r: 4.2, gap: 54 },
+    { name: 'climb', start: { z: 1, y: 14.6 }, x: 0, y: 15.7, r: 3.9, gap: 46 },
+    { name: 'right', start: { z: 29, y: 15.7 }, x: 4.8, y: 14.8, r: 3.9, gap: 61 },
+    { name: 'left', start: { z: 75, x: 4.8, y: 14.8 }, x: -1.8, y: 14, r: 3.9, gap: 48 },
   ],
   route: [
-    { x: 1.8, y: 15, r: 3.8, gap: 56 },
-    { x: 0.3, y: 13.6, r: 3.7, gap: 56 },
+    { x: -1.8, y: 13.6, r: 3.9, gap: 48 },
     { x: 0, y: 14.5, r: 4.1 },
   ],
 };
 
-// 教学示范手势唯一数据源：实机 canvas-ui 绘制高亮圆圈与自动化测试 100% 共用此函数
+// 手势提示和失败演示使用同一条输入曲线。高低差控制转向，同步下扇维持高度。
 export function getTutorialDemoInput(mode, elapsedMs) {
   if (mode === 'climb') {
-    // 1.6s 均匀上下扇动（70% 幅度，上抬不扣升力，降低节奏便于跟随）
-    const phase = (elapsedMs % 1600) / 1600;
-    const v = Math.cos(phase * Math.PI * 2) * 0.7;
+    const v = Math.cos(elapsedMs * Math.PI * 2 / 1600) * .7;
     return { left: v, right: v };
   }
-  if (mode === 'glide') {
-    // 先平飞，再轻扇一次，示范怎样控制缓降。
-    const phase = Math.min(1, Math.max(0, (elapsedMs - 750) / 1550));
-    const v = 0.56 * Math.sin(2 * Math.PI * phase);
-    return { left: v, right: v };
+  if (mode === 'right' || mode === 'left') {
+    const flap = .55 * Math.cos(elapsedMs * Math.PI * 2 / 1400);
+    const brake = mode === 'right' ? 2550 : 3850;
+    // 先倾斜，再反向轻拉抵消滚转，避免穿环后继续侧滑。
+    const counter = Math.max(0, Math.min(1, (elapsedMs - brake) / 180, (brake + 800 - elapsedMs) / 180));
+    const bank = (mode === 'right' ? 1 : -1) *
+      (.39 * Math.max(0, Math.min(1, (1500 - elapsedMs) / 400)) - .33 * counter);
+    return { left: flap + bank, right: flap - bank };
   }
   return { left: 0, right: 0 };
 }

@@ -10,7 +10,6 @@ import { createTutorial } from './tutorial.js';
 startGame({
   game, flight, createControls, createCanvasUI, theme, music,
   bars: 24,
-  lessons: ['climb', 'glide'],
   createTutorial,
   copy: {
     resume: '稳住双翅，穿过金环！',

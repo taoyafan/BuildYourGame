@@ -24,7 +24,7 @@ const IS_TOY = PLATFORM_ID === 'bilibili';
 
 export function startGame({
   game, flight, createControls, createCanvasUI, theme, music, bars, copy,
-  lessons = [], createTutorial,
+  createTutorial,
 }) {
   const { title: gameTitle, slug, poll: INTRO_POLL, freeRuns: FREE_CHALLENGE_RUNS } = game;
   const STATS_KEY = slug + '.stats.v1';
@@ -101,9 +101,7 @@ export function startGame({
     followUnlocked: false,
     seenPoll: '',
     likePromptShown: false,
-    tutPass: {},
   };
-  for (const key of lessons) profile.tutPass[key] = 0;
 
   const staged = !!els.finish;
   let replayFirst = false;
@@ -175,9 +173,6 @@ export function startGame({
           profile.followUnlocked = !!parsed.followUnlocked;
           profile.seenPoll = parsed.seenPoll || '';
           profile.likePromptShown = !!parsed.likePromptShown;
-          if (parsed.tutPass && lessons.every(key => Object.hasOwn(parsed.tutPass, key))) {
-            for (const key of lessons) profile.tutPass[key] = Number(parsed.tutPass[key]) || 0;
-          }
         }
       } catch (e) {}
     }
@@ -337,11 +332,6 @@ export function startGame({
     lastRunClip = null;
     const firstLaunch = state.phase === 'title';
     resetRun(state, skipTutorial);
-    // 第一关重玩时所有环都要重新穿过。首次学习中退出可从第二课接着练。
-    state.tutPass = staged && !skipTutorial ? {} : profile.tutPass;
-    if (!skipTutorial && !replayFirst && !profile.endlessUnlocked && lessons.some(key => !profile.tutPass[key])) {
-      state.tutPass = { ...profile.tutPass };
-    }
     scene3d.rebuildCourseMeshes(state.course);
     keepScreenOn(true);
     if (firstLaunch) {
@@ -356,8 +346,6 @@ export function startGame({
 
   function beginFlight() {
     state.phase = game.waitForTouch ? 'ready' : 'flying';
-    const lesson = flight.pendingLesson?.(state);
-    if (lesson && lesson.id > 0) flight.restartLesson(state, lesson);
     recorder.start();
   }
 
@@ -818,11 +806,6 @@ export function startGame({
       if (ring) scene3d.triggerRingBurst(ring.x, ring.y, ring.z, ring.r, ring.kind === 'hard');
       // 静默抓拍帅气穿环瞬间作为破纪录荣耀海报的 3D 实机底图
       lastHeroCanvas = snapshotHeroScene(els.canvas);
-      if (ring && ring.tutorial && profile.tutPass[ring.tutorial] !== undefined) {
-        profile.tutPass[ring.tutorial] = 1;
-        state.tutPass[ring.tutorial] = 1;
-        saveProfile();
-      }
       if (ring.kind === 'finish') {
         scene3d.spawnFeathers(state.x, state.y, state.z, 48, 9);
         clearFlightInput();
@@ -836,8 +819,8 @@ export function startGame({
         $('finish-summary').textContent = state.ringsPassed + ' 环全过 · ' + state.elapsed.toFixed(1) + ' 秒';
         window.setTimeout(() => els.finish.classList.remove('hidden'), 700);
       } else if (state.course.finishCount && !ring.tutorial) {
-        showToast(state.ringsPassed === state.course.finishCount - 1 ? '最后一环，冲线！' : '向左轻转，双翅摆平', 1.6);
-      } else if (tutorial && ring.tutorial && ring.tutorial === lessons[lessons.length - 1]) {
+        showToast('最后一环，冲线！', 1.6);
+      } else if (tutorial && ring.tutorial && !flight.pendingLesson(state)) {
         tutorial.onPass();
       } else if (ring && ring.kind === 'hard') {
         showToast('🔥 险环突破！', 1.0);

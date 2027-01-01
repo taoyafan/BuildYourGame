@@ -24,9 +24,6 @@ export function resumeFromReady(state) {
 // 版本入口提供升降方式、可选的教学路线和街区参数。正式赛道和物理规则只有一份。
 export function createFlightEngine({ stepVertical, resetControls, intro, crossingExtra, flipReason }) {
   const block = index => planBlock(index, crossingExtra);
-  const initialPass = {};
-  for (const lesson of intro?.lessons ?? []) initialPass[lesson.name] = 0;
-
   function createCourse(skipTutorial, runSeed = Math.random() * 1000 + 1) {
     const skip = !intro || !!skipTutorial;
     const course = {
@@ -194,7 +191,6 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
       revivedThisRun: false,
       readyTutorial: '',
       tutDemoMs: 0,
-      tutPass: { ...initialPass },
       leftBoostFlash: 0,
       rightBoostFlash: 0,
       leftDragFlash: 0,
@@ -262,7 +258,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
 
   function pendingLesson(state) {
     if (state.course.skipTutorial) return null;
-    return state.course.rings.find(r => r.tutorial && !r.passed && !state.tutPass[r.tutorial]);
+    return state.course.rings.find(r => r.tutorial && !r.passed);
   }
 
   function restartLesson(state, ring) {
@@ -271,7 +267,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
       if (previous.id < ring.id) previous.passed = true;
     }
     state.ringsPassed = ring.id;
-    state.x = intro.x;
+    state.x = start.x ?? intro.x;
     state.y = start.y;
     state.z = start.z;
     state.maxDist = start.z;

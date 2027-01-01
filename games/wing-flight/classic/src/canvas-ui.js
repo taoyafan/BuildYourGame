@@ -194,7 +194,7 @@ export function createCanvasUI(canvas) {
     const topY = lt.y + lt.pad;
     const botY = lt.y + lt.h - lt.pad;
 
-    const demoMs = isPaused ? (mode === 'glide' ? nowMs % 3000 : nowMs) : tutDemoMs;
+    const demoMs = isPaused ? nowMs % (mode === 'climb' ? 1600 : 1400) : tutDemoMs;
     const demo = getTutorialDemoInput(mode, demoMs);
     const ly = topY + (1 - demo.left) * 0.5 * (botY - topY);
     const ry = topY + (1 - demo.right) * 0.5 * (botY - topY);
@@ -206,10 +206,19 @@ export function createCanvasUI(canvas) {
       color = 'rgba(46, 213, 115, 0.95)';
       title = '👆 扇翅爬升';
       sub = isPaused ? '双指一起下扇，再抬回去' : '跟绿圈一起下扇、抬回';
-    } else if (mode === 'glide') {
+    } else if (mode === 'right' || mode === 'left') {
+      const right = mode === 'right';
       color = 'rgba(255, 211, 42, 0.98)';
-      title = '稳住高度';
-      sub = '双手放平缓降，低了再轻扇';
+      if ((demo.left - demo.right) * (right ? 1 : -1) < 0) {
+        title = '反向轻拉';
+        sub = '让身体回正，再放平双手';
+      } else if (demo.left === demo.right) {
+        title = '保持高度';
+        sub = '双手一起轻扇';
+      } else {
+        title = right ? '向右转 →' : '← 向左转';
+        sub = right ? '左手高、右手低，跟着黄圈扇' : '右手高、左手低，跟着黄圈扇';
+      }
     } else {
       return;
     }
