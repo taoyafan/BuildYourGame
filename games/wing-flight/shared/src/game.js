@@ -37,6 +37,7 @@ export function startGame({
     uiCanvas: $('ui-layer'),
     screenTitle: $('screen-title'),
     finish: $('modal-cleared'),
+    pause: $('modal-pause'),
     btnStart: $('btn-start'),
     btnSound: $('btn-sound'),
     btnRankTitle: $('btn-rank-title'),
@@ -138,7 +139,7 @@ export function startGame({
   }
 
   function formatBestText() {
-    return Math.floor(profile.bestDist) + 'm';
+    return staged && !profile.bestDist ? '—' : Math.floor(profile.bestDist) + 'm';
   }
 
   function positionFollowArrow() {
@@ -195,7 +196,7 @@ export function startGame({
         await saveProfile();
       }
     }
-    els.titleBest.textContent = '最佳：' + formatBestText();
+    els.titleBest.textContent = (staged ? '无尽最佳：' : '最佳：') + formatBestText();
 
     if (!IS_TOY && profile.seenPoll !== INTRO_POLL && state.phase === 'title') {
       profile.seenPoll = INTRO_POLL;
@@ -207,20 +208,25 @@ export function startGame({
 
   async function saveProfile() {
     await writeStorage(STATS_KEY, profile);
-    els.titleBest.textContent = '最佳：' + formatBestText();
+    els.titleBest.textContent = (staged ? '无尽最佳：' : '最佳：') + formatBestText();
   }
 
-  const controls = createControls({ state, els, canvasUI, openRankModal, resumeIfReady });
+  const controls = createControls({ state, els, canvasUI, openRankModal, pauseFlight, resumeIfReady });
   function clearFlightInput() {
     controls.clear();
     toastTimer = 0;
     toastText = '';
   }
 
-  // 只响应回到游戏后的新按下动作。旧触点、松手和排行榜点击都不会解除悬停。
+  // 只响应回到游戏后的新按下动作。旧触点、松手和菜单点击都不会解除悬停。
   function resumeIfReady() {
     if (state.phase !== 'ready') return;
     startMusic();
+    if (state.resumePending) {
+      state.resumePending = false;
+      state.phase = 'flying';
+      return;
+    }
     if (resumeFromReady(state)) {
       showToast(copy.resume, 1.1);
     }
@@ -270,6 +276,7 @@ export function startGame({
 
   function hideAllModals() {
     els.finish?.classList.add('hidden');
+    els.pause?.classList.add('hidden');
     els.screenTitle.classList.add('hidden');
     els.modalFollow.classList.add('hidden');
     els.modalRevive.classList.add('hidden');
@@ -281,6 +288,35 @@ export function startGame({
     clearVideoPreview();
   }
 
+  let pausedPhase;
+  function pauseFlight() {
+    if (!els.pause || !['ready', 'flying'].includes(state.phase)) return;
+    pausedPhase = state.phase;
+    state.phase = 'paused';
+    controls.clear();
+    stopMusic();
+    keepScreenOn(false);
+    $('pause-stage').textContent = game.stages[state.course.stage - 1];
+    $('pause-progress').textContent = Math.floor(state.maxDist) + ' m · 穿环 ' + state.ringsPassed +
+      (state.course.finishCount ? ' / ' + state.course.finishCount : '');
+    els.pause.classList.remove('hidden');
+  }
+
+  function returnHome() {
+    if (starting) return;
+    if (state.phase === 'paused') recorder.stop();
+    stopMusic();
+    keepScreenOn(false);
+    clearFlightInput();
+    hideAllModals();
+    state.resumePending = false;
+    resetRun(state, false);
+    state.phase = 'title';
+    els.titleBest.before(els.btnSound);
+    updateStageTitle();
+    els.screenTitle.classList.remove('hidden');
+  }
+
   function startStage(next) {
     if (starting) return;
     stage = next;
@@ -288,6 +324,31 @@ export function startGame({
   }
 
   if (staged) {
+    $('btn-continue').onclick = () => {
+      if (state.phase !== 'paused') return;
+      controls.clear();
+      if (pausedPhase === 'flying') {
+        state.resumePending = true;
+        state.leftTarget = state.leftAngle;
+        state.rightTarget = state.rightAngle;
+      }
+      state.phase = 'ready';
+      els.pause.classList.add('hidden');
+      keepScreenOn(true);
+    };
+    $('btn-pause-rank').onclick = openRankModal;
+    for (const button of document.querySelectorAll('[data-home]')) button.onclick = returnHome;
+    for (const modal of [els.modalResult, els.modalRecord, els.modalLike]) {
+      if (!modal) continue;
+      const home = document.createElement('button');
+      home.type = 'button';
+      home.className = 'btn btn-link home-action';
+      home.textContent = '返回首页';
+      home.onclick = returnHome;
+      (modal.querySelector('.result-actions') ?? modal.querySelector('.card')).appendChild(home);
+    }
+    els.btnRetry.textContent = '再飞一次';
+    els.rankBoardTabs.querySelector('[data-board="1"]').textContent = '🪽 无尽距离';
     $('btn-third').onclick = () => startStage(3);
     $('btn-second').onclick = () => startStage(2);
     $('btn-replay-first').onclick = () => startStage(state.course.stage);
@@ -447,7 +508,9 @@ export function startGame({
     els.resultHeadline.textContent = '本局飞出 ' + dist + 'm';
     els.statTime.textContent = formatTimer(state.elapsed);
     els.statRings.textContent = String(state.ringsPassed);
-    els.statBest.textContent = formatBestText();
+    const goal = state.course.finishCount;
+    if (staged) els.statBest.previousElementSibling.textContent = goal ? '本关进度' : '无尽最佳';
+    els.statBest.textContent = goal ? Math.floor(100 * state.ringsPassed / goal) + '%' : formatBestText();
     els.modalResult.classList.remove('hidden');
   }
 
@@ -543,13 +606,7 @@ export function startGame({
       await recordRun();
       tryStartNewRun();
     });
-    $('btn-follow-home').addEventListener('click', () => {
-      if (starting) return;
-      hideAllModals();
-      state.phase = 'title';
-      els.titleBest.before(els.btnSound);
-      els.screenTitle.classList.remove('hidden');
-    });
+    $('btn-follow-home').addEventListener('click', returnHome);
   }
 
   els.btnReviveNote.addEventListener('click', async () => {
@@ -724,6 +781,7 @@ export function startGame({
   function formatLocalBoardStat(board) {
     if (board === 2) return '我的累计飞行：' + formatBoardScore(2, profile.runs);
     if (board === 3) return '我的累计时长：' + formatBoardScore(3, profile.totalFlightSec);
+    if (staged) return '我的无尽最佳：' + formatBestText();
     return '我的最好成绩：' + formatBoardScore(1, profile.bestDist);
   }
 
@@ -737,6 +795,11 @@ export function startGame({
     const pTabs = els.rankTabs.querySelectorAll('.rank-tab');
     for (let i = 0; i < pTabs.length; i++) {
       pTabs[i].classList.toggle('active', pTabs[i].getAttribute('data-period') === currentRankPeriod);
+    }
+    if (staged) {
+      els.modalRank.querySelector('.modal-note').textContent = [
+        '', '按第三关无尽飞行的最远距离排名 · 前 100 名', '按各关累计飞行次数排名 · 前 100 名', '按各关累计飞行时长排名 · 前 100 名',
+      ][currentRankBoard];
     }
     els.rankMy.textContent = formatLocalBoardStat(currentRankBoard);
     els.rankList.innerHTML = '<div class="rank-empty">加载排行榜中…</div>';
@@ -870,6 +933,10 @@ export function startGame({
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
 
+    if (state.phase === 'paused') {
+      window.requestAnimationFrame(loop);
+      return;
+    }
     if (tutorial?.draw(now, dt)) {
       window.requestAnimationFrame(loop);
       return;
@@ -902,7 +969,7 @@ export function startGame({
     stepFlight(state, dt, physicsEvents);
     scene3d.updateVisuals(state, dt);
     canvasUI.render(state, controls.view(), toastText, now, tutorial?.mode());
-    recorder.tick(now);
+    if (!state.resumePending) recorder.tick(now);
 
     window.requestAnimationFrame(loop);
   }

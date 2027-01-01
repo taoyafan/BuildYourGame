@@ -26,15 +26,15 @@ export function createCanvasUI(canvas) {
 
   // 供触控命中和轨道映射共享的布局矩形
   const layout = {
-    rankBtn: { x: 0, y: 0, w: 42, h: 42 },
+    pauseBtn: { x: 0, y: 0, w: 42, h: 42 },
     leftTrack: { x: 18, y: 0, w: 74, h: 196, pad: 28 },
     rightTrack: { x: 0, y: 0, w: 74, h: 196, pad: 28 },
   };
 
   function recomputeLayout() {
     const topY = safeTop + 8;
-    layout.rankBtn.x = cssW - 14 - 42;
-    layout.rankBtn.y = topY;
+    layout.pauseBtn.x = cssW - 14 - 42;
+    layout.pauseBtn.y = topY;
 
     const trackH = Math.min(200, Math.max(156, Math.round(cssH * 0.25)));
     const trackW = 74;
@@ -67,8 +67,8 @@ export function createCanvasUI(canvas) {
     return 1 - clamped * 2;
   }
 
-  function hitRankButton(clientX, clientY) {
-    const b = layout.rankBtn;
+  function hitPauseButton(clientX, clientY) {
+    const b = layout.pauseBtn;
     return clientX >= b.x - 6 && clientX <= b.x + b.w + 6 &&
       clientY >= b.y - 6 && clientY <= b.y + b.h + 6;
   }
@@ -287,15 +287,20 @@ export function createCanvasUI(canvas) {
     ctx.font = '900 18px sans-serif';
     ctx.fillText(goal ? state.ringsPassed + ' / ' + goal : String(state.ringsPassed), midX + 12, topY + 19);
 
-    // 3. 顶部右图标按钮：排行榜
-    const rb = layout.rankBtn;
-    drawRoundRect(ctx, rb.x, rb.y, rb.w, rb.h, 14);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.fill();
-    ctx.font = '20px sans-serif';
+    // 3. 顶部右侧暂停按钮
+    if (!state.demonstrating) {
+      const rb = layout.pauseBtn;
+      drawRoundRect(ctx, rb.x, rb.y, rb.w, rb.h, 14);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fill();
+      ctx.fillStyle = '#20385a';
+      for (const dx of [13, 24]) {
+        drawRoundRect(ctx, rb.x + dx, rb.y + 12, 5, 18, 2);
+        ctx.fill();
+      }
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🏆', rb.x + rb.w * 0.5, rb.y + rb.h * 0.5 + 1);
 
     // 4. 侧风醒目提示（已砍掉体力条，界面极简）
     let nextY = topY + 52;
@@ -336,7 +341,7 @@ export function createCanvasUI(canvas) {
       ctx.fill();
       ctx.fillStyle = '#ffdc67';
       ctx.font = 'bold 13px sans-serif';
-      ctx.fillText('已悬停', cssW / 2, y - 11);
+      ctx.fillText(state.resumePending ? '准备好再出发' : '已悬停', cssW / 2, y - 11);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 16px sans-serif';
       ctx.fillText('轻触屏幕续飞', cssW / 2, y + 10, width - 12);
@@ -364,7 +369,7 @@ export function createCanvasUI(canvas) {
     resize,
     setSafeInsets,
     yToTarget,
-    hitRankButton,
+    hitPauseButton,
     render,
   };
 }

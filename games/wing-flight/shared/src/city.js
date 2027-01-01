@@ -394,5 +394,5 @@ export function createCity(scene, theme) {
       car.rotation.y = side*Math.PI/2;
     }
   }
-  return { root, update };
+  return { root, update, resetSky: scenery && (() => scenery.sky(null, 0, 1)) };
 }

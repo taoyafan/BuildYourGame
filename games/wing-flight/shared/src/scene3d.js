@@ -239,6 +239,7 @@ export function createScene3D(canvas, theme) {
       flapFeathers(state, 1, state.rightAngle, state.rightVel);
     }
     if (opening) {
+      city.resetSky?.();
       camera.fov = 56;
       camera.updateProjectionMatrix();
       office.animate(player, camera, time, state.phase === 'title' ? null : state.launchProgress);

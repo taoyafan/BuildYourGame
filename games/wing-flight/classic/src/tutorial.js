@@ -32,6 +32,7 @@ export function createTutorial({ state, recorder, scene3d, canvasUI, clearFlight
     recorder.stop();
     const example = createFlightState();
     resetRun(example, false, state.course.runSeed);
+    example.demonstrating = true;
     const target = example.course.rings.find(r => r.id === lesson.id);
     if (!target) {
       restartLesson(state, lesson);

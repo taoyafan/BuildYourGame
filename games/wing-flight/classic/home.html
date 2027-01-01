@@ -56,7 +56,7 @@
               <path class="sound-off" d="m16 9 6 6m0-6-6 6"/>
             </svg>
           </button>
-          <span id="title-best" class="best-text best-text-light">最佳：0m</span>
+          <span id="title-best" class="best-text best-text-light">无尽最佳：—</span>
         </div>
       </div>
     </section>
@@ -67,5 +67,19 @@
         <p id="finish-summary" class="modal-desc"></p>
         <button id="btn-endless" class="btn btn-primary btn-lg" type="button">第二关 · 奔向大海</button>
         <button id="btn-replay-first" class="btn btn-link" type="button">再飞一次第一关</button>
+        <button class="btn btn-link" type="button" data-home>返回首页</button>
+      </div>
+    </section>
+    <section id="modal-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
+      <div class="card stage-win pause-card">
+        <span class="finish-ribbon" id="pause-stage"></span>
+        <h2 id="pause-heading" class="modal-title">已暂停</h2>
+        <p id="pause-progress" class="modal-desc"></p>
+        <button id="btn-continue" type="button" class="btn btn-primary btn-lg">继续飞行</button>
+        <div class="pause-options">
+          <button id="btn-pause-rank" class="btn btn-ghost" type="button">排行榜</button>
+          <button class="btn btn-ghost" type="button" data-home>返回首页</button>
+        </div>
+        <p class="modal-note">返回首页将结束本局，本局成绩不计入排行榜</p>
       </div>
     </section>

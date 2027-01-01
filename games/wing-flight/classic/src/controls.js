@@ -1,7 +1,7 @@
 import { unlockAudio } from '../../shared/src/audio.js';
 
-export function createControls({ state, els, canvasUI, openRankModal, resumeIfReady }) {
-  // --- 纯 Canvas 原生多点 TouchEvent + 桌面鼠标（左右半屏绝对位置映射 + 顶部奖杯命中） ---
+export function createControls({ state, els, canvasUI, pauseFlight, resumeIfReady }) {
+  // --- 纯 Canvas 原生多点 TouchEvent + 桌面鼠标（左右半屏绝对位置映射 + 顶部暂停命中） ---
   const activeTouchId = { left: null, right: null };
   const mouseDownSide = { left: false, right: false };
   const keys = {};
@@ -26,9 +26,9 @@ export function createControls({ state, els, canvasUI, openRankModal, resumeIfRe
     const halfW = window.innerWidth * 0.5;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
-      if (canvasUI.hitRankButton(t.clientX, t.clientY)) {
-        openRankModal();
-        continue;
+      if (canvasUI.hitPauseButton(t.clientX, t.clientY)) {
+        pauseFlight();
+        return;
       }
       const side = t.clientX < halfW ? 'left' : 'right';
       if (activeTouchId[side] === null) {
@@ -71,8 +71,8 @@ export function createControls({ state, els, canvasUI, openRankModal, resumeIfRe
     if (state.phase !== 'flying' && state.phase !== 'ready') return;
     e.preventDefault();
     unlockAudio();
-    if (canvasUI.hitRankButton(e.clientX, e.clientY)) {
-      openRankModal();
+    if (canvasUI.hitPauseButton(e.clientX, e.clientY)) {
+      pauseFlight();
       return;
     }
     const side = e.clientX < window.innerWidth * 0.5 ? 'left' : 'right';

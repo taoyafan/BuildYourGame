@@ -124,3 +124,18 @@
   .flight-card svg { height: 48px; }
   .screen-title .sound-button { height: 34px; width: 34px; }
 }
+
+.pause-card { max-width: 310px; }
+.pause-card .btn-primary { width: 100%; }
+.pause-options { display: flex; gap: 10px; margin: 12px 0; }
+.pause-options .btn { flex: 1; min-height: 44px; }
+.pause-card .modal-note { color: #705775; margin: 0; font-size: 11px; }
+.result-actions { gap: 6px; }
+.result-actions .btn { min-height: 42px; margin: 0; padding-inline: 8px; font-size: 14px; white-space: nowrap; }
+.result-actions .btn-primary { height: 46px; font-size: 16px; }
+.home-action { color: #414f72; }
+.result-actions .home-action { flex-shrink: 0; }
+#modal-cleared .btn-link { padding-inline: 8px; }
+@media (max-width: 355px) {
+  .result-actions .btn { font-size: 12px; padding-inline: 5px; }
+}
