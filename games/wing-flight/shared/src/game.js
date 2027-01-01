@@ -1,3 +1,4 @@
+import { encodeProgress } from './score-format.js';
 import { createScene3D } from './scene3d.js';
 import { captureCompositePoster, captureRecordPoster, snapshotHeroScene, createHighlightRecorder, exportHighlight } from './recorder.js';
 import { configureMusic, unlockAudio, setMuted, startMusic, stopMusic, playWin, playFlap, playDragWarn, playRingBoost, playCrash } from './audio.js';
@@ -105,6 +106,8 @@ export function startGame({
   };
 
   const staged = !!els.finish;
+  const progressBoard = staged && !IS_TOY;
+  if (progressBoard) profile.bestProgress = 0;
   const runKey = staged ? 'coastChallengeRuns' : 'challengeRuns';
   profile[runKey] = 0;
   if (staged) profile.unlockedStage = 1;
@@ -177,6 +180,15 @@ export function startGame({
             profile.unlockedStage = [1, 2, 3].includes(parsed.unlockedStage)
               ? parsed.unlockedStage : (parsed.endlessUnlocked ? 2 : 1);
           }
+          if (progressBoard) {
+            profile.bestProgress = Number(parsed.bestProgress) || 0;
+            if (!profile.bestProgress && profile.unlockedStage > 1) {
+              // 已解锁下一关就能确认上一关全过，不能从历史距离推算无尽环数。
+              const passed = profile.unlockedStage - 1;
+              const prior = flight.createCourse(passed > 1, 1, passed);
+              profile.bestProgress = encodeProgress(passed, prior.finishCount);
+            }
+          }
           profile[runKey] = Number(parsed[runKey]) || 0;
           profile.bestDist = Number(parsed.bestDist) || 0;
           profile.bestTime = typeof parsed.bestTime === 'number' ? parsed.bestTime : null;
@@ -242,7 +254,12 @@ export function startGame({
   document.addEventListener('contextmenu', preventNonInputSelect);
   document.addEventListener('gesturestart', preventNonInputSelect);
 
+  let finishShare = null;
   function clearVideoPreview() {
+    if (finishShare) {
+      $('clear-poster').removeAttribute('src');
+      finishShare = null;
+    }
     if (previewClip) previewClip.cancelled = true;
     previewClip = null;
     videoData = null;
@@ -252,7 +269,8 @@ export function startGame({
     const elapsed = Math.max(0, now - previewStart);
     const index = Math.floor(elapsed * previewClip.fps / 1000) % previewClip.count;
     if (index === previewFrame) return;
-    previewClip.draw(els.reviveCanvas.getContext('2d'), index);
+    const screen = finishShare ? $('clear-replay') : els.reviveCanvas;
+    previewClip.draw(screen.getContext('2d'), index);
     previewFrame = index;
   }
 
@@ -272,6 +290,74 @@ export function startGame({
     els.btnReviveNote.disabled = false;
     els.btnReviveNote.textContent = data ? '发视频笔记 · 继续飞' : '重新生成视频';
     if (!data) els.reviveDesc.textContent = '视频生成失败，可以重试或直接看结算。';
+  }
+
+  async function showFinishCard(cleared, clip) {
+    const title = cleared === 1 ? '成功逃离公司！' : '飞过海湾啦！';
+    const rings = state.ringsPassed;
+    const poster = captureRecordPoster(els.canvas, {
+      gameTitle, rings, clearedStage: cleared, heroCanvas: snapshotHeroScene(els.canvas),
+      badgeTitle: game.stages[cleared - 1] + ' · 通关',
+      footer: cleared === 1 ? '下一站，去海边吹吹风' : '下一站，飞进城市的夜色',
+    });
+    const card = finishShare = {
+      posterDataUrl: poster, title,
+      content: '《' + gameTitle + '》' + title + ' ' + rings + ' 个金环全过，' +
+        (cleared === 1 ? '我先去海边了，你飞到哪了？' : '下一站挑战无尽，你能飞多远？'),
+    };
+    $('finish-label').textContent = game.stages[cleared - 1];
+    $('finish-heading').textContent = title;
+    $('finish-summary').textContent = rings + ' / ' + state.course.finishCount + ' 环 · 全部通过';
+    $('clear-poster').src = poster;
+    $('clear-status').textContent = '';
+    $('btn-endless').textContent = '下一关 · ' + game.stages[cleared].split(' · ')[1] + ' →';
+    $('btn-replay-first').textContent = '重玩本关';
+    const share = $('btn-clear-comment');
+    share.disabled = !poster;
+    share.querySelector('span').textContent = IS_TOY ? '分享给好友' : '晒到评论区';
+    const video = $('btn-clear-video');
+    const label = $('clear-video-label');
+    video.classList.toggle('hidden', IS_TOY);
+    label.textContent = '生成视频中…';
+    video.disabled = true;
+    els.finish.classList.remove('hidden');
+    if (IS_TOY) return;
+    if (clip?.count) {
+      previewClip = clip;
+      previewStart = performance.now();
+      previewFrame = -1;
+      drawReplay(previewStart);
+      const data = await exportHighlight(clip);
+      if (finishShare !== card) return;
+      card.videoBase64 = data;
+    } else {
+      const canvas = $('clear-replay');
+      canvas.getContext('2d').drawImage(els.canvas, 0, 0, canvas.width, canvas.height);
+    }
+    video.disabled = !card.videoBase64 && !poster;
+    label.textContent = card.videoBase64 ? '发视频笔记' : '发图文笔记';
+    if (!card.videoBase64) $('clear-status').textContent = '视频生成失败，可用通关海报发笔记';
+  }
+
+  async function shareFinish(asNote) {
+    const card = finishShare;
+    if (!card || card.busy) return;
+    card.busy = true;
+    const status = $('clear-status');
+    status.textContent = '正在打开…';
+    try {
+      let result;
+      if (IS_TOY || (asNote && !card.videoBase64)) result = await triggerPhotoNote(card);
+      else if (asNote) result = await triggerNoteRevive({ ...card, coverDataUrl: card.posterDataUrl });
+      else result = await triggerCommentChoice(card);
+      if (finishShare !== card) return;
+      status.textContent = result.preview ? '已生成通关海报' :
+        result.ok || result.cancelled ? '' : '未能打开，请稍后重试';
+    } catch {
+      if (finishShare === card) status.textContent = '未能打开，请稍后重试';
+    } finally {
+      card.busy = false;
+    }
   }
 
   function hideAllModals() {
@@ -324,6 +410,8 @@ export function startGame({
   }
 
   if (staged) {
+    $('btn-clear-comment').onclick = () => shareFinish(false);
+    $('btn-clear-video').onclick = () => shareFinish(true);
     $('btn-continue').onclick = () => {
       if (state.phase !== 'paused') return;
       controls.clear();
@@ -349,6 +437,18 @@ export function startGame({
     }
     els.btnRetry.textContent = '再飞一次';
     els.rankBoardTabs.querySelector('[data-board="1"]').textContent = '🪽 无尽距离';
+    if (progressBoard) {
+      const tab = document.createElement('button');
+      tab.className = 'rank-tab';
+      tab.type = 'button';
+      tab.dataset.board = '4';
+      tab.textContent = '关卡进度';
+      els.rankBoardTabs.prepend(tab);
+      const names = ['', '无尽距离', '飞行次数', '飞行时长', '关卡进度'];
+      for (const button of els.rankBoardTabs.querySelectorAll('button')) {
+        button.textContent = names[button.dataset.board];
+      }
+    }
     $('btn-third').onclick = () => startStage(3);
     $('btn-second').onclick = () => startStage(2);
     $('btn-replay-first').onclick = () => startStage(state.course.stage);
@@ -419,13 +519,19 @@ export function startGame({
     }
   }
 
+  function updateProgress() {
+    if (!progressBoard) return;
+    const progress = encodeProgress(state.course.stage, state.ringsPassed);
+    if (progress <= profile.bestProgress) return;
+    profile.bestProgress = progress;
+    return true;
+  }
+
   function beginFlight() {
     state.phase = game.waitForTouch ? 'ready' : 'flying';
-    if (!__WING_FLIGHT_DEV__ && staged && state.course.skipTutorial) {
-      profile[runKey] += 1;
-      updateStageTitle();
-      void saveProfile();
-    }
+    const counted = !__WING_FLIGHT_DEV__ && staged && state.course.skipTutorial;
+    if (counted) profile[runKey] += 1;
+    if (updateProgress() || counted) void saveProfile();
     recorder.start();
   }
 
@@ -447,6 +553,7 @@ export function startGame({
     if (IS_TOY && practice) return;
     const mainScore = !state.course.finishCount ? encodeMainBoardScore({ distance: profile.bestDist }) : null;
     await submitBoards({
+      progressScore: progressBoard ? profile.bestProgress : undefined,
       mainScore,
       totalRuns: profile.runs,
       totalFlightSec: profile.totalFlightSec,
@@ -505,11 +612,15 @@ export function startGame({
       ? game.stages[state.course.stage - 1].split(' · ')[0] + ' · 还差 ' + (state.course.finishCount - state.ringsPassed) + ' 环'
       : '💥 坠机了';
     els.resultBadge.classList.remove('win');
-    els.resultHeadline.textContent = '本局飞出 ' + dist + 'm';
-    els.statTime.textContent = formatTimer(state.elapsed);
-    els.statRings.textContent = String(state.ringsPassed);
+    els.resultHeadline.textContent = staged
+      ? (state.course.finishCount ? '穿过 ' + state.ringsPassed + ' / ' + state.course.finishCount + ' 环' : '无尽飞行 · ' + state.ringsPassed + ' 环')
+      : '本局飞出 ' + dist + 'm';
+    if (staged) els.statTime.previousElementSibling.textContent = '本局距离';
+    els.statTime.textContent = staged ? dist + 'm' : formatTimer(state.elapsed);
+    if (staged) els.statRings.previousElementSibling.textContent = '本局进度';
+    els.statRings.textContent = staged ? state.course.stage + '-' + state.ringsPassed : String(state.ringsPassed);
     const goal = state.course.finishCount;
-    if (staged) els.statBest.previousElementSibling.textContent = goal ? '本关进度' : '无尽最佳';
+    if (staged) els.statBest.previousElementSibling.textContent = goal ? '完成度' : '无尽最佳';
     els.statBest.textContent = goal ? Math.floor(100 * state.ringsPassed / goal) + '%' : formatBestText();
     els.modalResult.classList.remove('hidden');
   }
@@ -628,6 +739,7 @@ export function startGame({
       hideAllModals();
       clearFlightInput();
       reviveRun(state);
+      if (state.course.finishCount) recorder.start();
     } else if (IS_TOY) {
       els.btnReviveNote.disabled = !!res.unsupported;
       els.btnReviveNote.textContent = res.unsupported ? '当前环境不支持分享' : '重新分享，继续飞';
@@ -775,10 +887,13 @@ export function startGame({
     tryStartNewRun();
   });
 
-  let currentRankBoard = 1;
+  const defaultBoard = progressBoard ? 4 : 1;
+  let currentRankBoard = defaultBoard;
+  let rankRequest = 0;
   let currentRankPeriod = 'all';
 
   function formatLocalBoardStat(board) {
+    if (board === 4) return '我的最高进度：' + formatBoardScore(4, profile.bestProgress);
     if (board === 2) return '我的累计飞行：' + formatBoardScore(2, profile.runs);
     if (board === 3) return '我的累计时长：' + formatBoardScore(3, profile.totalFlightSec);
     if (staged) return '我的无尽最佳：' + formatBestText();
@@ -786,7 +901,8 @@ export function startGame({
   }
 
   async function loadRankView(board, period) {
-    currentRankBoard = board === 2 || board === 3 ? board : 1;
+    const request = ++rankRequest;
+    currentRankBoard = board === 2 || board === 3 || (progressBoard && board === 4) ? board : 1;
     currentRankPeriod = period || 'all';
     const bTabs = els.rankBoardTabs.querySelectorAll('.rank-tab');
     for (let i = 0; i < bTabs.length; i++) {
@@ -799,12 +915,14 @@ export function startGame({
     if (staged) {
       els.modalRank.querySelector('.modal-note').textContent = [
         '', '按第三关无尽飞行的最远距离排名 · 前 100 名', '按各关累计飞行次数排名 · 前 100 名', '按各关累计飞行时长排名 · 前 100 名',
+        '关卡 - 已穿环数 · 例如 2-7 表示第二关已穿 7 环',
       ][currentRankBoard];
     }
     els.rankMy.textContent = formatLocalBoardStat(currentRankBoard);
     els.rankList.innerHTML = '<div class="rank-empty">加载排行榜中…</div>';
 
     const res = await fetchBoard(currentRankBoard, currentRankPeriod);
+    if (request !== rankRequest) return;
     if (!res.supported) {
       els.rankList.innerHTML = '<div class="rank-empty">暂时无法加载排行榜，个人成绩已保存在本机。</div>';
       return;
@@ -833,7 +951,7 @@ export function startGame({
 
   async function openRankModal() {
     els.modalRank.classList.remove('hidden');
-    await loadRankView(currentRankBoard, 'all'); // 默认显示总榜
+    await loadRankView(defaultBoard, 'all'); // 默认显示总榜
   }
 
   els.rankBoardTabs.addEventListener('click', (e) => {
@@ -882,6 +1000,7 @@ export function startGame({
       }
     },
     onRing(ring) {
+      if (updateProgress() && ring.kind !== 'finish') void saveProfile();
       playRingBoost(state.ringsPassed);
       vibrate('medium');
       scene3d.spawnFeathers(state.x, state.y, state.z, 12, 5.4);
@@ -891,20 +1010,18 @@ export function startGame({
       if (ring.kind === 'finish') {
         scene3d.spawnFeathers(state.x, state.y, state.z, 48, 9);
         clearFlightInput();
-        recorder.stop();
         stopMusic();
         playWin();
         keepScreenOn(false);
         const cleared = state.course.stage;
         profile.unlockedStage = Math.max(profile.unlockedStage, cleared + 1);
-        $('finish-label').textContent = game.stages[cleared - 1];
-        $('finish-heading').textContent = cleared === 1 ? '准点下班啦！' : '飞过海湾啦！';
-        $('btn-endless').textContent = game.stages[cleared];
-        $('btn-replay-first').textContent = cleared === 1 ? '再飞一次第一关' : '再飞一次第二关';
         updateStageTitle();
         void recordRun();
-        $('finish-summary').textContent = state.ringsPassed + ' 环全过 · ' + state.elapsed.toFixed(1) + ' 秒';
-        window.setTimeout(() => els.finish.classList.remove('hidden'), 700);
+        // 把穿环后的羽毛和星光也录进视频。进入下一关无需等待 MP4 编码。
+        window.setTimeout(() => {
+          const clip = recorder.stop();
+          void showFinishCard(cleared, clip);
+        }, 700);
       } else if (state.course.finishCount && !ring.tutorial && state.ringsPassed === state.course.finishCount - 1) {
         showToast('最后一环，冲线！', 1.6);
       } else if (tutorial && ring.tutorial && !state.revivedThisRun && !flight.pendingLesson(state)) {

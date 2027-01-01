@@ -74,7 +74,7 @@ export async function triggerCommentChoice() {
 export async function submitBoards() {}
 
 export async function fetchBoard(board, period) {
-  const b = board === 2 || board === 3 ? board : 1;
+  const b = [2, 3, 4].includes(board) ? board : 1;
   const p = period === 'day' || period === 'week' || period === 'month' ? period : 'all';
   return { supported: false, board: b, period: p, list: [], my: null };
 }

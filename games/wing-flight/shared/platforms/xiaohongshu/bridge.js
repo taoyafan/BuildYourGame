@@ -254,10 +254,15 @@ export async function triggerCommentChoice({ content, posterDataUrl }) {
   }
 }
 
-export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {
+export async function submitBoards({ mainScore, totalRuns, totalFlightSec, progressScore }) {
   const mt = getMiniTool();
   const ver = await getClientVersion();
   if (!mt || ver === null || ver < 9510 || typeof mt.submitScore !== 'function') return;
+  if (Number.isFinite(progressScore)) {
+    try {
+      await mt.submitScore({ board: 4, score: progressScore });
+    } catch (e) {}
+  }
   if (Number.isFinite(mainScore)) {
     try {
       await mt.submitScore({ board: 1, score: Math.max(-1000000, Math.min(1000000, mainScore)) });
@@ -276,7 +281,7 @@ export async function submitBoards({ mainScore, totalRuns, totalFlightSec }) {
 }
 
 export async function fetchBoard(board, period) {
-  const b = board === 2 || board === 3 ? board : 1;
+  const b = [2, 3, 4].includes(board) ? board : 1;
   const p = period === 'day' || period === 'week' || period === 'month' ? period : 'all';
   const mt = getMiniTool();
   const ver = await getClientVersion();

@@ -85,7 +85,7 @@ export function snapshotHeroScene(webglCanvas) {
 }
 
 // 合成 9:16 破纪录 / 高排名专属金色荣耀海报（真实 3D 帅气展翅实机底图 + 超大号荣耀文字）
-export function captureRecordPoster(webglCanvas, { gameTitle, dist, rings, badgeTitle, heroCanvas, clip, footer }) {
+export function captureRecordPoster(webglCanvas, { gameTitle, dist, rings, badgeTitle, heroCanvas, clip, footer, clearedStage }) {
   const pw = 540;
   const ph = 960;
   const off = document.createElement('canvas');
@@ -120,7 +120,8 @@ export function captureRecordPoster(webglCanvas, { gameTitle, dist, rings, badge
   g.fillRect(0, ph - 380, pw, 380);
 
   // 3. 金色荣耀双边框
-  g.strokeStyle = 'rgba(255, 211, 42, 0.92)';
+  const accent = clearedStage === 2 ? '#71f5f4' : '#ffd32a';
+  g.strokeStyle = accent;
   g.lineWidth = 8;
   g.strokeRect(18, 18, pw - 36, ph - 36);
 
@@ -130,7 +131,7 @@ export function captureRecordPoster(webglCanvas, { gameTitle, dist, rings, badge
   g.font = '900 36px sans-serif';
   g.fillText(gameTitle, pw * 0.5, 86);
 
-  g.fillStyle = '#ffd32a';
+  g.fillStyle = accent;
   g.fillRect(42, 112, pw - 84, 80);
   g.fillStyle = '#172338';
   g.font = '900 36px sans-serif';
@@ -139,11 +140,12 @@ export function captureRecordPoster(webglCanvas, { gameTitle, dist, rings, badge
   // 5. 底部超大号里程与连钻环战绩（带微描边在任何背景下都清晰）
   g.fillStyle = '#ffffff';
   g.font = '900 126px sans-serif';
-  g.fillText(dist + 'm', pw * 0.5, ph - 210);
+  g.fillText(clearedStage ? rings + ' / ' + rings : dist + 'm', pw * 0.5, ph - 210, pw - 76);
 
-  g.fillStyle = '#ffd32a';
+  g.fillStyle = accent;
   g.font = '900 36px sans-serif';
-  g.fillText('连钻 ' + rings + ' 个金环 · 谁来破我纪录？', pw * 0.5, ph - 134);
+  g.fillText(clearedStage ? '金环全过 · ' + clearedStage + '-' + rings : '连钻 ' + rings + ' 个金环 · 谁来破我纪录？',
+    pw * 0.5, ph - 134, pw - 68);
 
   g.fillStyle = 'rgba(255,255,255,0.92)';
   g.font = 'bold 24px sans-serif';
