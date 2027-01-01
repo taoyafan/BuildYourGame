@@ -1,4 +1,4 @@
-import { planBlock, variation } from '../../shared/src/blocks.js';
+import { BLOCK_LENGTH, planBlock, variation } from '../../shared/src/blocks.js';
 
 // 每三个街区组成一段。后续段落交替抽取开阔水面和街区，回退续飞时按同一局种子还原。
 function district(index, { stage, runSeed }) {
@@ -15,6 +15,19 @@ function planDistrict(index, course) {
   plan.kind = district(index, course);
   plan.water = ['beach', 'bridge', 'moon'].includes(plan.kind);
   plan.variant = course.stage === 1 ? index - 2 : index;
+  if (course.stage === 1 && index === 1) {
+    // 用最后一个街口做滨海丁字路，临海侧留出步道。渲染和碰撞共用楼座边界。
+    plan.seafront = true;
+    plan.cross = plan.start + BLOCK_LENGTH - 13;
+    plan.half = 7;
+    const limit = plan.cross - plan.half - 3;
+    plan.lots = plan.lots.filter(lot => {
+      const front = lot.z - lot.depth / 2;
+      lot.depth = Math.min(lot.depth, limit - front);
+      lot.z = front + lot.depth / 2;
+      return lot.depth > 5;
+    });
+  }
   if (plan.water) {
     plan.lots = [];
     if (plan.kind === 'bridge') {
@@ -29,7 +42,7 @@ function planDistrict(index, course) {
 export const theme = {
   sky: ['#55c7e8', '#97d7ed', '#ffbeac', '#ffcca7', '#edb6b5'],
   clouds: ['#fff2cd', '#ffd9bf'],
-  skyline: ['#e6acaa', '#cea0b8', '#f9c7b2'],
+  viewDistance: 280,
   fog: 0xe6b6c8, shade: 0xada2e4, sun: 0xffd5a0, rim: 0xffd2bc,
   blades: [0xfff6dc, 0xffdce5, 0xffbfd1, 0xff98ba, 0xea6297],
   tufts: [0xfff8ed, 0xffc4db], feather: 0xffa6cb,

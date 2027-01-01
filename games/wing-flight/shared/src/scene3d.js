@@ -8,8 +8,8 @@ export function createScene3D(canvas, theme) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   const scene = new THREE.Scene();
   scene.background = skyTexture(theme);
-  scene.fog = new THREE.Fog(theme.fog, 43, 175);
-  const camera = new THREE.PerspectiveCamera(56, 1, 0.22, 250);
+  scene.fog = new THREE.Fog(theme.fog, theme.viewDistance ? 122 : 43, theme.viewDistance ?? 175);
+  const camera = new THREE.PerspectiveCamera(56, 1, 0.22, (theme.viewDistance ?? 220) + 30);
 
   const fill = new THREE.HemisphereLight(0xfff8ff, theme.shade, 2.21);
   const sun = new THREE.DirectionalLight(theme.sun, 2.29);

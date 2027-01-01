@@ -15,3 +15,112 @@
   font-weight: 800;
   margin-bottom: 12px;
 }
+
+/* 三张航线卡共用底边，给出窗动画留出中央空间。 */
+.screen-title {
+  padding-inline: 14px;
+  padding-bottom: calc(15px + var(--content-bottom, 12px));
+}
+.screen-title .title-bottom { max-width: 405px; }
+.flight-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: clamp(6px, 2.3vw, 12px);
+}
+.flight-card {
+  --paper: #fff9ef;
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--paper);
+  border-radius: 17px;
+  box-shadow: 0 4px 0 #45416b, 0 7px 14px #16174345;
+  cursor: pointer;
+  color: #293054;
+  font: inherit;
+  transition: transform .12s;
+}
+.office-card { background: linear-gradient(#ff8476, #ffda9e 59%); }
+.beach-card { background: linear-gradient(#36c7f2, #b4f7ff 56%); }
+.night-card { background: linear-gradient(#282560, #ba7cdd 61%); }
+.flight-card svg {
+  width: 100%;
+  height: clamp(52px, 8.5vh, 76px);
+  display: block;
+}
+.flight-card span {
+  display: block;
+  width: 100%;
+  background: var(--paper);
+  padding: 7px 0 5px;
+  font-size: clamp(13px, 3.9vw, 16px);
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: .04em;
+}
+.flight-card b {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  background: #20214fbf;
+  color: #fff;
+  border-radius: 9px;
+  padding: 3px 7px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+.flight-card i {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ff4565;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+.flight-card i::before, .flight-card i::after { position: absolute; content: ''; }
+.flight-card:enabled i::before {
+  top: 5px; left: 7px;
+  border: 5px solid transparent;
+  border-left: 8px solid white;
+}
+.flight-card[aria-current="step"] {
+  --paper: #fff4ce;
+  transform: translateY(-5px);
+  border-color: #ffed9a;
+  box-shadow: 0 4px 0 #e78a46, 0 6px 16px #3f163d5c;
+  color: #9a342d;
+}
+.flight-card:enabled:active { transform: translateY(1px) scale(.97); }
+.flight-card:disabled {
+  filter: saturate(.58);
+  color: #59617a;
+  opacity: 1;
+  cursor: default;
+  --paper: #e6ebfa;
+}
+.flight-card:disabled i { background: #28254edb; box-shadow: none; }
+.flight-card:disabled i::before {
+  left: 6px; top: 4px;
+  width: 8px; height: 8px;
+  border: 1.5px solid white;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+.flight-card:disabled i::after {
+  top: 9px; left: 5px;
+  background: white;
+  width: 10px; height: 7px;
+  border-radius: 2px;
+}
+.screen-title .title-actions { margin: 16px 4px 0; }
+@media (max-height: 690px) {
+  .screen-title .title-actions { margin-top: 10px; }
+  .flight-card svg { height: 48px; }
+  .screen-title .sound-button { height: 34px; width: 34px; }
+}

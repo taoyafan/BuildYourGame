@@ -24,7 +24,10 @@ if (!Object.hasOwn(ADAPTERS, platform)) {
 }
 const adapterPath = ADAPTERS[platform];
 
-const pkgDir = new URL(platform === 'xiaohongshu' ? 'dist/pkg/' : `dist/${platform}/`, root);
+const dev = process.argv.includes('--dev');
+if (dev && (edition !== 'classic' || platform !== 'xiaohongshu')) throw new Error('Unsupported dev target');
+const outputDir = dev ? 'dist/dev' : platform === 'xiaohongshu' ? 'dist/pkg' : `dist/${platform}`;
+const pkgDir = new URL(outputDir + '/', root);
 await mkdir(pkgDir, { recursive: true });
 
 const bundle = await build({
@@ -51,6 +54,7 @@ const bundle = await build({
   }] : [],
   define: {
     __WING_FLIGHT_VERSION__: JSON.stringify(version),
+    __WING_FLIGHT_DEV__: JSON.stringify(dev),
   },
 });
 
@@ -74,6 +78,7 @@ const home = await readText('home.html');
 const vote = await readText('vote.html');
 const styles = await readShared('src/ui.css') + '\n' + await readText('src/ui.css');
 let indexHtml = (await readShared('index.html'))
+  .replace('<head>', `<head>\n  <meta name="build-mode" content="${dev ? 'dev' : 'release'}">`)
   .replace('<!-- home -->', () => home.trimEnd())
   .replace('        <!-- vote -->', () => vote.trimEnd())
   .replaceAll('__TITLE__', title)
@@ -183,12 +188,12 @@ const limit = 2 * 1024 * 1024;
 if (zipBuf.length > limit) {
   throw new Error('Offline budget exceeded: ' + zipBuf.length + ' bytes > ' + limit);
 }
-const zipName = platform === 'xiaohongshu' ? `dist/${slug}-xhs.zip` : `dist/${slug}-${platform}.zip`;
+const zipName = dev ? `dist/${slug}-xhs-dev.zip` : platform === 'xiaohongshu' ? `dist/${slug}-xhs.zip` : `dist/${slug}-${platform}.zip`;
 await writeFile(new URL(zipName, root), zipBuf);
 
 console.log(
   'Wing Flight ' + edition + ' ' + version + ' [' + platform + '] · ' +
-  (platform === 'xiaohongshu' ? 'dist/pkg' : `dist/${platform}`) +
+  outputDir +
   ' + ' + zipName + ' (' + (zipBuf.length / 1024).toFixed(1) + ' KiB)'
 );
 
@@ -197,7 +202,7 @@ const preview = indexHtml
   .replace('<link rel="stylesheet" href="./ui.css">', () => '<style>' + styles + '</style>')
   .replace('<script src="./app.js" defer></script>', '')
   .replace('</body>', () => '<script>' + app.replace(/<\/script/gi, '<\\/script') + '</script></body>');
-const previewName = platform === 'xiaohongshu'
+const previewName = dev ? `dist/${slug}-dev-preview.html` : platform === 'xiaohongshu'
   ? `dist/${slug}-preview.html`
   : `dist/${slug}-${platform}-preview.html`;
 await writeFile(new URL(previewName, root), preview);

@@ -63,13 +63,13 @@ function boat(root, x, z, seed, night) {
   box(hull,night?0xffed86:0xff5d7b,.45,6.82,0,1,.42,.1);
 }
 
-function water(root, plan) {
+function water(root, plan, distant) {
   const night = plan.kind !== 'beach';
   const {start,variant} = plan;
   const mid = start + BLOCK_LENGTH/2;
   box(root,night?0x112657:0x22bfe0,0,-.34,mid,460,.64,BLOCK_LENGTH);
   const colors = night ? [0x5368bc,0x386bb0,0x76dafa,0xf29eda] : [0xabf7ff,0x72ebec,0xfff9cf,0x5adee7];
-  for(let i=0;i<138;i++) {
+  for(let i=0;i<(distant ? 12 : 138);i++) {
     const n = variant*211+i;
     const x = (variation(n+78)-.5)*100;
     const z = start + variation(n+91)*BLOCK_LENGTH;
@@ -87,7 +87,7 @@ function water(root, plan) {
     const z = start + 6 + i*15;
     const seed = variant*17+i;
     palm(root,side*(20+variation(seed)*5),z,seed,night);
-    if(i%2===0) {
+    if(!distant && i%2===0) {
       const x = side*(14 + variation(seed+4)*3);
       cylinder(root,0xffefd1,x,1.6,z,.12,3.2,.12);
       facet(root,i%4 ? 0xff617c : 0xffb948,x,3,z,4.1,1.35,4.1);
@@ -104,7 +104,7 @@ function water(root, plan) {
     facet(root,0xf64859,x,16.7,mid,4.7,1.7,4.7);
   }
   for(let i=0;i<3;i++) {
-    boat(root,-side*(14+variation(i+variant)*15),start+14+i*34,i+variant,night);
+    if(!distant) boat(root,-side*(14+variation(i+variant)*15),start+14+i*34,i+variant,night);
     facet(root,night?0x32376d:0x61b4ac,-side*(56+i*8),0,start+i*43,40,15+i*7,37);
   }
 }
@@ -145,14 +145,14 @@ function windows(kind) {
   return new THREE.MeshBasicMaterial({map});
 }
 
-function nightCity(root, plan, walls) {
+function nightCity(root, plan, walls, distant) {
   const center = plan.kind==='center';
   const mid = plan.start+54;
   box(root,center ? 0x151839 : 0x30204e,0,-.12,mid,180,.23,108);
   for(const side of [-1,1]) {
     const trim = center ? 0x6dcfff : 0xff74bb;
     box(root,trim,side*7,.08,mid,.18,.08,108);
-    for(let i=0;i<18;i++) {
+    for(let i=0;i<18 && !distant;i++) {
       box(root,0xffe2a4,side*3,.025,plan.start+3+6*i,.13,.04,2.5);
       if (i%3) continue;
       const z=plan.start+i*6;
@@ -168,9 +168,10 @@ function nightCity(root, plan, walls) {
     const {side,seed,height:h,width:w,z,depth:d,front} = lot;
     const x = side*(front+w/2);
     const light = center ? 0x50e6ff : seed%2 ? 0xff62ae : 0xa183ff;
-    box(root,walls[Math.floor(variation(seed)*3)],x,h/2,z,w,h,d);
+    box(root,distant ? 0x303069 : walls[Math.floor(variation(seed)*3)],x,h/2,z,w,h,d);
     box(root,light,x,h,z,w+.3,.46,d+.3);
     box(root,light,side*front,h/2,z-d/2,.25,h,.25);
+    if (distant) continue;
     if (center) {
       box(root,0x484686,x,h+2,z,w*.62,4,d*.6);
       cylinder(root,0x97bbfc,x,h+6,z,.25,10,.25);
@@ -235,9 +236,9 @@ export function createScenery(scene) {
   const peach=new THREE.Color(0xffc7bd), violet=new THREE.Color(0x494080);
   let previous=-1, walls;
   return {
-    build(root,plan) {
-      if(plan.water) water(root,plan);
-      else nightCity(root,plan,walls ??= [0,1,2].map(windows));
+    build(root,plan,distant) {
+      if(plan.water) water(root,plan,distant);
+      else nightCity(root,plan,walls ??= [0,1,2].map(windows),distant);
     },
     sky(course,z) {
       const stage=course?.stage ?? 1;

@@ -52,6 +52,7 @@ export function skyTexture(theme) {
       g.fill();
       g.restore();
     }
+    if (!theme.skyline) return;
     for (let i = 0; i < 55; i++) {
       const y = 241 + 83 * variation(i);
       g.fillStyle = i % 2 ? theme.skyline[0] : theme.skyline[1];
@@ -210,10 +211,29 @@ function street(root, plan) {
   const strip = (color, x, z, w, d, y = 0.027) => box(root, color, x, y, z, w, 0.018, d);
   strip(0xabaac0, 0, start + BLOCK_LENGTH / 2, 240, BLOCK_LENGTH, 0);
   strip(gray, 0, cross, 240, half * 2, 0.015);
+  if (plan.seafront) {
+    const edge = cross + half;
+    // 横向车道、石砌步道和连续双层海堤护栏。
+    strip(0xffc75e, 0, cross, 20, .2, .042);
+    strip(white, 0, edge - .38, 240, .16, .045);
+    box(root, 0xffdbac, 0, .13, (edge + end) / 2, 240, .26, end - edge);
+    box(root, 0xfff4dc, 0, .2, edge, 240, .4, .34);
+    box(root, 0x577e94, 0, .39, end - .44, 240, .34, .82);
+    for (const y of [.91, 1.49]) box(root, 0xfffcdf, 0, y, end - .44, 240, .16, .2);
+    for (let x = -120; x <= 120; x += 3) {
+      box(root, 0x236081, x, 1, end - .44, .24, 1.28, .28);
+      box(root, 0xffc369, x, 1.68, end - .44, .32, .14, .36);
+      if (x % 15 === 0) {
+        cylinder(root, 0x215578, x, 2.12, end - 2, .19, 3.76, .19);
+        facet(root, 0xfff2ac, x, 4.22, end - 2, .87, 1, .87);
+      }
+    }
+  }
   for (const [a, b] of [
     [start, cross - half],
     [cross + half, end],
   ]) {
+    if (plan.seafront && a > cross) continue;
     const mid = (a + b) / 2;
     strip(gray, 0, mid, 2 * ROAD_HALF, b - a, 0.015);
     for (const s of [-1, 1]) {
@@ -226,7 +246,9 @@ function street(root, plan) {
   }
   for (const s of [-1, 1]) {
     const z = cross + s * (half - 1.45);
-    for (let x = -5.85; x < 6; x += 0.91) strip(white, x, z, 0.5, 2.35, 0.04);
+    if (!plan.seafront || s < 0) {
+      for (let x = -5.85; x < 6; x += 0.91) strip(white, x, z, 0.5, 2.35, 0.04);
+    }
     for (let k = -half + 0.58; k < half; k += 0.95) strip(white, s * (ROAD_HALF + 1.44), cross + k, 2.3, 0.5, 0.04);
     strip(0xffc75e, s * 64, cross, 108, 0.2, 0.04);
     for (let x = 12; x < 85; x += 6) {
@@ -261,13 +283,13 @@ export function createCity(scene, theme) {
 
   let activeCourse;
   const scenery = theme.createScenery?.(scene);
-  function addBlock(index) {
+  function addBlock(index, distant) {
     const plan = theme.planDistrict ? theme.planDistrict(index, activeCourse) : planBlock(index, theme.crossingExtra);
     const district = group(root);
     if (plan.kind && plan.kind !== 'office') {
-      scenery.build(district, plan);
+      scenery.build(district, plan, distant);
       batch(district);
-      blocks.set(index, { district, plan });
+      blocks.set(index, { district, plan, distant });
       return;
     }
     street(district, plan);
@@ -275,13 +297,14 @@ export function createCity(scene, theme) {
     // 横街转角外的第二排天际线，路口中央保留完整横向通道。
     for (const s of [-1, 1]) {
       for (let j = 0; j < 4; j++) {
+        if (plan.seafront && j % 2) continue;
         const seed = index * 29 + j * 7 + s;
         const h = 31 + 31 * variation(seed + 41);
         const z = plan.cross + (j % 2 ? 1 : -1) * (plan.half + 17);
         box(district, walls[(j + index + 6) % 6], s * (48 + Math.floor(j / 2) * 26), h / 2, z, 21, h, 28);
       }
     }
-    if (index % 4 === 1) {
+    if (index % 4 === 1 && !plan.seafront) {
       // 高空连廊高于最高飞行高度和追尾视线。
       const z = plan.cross + plan.half + 22;
       for (const s of [-1, 1]) box(district, walls[2], s * 20, 28, z, 6.4, 12, 9);
@@ -290,7 +313,7 @@ export function createCity(scene, theme) {
       for (let j = -7; j <= 7; j++) box(district, 0xf9d9bf, j * 2.4, 31, z - 2.28, 0.2, 3.33, 0.16);
     }
     batch(district);
-    blocks.set(index, { district, plan });
+    blocks.set(index, { district, plan, distant });
   }
 
   function update(z, time, course) {
@@ -299,16 +322,18 @@ export function createCity(scene, theme) {
     activeCourse = course;
     scenery?.sky(course, z);
     const first = Math.floor((z - 24) / BLOCK_LENGTH);
-    const last = Math.floor((z + 179) / BLOCK_LENGTH);
-    for (const [i, { district }] of blocks) {
-      if (!changed && i >= first && i <= last) continue;
+    const last = Math.floor((z + (theme.viewDistance ?? 179)) / BLOCK_LENGTH);
+    // 远段只建大轮廓，靠近时整段换成相同布局的细节模型。
+    const distantAt = i => !!scenery && i * BLOCK_LENGTH - z > 164;
+    for (const [i, { district, distant }] of blocks) {
+      if (!changed && i >= first && i <= last && distant === distantAt(i)) continue;
       district.traverse((m) => {
         if (m.isInstancedMesh) m.dispose();
       });
       district.removeFromParent();
       blocks.delete(i);
     }
-    for (let i = first; i <= last; i++) if (!blocks.has(i)) addBlock(i);
+    for (let i = first; i <= last; i++) if (!blocks.has(i)) addBlock(i, distantAt(i));
     const base = first - (z - 24 < blocks.get(first).plan.cross ? 1 : 0);
     cars.forEach((car, i) => {
       const dir = i % 2 ? 1 : -1;
@@ -316,12 +341,28 @@ export function createCity(scene, theme) {
         // 每个路口的车流错峰通过。用连续路口坐标插值，长街和短街都能衔接。
         const phase = ((time + 4.4) / 13.5 + (i % 4 < 2 ? 0 : 0.069)) % 1;
         const index = base + Math.floor(i / 4);
-        const prevCross = crossAt(index);
+        const prev = blocks.get(index)?.plan;
+        const next = blocks.get(index + 1)?.plan;
+        const prevCross = prev?.cross ?? crossAt(index);
         const progress = dir > 0 ? phase : 1 - phase;
-        const cz = THREE.MathUtils.lerp(prevCross, crossAt(index + 1), progress);
+        const offset = i % 4 < 2 ? 1.66 : 4.74;
+        if (next?.seafront) {
+          // 两个方向均沿直线、四分之一圆、海滨横路匀速行驶。
+          const turnZ = next.cross - 10;
+          const radius = 10 - dir * offset;
+          const arc = radius * Math.PI / 2;
+          const along = progress * (turnZ - prevCross + arc + 44) - (turnZ - prevCross);
+          const angle = THREE.MathUtils.clamp(along / radius, 0, Math.PI / 2);
+          car.visible = true;
+          car.position.set(10 - radius * Math.cos(angle) + Math.max(0, along - arc),
+            0, turnZ + Math.min(0, along) + radius * Math.sin(angle));
+          car.rotation.y = dir > 0 ? angle : angle + Math.PI;
+          return;
+        }
+        const cz = THREE.MathUtils.lerp(prevCross, next?.cross ?? crossAt(index + 1), progress);
         const lane = blocks.get(Math.floor(cz / BLOCK_LENGTH));
-        car.visible = !scenery || !!lane && !lane.plan.water;
-        car.position.set(dir * (i % 4 < 2 ? 1.66 : 4.74), 0, cz);
+        car.visible = !scenery || !!lane && !lane.plan.water && !prev?.seafront;
+        car.position.set(dir * offset, 0, cz);
         car.rotation.y = dir > 0 ? 0 : Math.PI;
       } else {
         const block = blocks.get(first + i - 12);

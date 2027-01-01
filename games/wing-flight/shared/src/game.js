@@ -110,9 +110,12 @@ export function startGame({
   let stage = 1;
   function updateStageTitle() {
     if (!staged) return;
-    $('stage-label').textContent = game.stages[profile.unlockedStage - 1];
-    $('btn-first').classList.toggle('hidden', profile.unlockedStage < 2);
-    $('btn-second').classList.toggle('hidden', profile.unlockedStage < 3);
+    [els.btnStart, $('btn-second'), $('btn-third')].forEach((card, i) => {
+      const number = i + 1;
+      card.disabled = number > profile.unlockedStage;
+      card.setAttribute('aria-current', number === profile.unlockedStage ? 'step' : 'false');
+      card.setAttribute('aria-label', game.stages[i] + (card.disabled ? '，通关上一关解锁' : '，点击起飞'));
+    });
   }
 
   let lastPosterDataUrl = '';
@@ -185,7 +188,7 @@ export function startGame({
     }
     updateStageTitle();
     // 冷启动检查一次真实关注状态（关注后退出重进立即生效）
-    if (!IS_TOY) {
+    if (!__WING_FLIGHT_DEV__ && !IS_TOY) {
       const follow = await checkAuthorFollowed();
       if (follow.supported && follow.followed) {
         profile.followUnlocked = true;
@@ -285,12 +288,13 @@ export function startGame({
   }
 
   if (staged) {
-    $('btn-first').onclick = () => startStage(1);
+    $('btn-third').onclick = () => startStage(3);
     $('btn-second').onclick = () => startStage(2);
     $('btn-replay-first').onclick = () => startStage(state.course.stage);
     $('btn-endless').onclick = () => startStage(state.course.stage + 1);
-    const retry = $('btn-first').cloneNode(true);
-    retry.removeAttribute('id');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = '重玩第一关';
     retry.className = 'btn btn-link';
     retry.onclick = () => startStage(1);
     els.followDesc.parentElement.appendChild(retry);
@@ -312,7 +316,7 @@ export function startGame({
     await profileReady;
     if (staged) stage = Math.min(stage || profile.unlockedStage, profile.unlockedStage);
     const skipTutorial = !staged || stage > 1;
-    if (skipTutorial && profile[runKey] >= FREE_CHALLENGE_RUNS && !profile.followUnlocked) {
+    if (!__WING_FLIGHT_DEV__ && skipTutorial && profile[runKey] >= FREE_CHALLENGE_RUNS && !profile.followUnlocked) {
       const checkingAgain = !els.modalFollow.classList.contains('hidden');
       if (IS_TOY && checkingAgain) els.followDesc.textContent = '正在确认关注状态…';
       const check = await checkAuthorFollowed();
@@ -356,7 +360,7 @@ export function startGame({
 
   function beginFlight() {
     state.phase = game.waitForTouch ? 'ready' : 'flying';
-    if (staged && state.course.skipTutorial) {
+    if (!__WING_FLIGHT_DEV__ && staged && state.course.skipTutorial) {
       profile[runKey] += 1;
       updateStageTitle();
       void saveProfile();
@@ -524,7 +528,7 @@ export function startGame({
 
   // --- 按钮事件 ---
   els.btnStart.addEventListener('click', () => {
-    startStage(0);
+    startStage(1);
   });
 
   els.btnRetry.addEventListener('click', () => {

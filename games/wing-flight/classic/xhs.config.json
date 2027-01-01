@@ -6,13 +6,15 @@
   "authorizations": ["apiCloudStore"],
   "advancedAbilities": ["apiCloudStore"],
   "dev": {
-    "build": ["node", "shared/tools/build.mjs", "--edition=classic", "--platform=xiaohongshu"],
+    "build": ["node", "shared/tools/build.mjs", "--edition=classic", "--platform=xiaohongshu", "--dev"],
+    "checkBuildMode": true,
     "cwd": "..",
-    "dir": "dist/pkg",
+    "dir": "dist/dev",
     "files": ["index.html", "app.js", "ui.css"]
   },
   "release": {
     "build": ["node", "shared/tools/build.mjs", "--edition=classic", "--platform=xiaohongshu"],
+    "checkBuildMode": true,
     "cwd": "..",
     "dir": "dist/pkg",
     "files": ["index.html", "app.js", "ui.css"]
