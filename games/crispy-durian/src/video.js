@@ -48,7 +48,8 @@ var DurianVideo = (function () {
       sound.at(startAt + t / speed);
       if(level===-2)sound.playBreakthrough();
       else if (level > 0) sound.playCrunch(level);
-      else sound.playDough(-level);
+      else if(round.outcome.peel)sound.playDough(-level);
+      else sound.playClay(-level);
     }
     sound.at(breakAt);
     if(round.outcome.peel)sound.playAllCracked();
@@ -56,11 +57,13 @@ var DurianVideo = (function () {
       for(const f of round.grips){
         if(f.length<=3)continue;
         sound.at(breakAt+f[0]/round.gripSpeed);
-        sound.playSqueezeCreak(f[2]);
+        if(round.outcome.peel)sound.playSqueezeCreak(f[2]);
+        else sound.playClay(.38+.42*f[2]);
       }
     }else for(let t=breakAt+.12;t<openAt;t+=.085){
       sound.at(t);
-      sound.playSqueezeCreak((t-breakAt)/(openAt-breakAt));
+      if(round.outcome.peel)sound.playSqueezeCreak((t-breakAt)/(openAt-breakAt));
+      else sound.playClay(.52);
     }
     const count=round.outcome.pods || 1;
     round.outcome.lots.forEach((lot,i)=>{

@@ -301,7 +301,7 @@ var DurianEngine = (function () {
       Sound.playCrunch(strength);
       this.record(3, 0, strength, 0);
     } else {
-      Sound.playDough(force);
+      Sound.playClay(force);
       this.record(3, 0, -force, 0);
     }
     this.notify();
@@ -373,7 +373,7 @@ var DurianEngine = (function () {
       p.live = true;
       this.pressDown = true;
       this.touchDown(slot, this.sim.pick(x, y));
-      if (this.phase === 'squeeze') { Sound.playDough(0.8); this.pressWork = 0; }
+      if (this.phase === 'squeeze') { if(this.sim.peel)Sound.playDough(.8); this.pressWork = 0; }
     } else this.touchMove(slot, this.sim.pick(x, y));
   };
 
@@ -481,7 +481,7 @@ var DurianEngine = (function () {
       Sound.playSquishPop(1 + index * 0.12);
       this.notify();
     } else {
-      Sound.playSqueezeCreak(this.squeeze);
+      if(this.sim.peel)Sound.playSqueezeCreak(this.squeeze);
       this.notify();
     }
   };
@@ -535,27 +535,19 @@ var DurianEngine = (function () {
     if (this.phase === 'crack') {
       if (sim.touching()) this.idle = 0; else this.idle += dt;
       if (this.replay || this.idle < 0.22) this.playT += dt;
-      if (this.replay){
-        this.feed();
-        if(!sim.peel)for(const c of sim.contacts.values()){
-          sim.tear(c);
-        }
-      }
+      if(this.replay)this.feed();
       if(!this.replay && !sim.peel){
         let touch=null;
         for(const c of sim.contacts.values()){
           if(c.released)continue;
           if(!touch || c.f>touch.f)touch=c;
-          if(sim.tear(c)){
-            Sound.playBreakthrough();
-            this.record(3,0,-2,0);
-            this.sparkle(this.cx+c.p[0]*this.radius,this.by-c.p[1]*this.radius,7);
-          }
         }
         if(touch){
           this.heldSeconds+=dt;
           if(this.heldSeconds>=SOFT_OPEN_SECONDS && touch.sunk){
             this.outcome.pierce=touch.p.slice();
+            Sound.playBreakthrough();
+            this.record(3,0,-2,0);
             this.shellBroken();
           }else this.notify();
         }

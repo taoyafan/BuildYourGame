@@ -366,13 +366,12 @@ vec4 dent(vec2 p) { return texture(uField, p / ${(SPAN * 2).toFixed(3)} + 0.5); 
 // 壳与芯唯一的形变来源。
 vec3 squish(vec3 p, float side) {
   vec4 f = dent(p.xy) * smoothstep(-0.4, 0.2, p.z);
-  // 按局部厚度下陷，靠边时也让坑底停在果肉层。偏移坑底露出背光侧壁。
-  float sink=max(0.,f.x)*max(0.,p.z);
-  // 朝果心一侧收拢坑底，下半球从下缘看见受光的坑壁。
-  p.xy -= p.xy*.14*sink;
-  p.y -= .19*sink*smoothstep(-.48,.12,p.y);
-  p.z -= sink+min(0.,f.x);
-  p.xy += f.zw;
+  // 有符号位移包含堆起的材料。稍微错开坑底投影，正面也能看见受光的侧壁。
+  float sink=max(0.,f.x);
+  p.xy+=f.zw;
+  p.xy-=p.xy*.095*sink;
+  p.y-=.115*sink;
+  p.z-=f.x;
   if(uPierce.z>0.0){
     vec2 d=p.xy-uPierce.xy;
     float r=length(d);
@@ -428,14 +427,16 @@ void main() {
     vec3 t = normalize(cross(abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), up));
     vec3 s = cross(up, t);
     float side = dot(c.xy, vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)})) < 0.0 ? -1.0 : 1.0;
-    vec3 at = mix(c,squish(c,side),cracked);
+    vec4 shift=dent(c.xy);
+    float moved=smoothstep(.002,.042,length(shift.xzw))*smoothstep(.0,.25,c.z);
+    vec3 at=mix(c,squish(c,side),max(cracked,moved));
     vec3 tilt = normalize(cross(squish(c + t * 0.03, side) - at, squish(c + s * 0.03, side) - at));
-    tilt=normalize(mix(up,tilt,cracked));
-    crush = cracked * min(.985, look.z*.43+.93*smoothstep(.015,.18,dent(c.xy).x));
+    tilt=normalize(mix(up,tilt,max(cracked,moved)));
+    crush = cracked * min(.955, look.z*.35+.89*smoothstep(.008,.24,shift.x));
     vec3 local = aPos - c;
     if(look.w<0.)local-=up*max(0.,dot(local,up))*.78;
     float rise = dot(local, up);
-    local = (local - up * rise) * (1.0 - 0.042 * cracked - 0.63 * crush) + up * rise * (1.0 - crush);
+    local = (local - up * rise) * (1.0 - 0.042 * cracked - 0.40 * crush) + up * rise * (1.0 - crush);
     vec4 q = normalize(vec4(cross(up, tilt), max(.001,1.0 + dot(up, tilt))));
     if(uClue.y>0.0) local -= up*max(0.0,rise)*uClue.y*smoothstep(.15,.38,sin(c.x*18.0+c.y*8.0));
     // 裂片绕切线翘起，揉过的薄片沉入软芯。
@@ -443,7 +444,7 @@ void main() {
     float bend=cracked*((seed-.5)*(.51+.32*crush)+.48*dot(tilt,s));
     vec4 fold=vec4(t*sin(bend),cos(bend));
     local=turn(fold,local)+s*bend*.07;
-    local-=up*crush*(.046+.035*look.z);
+    local-=up*crush*(.026+.095*seed+.032*look.z);
     p = at + turn(q, local);
     n = turn(q, normalize(mix(turn(fold,aNrm), up, crush * 0.9 * step(aMisc.w, 0.5))));
   }
@@ -596,8 +597,6 @@ void main() {
   vec3 col;
 
   if (uKind == 0) {
-    // 深坑中的碎壳只留在边沿，避免跨在坑口遮住下陷的软芯。
-    if(!loose && vRest.z>.1 && dent(vRest.xy).x>.24)discard;
     if (dot(n, v) < 0.0) n = -n;
     float nv = clamp(dot(n, v), 0.0, 1.0);
     float cracked = min(1.0, vLook.x);
@@ -700,7 +699,7 @@ void main() {
       col=mix(col,vec3(1.,.81,.48)*(.74+.28*wrap),impression*.55);
       col+=vec3(.13,.10,.06)*slope*wrap;
       col*=mix(vec3(1.),vec3(.86,.65,.49),impression);
-      // 最后一层绷紧时出现薄而亮的反光，按破后由破口边缘接替。
+      // 压实的坑底保留一层柔光。
       col+=vec3(.22,.16,.08)*smoothstep(.7,.89,depth)*pow(max(0.,dot(n,v)),6.);
       float lip=smoothstep(.012,.07,depth)*(1.-smoothstep(.08,.21,depth));
       col+=vec3(.27,.20,.11)*lip*(.35+wrap);

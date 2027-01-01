@@ -3,8 +3,6 @@ var Squish = (function () {
   const { GRID, SPAN, CELLS, CRUMBS, TOTAL, UP, CAMERA, SLIT, seeded } = DurianBody;
   const STEP = 1 / 120;
   const SNAP_AT = 0.088;
-  // 果身半径为 1，指腹最多压到接近中心的果肉层。
-  const DEEPEST = .96;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
@@ -26,10 +24,6 @@ var Squish = (function () {
     ];
   }
 
-  // 指腹宽度基本固定，压深后保留陡峭坑壁。
-  const reach = f => .218 + .117 * smooth(0,DEEPEST,f);
-  const profile = (r, wide) => (1 - smooth(wide*.75,wide,r)) * (1-.055*(r/wide)**2);
-
   const cellX = new Float32Array(GRID * GRID);
   const cellY = new Float32Array(GRID * GRID);
   const cellZ = new Float32Array(GRID * GRID);
@@ -46,9 +40,6 @@ var Squish = (function () {
     this.onCrack = onCrack || function () {};
     const n = GRID * GRID;
     this.net = new Float32Array(n);
-    this.flow = new Float32Array(n);
-    this.dragX = new Float32Array(n);
-    this.dragY = new Float32Array(n);
     this.field = new Float32Array(n * 4);
     this.state = new Float32Array(TOTAL * 16);
     this.flesh = new Float32Array(4);
@@ -63,18 +54,21 @@ var Squish = (function () {
 
   Sim.prototype.reset = function (layers) {
     this.layers=layers;
+    this.clay=null;
+    this.clayTick=0;
+    this.clayDirty=false;
     this.pierce=null;
     this.holes=[];
     this.rims=new Float32Array(24*3);
     this.time = 0;
     this.lag = 0;
-    for (const a of [this.net, this.dragX, this.dragY, this.field]) a.fill(0);
+    for (const a of [this.net, this.field]) a.fill(0);
     this.contacts = new Map();
     this.squash = this.squashGoal = 0;
     this.pair=null;
     this.fissures=[];
     for(const s of this.shards)s.peelAt=0;
-    // 轮廓跟随夹挤方向变化，指印单独保存在高度场。
+    // 轮廓跟随夹挤方向变化，局部位移由三维软芯提供。
     this.compression=new Float32Array(3);
     this.fold=new Float32Array(4);
     this.slit = this.slitGoal = 0;
@@ -136,10 +130,9 @@ var Squish = (function () {
       for(const s of this.shards)if(s.hp && this.near(s,p)<.26)s.stress=Math.max(s.stress,.27);
     }
     this.contacts.set(id, {
-      p: p.slice(), goal: p.slice(), base, thick,
+      p: p.slice(), goal: p.slice(), thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
-      sinkAt: thick ? .355 : shell ? SNAP_AT : .018,
-      quick: Math.min(DEEPEST, base + (base>.36 ? .08 : .205))
+      sinkAt: thick ? .355 : shell ? SNAP_AT : .018
     });
   };
   Sim.prototype.near = function (s, p) {
@@ -236,51 +229,23 @@ var Squish = (function () {
     return [s.c[0],s.c[1],s.c[2]-d];
   };
 
-  // 沿坑沿撕开相交的小口，保留原来的轮廓。中心复按只揉动果肉。
-  Sim.prototype.nearestHole=function(p){
-    let nearest=null,d=Infinity;
-    for(const hole of this.holes){
-      const dist=Math.hypot(p[0]-hole.p[0],(p[1]-hole.p[1])*.89);
-      if(dist<d){d=dist;nearest=hole;}
-    }
-    return {nearest,d};
-  };
+  // 软芯保持连续，开奖时才给当前果肉留出唯一出口。
   Sim.prototype.puncture=function(p){
-    const {nearest,d}=this.nearestHole(p);
-    if(d<.105 || this.holes.length>=this.rims.length/3)return nearest;
+    if(this.holes.length)return this.holes[0];
     const hole={p:p.slice(),at:this.time};
     this.holes.push(hole);
     this.fracture(p);
-    this.crack(p,.34);
     return hole;
-  };
-  Sim.prototype.tear=function(c){
-    if(!c.sunk || c.released)return false;
-    const {nearest,d}=this.nearestHole(c.p);
-    if(d<.105){
-      nearest.press=this.time;
-      nearest.drag=c.p;
-      c.rimAt=null;
-      return false;
-    }
-    if(d<.335){
-      if(c.rimAt==null)c.rimAt=this.time;
-      if(this.time-c.rimAt<.19 || c.f<.45)return false;
-    }else{
-      c.rimAt=null;
-      if(c.f<.9 || c.age-c.sinkAt<.32)return false;
-    }
-    const count=this.holes.length;
-    this.puncture(c.p);
-    c.rimAt=null;
-    return count<this.holes.length;
   };
   Sim.prototype.advance = function (dt) {
     this.lag = Math.min(0.1, this.lag + dt);
     const steps = Math.floor(this.lag / STEP);
     this.lag -= steps * STEP;
     for (let i = 0; i < steps; i++) this.step(STEP);
-    if (steps && this.contacts.size && !this.peel) this.imprint();
+    if(this.clayDirty){
+      this.clay.surface(this);
+      this.clayDirty=false;
+    }
     for(let i=0;i<this.holes.length;i++){
       const hole=this.holes[i],k=smooth(0,.18,this.time-hole.at);
       this.rims.set([hole.p[0],hole.p[1],.164*k],i*3);
@@ -347,13 +312,7 @@ var Squish = (function () {
           this.hear(1.25);
         }
       }
-      if (c.age < c.sinkAt) {
-        if(!this.peel && !c.thick){
-          c.f=Math.max(c.f,.021*c.age/c.sinkAt);
-          c.preload=true;
-        }
-        continue;
-      }
+      if(c.age<c.sinkAt)continue;
       if (!c.sunk) { this.fracture(c.p);c.sunk = true; c.first = true; }
       if(this.peel){
         const radius=Math.min(.34,.08+1.8*(c.age-c.sinkAt));
@@ -370,37 +329,34 @@ var Squish = (function () {
         c.first=false;
         continue;
       }
-      if(c.age-c.sinkAt<.12){
-        const radius=.15+1.32*(c.age-c.sinkAt);
-        for(const piece of this.shards) if(piece.hp===1 && this.near(piece,c.p)<radius*(.88+.3*piece.key)){
-          this.open(piece);
-          if(this.near(piece,c.p)<.18)piece.wear=3;
+      c.f=clamp(this.sample(this.net,c.p[0],c.p[1])/Math.max(.36,c.p[2]));
+      c.travel+=Math.hypot(mx,my,mz);
+      if(c.first||c.travel>.064){
+        if(!c.first && this.time-(c.lastVein||0)>.14){
+          this.fracture(c.p);c.lastVein=this.time;
         }
-      }
-      if (c.f < c.quick) c.f = Math.min(c.quick, c.f + (c.quick + 0.02 - c.f) * (1 - Math.exp(-h / 0.024)));
-      else {
-        // 先快速陷入，接触果肉时逐渐增加阻力。
-        c.f=Math.min(DEEPEST,c.f+h*(.285+.435*(1-smooth(.24,DEEPEST,c.f)))*(1-.36*smooth(.69,.8,c.f)));
-        if(c.f>=DEEPEST && this.time>=(c.nextCrumbAt||0)){
-          c.nextCrumbAt=this.time+.18+this.random()*.09;
-          c.compact=(c.compact||0)+1;
-          const radius=Math.min(.48,.32+c.compact*.009);
-          for(const piece of this.shards){
-            if(!piece.front || piece.loose || this.near(piece,c.p)>radius)continue;
-            if(piece.hp===1)this.open(piece);
-            else if(!piece.hp && piece.wear<5 && this.random()<.32){
-              piece.wear++;
-              this.spill(piece,1,.34);
-            }
+        for(const piece of this.shards){
+          if(piece.loose||this.near(piece,c.p)>.30*(.88+.27*piece.key))continue;
+          if(piece.hp>1){piece.hp=1;piece.stress=.35;this.fresh++;}
+          else if(piece.hp)this.open(piece);
+          else if(piece.wear<5 && this.random()<.38){
+            piece.wear++;
+            if(piece.wear===3)this.spill(piece,1,.35);
           }
-          if(!this.fresh && !this.pierce)this.onCrack(0,.45+this.random()*.24);
         }
+        c.travel=0;
       }
-      const moved = Math.hypot(mx, my, mz);
-      c.travel += moved;
-      if (moved > 0.0004) this.tow(c, mx, my);
+      this.hear(c.first?1:.68);
+      c.first=false;
     }
-    if(!this.peel)this.compressPair();
+    if(!this.peel){
+      this.compressPair();
+      if(this.contacts.size && (++this.clayTick&1)===1){
+        if(!this.clay)this.clay=new Clay();
+        this.clay.step(this);
+        this.clayDirty=true;
+      }
+    }
     // 各房挤出后保留体积损失，裂口随下一房重新张开。
     const ease = 1 - Math.exp(-h / 0.07);
     this.squash += Math.max(0, this.squashGoal - this.squash) * ease;
@@ -432,80 +388,6 @@ var Squish = (function () {
     const mid=clamp(((a.p[0]+b.p[0])*x+(a.p[1]+b.p[1])*y)/2,-.52,.52);
     const strength=m[0]*x*x+2*m[1]*x*y+m[2]*y*y;
     this.fold.set([x,y,mid,Math.min(.32,strength+.055*Math.sin(pair.amount*9))]);
-  };
-
-  // 拖动时坑内的软芯被手指带走一点；坑外不动。
-  Sim.prototype.tow = function (c, mx, my) {
-    const wide = reach(c.f);
-    for (let i = 0; i < this.net.length; i++) {
-      if (this.net[i] < 0.02) continue;
-      const r = Math.hypot(cellX[i] - c.p[0], cellY[i] - c.p[1], cellZ[i] - c.p[2]);
-      if (r >= wide) continue;
-      const w = profile(r, wide) * 0.19 * Math.min(1, this.net[i] / 0.1);
-      this.dragX[i] = clamp(this.dragX[i] + mx * w, -0.067, 0.067);
-      this.dragY[i] = clamp(this.dragY[i] + my * w, -0.067, 0.067);
-    }
-  };
-
-  // 把手指当前深度印进软芯。凹陷碰到哪片壳，哪片壳就同时裂开。
-  Sim.prototype.imprint = function () {
-    for (const [id, c] of this.contacts) {
-      if (!c.sunk && !c.preload) continue;
-      const wide = reach(c.f);
-      // 多孔软芯主要靠局部压实吸收位移。边缘仅堆起少量材料，已经压过的坑不再被填平。
-      let removed = 0, room = 0;
-      this.flow.fill(0);
-      for (let i = 0; i < this.net.length; i++) {
-        const dx = cellX[i] - c.p[0], dy = cellY[i] - c.p[1], dz = cellZ[i] - c.p[2];
-        const r = Math.sqrt(dx * dx + dy * dy + .25 * dz * dz);
-        if (cellZ[i] <= 0 || r >= wide + 0.13) continue;
-        if (r < wide) {
-          const demand = Math.max(0, c.f * profile(r, wide) - this.net[i]);
-          this.flow[i] = demand;
-          removed += demand;
-        } else {
-          const weight = Math.sin((r - wide) * Math.PI / 0.13);
-          const available = this.net[i] > 0 ? 0 : Math.max(0, this.net[i]+.036)*weight*weight;
-          this.flow[i] = -available;
-          room += available;
-        }
-      }
-      if (removed) {
-        const rise = room ? Math.min(1, .052 * removed / room) : 0;
-        for (let i = 0; i < this.net.length; i++) {
-          const flow = this.flow[i];
-          if (!flow) continue;
-          this.net[i] += flow * (flow > 0 ? 1 : rise);
-          if (this.net[i] > .023) this.open(this.shards[this.owner[i]]);
-        }
-      }
-      if (!c.sunk) continue;
-      if(!c.first && c.f>(c.lastBubble??c.base)+.035 && c.travel<.24){
-        c.lastBubble=c.f;
-        this.onCrack(0,.44+c.f*.37);
-      }
-      if (c.first || c.travel > 0.24) {
-        for (const s of this.shards) {
-          if (s.hp || s.loose || this.near(s,c.p) > 0.38) continue;
-          if (++s.wear <= 4 && this.random() < 0.25) this.spill(s,1,0.35);
-        }
-      }
-      if (this.fresh) { this.hear(c.first && this.layers!==2 ? 1 : .65); c.travel = 0; }
-      else if (c.first || c.travel > 0.24) { this.onCrack(0, c.first ? 0.9 : 0.6); c.travel = 0; }
-      c.first = false;
-
-    }
-    const cell = 2 * SPAN / GRID;
-    for (let y = 0; y < GRID; y++) {
-      for (let x = 0; x < GRID; x++) {
-        const i = y * GRID + x, o = i * 4;
-        const gx = (this.net[x < GRID - 1 ? i + 1 : i] - this.net[x ? i - 1 : i]) / (2 * cell);
-        const gy = (this.net[y < GRID - 1 ? i + GRID : i] - this.net[y ? i - GRID : i]) / (2 * cell);
-        this.field[o] = this.net[i];
-        this.field[o + 2] = clamp(gx * .006,-.012,.012) + this.dragX[i];
-        this.field[o + 3] = clamp(gy * .006,-.012,.012) + this.dragY[i];
-      }
-    }
   };
 
   function fall(b, dt, floor) {
