@@ -1,6 +1,7 @@
 {
+  "appId": "6b2e2720f739ae0015d50204",
   "appName": "我要飞着下班",
-  "slogan": "双翼控制准点飞出写字楼",
+  "slogan": "突然长了翅膀，飞着下班喽",
   "categories": ["casual_game"],
   "highConsumption": true,
   "authorizations": ["apiCloudStore"],

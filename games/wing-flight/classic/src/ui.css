@@ -166,3 +166,10 @@
   .clear-media button { width: min(40%, 15vh); }
   .clear-media span { font-size: 11px; padding: 6px 0; }
 }
+
+.lesson-demo-banner button[hidden] { display: none; }
+.lesson-demo-banner button:not(:last-child) { background: #ff5578; color: white; }
+@media (max-width: 355px) {
+  .lesson-demo-banner { gap: 5px; padding-inline: 8px; font-size: 11px; }
+  .lesson-demo-banner button { padding: 8px; font-size: 11px; }
+}

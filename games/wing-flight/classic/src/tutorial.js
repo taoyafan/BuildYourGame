@@ -11,7 +11,10 @@ export function createTutorial({ state, recorder, scene3d, canvasUI, clearFlight
   const demoSkip = document.createElement('button');
   demoSkip.type = 'button';
   demoSkip.textContent = '再试一次';
-  demoBanner.append(demoLabel, demoSkip);
+  const demoShare = document.createElement('button');
+  demoShare.type = 'button';
+  demoShare.textContent = '晒纪录';
+  demoBanner.append(demoLabel, demoShare, demoSkip);
   document.body.appendChild(demoBanner);
 
   function finishLessonDemo() {
@@ -19,6 +22,11 @@ export function createTutorial({ state, recorder, scene3d, canvasUI, clearFlight
     const lesson = lessonDemo.lesson;
     lessonDemo = null;
     demoBanner.classList.add('hidden');
+    demoShare.onclick = null;
+    repeatLesson(lesson);
+  }
+
+  function repeatLesson(lesson) {
     clearFlightInput();
     restartLesson(state, lesson);
     scene3d.rebuildCourseMeshes(state.course);
@@ -27,9 +35,17 @@ export function createTutorial({ state, recorder, scene3d, canvasUI, clearFlight
   }
   demoSkip.onclick = finishLessonDemo;
 
-  function startLessonDemo(lesson) {
+  function startLessonDemo(lesson, showRecord) {
     clearFlightInput();
-    recorder.stop();
+    const clip = recorder.stop();
+    demoShare.hidden = !showRecord;
+    demoShare.onclick = showRecord ? () => {
+      if (!lessonDemo) return;
+      lessonDemo = null;
+      demoBanner.classList.add('hidden');
+      demoShare.onclick = null;
+      showRecord(clip);
+    } : null;
     const example = createFlightState();
     resetRun(example, false, state.course.runSeed);
     example.demonstrating = true;
@@ -88,6 +104,7 @@ export function createTutorial({ state, recorder, scene3d, canvasUI, clearFlight
   return {
     mode,
     start: startLessonDemo,
+    repeat: repeatLesson,
     draw(now, dt) {
       if (!lessonDemo) return false;
       drawLessonDemo(now, dt);
