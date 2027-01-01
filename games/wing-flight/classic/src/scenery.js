@@ -63,11 +63,11 @@ function boat(root, x, z, seed, night) {
   box(hull,night?0xffed86:0xff5d7b,.45,6.82,0,1,.42,.1);
 }
 
-function water(root, plan, distant) {
+function water(root, plan, distant, sea) {
   const night = plan.kind !== 'beach';
   const {start,variant} = plan;
   const mid = start + BLOCK_LENGTH/2;
-  box(root,night?0x112657:0x22bfe0,0,-.34,mid,460,.64,BLOCK_LENGTH);
+  box(root,sea,0,-.34,mid,460,.64,BLOCK_LENGTH);
   const colors = night ? [0x5368bc,0x386bb0,0x76dafa,0xf29eda] : [0xabf7ff,0x72ebec,0xfff9cf,0x5adee7];
   for(let i=0;i<(distant ? 12 : 138);i++) {
     const n = variant*211+i;
@@ -109,19 +109,26 @@ function water(root, plan, distant) {
   }
 }
 
+function roadSpan(plan) {
+  const edge = plan.seafront ? 13 + plan.half : 0;
+  return { centerZ: plan.start+54-(plan.seafront || 0)*edge/2, length: BLOCK_LENGTH-edge };
+}
+
 function bridge(root,plan) {
   const mid = plan.start+54;
-  box(root,0x26234e,0,.22,mid,21,.48,108);
+  const {centerZ,length} = roadSpan(plan);
+  box(root,0x26234e,0,.22,centerZ,21,.48,length);
   for(const {side:s,front,width,height,depth} of plan.lots) {
     const x = s*(front+width/2);
     box(root,0x525095,x,height/2,mid,width,height,depth);
     box(root,0xff70be,x,18,mid-1.54,.35,36,.14);
-    box(root,0x6eefff,s*10,.78,mid,.32,.5,108);
+    box(root,0x6eefff,s*10,.78,centerZ,.32,.5,length);
     for(let i=-9;i<=9;i++) {
+      if (Math.abs(mid+6*i-centerZ)>length/2) continue;
       const y = 3+30*(1-Math.abs(i)/9)**2;
       box(root,0x737ad5,x,y/2,mid+6*i,.14,y,.14);
       ball(root,0xffdd88,x,y,mid+6*i,.77,.77,.77);
-      if(i<9) {
+      if(i<9 && mid+6*(i+1)<=centerZ+length/2) {
         const end = 3+30*(1-Math.abs(i+1)/9)**2;
         beam(root,0x76efff,point(x,y,mid+6*i),point(x,end,mid+6*i+6),.21);
       }
@@ -147,12 +154,14 @@ function windows(kind) {
 
 function nightCity(root, plan, walls, distant) {
   const center = plan.kind==='center';
+  const {centerZ,length} = roadSpan(plan);
   const mid = plan.start+54;
   box(root,center ? 0x151839 : 0x30204e,0,-.12,mid,180,.23,108);
   for(const side of [-1,1]) {
     const trim = center ? 0x6dcfff : 0xff74bb;
-    box(root,trim,side*7,.08,mid,.18,.08,108);
+    box(root,trim,side*7,.08,centerZ,.18,.08,length);
     for(let i=0;i<18 && !distant;i++) {
+      if (Math.abs(plan.start+3+6*i-centerZ)>length/2-2) continue;
       box(root,0xffe2a4,side*3,.025,plan.start+3+6*i,.13,.04,2.5);
       if (i%3) continue;
       const z=plan.start+i*6;
@@ -160,6 +169,7 @@ function nightCity(root, plan, walls, distant) {
       ball(root,0xffd796,side*7.5,5.3,z,.76,.76,.76);
     }
     for(let i=0;i<4;i++) {
+      if (Math.abs(plan.start+i*28-centerZ)>length/2-11) continue;
       const h=22 + variation(plan.start+side+i)*53;
       box(root,walls[i%3],side*50,h/2,plan.start+i*28,24,h,22);
     }
@@ -181,7 +191,7 @@ function nightCity(root, plan, walls, distant) {
       for(let i=0;i<4;i++) box(root,light,side*(front-.12),7+i*2,z-1.55,.87,1.29,.15);
     }
   }
-  if(center) {
+  if(center && !plan.seafront) {
     const z=plan.cross;
     box(root,0x52469d,0,29,z,82,2.7,4);
     box(root,0x78efff,0,28,z-2.12,82,.3,.27);
@@ -206,16 +216,6 @@ function skyLayer(night) {
       if(i%11===0) g.fillRect(x+.5,y-2,1,5);
     }
   }
-  const x=night?367:143, y=night?74:96;
-  const glow=g.createRadialGradient(x,y,14,x,y,76);
-  glow.addColorStop(0,night?'#bcaaffbb':'#ffed9daa');
-  glow.addColorStop(1,'#ffccdd00');
-  g.fillStyle=glow;
-  g.fillRect(x-76,y-76,152,152);
-  g.fillStyle=night?'#fff6d9':'#fff5b9';
-  g.beginPath();
-  g.arc(x,y,night?16:26,0,tau);
-  g.fill();
   for(let i=0;i<14;i++) {
     const x=variation(i+82)*512,y=46+variation(i+41)*87;
     g.fillStyle=night?'#f4adfa22':'#fff0ddaa';
@@ -229,23 +229,58 @@ function skyLayer(night) {
   return canvas;
 }
 
+// 背景纹理铺满屏幕，圆盘和光晕按实际视口比例反向缩放。
+function drawOrb(g, aspect, darkness, opacity) {
+  const moon = darkness > .5;
+  const height = Math.abs(darkness * 2 - 1);
+  const radius = moon ? 15 : 21;
+  g.save();
+  g.globalAlpha = opacity * Math.min(1, height * 3);
+  g.translate(moon ? 367 : 143, 154 - height * (moon ? 80 : 58));
+  g.scale(1 / aspect, 1);
+  const glow=g.createRadialGradient(0,0,radius,0,0,66);
+  glow.addColorStop(0,moon?'#bcaaffbb':'#ffed9daa');
+  glow.addColorStop(1,'#ffccdd00');
+  g.fillStyle=glow;
+  g.fillRect(-66,-66,132,132);
+  g.fillStyle=moon?'#fff6d9':'#fff5b9';
+  g.beginPath();
+  g.arc(0,0,radius,0,tau);
+  g.fill();
+  g.restore();
+}
+
+// 一个周期十个街区，日出、日落之间留出完整的白昼和夜晚。
+function darknessAt(z) {
+  const cycle = (z / (10 * BLOCK_LENGTH)) % 1;
+  return THREE.MathUtils.smoothstep(Math.abs(cycle - .5), .10, .34);
+}
+
 export function createScenery(scene) {
   const office=scene.background, fog=scene.fog.color.clone();
   const day=skyLayer(false), night=skyLayer(true);
   const backdrop=canvasMap(512,512,()=>{});
   const peach=new THREE.Color(0xffc7bd), violet=new THREE.Color(0x494080);
-  let previous=-1, walls;
+  const deep = new THREE.Color(0x112657), clear = new THREE.Color(0x22bfe0);
+  const sea = new THREE.MeshBasicMaterial({ map: canvasMap(1,1,g => {
+    g.fillStyle = '#fff';
+    g.fillRect(0,0,1,1);
+  }) });
+  let previous=-1, previousAspect, walls;
   return {
     build(root,plan,distant) {
-      if(plan.water) water(root,plan,distant);
+      if(plan.water) water(root,plan,distant,sea);
       else nightCity(root,plan,walls ??= [0,1,2].map(windows),distant);
     },
-    sky(course,z) {
+    sky(course,z,aspect) {
       const stage=course?.stage ?? 1;
       const dusk=stage===1 ? Math.min(1,Math.max(0,(z-142)/75)) :
-        stage===2 ? 1+Math.min(1,Math.max(0,(z-260)/166)) : 2;
+        stage===2 ? 1+Math.min(1,Math.max(0,(z-260)/166)) : 1+darknessAt(z);
       const key=Math.round(dusk*48);
-      if(previous===key) return;
+      if(previous===key && previousAspect===aspect) return;
+      previousAspect=aspect;
+      const darkness=Math.max(0,key/48-1);
+      sea.color.copy(clear).lerp(deep,darkness);
       previous=key;
       if(!key) {
         scene.background=office;
@@ -257,6 +292,18 @@ export function createScenery(scene) {
       g.drawImage(key<=48 ? office.image : day,0,0,512,512);
       g.globalAlpha=key<=48 ? key/48 : (key-48)/48;
       g.drawImage(key<=48 ? day : night,0,0);
+      const twilight = 1-Math.abs(2*darkness-1);
+      if(twilight>0) {
+        g.save();
+        g.globalAlpha=.55*twilight;
+        const warm=g.createLinearGradient(0,42,0,166);
+        warm.addColorStop(0,'#ff876400');
+        warm.addColorStop(1,'#ff9662');
+        g.fillStyle=warm;
+        g.fillRect(0,0,512,512);
+        g.restore();
+      }
+      drawOrb(g, aspect, darkness, Math.min(1,key/48));
       backdrop.needsUpdate=true;
       scene.background=backdrop;
       scene.fog.color.copy(key<=48?fog:peach).lerp(key<=48?peach:violet,g.globalAlpha);

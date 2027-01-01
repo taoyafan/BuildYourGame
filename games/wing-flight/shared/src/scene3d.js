@@ -245,7 +245,7 @@ export function createScene3D(canvas, theme) {
       renderer.render(scene, camera);
       return;
     }
-    city.update(state.z, state.elapsed, state.course);
+    city.update(state.z, state.elapsed, state.course, camera.aspect);
     player.position.set(-state.x, state.y, state.z);
     const pitch = state.isDiving ? -0.45 : state.pitch;
     if (state.elapsed <= dt || state.phase === 'ready') smoothPitch = pitch;

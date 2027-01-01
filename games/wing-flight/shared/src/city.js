@@ -174,6 +174,36 @@ function streetClock(root, lot) {
   box(dial, 0x35223a, 0, 0.32, -0.61, 0.18, 3.28, 0.16);
 }
 
+// 路口中心为局部原点，海侧固定在 +Z，反向海岸整体旋转。
+function shoreRoad(parent, plan) {
+  const bridge = plan.kind === 'bridge';
+  const root = group(parent, 0, bridge ? .49 : .07, plan.cross);
+  if (plan.seafront < 0) root.rotation.y = Math.PI;
+  const half = plan.half, end = 13;
+  const night = plan.kind !== 'office';
+  box(root, night ? 0x292743 : 0x525879, 0, -.07, 0, 240, .14, half*2);
+  box(root, 0xffc75e, 0, .025, 0, 240, .025, .19);
+  box(root, 0xfff4df, 0, .025, half-.38, 240, .025, .16);
+  for (const side of [-1, 1]) {
+    for (let x=12; x<118; x+=6) {
+      for (const lane of [-1,1]) box(root, 0xfff4df, side*x, .025, lane*3.5, 3,.025,.14);
+    }
+  }
+  for (let x=-5.8; x<6; x+=.92) box(root, 0xfff4df, x, .025, -half+1.45, .5,.025,2.35);
+  box(root, night ? 0x75749a : 0xffdbac, 0,.08,(half+end)/2,240,.32,end-half);
+  box(root, 0xfff4dc, 0,.2,half,240,.4,.34);
+  box(root, 0x577e94, 0,.39,end-.44,240,.34,.82);
+  for (const y of [.91,1.49]) box(root, night ? 0x78efff : 0xfffcdf, 0,y,end-.44,240,.16,.2);
+  for (let x=-120;x<=120;x+=3) {
+    box(root,0x236081,x,1,end-.44,.24,1.28,.28);
+    box(root,0xffc369,x,1.68,end-.44,.32,.14,.36);
+    if (x%15===0) {
+      cylinder(root,0x215578,x,2.12,end-2,.19,3.76,.19);
+      facet(root,0xfff2ac,x,4.22,end-2,.87,1,.87);
+    }
+  }
+}
+
 function street(root, plan) {
   const { start, cross, half } = plan;
   const index = Math.round(start / BLOCK_LENGTH);
@@ -211,29 +241,11 @@ function street(root, plan) {
   const strip = (color, x, z, w, d, y = 0.027) => box(root, color, x, y, z, w, 0.018, d);
   strip(0xabaac0, 0, start + BLOCK_LENGTH / 2, 240, BLOCK_LENGTH, 0);
   strip(gray, 0, cross, 240, half * 2, 0.015);
-  if (plan.seafront) {
-    const edge = cross + half;
-    // 横向车道、石砌步道和连续双层海堤护栏。
-    strip(0xffc75e, 0, cross, 20, .2, .042);
-    strip(white, 0, edge - .38, 240, .16, .045);
-    box(root, 0xffdbac, 0, .13, (edge + end) / 2, 240, .26, end - edge);
-    box(root, 0xfff4dc, 0, .2, edge, 240, .4, .34);
-    box(root, 0x577e94, 0, .39, end - .44, 240, .34, .82);
-    for (const y of [.91, 1.49]) box(root, 0xfffcdf, 0, y, end - .44, 240, .16, .2);
-    for (let x = -120; x <= 120; x += 3) {
-      box(root, 0x236081, x, 1, end - .44, .24, 1.28, .28);
-      box(root, 0xffc369, x, 1.68, end - .44, .32, .14, .36);
-      if (x % 15 === 0) {
-        cylinder(root, 0x215578, x, 2.12, end - 2, .19, 3.76, .19);
-        facet(root, 0xfff2ac, x, 4.22, end - 2, .87, 1, .87);
-      }
-    }
-  }
   for (const [a, b] of [
     [start, cross - half],
     [cross + half, end],
   ]) {
-    if (plan.seafront && a > cross) continue;
+    if (plan.seafront && (a > cross ? 1 : -1) === plan.seafront) continue;
     const mid = (a + b) / 2;
     strip(gray, 0, mid, 2 * ROAD_HALF, b - a, 0.015);
     for (const s of [-1, 1]) {
@@ -246,7 +258,7 @@ function street(root, plan) {
   }
   for (const s of [-1, 1]) {
     const z = cross + s * (half - 1.45);
-    if (!plan.seafront || s < 0) {
+    if (!plan.seafront) {
       for (let x = -5.85; x < 6; x += 0.91) strip(white, x, z, 0.5, 2.35, 0.04);
     }
     for (let k = -half + 0.58; k < half; k += 0.95) strip(white, s * (ROAD_HALF + 1.44), cross + k, 2.3, 0.5, 0.04);
@@ -254,7 +266,7 @@ function street(root, plan) {
     for (let x = 12; x < 85; x += 6) {
       for (const t of [-1, 1]) strip(white, s * x, cross + t * half * 0.52, 3, 0.14, 0.04);
     }
-    for (const t of [-1, 1]) signal(root, s * 7.22, cross + t * (half + 0.82));
+    if (s !== plan.seafront) for (const t of [-1, 1]) signal(root, s * 7.22, cross + t * (half + 0.82));
   }
 }
 
@@ -277,7 +289,8 @@ export function createCity(scene, theme) {
   const root = group(scene);
   const walls = Array.from({ length: 6 }, (_, i) => facade(i));
   const blocks = new Map();
-  const cars = Array.from({ length: 15 }, (_, i) =>
+  const slots = theme.viewDistance ? 4 : 3;
+  const cars = Array.from({ length: slots * 5 }, (_, i) =>
     makeCar(root, [0xffbc26, 0x57b9bd, 0xff7867, 0xfffcf2, 0x91adf0][i % 5], i % 5 === 0),
   );
 
@@ -286,6 +299,7 @@ export function createCity(scene, theme) {
   function addBlock(index, distant) {
     const plan = theme.planDistrict ? theme.planDistrict(index, activeCourse) : planBlock(index, theme.crossingExtra);
     const district = group(root);
+    if (plan.seafront) shoreRoad(district, plan);
     if (plan.kind && plan.kind !== 'office') {
       scenery.build(district, plan, distant);
       batch(district);
@@ -297,7 +311,7 @@ export function createCity(scene, theme) {
     // 横街转角外的第二排天际线，路口中央保留完整横向通道。
     for (const s of [-1, 1]) {
       for (let j = 0; j < 4; j++) {
-        if (plan.seafront && j % 2) continue;
+        if (plan.seafront === (j % 2 ? 1 : -1)) continue;
         const seed = index * 29 + j * 7 + s;
         const h = 31 + 31 * variation(seed + 41);
         const z = plan.cross + (j % 2 ? 1 : -1) * (plan.half + 17);
@@ -316,11 +330,11 @@ export function createCity(scene, theme) {
     blocks.set(index, { district, plan, distant });
   }
 
-  function update(z, time, course) {
+  function update(z, time, course, aspect) {
     const changed = scenery && (activeCourse?.stage !== course.stage ||
       (!course.finishCount && activeCourse?.runSeed !== course.runSeed));
     activeCourse = course;
-    scenery?.sky(course, z);
+    scenery?.sky(course, z, aspect);
     const first = Math.floor((z - 24) / BLOCK_LENGTH);
     const last = Math.floor((z + (theme.viewDistance ?? 179)) / BLOCK_LENGTH);
     // 远段只建大轮廓，靠近时整段换成相同布局的细节模型。
@@ -335,44 +349,50 @@ export function createCity(scene, theme) {
     }
     for (let i = first; i <= last; i++) if (!blocks.has(i)) addBlock(i, distantAt(i));
     const base = first - (z - 24 < blocks.get(first).plan.cross ? 1 : 0);
-    cars.forEach((car, i) => {
-      const dir = i % 2 ? 1 : -1;
-      if (i < 12) {
-        // 每个路口的车流错峰通过。用连续路口坐标插值，长街和短街都能衔接。
-        const phase = ((time + 4.4) / 13.5 + (i % 4 < 2 ? 0 : 0.069)) % 1;
-        const index = base + Math.floor(i / 4);
-        const prev = blocks.get(index)?.plan;
-        const next = blocks.get(index + 1)?.plan;
-        const prevCross = prev?.cross ?? crossAt(index);
-        const progress = dir > 0 ? phase : 1 - phase;
-        const offset = i % 4 < 2 ? 1.66 : 4.74;
-        if (next?.seafront) {
-          // 两个方向均沿直线、四分之一圆、海滨横路匀速行驶。
-          const turnZ = next.cross - 10;
-          const radius = 10 - dir * offset;
-          const arc = radius * Math.PI / 2;
-          const along = progress * (turnZ - prevCross + arc + 44) - (turnZ - prevCross);
-          const angle = THREE.MathUtils.clamp(along / radius, 0, Math.PI / 2);
-          car.visible = true;
-          car.position.set(10 - radius * Math.cos(angle) + Math.max(0, along - arc),
-            0, turnZ + Math.min(0, along) + radius * Math.sin(angle));
-          car.rotation.y = dir > 0 ? angle : angle + Math.PI;
-          return;
+    // 按绝对街区和已驶过的路口分配车辆，同一辆车在镜头换区和越过路口时都保留模型。
+    const slot = n => ((n % slots) + slots) % slots;
+    for (let index=base; index<base+slots; index++) {
+      const prev = blocks.get(index)?.plan;
+      const next = blocks.get(index+1)?.plan;
+      const from = prev?.cross ?? crossAt(index);
+      const to = next?.cross ?? crossAt(index+1);
+      for (let lane=0; lane<4; lane++) {
+        const dir = lane%2 ? 1 : -1;
+        const clock = (time+4.4)/13.5 + (lane<2 ? 0 : .069);
+        const cycle = Math.floor(clock);
+        const car = cars[slot(index-dir*cycle)*4 + lane];
+        car.visible = !prev?.openSea && !next?.openSea && prev?.seafront !== 1 && next?.seafront !== -1;
+        if (!car.visible) continue;
+        const phase = clock-cycle;
+        const progress = dir > 0 ? phase : 1-phase;
+        const offset = lane<2 ? 1.66 : 4.74;
+        const shore = next?.seafront === 1 ? 1 : prev?.seafront === -1 ? -1 : 0;
+        let cz = THREE.MathUtils.lerp(from, to, progress);
+        let cx = dir*offset, angle = 0;
+        if (shore) {
+          const radius = 10-shore*dir*offset;
+          const arc = radius * Math.PI/2;
+          const straight = to-from-10;
+          const along = (shore>0 ? progress : 1-progress)*(straight+arc+44)-straight;
+          angle = THREE.MathUtils.clamp(along/radius,0,Math.PI/2);
+          cx = shore*(10-radius*Math.cos(angle)+Math.max(0,along-arc));
+          cz = (shore>0 ? to : from) + shore*(-10+Math.min(0,along)+radius*Math.sin(angle));
         }
-        const cz = THREE.MathUtils.lerp(prevCross, next?.cross ?? crossAt(index + 1), progress);
-        const lane = blocks.get(Math.floor(cz / BLOCK_LENGTH));
-        car.visible = !scenery || !!lane && !lane.plan.water && !prev?.seafront;
-        car.position.set(dir * offset, 0, cz);
-        car.rotation.y = dir > 0 ? 0 : Math.PI;
-      } else {
-        const block = blocks.get(first + i - 12);
-        car.visible = !!block && !block.plan.water;
-        if (!block) return;
-        const side = (first + i - 12) % 2 ? -1 : 1;
-        car.position.set(side * (((time * 8 + 32) % 108) - 54), 0, block.plan.cross + side * 2.2);
-        car.rotation.y = (side * Math.PI) / 2;
+        const road = blocks.get(Math.floor(cz/BLOCK_LENGTH))?.plan;
+        car.visible = !scenery || !!road && !road.openSea;
+        car.position.set(cx, road?.kind === 'bridge' ? .48 : 0, cz);
+        car.rotation.y = dir>0 ? angle : angle+Math.PI;
       }
-    });
+    }
+    for (let index=first; index<first+slots; index++) {
+      const car = cars[slots*4+slot(index)];
+      const plan = blocks.get(index)?.plan;
+      car.visible = !!plan && (!plan.water || !!plan.seafront);
+      if (!car.visible) continue;
+      const side = index%2 ? -1 : 1;
+      car.position.set(side*(((time*8+32)%108)-54),plan.kind === 'bridge' ? .48 : 0,plan.cross+side*2.2);
+      car.rotation.y = side*Math.PI/2;
+    }
   }
   return { root, update };
 }

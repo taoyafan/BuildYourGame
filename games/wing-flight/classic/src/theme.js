@@ -15,18 +15,24 @@ function planDistrict(index, course) {
   plan.kind = district(index, course);
   plan.water = ['beach', 'bridge', 'moon'].includes(plan.kind);
   plan.variant = course.stage === 1 ? index - 2 : index;
-  if (course.stage === 1 && index === 1) {
-    // 用最后一个街口做滨海丁字路，临海侧留出步道。渲染和碰撞共用楼座边界。
-    plan.seafront = true;
-    plan.cross = plan.start + BLOCK_LENGTH - 13;
-    plan.half = 7;
-    const limit = plan.cross - plan.half - 3;
-    plan.lots = plan.lots.filter(lot => {
-      const front = lot.z - lot.depth / 2;
-      lot.depth = Math.min(lot.depth, limit - front);
-      lot.z = front + lot.depth / 2;
-      return lot.depth > 5;
-    });
+  // 从相邻街区推断海岸方向。桥面可通车，只有接到开阔海面时才收口。
+  const sea = kind => kind === 'beach' || kind === 'moon';
+  plan.openSea = sea(plan.kind);
+  if (!plan.openSea) {
+    const shore = sea(district(index+1, course)) ? 1 : sea(district(index-1, course)) ? -1 : 0;
+    if (shore) {
+      plan.seafront = shore;
+      plan.cross = plan.start + (shore > 0 ? BLOCK_LENGTH - 13 : 13);
+      plan.half = 7;
+      // 同时裁剪碰撞和可见楼座，给横路、步道和护栏留出位置。
+      plan.lots = plan.lots.filter(lot => {
+        const near = Math.max(lot.z - lot.depth / 2, shore < 0 ? plan.cross + 10 : plan.start);
+        const far = Math.min(lot.z + lot.depth / 2, shore > 0 ? plan.cross - 10 : plan.start + BLOCK_LENGTH);
+        lot.z = (near + far) / 2;
+        lot.depth = far - near;
+        return lot.depth > 5;
+      });
+    }
   }
   if (plan.water) {
     plan.lots = [];
