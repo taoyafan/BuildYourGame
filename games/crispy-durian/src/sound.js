@@ -313,6 +313,23 @@ function createSound(offline) {
   }
 
   // 挤爆揭晓总音效
+  // 短促金属撞击，随金币入账从单枚到密集散落。实时和导出共用。
+  function playPayout(tier){
+    if(!tier)return;
+    const c=ensureContext();
+    if(!c)return;
+    const start=clock(c);
+    const count=[0,1,4,6,9,14][tier];
+    if(tier>=4)haptic(tier===5?32:18);
+    for(let i=0;i<count;i++){
+      const at=start+.11+i*.052+(i%3)*.014,peak=.104/(1+i*.085);
+      const freq=2120+(i*739%950);
+      spawnNoiseSnap(c,at,.029,4100,1.4,peak*1.3,1700);
+      spawnTone(c,at,.115,freq,freq*.976,'sine',peak);
+      spawnTone(c,at+.003,.066,freq*1.53,freq*1.51,'sine',peak*.55);
+    }
+  }
+
   function playReveal(outcome) {
     var c = ensureContext();
     haptic(outcome.tier === 'revenge' ? 20 : 30);
@@ -380,6 +397,7 @@ function createSound(offline) {
     playGoldClink: playGoldClink,
     playBreakthrough,
     playAirPuff: playAirPuff,
+    playPayout,
     playReveal: playReveal
   };
 }

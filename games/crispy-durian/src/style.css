@@ -242,8 +242,7 @@ h1.reward { font-size: 4.9vh; animation: pop .38s ease-out; }
   margin: 0 0.6em;
   color: #267659;
 }
-.reward + p { letter-spacing: 0; padding: 0 5%; }
-.reward + p::before, .reward + p::after { display: none; }
+.reward + p { display:none; }
 .bottom {
   position: absolute;
   bottom: 4.8%;

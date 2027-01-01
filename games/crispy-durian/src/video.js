@@ -74,6 +74,8 @@ var DurianVideo = (function () {
     });
     sound.at(openAt);
     sound.playReveal(round.outcome);
+    sound.at(openAt+.48+(round.outcome.top>=2 ? .32*(1/.62-1):0));
+    sound.playPayout(DurianEngine.payoutTier(round.outcome));
     sound.at(pokeAt);
     if (round.outcome.egg === 'cat') sound.playMeow();
     else if (round.outcome.egg === 'gold') sound.playGoldClink();
@@ -91,7 +93,6 @@ var DurianVideo = (function () {
   function drawText(ctx, round, t) {
     const opened = t >= openAt;
     const title = opened ? round.outcome.title : '脆皮捏捏开榴莲';
-    const line = opened ? round.outcome.desc : round.flavor.name;
     ctx.save();
     ctx.scale(ctx.canvas.width / 360, ctx.canvas.height / 640);
     ctx.translate(180, 98);
@@ -107,7 +108,7 @@ var DurianVideo = (function () {
     ctx.fillText(title, 0, 0, 320);
     ctx.fillStyle = '#134e3e';
     ctx.font = 'bold 15px sans-serif';
-    ctx.fillText(line, 0, 32, 310);
+    if(!opened)ctx.fillText(round.flavor.name, 0, 32, 310);
     ctx.restore();
     ctx.save();
     ctx.scale(ctx.canvas.width / 360, ctx.canvas.height / 640);
@@ -118,12 +119,10 @@ var DurianVideo = (function () {
     ctx.lineWidth = 6;
     ctx.fillStyle = '#633314';
     const out = round.outcome;
-    const n = Math.floor((t - openAt) / 0.26) + 1;
-    const subtotal = out.lots.slice(0, n).reduce((sum, lot) => sum + lot.value, 0);
     let caption = out.cost ? '买入 ' + out.cost + ' 币，能回本吗？' : '免费榴莲能值多少币？';
     if (t >= breakAt) caption = '再用力一挤！';
-    if (opened) caption = '估价 ' + subtotal + ' 币';
-    if (t >= openAt + 1.55) caption = (out.record?'新纪录 · ':'')+'估值 ' + out.value + ' · ' + DurianEngine.profit(out);
+    if(opened)caption=(out.cost?'买入 '+out.cost.toLocaleString('en-US'):'免费领果')+
+      (out.doubled?'  ·  翻倍后 ':'  ·  卖出 ')+out.value.toLocaleString('en-US')+' 币';
     ctx.strokeText(caption, 180, 543,330);
     ctx.fillText(caption, 180, 543,330);
     ctx.restore();

@@ -370,11 +370,8 @@ vec3 squish(vec3 p, float side) {
   p+=delta;
   p.xy-=p.xy*.095*sink;
   p.y-=.115*sink;
-  if(uPierce.z>0.0){
-    vec2 d=p.xy-uPierce.xy;
-    float r=length(d);
-    p.xy+=d/max(.01,r)*uSlit*.38*(1.-smoothstep(.14,.46,r))*smoothstep(-.1,.25,p.z);
-  }else if (uSlit > 0.0) {
+  // 软糯款只在完整表面绘制出口。只有剥剥款沿中线分开。
+  if (uPierce.z<=0.0 && uSlit>0.0) {
     vec2 across = vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)});
     float w = max(0.0, 1.0 - p.y * p.y / 0.42) * smoothstep(0.02, 0.32, p.z);
     float open = uSlit * w * exp(-abs(dot(p.xy, across)) * 1.9);
@@ -523,8 +520,6 @@ in vec2 vFine;
 flat in vec4 vLook;
 uniform sampler2D uDetail;
 uniform int uKind;
-uniform int uHoleCount;
-uniform vec3 uHoles[24];
 uniform vec3 uDeep;
 uniform vec3 uMid;
 uniform vec3 uLite;
@@ -574,16 +569,6 @@ void main() {
   bool inside = !gl_FrontFacing;
   vec3 v = normalize(vec3(0.0, 0.0, ${CAMERA.toFixed(1)}) - vPos);
   bool loose = uKind == 0 && vLook.x > 1.5;
-  float tornEdge=0.;
-  if(uHoleCount>0 && uKind<=1 && !loose && vRest.z>0.){
-    for(int i=0;i<24;i++){
-      if(i>=uHoleCount)break;
-      vec2 d=((uShaped?vFlat.xy:vRest.xy)-uHoles[i].xy)*vec2(1.,.89);
-      float gap=length(d)-uHoles[i].z*(1.+.05*sin(62.*d.y)+.04*sin(73.*d.x));
-      if(gap<0.)discard;
-      tornEdge=max(tornEdge,1.-smoothstep(.0,.032,gap));
-    }
-  }
   vec4 field = texture(uField, vFlat.xy / ${(SPAN * 2).toFixed(3)} + 0.5);
   float depth = max(0.0, field.x);
   if(uKind==1 && vRest.z>.08){
@@ -711,7 +696,6 @@ void main() {
     if (uKind == 3) col = mix(vec3(.73,.43,.13), vec3(1.,.79,.39), wrap * wrap);
   }
   col += vec3(1.0, 0.86, 0.48) * uGlow * (uKind == 0 ? 0.35 : 1.0);
-  col=mix(col,vec3(1.,.72,.36),tornEdge*.78);
   outColor = vec4(finish(col), 1.0);
 }`;
 
@@ -817,8 +801,6 @@ void main() {
         gl.uniform3f(u.uPlace, view.x, view.y, view.r);
         gl.uniform1f(u.uFlat, sim.squash);
         gl.uniform1f(u.uSlit, sim.slit);
-        gl.uniform1i(u.uHoleCount,sim.holes.length);
-        if(sim.holes.length)gl.uniform3fv(u['uHoles[0]'],sim.rims);
         const hit=sim.pierce;
         gl.uniform3f(u.uPierce,hit?hit[0]:0,hit?hit[1]:0,hit?1:0);
         gl.uniform1f(u.uWide, view.wide || 1);

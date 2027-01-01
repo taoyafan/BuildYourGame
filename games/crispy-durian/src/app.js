@@ -490,10 +490,12 @@
   byId('shareReplay').onclick=()=>{closeReplay();byId('btnMovie').click();};
   sheet.onclick=e=>{if(e.target===sheet)closeReplay();};
   function showNet(out){
-    const diff=out.value-out.cost;
-    byId('quote').textContent=out.cost?
-      (diff<0?'亏损 ':diff?'净赚 ':'回本 ')+coins(Math.abs(diff))+' 币 · 买 '+coins(out.cost)+' / 卖 '+coins(out.value):
-      '获得 '+coins(out.value)+' 币';
+    const quote=byId('quote');
+    const rect=byId('balance').getBoundingClientRect();
+    engine.coinTarget={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+    quote.textContent=(out.cost?'买入 '+coins(out.cost):'免费领果')+
+      (out.doubled?' · 翻倍后 ':' · 卖出 ')+coins(out.value)+' 币';
+    quote.setAttribute('aria-label',DurianEngine.profit(out)+'，'+quote.textContent+'，查看明细');
   }
   function updateUI(st, pct) {
     if (phase !== st.phase) {
@@ -533,7 +535,6 @@
             if(!wallet.prompted && !gift.hidden && !wallet.filmPending)openFollowModal();
           },3200);
         }
-        subtitle.textContent=(out.record||out.egg||!out.cost)?out.desc:DurianEngine.profit(out);
         const canDouble = !out.doubled && out.value > 0 && wallet.bonusSerial !== out.serial;
         btnComment.textContent = canDouble ? '评论晒图，收益翻倍' : (out.egg ? '晒彩蛋' : out.value < out.cost ? '晒翻车' : '晒收益');
         showNet(out);
@@ -665,7 +666,6 @@
     btnAgain.textContent=mini||confirm?'暂时跳过':'下一颗 ›';
     if(mini||ready){
       title.textContent=ready?'小榴莲已解锁':'里面还有一颗小榴莲！';
-      subtitle.textContent='捏开小榴莲，看看里面藏着什么';
     }
     for(const button of [byId('btnMovie'),byId('shareReplay')]){
       button.classList.toggle('rewardAction',!!(ready||confirm));
@@ -866,6 +866,7 @@
       out.doubled=true;
       credit(out,out.value/2);
       showNet(out);
+      previewResult();
       btnComment.textContent='已翻倍';
       Publish.saveSnapshot(engine.getSnapshot());
       showToast('本颗收益已翻倍');

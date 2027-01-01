@@ -4,7 +4,6 @@ var Squish = (function () {
   const STEP = 1 / 120;
   const SNAP_AT = 0.088;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 
   function unit(v) {
@@ -59,8 +58,7 @@ var Squish = (function () {
     this.knead=0;
     this.clayDirty=false;
     this.pierce=null;
-    this.holes=[];
-    this.rims=new Float32Array(24*3);
+    this.piercedAt=0;
     this.time = 0;
     this.lag = 0;
     for (const a of [this.net, this.field]) a.fill(0);
@@ -246,11 +244,9 @@ var Squish = (function () {
 
   // 软芯保持连续，开奖时才给当前果肉留出唯一出口。
   Sim.prototype.puncture=function(p){
-    if(this.holes.length)return this.holes[0];
-    const hole={p:p.slice(),at:this.time};
-    this.holes.push(hole);
+    this.pierce=p.slice();
+    this.piercedAt=this.time;
     this.fracture(p);
-    return hole;
   };
   Sim.prototype.advance = function (dt) {
     this.lag = Math.min(0.1, this.lag + dt);
@@ -260,10 +256,6 @@ var Squish = (function () {
     if(this.clayDirty){
       this.clay.surface(this);
       this.clayDirty=false;
-    }
-    for(let i=0;i<this.holes.length;i++){
-      const hole=this.holes[i],k=smooth(0,.18,this.time-hole.at);
-      this.rims.set([hole.p[0],hole.p[1],.164*k],i*3);
     }
     this.refreshState(dt);
   };

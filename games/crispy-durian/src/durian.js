@@ -430,7 +430,7 @@ var DurianEngine = (function () {
     const hit=this.sim.peel?null:this.outcome.pierce;
     if(hit){
       if(this.replay)this.sim.crackAll();
-      this.sim.pierce=this.sim.puncture(hit).p;
+      this.sim.puncture(hit);
       this.sim.crack(hit,.36);
       if(!this.replay)this.sparkle(this.cx+hit[0]*this.radius,this.by-hit[1]*this.radius,15);
     }else this.sim.crackAll();
@@ -603,7 +603,10 @@ var DurianEngine = (function () {
     if (this.phase === 'revealed') {
       const before=this.opened;
       this.opened+=dt*(this.outcome.top>=2 && before<.32 ? .62 : 1);
-      if(before<.48 && this.opened>=.48)this.notify();
+      if(before<.48 && this.opened>=.48){
+        this.notify();
+        if(!this.replay)Sound.playPayout(payoutTier(this.outcome));
+      }
     }
     for (const p of this.sparks) {
       p.age += dt;
@@ -623,6 +626,132 @@ var DurianEngine = (function () {
     ctx.quadraticCurveTo(x - r * 0.08, y - r * 0.08, x, y - r);
     ctx.fillStyle = '#fffef2';
     ctx.fill();
+  }
+
+  // 游戏、回放和导出共用本局结算值及演出时钟，只有游戏逻辑负责入账。
+  function payoutTier(out){
+    if(out.value<=out.cost)return 0;
+    const multiple=out.cost?out.value/out.cost:0;
+    return multiple>=50?5:multiple>=10?4:multiple>=5?3:multiple>=2?2:1;
+  }
+  function payoutCoin(ctx,x,y,r,angle){
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(Math.sin(angle)*.5);
+    ctx.scale(r*(.25+.75*Math.abs(Math.cos(angle))),r);
+    ctx.beginPath();ctx.arc(0,0,1,0,7);
+    ctx.lineWidth=.15;ctx.strokeStyle='#a84d0a';ctx.stroke();
+    ctx.fillStyle='#ffbe19';ctx.fill();
+    ctx.beginPath();ctx.arc(0,0,.76,0,7);
+    ctx.strokeStyle='#fff78c';ctx.stroke();
+    star(ctx,0,0,.56);
+    ctx.restore();
+  }
+  function drawPayout(ctx,engine){
+    const {outcome:out,w,h,cx,replay}=engine;
+    const t=engine.opened-.48;
+    if(t<0)return;
+    const net=out.value-out.cost,tier=payoutTier(out);
+    const y=h*(replay ? .263 : .287),unit=Math.min(w/360,h/690);
+    const enter=clamp(t/.31),pop=Math.sin(enter*Math.PI);
+    const roll=tier>=2?1-(1-clamp(t/.63))**3:1;
+    const amount=Math.round(Math.abs(net)*roll).toLocaleString('en-US');
+    const shake=tier===5?clamp(1-t/.29)*unit:0;
+    ctx.save();
+    ctx.translate(cx+shake*4*Math.sin(92*t),y+shake*3*Math.cos(73*t));
+    ctx.scale(unit,unit);
+    if(tier>=3 && t<1.1){
+      ctx.save();
+      ctx.globalAlpha=.84*clamp(t/.11)*clamp((1.1-t)/.73);
+      const glow=ctx.createRadialGradient(0,0,5,0,0,170);
+      glow.addColorStop(0,'#fffcec');glow.addColorStop(.34,'#ffdc63');glow.addColorStop(1,'rgba(255,191,42,0)');
+      ctx.scale(1,.6);
+      ctx.rotate(t*.35);
+      ctx.fillStyle=glow;
+      for(let i=0;i<24;i++){
+        ctx.rotate(Math.PI/12);
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(175,-9);ctx.lineTo(175,9);ctx.fill();
+      }
+      ctx.restore();
+    }
+    if(tier>=4&&t<2.15){
+      const count=tier===5?42:20;
+      for(let i=0;i<count;i++){
+        const k=(t-(i*.137%1)*.92)/1.18;
+        if(k<0||k>1)continue;
+        const x=(i%2?-1:1)*(102+(i*31%85)+Math.sin(k*6+i)*12);
+        payoutCoin(ctx,x,-88+455*k*k,5+i%6,k*13+i);
+      }
+    }
+    if(tier>=2&&t<1.4){
+      const target=engine.coinTarget;
+      const tx=target?(target.x-cx)/unit:0,ty=target?(target.y-y)/unit:-104;
+      for(let i=0;i<4+tier;i++){
+        const k=clamp((t-.12-i*.064)/.65);
+        if(k===0||k===1)continue;
+        const arc=Math.sin(k*Math.PI);
+        const x=tx*k+(i%2?1:-1)*(62+i*7)*arc;
+        if(replay)star(ctx,x,ty*k,arc*8);
+        else payoutCoin(ctx,x,ty*k-arc*(14+i*3),arc*9,k*10+i);
+      }
+    }
+    ctx.translate(0,(1-enter)**3*31);
+    const scale=.65+.35*enter+(tier ? .26 : .09)*pop;
+    ctx.scale(scale,scale);
+    ctx.lineJoin='round';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    const label=net<0?'亏了':!net?'刚好回本':out.cost?'净赚':'获得';
+    const digits=net?(net>0?'+':'')+amount:'';
+    const size=tier>=3?43:tier?39:30;
+    ctx.font='1000 '+size+'px sans-serif';
+    const width=ctx.measureText(digits).width;
+    const prefix=net?47:0,suffix=net?24:0;
+    const row=width+prefix+suffix;
+    ctx.save();
+    const fit=Math.min(1,302/Math.max(row,1));
+    ctx.scale(fit,fit);
+    function ink(value,x,font,fill){
+      ctx.font='1000 '+font+'px sans-serif';
+      ctx.strokeStyle=tier?'#70300b':'#553925';
+      ctx.lineWidth=font*.18;
+      ctx.strokeText(value,x,2);
+      ctx.strokeText(value,x,0);
+      ctx.fillStyle=fill;ctx.fillText(value,x,0);
+    }
+    const gold=ctx.createLinearGradient(0,-19,0,18);
+    gold.addColorStop(0,'#fffde4');gold.addColorStop(.45,'#fff589');gold.addColorStop(1,'#ffb119');
+    ink(label,net?(-row+prefix)/2:0,net?19:25,'#fff6dd');
+    if(net){
+      ink(digits,(prefix-suffix)/2,size,tier?gold:'#fff2d7');
+      ink('币',(row-suffix)/2,19,'#fff6dd');
+    }
+    ctx.restore();
+    if(tier && (out.record||tier>=2||out.doubled)){
+      const multiple=out.cost?out.value/out.cost:0;
+      const tags=[];
+      if(out.doubled)tags.push('已翻倍');
+      else if(out.record)tags.push('新纪录');
+      if(tier>=2){
+        const text=Number(multiple.toFixed(2)).toLocaleString('en-US');
+        tags.push((tier===5?'超级大奖  ':tier>=4?'大赚  ':'')+text+' 倍回报');
+      }
+      const tag=tags.join(' · ');
+      ctx.font='900 '+(tier>=3?17:14)+'px sans-serif';
+      const half=Math.min(137,ctx.measureText(tag).width*.5+14);
+      ctx.beginPath();ctx.moveTo(half-10,-45);
+      ctx.arc(half-10,-34,11,-Math.PI/2,Math.PI/2);
+      ctx.arc(-half+10,-34,11,Math.PI/2,Math.PI*1.5);ctx.closePath();
+      ctx.strokeStyle='#fff1a9';ctx.lineWidth=2.5;ctx.stroke();
+      ctx.fillStyle=tier>=3?'#bc3114':'#783611';ctx.fill();
+      ctx.fillStyle='#fff6c1';ctx.fillText(tag,0,-33,half*2-19);
+    }
+    if(tier&&t<1.2){
+      const x=Math.min(150,row/2+4);
+      star(ctx,-x,-10,Math.sin(clamp(t/.72)*Math.PI)*11);
+      star(ctx,x,9,Math.sin(clamp((t-.31)/.87)*Math.PI)*9);
+    }
+    ctx.restore();
   }
 
   function shadow(ctx, x, y, w, h) {
@@ -697,83 +826,48 @@ var DurianEngine = (function () {
     }
   }
 
-  // 破口和落盘复用同一房的素材。先在深处露出一角，挤出时沿坑壁升起。
-  function drawOpenings(ctx,engine){
-    const {sim,outcome,podsOut}=engine;
+  // 软芯保持封闭。出口、内壁和果肉共用同一个二维坐标，不裁掉底层模型。
+  function drawOpening(ctx,engine){
+    const {sim,outcome,podsOut,squeeze:rise}=engine;
     const lot=outcome.lots[podsOut.length];
-    const tint=['#ffda72','#95ee91','#c6a0ff','#ff659b'][lot?.grade||0];
-    let origin;
-    const groups=[];
-    for(const hole of sim.holes){
-      const [x,y]=hole.p;
-      const px=x*.94,py=y*(1-sim.squash)-sim.squash;
-      const active=sim.pierce===hole.p;
-      if(active)origin=[px,py];
-      const k=clamp((sim.time-hole.at)/.18);
-      if(!k)continue;
-      const size=(.184+(active?engine.squeeze*.092:0))*k;
-      const mouth={hole,px,py,size,k,active};
-      const group=[mouth];
-      // 新破口可能同时接触两边。连通部分共用一层内壁和一房果肉。
-      for(let i=groups.length-1;i>=0;i--){
-        if(groups[i].some(m=>Math.hypot(px-m.px,(py-m.py)/1.1)<size+m.size)){
-          group.push(...groups[i]);
-          groups.splice(i,1);
-        }
-      }
-      groups.push(group);
+    const px=sim.pierce[0]*.94,py=sim.pierce[1]*(1-sim.squash)-sim.squash;
+    const k=clamp((sim.time-sim.piercedAt)/.18);
+    if(!k)return [px,py];
+    const size=(.184+rise*.092)*k;
+    ctx.save();
+    ctx.translate(engine.cx+px*engine.radius,engine.by-py*engine.radius);
+    ctx.scale(engine.radius,engine.radius);
+    ctx.beginPath();
+    for(let i=0;i<48;i++){
+      const a=i*Math.PI/24,r=size*(1+.052*Math.sin(7*a+px*17)+.035*Math.sin(11*a+py*11));
+      ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r*1.1);
     }
-    for(const group of groups){
-      const anchor=group.find(m=>m.active)||group[group.length-1];
-      const rise=anchor.active?engine.squeeze:0;
-      const pressed=group.find(m=>sim.time-m.hole.press<.26);
-      const force=pressed?clamp(1-(sim.time-pressed.hole.press)/.26):0;
-      const drag=pressed?pressed.hole.drag:null;
-      ctx.save();
-      ctx.translate(engine.cx,engine.by);
-      ctx.scale(engine.radius,engine.radius);
-      ctx.beginPath();
-      for(const {px,py,size} of group){
-        for(let i=0;i<48;i++){
-          const a=i*Math.PI/24,r=size*(1+.052*Math.sin(7*a+px*17)+.035*Math.sin(11*a+py*11));
-          const x=px+Math.cos(a)*r,y=-py+Math.sin(a)*r*1.1;
-          if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-        }
-        ctx.closePath();
+    ctx.closePath();
+    const wall=ctx.createRadialGradient(0,py*.06*k,0,0,0,size*1.1);
+    wall.addColorStop(0,'#693413');wall.addColorStop(.59,'#85441d');
+    wall.addColorStop(.88,'#cc813a');wall.addColorStop(1,'#ffdd88');
+    ctx.fillStyle=wall;ctx.fill();
+    ctx.lineWidth=.016*k;ctx.strokeStyle='#ffdc92';ctx.stroke();
+    if(lot){
+      const lift=clamp((rise-.24)/.76);
+      if(lift>0){
+        ctx.moveTo(size*(1+lift*.6),-lift*.09);
+        ctx.ellipse(0,-lift*.09,size*(1+lift*.6),size*(1.1+lift),0,0,Math.PI*2);
       }
-      ctx.lineWidth=.016;ctx.strokeStyle='#ffdc92';ctx.stroke();
-      ctx.save();
       ctx.clip();
-      const spread=Math.max(...group.map(m=>m.size+Math.hypot(m.px-anchor.px,m.py-anchor.py)));
-      const wall=ctx.createRadialGradient(anchor.px,-anchor.py*.94,0,anchor.px,-anchor.py,spread*1.1);
-      wall.addColorStop(0,'#693413');wall.addColorStop(.59,'#85441d');
-      wall.addColorStop(.88,'#cc813a');wall.addColorStop(1,'#ffdd88');
-      ctx.fillStyle=wall;ctx.fillRect(-2,-2,4,4);
-      if(lot && (!sim.pierce||anchor.active)){
-        const lift=clamp((rise-.24)/.76);
-        // 冒出前只允许在连通破口里看见果肉。
-        if(lift>0){
-          ctx.restore();
-          ctx.save();
-          ctx.moveTo(anchor.px+anchor.size*(1+lift*.6),-anchor.py-lift*.09);
-          ctx.ellipse(anchor.px,-anchor.py-lift*.09,anchor.size*(1+lift*.6),anchor.size*(1.1+lift),0,0,Math.PI*2);
-          ctx.clip();
-        }
-        const size=anchor.size;
-        const dx=drag?(drag[0]-anchor.px)*force*.52:0;
-        ctx.translate(anchor.px+dx,-anchor.py+size*(1.13*(1-rise)-.25*force));
-        ctx.rotate(-.36+.81*rise+dx);
-        const width=size*(1.46+lift*.96);
-        ctx.scale(width*(1+.13*force),width*(1-.19*force));
-        ctx.globalAlpha=anchor.k*(.67+.33*rise);
-        if(lot.grade){ctx.shadowBlur=10+8*rise;ctx.shadowColor=tint;}
-        if(outcome.egg)drawSurprise(ctx,outcome);else pulp(ctx,lot.grade);
-        if(lot.grade>=2 && lift>.5)star(ctx,.31,-.2,.085);
+      ctx.translate(0,size*1.13*(1-rise));
+      ctx.rotate(-.36+.81*rise);
+      const width=size*(1.46+lift*.96);
+      ctx.scale(width,width);
+      if(lot.grade){
+        ctx.shadowBlur=10+8*rise;
+        ctx.shadowColor=['#ffda72','#95ee91','#c6a0ff','#ff659b'][lot.grade];
       }
-      ctx.restore();
-      ctx.restore();
+      if(outcome.egg)drawSurprise(ctx,outcome);else pulp(ctx,lot.grade);
+      if(lot.grade>=2 && lift>.5)star(ctx,.31,-.2,.085);
     }
-    return origin;
+    ctx.restore();
+    return [px,py];
   }
   function drawReward(ctx, outcome, items, t, time, tray) {
     const opening = clamp(t / 0.27);
@@ -975,7 +1069,7 @@ var DurianEngine = (function () {
         scale: Math.min(2, this.dpr) * this.quality, look: this.flavor.look
       });
     }
-    const opening=sim.coreVisible && sim.holes.length?drawOpenings(ctx,this):null;
+    const opening=sim.coreVisible && sim.pierce?drawOpening(ctx,this):null;
     if (this.phase === 'squeeze') {
       ctx.save();
       ctx.translate(this.cx, this.cy);
@@ -1004,6 +1098,7 @@ var DurianEngine = (function () {
       ctx.restore();
     }
     for (const p of this.sparks) star(ctx, p.x, p.y, p.r * s * clamp((0.9 - p.age) * 2.3));
+    if(this.phase==='revealed')drawPayout(ctx,this);
     if (this.phase === 'revealed' && this.opened < 0.16) {
       ctx.fillStyle = 'rgba(255,249,192,' + 0.6 * (1 - this.opened / 0.16) + ')';
       ctx.fillRect(0, 0, this.w, this.h);
@@ -1168,5 +1263,5 @@ var DurianEngine = (function () {
     });
     ctx.restore();
   }
-  return { grades, edges, markets, level, art, flavors, gifts, stars, mystery, bonusFruit, specials, oddPrices, Engine, loadArt, profit, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
+  return { grades, edges, markets, level, art, flavors, gifts, stars, mystery, bonusFruit, specials, oddPrices, Engine, loadArt, profit, payoutTier, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
 })();
