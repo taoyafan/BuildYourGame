@@ -259,9 +259,17 @@ export function createCity(scene, theme) {
     makeCar(root, [0xffbc26, 0x57b9bd, 0xff7867, 0xfffcf2, 0x91adf0][i % 5], i % 5 === 0),
   );
 
+  let activeCourse;
+  const scenery = theme.createScenery?.(scene);
   function addBlock(index) {
-    const plan = planBlock(index, theme.crossingExtra);
+    const plan = theme.planDistrict ? theme.planDistrict(index, activeCourse) : planBlock(index, theme.crossingExtra);
     const district = group(root);
+    if (plan.kind && plan.kind !== 'office') {
+      scenery.build(district, plan);
+      batch(district);
+      blocks.set(index, { district, plan });
+      return;
+    }
     street(district, plan);
     for (const lot of plan.lots) addTower(district, lot, walls);
     // 横街转角外的第二排天际线，路口中央保留完整横向通道。
@@ -285,11 +293,15 @@ export function createCity(scene, theme) {
     blocks.set(index, { district, plan });
   }
 
-  function update(z, time) {
+  function update(z, time, course) {
+    const changed = scenery && (activeCourse?.stage !== course.stage ||
+      (!course.finishCount && activeCourse?.runSeed !== course.runSeed));
+    activeCourse = course;
+    scenery?.sky(course, z);
     const first = Math.floor((z - 24) / BLOCK_LENGTH);
     const last = Math.floor((z + 179) / BLOCK_LENGTH);
     for (const [i, { district }] of blocks) {
-      if (i >= first && i <= last) continue;
+      if (!changed && i >= first && i <= last) continue;
       district.traverse((m) => {
         if (m.isInstancedMesh) m.dispose();
       });
@@ -307,11 +319,13 @@ export function createCity(scene, theme) {
         const prevCross = crossAt(index);
         const progress = dir > 0 ? phase : 1 - phase;
         const cz = THREE.MathUtils.lerp(prevCross, crossAt(index + 1), progress);
+        const lane = blocks.get(Math.floor(cz / BLOCK_LENGTH));
+        car.visible = !scenery || !!lane && !lane.plan.water;
         car.position.set(dir * (i % 4 < 2 ? 1.66 : 4.74), 0, cz);
         car.rotation.y = dir > 0 ? 0 : Math.PI;
       } else {
         const block = blocks.get(first + i - 12);
-        car.visible = !!block;
+        car.visible = !!block && !block.plan.water;
         if (!block) return;
         const side = (first + i - 12) % 2 ? -1 : 1;
         car.position.set(side * (((time * 8 + 32) % 108) - 54), 0, block.plan.cross + side * 2.2);

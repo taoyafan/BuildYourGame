@@ -22,26 +22,29 @@ export function resumeFromReady(state) {
 }
 
 // 版本入口提供升降方式、可选的教学路线和街区参数。正式赛道和物理规则只有一份。
-export function createFlightEngine({ stepVertical, resetControls, intro, crossingExtra, flipReason }) {
-  const block = index => planBlock(index, crossingExtra);
-  function createCourse(skipTutorial, runSeed = Math.random() * 1000 + 1) {
+export function createFlightEngine({ stepVertical, resetControls, intro, routes, planDistrict, crossingExtra, flipReason }) {
+  const block = (index, course) => planDistrict
+    ? planDistrict(index, course) : planBlock(index, crossingExtra);
+  function createCourse(skipTutorial, runSeed = Math.random() * 1000 + 1, stage) {
     const skip = !intro || !!skipTutorial;
+    const fixed = !skip ? intro : routes?.[stage];
     const course = {
-      block: block(0),
-      finishCount: skip ? 0 : intro.lessons.length + intro.route.length,
+      stage: stage ?? (skip ? 3 : 1),
+      finishCount: fixed ? (fixed.lessons?.length ?? 0) + fixed.route.length : 0,
       rings: [],
       obstacles: [],
       winds: [],
       skipTutorial: skip,
       runSeed,
       nextRingIndex: 0,
-      nextRingZ: skip ? 44 : intro.firstZ,
+      nextRingZ: fixed?.firstZ ?? 44,
       lastRingX: 0,
       lastRingY: skip ? START_HEIGHT : intro.y,
       nextObsIndex: 0,
       nextWindIndex: 0,
       generatedUntilZ: 0,
     };
+    course.block = block(0, course);
     ensureCourseAhead(course, 0);
     return course;
   }
@@ -71,8 +74,8 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
       const lesson = !course.skipTutorial && intro.lessons[idx];
       if (lesson) {
         ({ x: rx, y: ry, r: radius, gap: stepZ, name: tutorial } = lesson);
-      } else if (!course.skipTutorial) {
-        const gate = intro.route[idx - intro.lessons.length];
+      } else if (course.finishCount) {
+        const gate = course.skipTutorial ? routes[course.stage].route[idx] : intro.route[idx - intro.lessons.length];
         ({ x: rx, y: ry, r: radius, gap: stepZ = 0 } = gate);
         if (idx + 1 === course.finishCount) kind = 'finish';
       } else {
@@ -239,7 +242,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
     resetControls?.(state);
   }
 
-  function resetRun(state, skipTutorial, runSeed) {
+  function resetRun(state, skipTutorial, runSeed, stage) {
     resetMotion(state);
     state.phase = 'flying';
     skipTutorial = !intro || !!skipTutorial;
@@ -252,7 +255,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
     state.invulnTimer = 0.6;
     state.revivedThisRun = false;
     state.readyTutorial = '';
-    state.course = createCourse(skipTutorial, runSeed);
+    state.course = createCourse(skipTutorial, runSeed, stage);
   }
 
   function pauseTutorial(state, ring) {
@@ -281,7 +284,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
     state.maxDist = start.z;
     state.elapsed = 0;
     state.invulnTimer = 0;
-    state.course.block = block(Math.floor(start.z / BLOCK_LENGTH));
+    state.course.block = block(Math.floor(start.z / BLOCK_LENGTH), state.course);
     pauseTutorial(state, ring);
   }
 
@@ -299,7 +302,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
     // 贴近环心高度悬停并取消向上初速度，避免复活起飞直接越过环顶。
     state.y = ring.y + 0.3;
     state.vy = 0;
-    state.course.block = block(Math.floor(state.z / BLOCK_LENGTH));
+    state.course.block = block(Math.floor(state.z / BLOCK_LENGTH), state.course);
     state.invulnTimer = REVIVE_GUARD;
     ring.replay = ring.passed;
     ring.passed = false;
@@ -419,7 +422,7 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
 
     const blockIndex = Math.floor(state.z / BLOCK_LENGTH);
     if (state.course.block.start !== blockIndex * BLOCK_LENGTH) {
-      state.course.block = block(blockIndex);
+      state.course.block = block(blockIndex, state.course);
     }
 
     // 翻车/碰撞判定（无尽模式）
@@ -431,12 +434,12 @@ export function createFlightEngine({ stepVertical, resetControls, intro, crossin
       if (state.y <= MIN_ALTITUDE) {
         const msg = state.stamina <= 0
           ? '没力气了！漏掉加速环体力耗尽坠机！'
-          : '一头栽到街上了！';
+          : state.course.block.water ? '扑通，掉进海里了！' : '一头栽到街上了！';
         triggerCrash(state, msg, events);
         return;
       }
       if (inBuilding(state.course.block, state.x, state.y, state.z)) {
-        triggerCrash(state, '啪叽！整张脸贴在了写字楼玻璃上！', events);
+        triggerCrash(state, state.course.block.kind === 'bridge' ? '哎呀，撞到桥塔了！' : '啪叽！整张脸贴在了写字楼玻璃上！', events);
         return;
       }
       for (let i = 0; i < state.course.obstacles.length; i++) {

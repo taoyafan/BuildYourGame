@@ -2,5 +2,6 @@
   "title": "我要飞着下班",
   "slug": "wing-flight",
   "poll": "fly-to-work",
+  "stages": ["第一关 · 逃离公司", "第二关 · 奔向大海", "第三关 · 自由飞行"],
   "freeRuns": 1
 }

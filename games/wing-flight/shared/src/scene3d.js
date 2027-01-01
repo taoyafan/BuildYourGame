@@ -21,7 +21,7 @@ export function createScene3D(canvas, theme) {
   const { player, pose } = createCommuter(scene, theme);
   const office = createOffice(scene);
   const city = createCity(scene, theme);
-  city.update(0, 0);
+  if (!theme.createScenery) city.update(0, 0);
   const courseRoot = group(scene);
   const ringMeshes = [];
   const windLines = [];
@@ -245,7 +245,7 @@ export function createScene3D(canvas, theme) {
       renderer.render(scene, camera);
       return;
     }
-    city.update(state.z, state.elapsed);
+    city.update(state.z, state.elapsed, state.course);
     player.position.set(-state.x, state.y, state.z);
     const pitch = state.isDiving ? -0.45 : state.pitch;
     if (state.elapsed <= dt || state.phase === 'ready') smoothPitch = pitch;

@@ -1,3 +1,4 @@
+import { createScenery } from './scenery.js';
 import { theme as palette } from './theme.js';
 import * as THREE from 'three';
 import portraitUrl from '../assets/sakura-portrait.png';
@@ -212,4 +213,4 @@ function makeSakura(player) {
   return { head, ponytail, legs, arms, updatePortrait: openingPortrait(player, head) };
 }
 
-export const theme = { ...palette, makeAvatar: makeSakura, decorateWing };
+export const theme = { ...palette, createScenery, makeAvatar: makeSakura, decorateWing };

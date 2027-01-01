@@ -14,6 +14,21 @@ const intro = {
   ],
 };
 
+// 海湾航线留出足够的回正距离，最后两个环引向亮灯的城市。
+const coast = {
+  firstZ: 40,
+  route: [
+    { x: 0, y: 14, r: 4.1, gap: 56 },
+    { x: 3.8, y: 15.4, r: 3.9, gap: 56 },
+    { x: 1.2, y: 13.3, r: 3.8, gap: 56 },
+    { x: -3.4, y: 12, r: 3.7, gap: 56 },
+    { x: -1.8, y: 14.6, r: 3.6, gap: 56 },
+    { x: 3.2, y: 16, r: 3.5, gap: 56 },
+    { x: 1, y: 13.5, r: 3.5, gap: 56 },
+    { x: 0, y: 14, r: 4.2 },
+  ],
+};
+
 // 手势提示和失败演示使用同一条输入曲线。高低差控制转向，同步下扇维持高度。
 export function getTutorialDemoInput(mode, elapsedMs) {
   if (mode === 'climb') {
@@ -36,8 +51,8 @@ function stepVertical(state, dt, events, totalLift) {
   const leftDown = Math.max(0, -state.leftVel);
   const rightDown = Math.max(0, -state.rightVel);
 
-  if (!state.course.skipTutorial) {
-    const limit = Math.PI / 9;
+  if (state.course.finishCount) {
+    const limit = state.course.stage === 2 ? Math.PI / 7 : Math.PI / 9;
     if (Math.abs(state.roll) > limit) {
       state.roll = Math.sign(state.roll) * limit;
       if (state.rollVel * state.roll > 0) state.rollVel = 0;
@@ -74,6 +89,6 @@ export const {
   createFlightState, resetRun, resumeFromReady, reviveRun, stepFlight,
   pendingLesson, restartLesson, createCourse, ensureCourseAhead,
 } = createFlightEngine({
-  intro, stepVertical, crossingExtra: theme.crossingExtra,
+  intro, routes: { 2: coast }, planDistrict: theme.planDistrict, stepVertical, crossingExtra: theme.crossingExtra,
   flipReason: '两只手打架翻了个底朝天！',
 });

@@ -282,7 +282,7 @@ export function createCanvasUI(canvas) {
     ctx.fillStyle = '#5b6b82';
     ctx.font = 'bold 10px sans-serif';
     const goal = state.course.finishCount;
-    ctx.fillText(goal ? '第一关' : '无尽 · 穿环', midX + 12, topY + 6);
+    ctx.fillText(goal ? (state.course.stage === 2 ? '第二关' : '第一关') : '无尽 · 穿环', midX + 12, topY + 6);
     ctx.fillStyle = '#172338';
     ctx.font = '900 18px sans-serif';
     ctx.fillText(goal ? state.ringsPassed + ' / ' + goal : String(state.ringsPassed), midX + 12, topY + 19);
