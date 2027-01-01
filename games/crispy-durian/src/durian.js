@@ -125,7 +125,7 @@ var DurianEngine = (function () {
   const STEM = { x: 765, y: 4, w: 350, h: 148, cx: 934, cy: 352, r: 226 };
   const DONE = 0.81;
   // 单点深按也能开壳，扫过表面时两款共用破壳进度。
-  const DEEP_HOLD_SECONDS=7.8;
+  const KNEAD_SECONDS=7.8;
 
   function surface(w, h) {
     const canvas = document.createElement('canvas');
@@ -183,7 +183,8 @@ var DurianEngine = (function () {
     this.grab = null;
     this.podsOut = [];
     this.waitRelease = false;
-    this.heldSeconds=0;
+    this.openProgress=0;
+    this.lastCrackAt=-1;
     this.path = [];
     this.grips=[];this.gripClock=0;this.gripIdle=0;this.lastGrip=0;
     this.cursor = 0;
@@ -252,7 +253,7 @@ var DurianEngine = (function () {
   };
   Engine.prototype.notify = function () {
     if(this.phase==='revealed' && this.opened<.48)return;
-    const pct = this.phase === 'crack' ? Math.min(100, Math.round(100 * (Math.max(this.sim.fraction()/DONE,this.heldSeconds/DEEP_HOLD_SECONDS)))) :
+    const pct = this.phase === 'crack' ? Math.min(100, Math.round(100 * Math.max(this.sim.fraction()/DONE,this.openProgress))) :
       this.phase === 'squeeze' ? Math.floor(100 * this.squeeze) : 100;
     if (this.lastPct === pct && this.lastPhase === this.phase) return;
     this.lastPct = pct;
@@ -535,11 +536,16 @@ var DurianEngine = (function () {
       if(this.replay)this.feed();
       if(!this.replay && !this.finale){
         const touches=[...sim.contacts.values()].filter(c=>!c.released);
-        if(!sim.peel && touches.some(c=>c.sunk&&!c.side&&c.f>.32&&c.still>.12)){
-          this.heldSeconds+=dt;
+        const broken=sim.fraction()/DONE;
+        if(!sim.peel){
+          // 扫新壳以破壳比例为准。进入旧区域后，从当前进度接着算，避免两条进度互相遮挡。
+          if(broken>this.openProgress)this.lastCrackAt=this.time;
+          this.openProgress=Math.max(this.openProgress,broken);
+          if(this.time-this.lastCrackAt>.09)this.openProgress+=sim.knead/KNEAD_SECONDS;
+          sim.knead=0;
           this.notify();
         }
-        if(sim.fraction()>=DONE || this.heldSeconds>=DEEP_HOLD_SECONDS){
+        if(broken>=1 || this.openProgress>=1){
           const p=touches[0]?.p.slice() || [0,0,1];
           this.finale={p,t:0,next:0};
           if(!sim.peel){

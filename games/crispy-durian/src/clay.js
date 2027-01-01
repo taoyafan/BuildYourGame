@@ -191,22 +191,61 @@ var Clay = (function(){
     }
   };
 
+  // 在当前形状上抓取一片表皮。索引和指腹内的局部坐标在整段拖动中保持不变。
+  Clay.prototype.attach=function(px,py){
+    const patch={px,py,nodes:[]};
+    for(let i=top;i<count;i++){
+      const u=this.x[i]-px,v=this.y[i]-py;
+      const r2=u*u+v*v;
+      if(r2>=.31*.31||sq(this.x0[i])+sq(this.y0[i])>1.04)continue;
+      const w=limit((.31-Math.sqrt(r2))/.21,0,1);
+      patch.nodes.push({i,u,v,w:w*w*(3-2*w)});
+    }
+    return patch;
+  };
+
+  Clay.prototype.dragPatch=function(c,px,py,mx,my){
+    const {x,y,z}=this;
+    const patch=c.patch||(c.patch=this.attach(px-mx,py-my));
+    const dist=Math.hypot(px-patch.px,py-patch.py);
+    // 距离过长时逐渐滑脱，再从当前位置抓取，避免把整颗果身拉成细丝。
+    const speed=Math.hypot(mx,my);
+    const adhesion=limit((.68-dist+speed*.5)/.22,0,1);
+    const pull=limit(.024+speed*.93,.024,.12);
+    for(const {i,u,v,w} of patch.nodes){
+      const dx=px+u-x[i],dy=py+v-y[i];
+      const stretch=Math.hypot(dx,dy);
+      const f=adhesion*w*Math.min(.68,pull/(stretch+1e-6));
+      const ahead=limit((u*mx+v*my)/(.19*speed+1e-6),0,1);
+      const lift=f*stretch*(.12+.55*ahead);
+      for(let k=4;k>=1;k--){
+        const a=i-(4-k)*plane,t=sq(k*.25);
+        x[a]+=t*f*dx;
+        y[a]+=t*f*dy;
+        z[a]+=t*lift;
+      }
+      this.work+=f*stretch*.45;
+    }
+    if(dist>.59)c.patch=null;
+  };
+
   Clay.prototype.step=function(sim){
     const {x,y,z,z0}=this;
-    let active=0,edges=0;
-    for(const c of sim.contacts.values())if(c.sunk&&!c.released){
+    let active=0,edges=0,dragging=false;
+    for(const c of sim.contacts.values())if((c.sunk||c.moving)&&!c.released){
       active++;
+      if(c.moving)dragging=true;
       if(c.side)edges++;
     }
     if(!active)return;
-    const gripping=active>1||edges>0;
+    const gripping=active>1||edges>0||dragging;
     if(gripping)this.shaped=true;
     if(gripping){
       this.travelLimit=.42;
       this.captureVolumes();
     }
     for(const c of sim.contacts.values()){
-      if(!c.sunk||c.released)continue;
+      if((!c.sunk&&!c.moving)||c.released)continue;
 
       const [px,py]=c.p;
       const mx=px-(c.px??px),my=py-(c.py??py),travel=Math.hypot(mx,my);
@@ -215,8 +254,9 @@ var Clay = (function(){
         this.pushSide(c,mx,my);
         continue;
       }
-      // 压力取决于当前位置的停留。拖动只传递摩擦与前方堆料，不复制旧坑深度。
-      const hold=1/(1+sq(travel/.015));
+      // 快划只施加切向牵引；手指停稳后再平滑接入局部压实。
+      if(c.moving)this.dragPatch(c,px,py,mx,my);
+      const hold=c.sunk ? limit((c.still-.072)/.09,0,1) : 0;
       if(active-edges>1)this.flatten(c,hold);
       const push=Math.min(1,.055/(travel+1e-6));
       const radius=.225+.02*hold;
@@ -228,11 +268,11 @@ var Clay = (function(){
         const depth=(h-z[i])/h;
         const pad=limit((radius-r)/.084,0,1);
         const speed=.9+2.8*Math.max(0,1-6*Math.max(0,depth));
-        const sink=Math.min(Math.max(0,z[i]-.045*h),dt*speed*(.16+.84*hold)*pad*(1-.73*limit(depth,0,1)));
+        const sink=Math.min(Math.max(0,z[i]-.045*h),dt*speed*hold*pad*(1-.73*limit(depth,0,1)));
         const rim=Math.max(0,1-Math.abs(r-radius-.043)/.102);
         const ahead=Math.max(0,(u*mx+v*my)/.29)*push;
         const lift=rim*(.21*ahead+.0019*hold*(1-limit(c.f,0,1)));
-        const grip=(pad*.46+rim*.15)*push;
+        const grip=(pad*.08+rim*.18)*push;
         work+=sink+lift;
         for(let k=4;k>0;k--){
           const j=i-(4-k)*plane,t=k*.25;
@@ -243,7 +283,7 @@ var Clay = (function(){
       }
       // 指腹球沿实际轨迹扫过软芯。接触法线决定推力方向，切向摩擦拖住蜡皮。
       // 两个接触独立计算，静止的手指不主动推料。
-      if(gripping && travel>1e-5){
+      if(active>1 && travel>1e-5){
         const dx=mx*push,dy=my*push;
         const depth=Math.max(.36,c.p[2])*(1-limit(c.f,0,.95));
         const center=depth+.115,rad=.335;

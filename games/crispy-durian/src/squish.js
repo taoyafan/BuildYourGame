@@ -56,6 +56,7 @@ var Squish = (function () {
     this.layers=layers;
     this.clay=null;
     this.clayTick=0;
+    this.knead=0;
     this.clayDirty=false;
     this.pierce=null;
     this.holes=[];
@@ -130,7 +131,7 @@ var Squish = (function () {
     // 从轮廓进入的接触保留起始法线；滑到正面也不变成向下的戳压。
     const side=!this.peel && r>.865 ? [p[0]/r,p[1]/r] : null;
     this.contacts.set(id, {
-      side,px:p[0],py:p[1],
+      side,px:p[0],py:p[1],still:0,moving:false,patch:null,
       p: p.slice(), goal: p.slice(), thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
       sinkAt: thick ? .355 : shell ? SNAP_AT : .018
@@ -141,11 +142,21 @@ var Squish = (function () {
   };
   Sim.prototype.move = function (id, p) {
     const c = this.contacts.get(id);
-    if (c && !c.released) c.goal = p.slice();
+    if (c && !c.released){
+      if(!this.peel && Math.hypot(p[0]-c.goal[0],p[1]-c.goal[1])>.012){
+        c.moving=true;
+        c.still=0;
+      }
+      c.goal=p.slice();
+    }
   };
   Sim.prototype.release = function (id) {
     const c = this.contacts.get(id);
-    if (c) c.released = true;
+    if(!c)return;
+    // 快划抬手时，最后一段触摸事件可能早于下一次物理步。
+    if(!this.peel && c.moving && Math.hypot(c.goal[0]-c.px,c.goal[1]-c.py)>.012){
+      c.finishDrag=true;
+    }else c.released=true;
   };
   Sim.prototype.releaseAll = function () {
     for (const c of this.contacts.values()) c.released = true;
@@ -293,12 +304,23 @@ var Squish = (function () {
   Sim.prototype.step = function (h) {
     this.time += h;
     if(this.fissures.length)this.spreadCracks();
+    let effort=0;
     for (const [id, c] of this.contacts) {
       if (c.released) { this.contacts.delete(id); continue; }
       c.age += h;
-      const k = 1 - Math.exp(-h / 0.022);
+      const k = c.finishDrag ? 1 : 1 - Math.exp(-h / 0.022);
       const mx = (c.goal[0] - c.p[0]) * k, my = (c.goal[1] - c.p[1]) * k, mz = (c.goal[2] - c.p[2]) * k;
-      c.still=Math.hypot(mx,my)<.002 ? (c.still||0)+h : 0;
+      const distance=Math.hypot(mx,my);
+      c.still=distance<.002 ? c.still+h : 0;
+      if(!this.peel){
+        // 两指同时操作只取一个时间步。短划按路程计入，反复揉同一片也能开壳。
+        if(c.sunk||c.moving)effort=Math.max(effort,h,Math.min(.12,distance*.46));
+        if(c.still>.12){
+          c.moving=false;
+          c.patch=null;
+          if(c.side&&Math.hypot(c.p[0],c.p[1])<.84)c.side=null;
+        }
+      }
       c.p[0] += mx; c.p[1] += my; c.p[2] += mz;
       // 裂纹先沿受压点显现，抬手早于突破时只留下细纹。
       if (c.age < c.sinkAt) {
@@ -348,9 +370,11 @@ var Squish = (function () {
       c.first=false;
     }
     if(!this.peel){
+      this.knead+=effort;
       if(this.contacts.size && (++this.clayTick&1)===1){
         if(!this.clay)this.clay=new Clay();
         this.clay.step(this);
+        for(const c of this.contacts.values())if(c.finishDrag)c.released=true;
         this.clayDirty=true;
       }
     }
