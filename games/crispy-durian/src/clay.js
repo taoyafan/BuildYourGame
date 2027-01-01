@@ -42,11 +42,26 @@ var Clay = (function(){
     this.alpha=new Float32Array(soft);
     this.lambda=new Float32Array(rest.length);
     this.x0=x.slice();this.y0=y.slice();this.z0=z.slice();
+    this.volumes=new Float32Array(cells.length/4);
+    this.travelLimit=.24;
     this.work=0;
     this.lastSound=-1;
   }
 
-  Clay.prototype.solve=function(){
+  // 记录夹压前每个四面体的有向体积（省略公共因子 1/6）。
+  // 约束只抵抗本步的快速塌缩，允许黏土逐步压实，松开后不拉回原形。
+  Clay.prototype.captureVolumes=function(){
+    const {x,y,z,cells,volumes}=this;
+    for(let n=0;n<cells.length;n+=4){
+      const a=cells[n],b=cells[n+1],c=cells[n+2],d=cells[n+3];
+      const ux=x[b]-x[a],uy=y[b]-y[a],uz=z[b]-z[a];
+      const vx=x[c]-x[a],vy=y[c]-y[a],vz=z[c]-z[a];
+      volumes[n>>2]=(uy*vz-uz*vy)*(x[d]-x[a])+(uz*vx-ux*vz)*(y[d]-y[a])
+        +(ux*vy-uy*vx)*(z[d]-z[a]);
+    }
+  };
+
+  Clay.prototype.solve=function(gripping){
     const {x,y,z,edges,rest,initial,lambda,alpha,cells}=this;
     lambda.fill(0);
     for(let pass=0;pass<3;pass++){
@@ -67,7 +82,9 @@ var Clay = (function(){
         const vx=x[c]-x[a],vy=y[c]-y[a],vz=z[c]-z[a];
         const wx=x[d]-x[a],wy=y[d]-y[a],wz=z[d]-z[a];
         const dx=uy*vz-uz*vy,dy=uz*vx-ux*vz,dz=ux*vy-uy*vx;
-        const missing=.22*spacing*spacing*Math.abs(this.z0[d]-this.z0[a])-(dx*wx+dy*wy+dz*wz);
+        const base=spacing*spacing*Math.abs(this.z0[d]-this.z0[a]);
+        const floor=gripping?limit(this.volumes[n>>2]*.996,.22*base,base):.22*base;
+        const missing=floor-(dx*wx+dy*wy+dz*wz);
         if(missing<=0)continue;
         const bx=vy*wz-vz*wy,by=vz*wx-vx*wz,bz=vx*wy-vy*wx;
         const cx=wy*uz-wz*uy,cy=wz*ux-wx*uz,cz=wx*uy-wy*ux;
@@ -82,8 +99,8 @@ var Clay = (function(){
     }
     for(let i=plane;i<count;i++){
       const t=Math.floor(i/plane)/4;
-      x[i]=limit(x[i],this.x0[i]-.24*t,this.x0[i]+.24*t);
-      y[i]=limit(y[i],this.y0[i]-.24*t,this.y0[i]+.24*t);
+      x[i]=limit(x[i],this.x0[i]-this.travelLimit*t,this.x0[i]+this.travelLimit*t);
+      y[i]=limit(y[i],this.y0[i]-this.travelLimit*t,this.y0[i]+this.travelLimit*t);
       // 限制拖动造成的表皮交叉，局部仍能横向挤紧成褶。
       for(let offset=1;offset<=N;offset+=N-1){
         if(offset===1 ? i%N===0 : i%plane<N)continue;
@@ -101,10 +118,17 @@ var Clay = (function(){
 
   Clay.prototype.step=function(sim){
     const {x,y,z,z0}=this;
-    let moving=false;
+    let active=0;
+    for(const c of sim.contacts.values())if(c.sunk&&!c.released)active++;
+    if(!active)return;
+    const gripping=active>1;
+    if(gripping){
+      this.travelLimit=.42;
+      this.captureVolumes();
+    }
     for(const c of sim.contacts.values()){
       if(!c.sunk||c.released)continue;
-      moving=true;
+
       const [px,py]=c.p;
       const mx=px-(c.px??px),my=py-(c.py??py),travel=Math.hypot(mx,my);
       c.px=px;c.py=py;
@@ -133,31 +157,31 @@ var Clay = (function(){
           z[j]+=t*(lift-sink);
         }
       }
-      this.work+=work;
-    }
-    if(!moving)return;
-    // 夹挤时把来自两边的推力传入中间各层，只有两指靠拢时才堆起芯料。
-    const pair=sim.pair;
-    if(pair && pair.a.sunk && pair.b.sunk){
-      const {a,b}=pair,dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1],d=Math.hypot(dx,dy);
-      const pinch=limit((pair.lastGap??pair.start)-d,0,.08);
-      pair.lastGap=d;
-      if(pinch>0 && d>.04){
-        const nx=dx/d,ny=dy/d;
+      // 指腹球沿实际轨迹扫过软芯。接触法线决定推力方向，切向摩擦拖住蜡皮。
+      // 两个接触独立计算，静止的手指不主动推料。
+      if(gripping && travel>1e-5){
+        const dx=mx*push,dy=my*push;
+        const depth=Math.max(.36,c.p[2])*(1-limit(c.f,0,.95));
+        const center=depth+.115,rad=.335;
         for(let i=plane;i<count;i++){
-          const u=x[i]-(a.p[0]+b.p[0])*.5,v=y[i]-(a.p[1]+b.p[1])*.5;
-          const along=u*nx+v*ny,across=v*nx-u*ny;
-          const t=Math.floor(i/plane)*.25;
-          const w=pinch*t*Math.max(0,1-2*across*across);
-          const ridge=w*Math.max(0,1-Math.abs(along)/Math.max(.18,.45*d));
-          x[i]-=ny*across*ridge*.35;
-          y[i]+=nx*across*ridge*.35;
-          z[i]+=ridge*.25;
+          const u=x[i]-px,v=y[i]-py,w=z[i]-center;
+          const r2=u*u+v*v+w*w;
+          if(r2>=rad*rad)continue;
+          const r=Math.sqrt(r2)+1e-6;
+          const approach=(u*dx+v*dy)/r;
+          if(approach<=0)continue;
+          const correction=Math.min(approach,rad-r)/r;
+          const friction=.32*(1-r/rad);
+          x[i]+=u*correction+dx*friction;
+          y[i]+=v*correction+dy*friction;
+          z[i]+=w*correction;
+          work+=approach*.35;
         }
       }
+      this.work+=work;
     }
-    this.solve();
-    if(this.work>.35&&sim.time-this.lastSound>.092){
+    this.solve(gripping);
+    if(this.work>.49&&sim.time-this.lastSound>.137){
       if(sim.time-sim.heardAt>.062)sim.onCrack(0,limit(.28+this.work*.23,.3,1));
       this.lastSound=sim.time;this.work=0;
     }

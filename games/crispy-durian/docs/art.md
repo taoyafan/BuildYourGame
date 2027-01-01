@@ -25,3 +25,7 @@ Tall portrait 9:16 background art ONLY for premium playful tropical dessert game
 视频编码时从本局回放取清晰帧。普通果优先双指入画、糖衣局部碎开的时刻，传说与隐藏款优先对应果肉或彩蛋揭晓前的夹挤画面。封面取中部画面按 3:4 排版，标题放在中央正方形内。评论沿用结算海报。
 
 两套礼包糖衣使用果壳材质的独立颜色和闪光参数。夜市隐藏物品使用系统彩色表情字形。果肉从奶黄、青绿、淡紫到玫瑰粉，品质框为灰、绿、蓝、金。
+
+## 软芯压实音效
+
+[src/art/foam.mulaw](../src/art/foam.mulaw) 取自 TylerAM 的 [Crinkling styrofoam; close](https://freesound.org/people/TylerAM/sounds/389657/)（CC0）。近距离压碎泡沫杯的录音经过滤波、瞬态切片、淡入淡出与对数压缩，供实时捏压和视频音轨共用。

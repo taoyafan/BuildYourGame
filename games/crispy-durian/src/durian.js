@@ -357,17 +357,12 @@ var DurianEngine = (function () {
     if (!p || this.waitRelease) return;
     const pinching = this.pointers.size > 1;
     let [x, y] = this.local(p.x, p.y);
-    if (pinching && p.live) {
-      const [hx, hy] = this.local(p.x0, p.y0);
-      x = hx + (x - hx) * 0.87;
-      y = hy + (y - hy) * 0.87;
+    if (this.sim.peel && pinching && p.live) {
+      const [hx,hy]=this.local(p.x0,p.y0);
+      x=hx+(x-hx)*.87;
+      y=hy+(y-hy)*.87;
     }
-    // 已经收窄的果身要把屏幕触点映射回压缩前的位置。
-    const [xx,xy,yy]=this.sim.compression;
-    y+=yy*.83;
-    const det=(1-xx)*(1-yy)-xy*xy;
     const near = Math.hypot(x, y) < (pinching ? 1.7 : 1.22);
-    if(!pinching)[x,y]=[((1-yy)*x+xy*y)/det,(xy*x+(1-xx)*y)/det];
     if (!p.live) {
       if (!near) return;
       p.live = true;
@@ -700,14 +695,13 @@ var DurianEngine = (function () {
   // 破口和落盘复用同一房的素材。先在深处露出一角，挤出时沿坑壁升起。
   function drawOpenings(ctx,engine){
     const {sim,outcome,podsOut}=engine;
-    const [xx,xy,yy]=sim.compression;
     const lot=outcome.lots[podsOut.length];
     const tint=['#ffda72','#95ee91','#c6a0ff','#ff659b'][lot?.grade||0];
     let origin;
     const groups=[];
     for(const hole of sim.holes){
       const [x,y]=hole.p;
-      const px=(x*(1-xx)-xy*y)*.94,py=(y*(1-yy)-xy*x-yy*.83)*(1-sim.squash)-sim.squash;
+      const px=x*.94,py=y*(1-sim.squash)-sim.squash;
       const active=sim.pierce===hole.p;
       if(active)origin=[px,py];
       const k=clamp((sim.time-hole.at)/.18);
@@ -915,8 +909,7 @@ var DurianEngine = (function () {
     if (sim.coreVisible) {
       ctx.save();
       ctx.translate(view.x, view.y);
-      const [,xy,yy]=sim.compression;
-      ctx.translate(-xy*.92*view.r,(sim.squash*1.9+.03+yy*1.84*(1-sim.squash))*view.r);
+      ctx.translate(0,(sim.squash*1.9+.03)*view.r);
       if(view.clue){
         ctx.rotate((1-view.clue.fresh)*.32);
         ctx.filter='saturate('+(.26+view.clue.fresh)+')';
@@ -965,7 +958,7 @@ var DurianEngine = (function () {
       glints(ctx, t);
       ctx.restore();
     } else {
-      const wide = (1 + sim.squash * .13)*(1-sim.compression[0]*.8);
+      const wide = 1 + sim.squash * .13;
       const fade = 1 - drop * 0.5;
       shadow(ctx, this.cx, this.floor - s * 0.012, s * 0.55 * wide * fade, s * 0.105 * fade);
       shadow(ctx, this.cx, this.floor - s * 0.018, s * 0.34 * wide * fade, s * 0.05 * fade);

@@ -27,7 +27,7 @@ const jsBody = jsFiles
   .map((name) => '/* --- ' + name + ' --- */\n' + readFileSync('src/' + name, 'utf8'))
   .join('\n;\n')
 
-const bundledJs = '(function () {\n"use strict";\nvar IS_RELEASE = ' + JSON.stringify(isRelease) + ';\nvar APP_VERSION = ' + JSON.stringify(version) + ';\n' + jsBody.replace('PRESS_PCM',readFileSync('src/art/press.pcm').toString('base64')) + '\n})();\n'
+const bundledJs = '(function () {\n"use strict";\nvar IS_RELEASE = ' + JSON.stringify(isRelease) + ';\nvar APP_VERSION = ' + JSON.stringify(version) + ';\n' + jsBody.replace('FOAM_BANK',readFileSync('src/art/foam.mulaw').toString('base64')).replace('PRESS_PCM',readFileSync('src/art/press.pcm').toString('base64')) + '\n})();\n'
 
 const code = readFileSync('src/encoder.js', 'utf8') + '\n;window.encodeDurianMovie = encodeMovie;'
 // Isolate the single-file Emscripten module from the page, without a blob worker.

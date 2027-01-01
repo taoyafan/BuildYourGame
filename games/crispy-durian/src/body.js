@@ -327,8 +327,6 @@ precision highp sampler2D;
 uniform vec2 uView;
 uniform vec3 uPlace;
 uniform float uFlat;
-uniform vec3 uCompression;
-uniform vec4 uFold;
 uniform float uWide;
 uniform vec2 uClue;
 uniform float uSlit;
@@ -336,21 +334,6 @@ uniform vec3 uPierce;
 uniform sampler2D uField;
 const vec3 UP = vec3(0.0, ${UP[1].toFixed(6)}, ${UP[2].toFixed(6)});
 vec3 body(vec3 p) {
-  if(uFold.w>0.0){
-    vec2 axis=uFold.xy;
-    float along=dot(p.xy,axis)-uFold.z;
-    float across=dot(p.xy,vec2(-axis.y,axis.x));
-    float band=exp(-across*across*1.65);
-    mat2 press=mat2(uCompression.xy,uCompression.yz);
-    p.xy-=press*p.xy*(.57+.43*band);
-    p.y-=uCompression.z*.83;
-    float gathered=smoothstep(.055,.29,uFold.w);
-    float ridge=exp(-along*along*11.0)*band*smoothstep(-.2,.4,p.z)*gathered;
-    p.z+=ridge*uFold.w*.91;
-    // 沿垂直于夹挤的方向堆积，靠近盘底处保持接触。
-    p.xy+=vec2(-axis.y,axis.x)*across*gathered*uFold.w*.48*exp(-along*along*2.8);
-    p.xy+=vec2(-axis.y,axis.x)*across*ridge*uFold.w*.33;
-  }
   float h = dot(p, UP);
   vec3 side = p - UP * h;
   float low = clamp(-h, 0.0, 1.2);
@@ -809,8 +792,6 @@ void main() {
         gl.uniform2f(u.uView, view.w, view.h);
         gl.uniform3f(u.uPlace, view.x, view.y, view.r);
         gl.uniform1f(u.uFlat, sim.squash);
-        gl.uniform3fv(u.uCompression,sim.compression);
-        gl.uniform4fv(u.uFold,sim.fold);
         gl.uniform1f(u.uSlit, sim.slit);
         gl.uniform1i(u.uHoleCount,sim.holes.length);
         if(sim.holes.length)gl.uniform3fv(u['uHoles[0]'],sim.rims);

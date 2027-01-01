@@ -175,7 +175,7 @@ var DurianVideo = (function () {
       const live=[];
       for(const c of scene.sim.contacts.values()){
         if(!c.released)live.push({x:scene.cx+c.p[0]*scene.radius,
-          y:scene.by+(scene.sim.squash+scene.sim.compression[2]*.83-c.p[1])*scene.radius,press:Math.min(1,c.f/.3)});
+          y:scene.by+(scene.sim.squash-c.p[1])*scene.radius,press:Math.min(1,c.f/.3)});
       }
       live.sort((a,b)=>b.x-a.x);
       if(live.length) [tip,thumb]=live;

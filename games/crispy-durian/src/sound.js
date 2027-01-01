@@ -174,49 +174,36 @@ function createSound(offline) {
     grains=[];
     lastPress=-1;
   }
-  // 黏土芯压实：低频摩擦底声叠加细小气孔连续塌陷。每次生成不同的短簇，
-  // 共用一个缓冲源，密集揉动时不为每颗细响创建 WebAudio 节点。
-  let clayAt=-1;
+  // 近录泡沫碎响，每片 160 ms。对数压缩的单声道采样在首次触发时解码。
+  let foam,clayAt=-1,lastClip=-1;
   function playClay(force){
     const c=ensureContext();
     if(!c)return;
-    const now=clock(c);
-    if(now-clayAt<.065)return;
-    const first=now-clayAt>.26;
-    clayAt=now;
-    const p=Math.min(1,Math.max(.18,force)),rate=c.sampleRate;
-    const buf=c.createBuffer(1,Math.ceil(rate*.165),rate),data=buf.getChannelData(0);
-    let low=0,mid=0;
-    for(let i=0;i<data.length;i++){
-      const t=i/rate,n=Math.random()*2-1;
-      mid+=(n-mid)*Math.min(.9,8100/rate);
-      low+=(mid-low)*Math.min(.8,1700/rate);
-      data[i]=(low*.82+(mid-low)*.21)*Math.sin(Math.PI*i/data.length);
+    const now=clock(c),p=Math.min(1,Math.max(.18,force));
+    if(now-clayAt<.155-.044*p)return;
+    if(!foam){
+      const bytes=atob('FOAM_BANK');
+      const table=Float32Array.from({length:256},(_,i)=>
+        Math.sign(i-128)*(256**(Math.abs(i-128)/127)-1)/255);
+      foam=c.createBuffer(1,bytes.length,24000);
+      const data=foam.getChannelData(0);
+      for(let i=0;i<data.length;i++)data[i]=table[bytes.charCodeAt(i)];
     }
-    for(let k=0;k<9+p*19;k++){
-      const start=Math.floor(rate*(.005+Math.random()*.107));
-      const len=Math.ceil(rate*(.005+Math.random()*.019));
-      const freq=(550+Math.random()**2*3200)*Math.PI*2/rate;
-      const amp=.065+Math.random()**3*.34;
-      for(let j=0;j<len;j++){
-        const t=j/len;
-        const snap=Math.sin(j*freq*(1-.29*t))*.62+(Math.random()-.5)*.78;
-        data[start+j]+=amp*snap*(1-t)**3*Math.min(1,j*2500/rate);
-      }
-    }
+    const count=foam.length/3840;
+    const clip=(lastClip+1+Math.floor(Math.random()*(count-1)))%count;
     const src=c.createBufferSource(),env=c.createGain();
-    src.buffer=buf;
-    env.gain.value=.36+.56*p;
+    src.buffer=foam;
+    src.playbackRate.value=.74+.17*p+Math.random()*.12;
+    env.gain.value=.29+.56*p;
     src.connect(env);env.connect(output(c));
-    src.start(now);
+    src.start(now,clip*.16,.16);
     if(!offline){
       grains=grains.filter(g=>g.end>now);
-      grains.push({gain:env.gain,end:now+buf.duration});
+      grains.push({gain:env.gain,end:now+.23});
+      if(now-clayAt>.28)haptic(8);
     }
-    if(first){
-      haptic(8);
-      spawnTone(c,now,.083,182,76,'sine',.16*p);
-    }
+    lastClip=clip;
+    clayAt=now;
   }
   function playDough(strength=.6){
     const c=ensureContext();

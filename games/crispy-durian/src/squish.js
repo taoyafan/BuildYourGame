@@ -65,12 +65,8 @@ var Squish = (function () {
     for (const a of [this.net, this.field]) a.fill(0);
     this.contacts = new Map();
     this.squash = this.squashGoal = 0;
-    this.pair=null;
     this.fissures=[];
     for(const s of this.shards)s.peelAt=0;
-    // 轮廓跟随夹挤方向变化，局部位移由三维软芯提供。
-    this.compression=new Float32Array(3);
-    this.fold=new Float32Array(4);
     this.slit = this.slitGoal = 0;
     this.bloom = 0;
     this.golden = true;
@@ -350,7 +346,6 @@ var Squish = (function () {
       c.first=false;
     }
     if(!this.peel){
-      this.compressPair();
       if(this.contacts.size && (++this.clayTick&1)===1){
         if(!this.clay)this.clay=new Clay();
         this.clay.step(this);
@@ -362,32 +357,6 @@ var Squish = (function () {
     this.squash += Math.max(0, this.squashGoal - this.squash) * ease;
     this.slit += (this.slitGoal - this.slit) * ease;
     this.glow = Math.max(0, this.glow - h * 3);
-  };
-
-  Sim.prototype.compressPair = function(){
-    if(this.contacts.size!==2){this.pair=null;return;}
-    const [a,b]=this.contacts.values();
-    const dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1],d=Math.hypot(dx,dy);
-    if(!this.pair || a!==this.pair.a || b!==this.pair.b || d>this.pair.low+.13){
-      if(d<.2)return;
-      this.pair={a,b,start:d,low:d,amount:0};
-    }
-    const pair=this.pair;
-    pair.low=Math.min(pair.low,d);
-    if(!a.sunk||!b.sunk||d<.04)return;
-    const target=Math.min(.32,Math.max(0,pair.start-d-.035)*.34);
-    const push=Math.min(.004,(target-pair.amount)*.09);
-    if(push<.00001)return;
-    pair.amount+=push;
-    const x=dx/d,y=dy/d,m=this.compression;
-    // 当前夹挤逐步重塑旧轮廓，宽度有下限，换方向时释放垂直轴的压缩。
-    const blend=push*4;
-    m[0]+=(.36*x*x-m[0])*blend;
-    m[1]+=(.36*x*y-m[1])*blend;
-    m[2]+=(.36*y*y-m[2])*blend;
-    const mid=clamp(((a.p[0]+b.p[0])*x+(a.p[1]+b.p[1])*y)/2,-.52,.52);
-    const strength=m[0]*x*x+2*m[1]*x*y+m[2]*y*y;
-    this.fold.set([x,y,mid,Math.min(.32,strength+.055*Math.sin(pair.amount*9))]);
   };
 
   function fall(b, dt, floor) {
