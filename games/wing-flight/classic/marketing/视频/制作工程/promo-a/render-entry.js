@@ -1,7 +1,7 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { createFlightState, resetRun, stepFlight } from '../../../../src/flight-physics.js';
 import { createScene3D } from '../../../../../shared/src/scene3d.js';
-import { theme } from '../../../../src/theme.js';
+import { theme } from '../../../../src/sakura.js';
 import { createCanvasUI } from '../../../../src/canvas-ui.js';
 
 const W = 1080;

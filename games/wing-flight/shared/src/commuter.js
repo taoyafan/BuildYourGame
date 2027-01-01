@@ -6,48 +6,30 @@ const hair = 0x292237;
 const navy = 0x293762;
 const skin = 0xffb079;
 
-function blossom(parent, x, y, z, scale) {
-  const flower = group(parent, x, y, z);
-  flower.scale.setScalar(scale);
-  for (let i = 0; i < 5; i++) {
-    const a = i * 2 * Math.PI / 5;
-    ball(flower, 0xff83b3, Math.sin(a) * .11, Math.cos(a) * .11, 0,
-      .145, .216, .085).rotation.z = -a;
-  }
-  ball(flower, 0xffdc64, 0, 0, 0, .15, .15, .14);
-}
-
-function makeHead(parent, sakura) {
+function makeHead(parent) {
   const head = group(parent, 0, 0.94, 0.06);
   ball(head, skin, 0, 0, 0, 1.25, 1.13, 1.13);
   ball(head, hair, 0, 0.16, -0.13, 1.41, 1.25, 1.28);
   facet(head, 0x34293d, -0.12, 0.48, 0.2, 1.24, 0.64, 0.78).rotation.z = 0.22;
   facet(head, hair, 0.35, 0.44, 0.12, 0.68, 0.64, 0.9);
-  if (sakura) {
-    for (const side of [-1, 1]) {
-      facet(head, hair, side * .55, -.02, .23, .27, .85, .46).rotation.z = side * .19;
-    }
-    blossom(head, -.51, .37, .46, .9);
-  } else {
-    mesh(
-      head,
-      cutout(
-        [
-          [-0.15, 0],
-          [-0.26, 0.23],
-          [0.11, 0.43],
-          [-0.02, 0.23],
-          [0.12, 0],
-        ],
-        0.12,
-        0.022,
-      ),
-      hair,
-      0.03,
-      0.67,
-      -0.08,
-    );
-  }
+  mesh(
+    head,
+    cutout(
+      [
+        [-0.15, 0],
+        [-0.26, 0.23],
+        [0.11, 0.43],
+        [-0.02, 0.23],
+        [0.12, 0],
+      ],
+      0.12,
+      0.022,
+    ),
+    hair,
+    0.03,
+    0.67,
+    -0.08,
+  );
   // 黑框镜片留空，眉眼和笑脸由薄片组成。
   const smile = cutout(
     [
@@ -63,17 +45,10 @@ function makeHead(parent, sakura) {
   );
   mesh(head, smile, 0x5a1832, 0, -0.19, 0.54);
   ball(head, 0xff696c, 0, -0.295, 0.56, 0.19, 0.067, 0.035);
-  if (!sakura) box(head, ink, 0, 0.04, 0.61, 0.14, 0.048, 0.07);
+  box(head, ink, 0, 0.04, 0.61, 0.14, 0.048, 0.07);
   for (const s of [-1, 1]) {
     ball(head, skin, 0.61 * s, -0.08, 0, 0.27, 0.34, 0.24);
     ball(head, 0xff786a, 0.39 * s, -0.18, 0.434, 0.18, 0.084, 0.055);
-    if (sakura) {
-      ball(head, ink, .243*s, .01, .54, .137, .206, .084);
-      ball(head, 0xffffff, .243*s-.02, .052, .583, .05, .055, .028);
-      box(head, hair, .25*s, .196, .51, .18, .036, .04).rotation.z = -s*.1;
-      box(head, ink, .32*s, .055, .533, .11, .032, .034).rotation.z = s*.42;
-      continue;
-    }
     box(head, ink, s * 0.56, 0.05, 0.278, 0.058, 0.07, 0.64).rotation.y = -s * 0.13;
     const frame = group(head, s * 0.278, 0.022, 0.588);
     frame.rotation.y = s * 0.17;
@@ -144,17 +119,13 @@ function makeWing(parent, sign, theme) {
       tuft.rotation.z = 0.178 - i * 0.246;
     }
   }
-  if (theme.sakura) {
-    blossom(cover, .8, .04, -.49, 1.05);
-    blossom(cover, 1.12, .2, -.42, .62);
-  }
+  theme.decorateWing?.(cover);
   batch(cover);
   return { root, feathers, sign };
 }
 
-export function createCommuter(scene, theme) {
+function makeOfficeWorker(player, theme) {
   const { shirt, tie: scarlet } = theme;
-  const player = group(scene);
   const body = group(player);
   cylinder(body, shirt, 0, 0, 0, 0.84, 0.85, 0.68);
   cylinder(body, navy, 0, -0.398, 0, 0.854, 0.27, 0.69);
@@ -170,19 +141,7 @@ export function createCommuter(scene, theme) {
   box(body, 0xffba1c, 0, 0.022, -0.69, 0.147, 0.117, 0.06);
   facet(body, scarlet, 0, 0.355, 0.385, 0.19, 0.19, 0.17);
   batch(body);
-  const head = makeHead(player, theme.sakura);
-  let ponytail;
-  if (theme.sakura) {
-    ponytail = group(head, 0, .54, -.41);
-    ball(ponytail, hair, 0, .06, -.22, .67, .65, .67);
-    facet(ponytail, 0x402341, .06, -.18, -.52, .7, .83, .6);
-    facet(ponytail, hair, .13, -.54, -.68, .52, .68, .43).rotation.z = .24;
-    for (const side of [-1, 1]) {
-      facet(ponytail, 0xec427b, side*.31, .08, -.59, .54, .44, .18).rotation.z = side*.22;
-    }
-    blossom(ponytail, 0, .065, -.76, 1);
-    batch(ponytail);
-  }
+  const head = makeHead(player);
   const tie = group(player, 0, 0.34, 0.39);
   const ribbon = cutout(
     [
@@ -201,10 +160,9 @@ export function createCommuter(scene, theme) {
   );
   mesh(tie, ribbon, scarlet, 0, 0, 0);
   tie.scale.x = 1.14;
-  const wings = [makeWing(player, 1, theme), makeWing(player, -1, theme)];
   const legs = [],
     arms = [];
-  for (const { sign: s } of wings) {
+  for (const s of [1, -1]) {
     const leg = group(player, s * 0.192, -0.426, 0);
     cylinder(leg, navy, 0, -0.235, 0, 0.331, 0.54, 0.31);
     cylinder(leg, 0x555783, 0, -0.473, 0, 0.348, 0.1, 0.33);
@@ -222,6 +180,14 @@ export function createCommuter(scene, theme) {
     arms.push(arm);
   }
 
+  return { head, tie, arms, legs };
+}
+
+export function createCommuter(scene, theme) {
+  const player = group(scene);
+  const { head, tie, arms, legs, ponytail, updatePortrait } = (theme.makeAvatar ?? makeOfficeWorker)(player, theme);
+  const wings = [makeWing(player, 1, theme), makeWing(player, -1, theme)];
+
   // 累加步态相位。转弯只影响下一步的速度，不会重算此前整段飞行的摆腿。
   let phase = Math.PI / 2;
   let bank = 0;
@@ -236,12 +202,13 @@ export function createCommuter(scene, theme) {
     }
     const stride = Math.sin(phase);
     const kick = stride * (0.12 + bank * 0.11 + run * 0.30);
+    updatePortrait?.(opening, time);
     head.rotation.y = opening ? 0.16 : 0.05 * Math.sin(time * 4);
     if (ponytail) {
       ponytail.rotation.z = .15 * Math.sin(5*time) - state.roll*.28;
       ponytail.rotation.x = .12 * Math.sin(7*time) + .07 * state.vy;
     }
-    tie.rotation.set(0, opening ? 2.92 : 0.57, (opening ? -0.05 : 0.18) + 0.135 * Math.sin(time * 12));
+    if (tie) tie.rotation.set(0, opening ? 2.92 : 0.57, (opening ? -0.05 : 0.18) + 0.135 * Math.sin(time * 12));
     for (let i = 0; i < wings.length; i++) {
       const { root, feathers, sign } = wings[i];
       const angle = i ? state.rightAngle : state.leftAngle;

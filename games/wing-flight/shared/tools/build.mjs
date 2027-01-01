@@ -35,7 +35,7 @@ const bundle = await build({
   outfile: fileURLToPath(new URL('app.js', pkgDir)),
   bundle: true,
   // 离线包与单文件预览共用内嵌音轨，首次交互时交给 Web Audio 解码。
-  loader: { '.mp3': 'base64' },
+  loader: { '.mp3': 'base64', '.png': 'dataurl' },
   format: 'iife',
   target: ['es2017'],
   minify: true,

@@ -1,7 +1,7 @@
 import { startGame } from '../../shared/src/game.js';
 import game from '../game.json';
 import music from '../assets/audio/flight.mp3';
-import { theme } from './theme.js';
+import { theme } from './sakura.js';
 import { createCanvasUI } from './canvas-ui.js';
 import { createControls } from './controls.js';
 import * as flight from './flight-physics.js';

@@ -76,7 +76,7 @@ if (!silent) {
 fs.mkdirSync(workDir, { recursive: true });
 await build({
   entryPoints: [path.join(__dirname, 'render-entry.js')],
-  bundle: true, format: 'iife', outfile: bundlePath,
+  bundle: true, format: 'iife', outfile: bundlePath, loader: { '.png': 'dataurl' },
 });
 
 const chromePath = findChrome();
