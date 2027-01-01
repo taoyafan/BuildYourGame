@@ -4,7 +4,7 @@ let ctx = canvas.getContext('2d')
 const {sin, cos, PI, hypot, atan2, random} = Math
 const tau = 2 * PI
 const W = 400, H = 800, cap = 900
-let paletteIndex=0, glass=false, nib=2, demo = true, pointer = null
+let paletteIndex=0, glass=false, nib=1, demo = true, pointer = null
 let spacing = 3.6, nibSample=null
 const cruisingSpeed=9
 let strokes = [], school = [], time = performance.now()/1000
