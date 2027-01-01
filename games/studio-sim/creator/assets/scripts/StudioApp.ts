@@ -297,8 +297,11 @@ export class StudioApp extends Component {
     sync(rect);
   }
 
-  update(delta: number) {
+  lateUpdate() {
     this.syncClubOverlay();
+  }
+
+  update(delta: number) {
     this.art.update(delta, this.playing && !this.routes.length && !this.state?.event && !this.state?.over);
     // Real time with the game open, for the founder's dream; not scaled by game speed.
     if (this.state?.company) this.state.playSeconds = (this.state.playSeconds || 0) + Math.min(delta, 1);
