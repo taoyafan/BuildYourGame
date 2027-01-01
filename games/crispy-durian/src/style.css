@@ -560,8 +560,7 @@ h1.reward{font-size:min(4.9vh,8.35vw)}
 #followGuide{text-align:left;line-height:1.65;font-size:15px;padding:6px}
 #followGuide strong{color:#a84712;font-size:18px}
 #followGuide p{background:#fffaf1;padding:9px 10px;border-radius:12px;margin:10px 0}
-#confirmFollow{display:block;width:100%;padding:13px 0;font-size:16px;font-weight:900;border-radius:24px;background:linear-gradient(#ffe67b,#ffbb41);box-shadow:0 3px #d68b23;color:#693508}
-#confirmFollow:disabled{background:#f1e6d5;box-shadow:none;color:#856c53}
+#followGuide small{color:#824316}
 #followArrow{top:96px;right:12px;width:180px;z-index:2;pointer-events:none}
 #followArrow b{left:65%;animation:guideNudge .85s ease-in-out infinite}
 @keyframes guideNudge{50%{transform:translate(-50%,-6px)}}
