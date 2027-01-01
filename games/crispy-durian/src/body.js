@@ -1,6 +1,6 @@
 // 榴莲本体的三维几何与 WebGL2 渲染。
 // 坐标约定：果心为原点，果身半径约 1，+z 朝向镜头。硬壳预先切成带厚度的小碎片，软芯是连续曲面。
-// 两者读取同一个凹陷场（见 squish.js）：软芯连续下陷，每个小碎片整块贴着坑面转动，壳与芯之间不会脱开。
+// 蜡片和软芯按原始位置采样同一个三维位移场。
 var DurianBody = (function () {
   const TILT = 0.26;
   const UP = [0, Math.cos(TILT), Math.sin(TILT)];
@@ -332,6 +332,8 @@ uniform vec2 uClue;
 uniform float uSlit;
 uniform vec3 uPierce;
 uniform sampler2D uField;
+uniform sampler2D uLattice;
+uniform bool uShaped;
 const vec3 UP = vec3(0.0, ${UP[1].toFixed(6)}, ${UP[2].toFixed(6)});
 vec3 body(vec3 p) {
   float h = dot(p, UP);
@@ -346,15 +348,28 @@ vec3 body(vec3 p) {
   return p;
 }
 vec4 dent(vec2 p) { return texture(uField, p / ${(SPAN * 2).toFixed(3)} + 0.5); }
-// 壳与芯唯一的形变来源。
+// 五层位移依次存入纹理。用接触面法向定位前后层，避免背面复制正面凹坑。
+vec3 displacement(vec3 p){
+  if(!uShaped){
+    vec4 f=dent(p.xy)*smoothstep(-.4,.2,p.z);
+    return vec3(f.zw,-f.x);
+  }
+  vec3 q=p/max(.001,length(p));
+  float h=sqrt(max(.12,1.-dot(q.xy,q.xy)));
+  float layer=clamp((q.z/h+.8)/.45,0.,4.);
+  float a=floor(layer);
+  vec2 dim=vec2(textureSize(uLattice,0));
+  vec2 uv=(q.xy*10.+vec2(dim.x*.5,dim.x*(a+.5)))/dim;
+  vec3 lo=texture(uLattice,uv).xyz;
+  vec3 hi=texture(uLattice,uv+vec2(0.,min(1.,4.-a)*.2)).xyz;
+  return mix(lo,hi,fract(layer));
+}
 vec3 squish(vec3 p, float side) {
-  vec4 f = dent(p.xy) * smoothstep(-0.4, 0.2, p.z);
-  // 有符号位移包含堆起的材料。稍微错开坑底投影，正面也能看见受光的侧壁。
-  float sink=max(0.,f.x);
-  p.xy+=f.zw;
+  vec3 delta=displacement(p);
+  float sink=max(0.,-delta.z);
+  p+=delta;
   p.xy-=p.xy*.095*sink;
   p.y-=.115*sink;
-  p.z-=f.x;
   if(uPierce.z>0.0){
     vec2 d=p.xy-uPierce.xy;
     float r=length(d);
@@ -411,7 +426,7 @@ void main() {
     vec3 s = cross(up, t);
     float side = dot(c.xy, vec2(${SLIT[0].toFixed(5)}, ${SLIT[1].toFixed(5)})) < 0.0 ? -1.0 : 1.0;
     vec4 shift=dent(c.xy);
-    float moved=smoothstep(.002,.042,length(shift.xzw))*smoothstep(.0,.25,c.z);
+    float moved=uShaped ? 1. : smoothstep(.002,.042,length(shift.xzw))*smoothstep(.0,.25,c.z);
     vec3 at=mix(c,squish(c,side),max(cracked,moved));
     vec3 tilt = normalize(cross(squish(c + t * 0.03, side) - at, squish(c + s * 0.03, side) - at));
     tilt=normalize(mix(up,tilt,max(cracked,moved)));
@@ -563,7 +578,7 @@ void main() {
   if(uHoleCount>0 && uKind<=1 && !loose && vRest.z>0.){
     for(int i=0;i<24;i++){
       if(i>=uHoleCount)break;
-      vec2 d=(vRest.xy-uHoles[i].xy)*vec2(1.,.89);
+      vec2 d=((uShaped?vFlat.xy:vRest.xy)-uHoles[i].xy)*vec2(1.,.89);
       float gap=length(d)-uHoles[i].z*(1.+.05*sin(62.*d.y)+.04*sin(73.*d.x));
       if(gap<0.)discard;
       tornEdge=max(tornEdge,1.-smoothstep(.0,.032,gap));
@@ -625,7 +640,7 @@ void main() {
       col=mix(col,frost,edge*.78);
       col=mix(col,vec3(1.,.79,.42),smoothstep(.41,.67,vein)*.92);
     }
-    if (wall > 0.5) col = mix(mix(frost, uLite, 0.35), uMid, clamp(vMisc.w - 1.0, 0.0, 1.0) * 0.75) * (0.60 + 0.5 * wrap);
+    if (wall > 0.5 && vLook.w<.5) col = mix(mix(frost, uLite, 0.35), uMid, clamp(vMisc.w - 1.0, 0.0, 1.0) * 0.75) * (0.60 + 0.5 * wrap);
 
     vec3 r = reflect(-v, normalize(n + (fine.b - 0.5) * 0.035));
     float fres = 0.062 + 0.62 * pow(1.0 - nv, 5.0);
@@ -634,11 +649,12 @@ void main() {
     float hot = smoothstep(1.6, 4.0, spec.r);
     spec = mix(spec * mix(uMid, uLite, 0.5) * 1.15, spec, hot);
     float gloss = (1.0 - wall * 0.7) * mix(0.05, 1.0, smoothstep(0.04, 0.26, tip)) * (1.0 - 0.45 * vFine.y) * (1.0 - 0.55 * line * stress);
+    if(vLook.w>.5)spec=mix(spec,vec3(1.,.88,.65),.64);
     col += spec * (.58-.42*cracked) * fres * gloss * mix(0.45, 1.0, lit);
     vec3 halfV = normalize(KEY + v);
     col += vec3(1.0, 0.97, 0.9) * pow(max(dot(n, halfV), 0.0), 26.0) * .07 * lit;
 
-    if (uSpark > 0.0) {
+    if (uSpark > 0.0 && vLook.w<.5) {
       vec2 g = vRest.xy * 34.0 + vRest.z * 13.0;
       vec2 id = floor(g);
       float h1 = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
@@ -707,6 +723,7 @@ void main() {
     if (!gl) return null;
     const geo = geometry();
     const detail = detailTexture();
+    const emptyGrid=new Float32Array(4);
     let programs, meshes, textures;
 
     function program(vs, fs) {
@@ -754,7 +771,7 @@ void main() {
     function init() {
       programs = { shell: program(SHELL_VS, FS), core: program(CORE_VS, FS) };
       meshes = { shell: mesh(geo.shell), core: mesh(geo.core), ball: mesh(geo.ball) };
-      textures = { field: texture(gl.LINEAR, gl.CLAMP_TO_EDGE), state: texture(gl.NEAREST, gl.CLAMP_TO_EDGE) };
+      textures = { lattice:texture(gl.LINEAR,gl.CLAMP_TO_EDGE), field: texture(gl.LINEAR, gl.CLAMP_TO_EDGE), state: texture(gl.NEAREST, gl.CLAMP_TO_EDGE) };
       textures.detail = texture(gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, detail.size, detail.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, detail.data);
       gl.generateMipmap(gl.TEXTURE_2D);
@@ -780,6 +797,11 @@ void main() {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, textures.state);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TOTAL, 4, 0, gl.RGBA, gl.FLOAT, sim.state);
+      const shaped=!!sim.clay?.shaped;
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D,textures.lattice);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,shaped?Clay.width:1,shaped?Clay.height:1,
+        0,gl.RGBA,gl.FLOAT,shaped?sim.clay.volumeMap:emptyGrid);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, textures.detail);
 
@@ -787,6 +809,8 @@ void main() {
         const u = prog.u;
         gl.useProgram(prog.p);
         gl.uniform1i(u.uField, 0);
+        gl.uniform1i(u.uLattice,3);
+        gl.uniform1i(u.uShaped,shaped?1:0);
         gl.uniform1i(u.uState, 1);
         gl.uniform1i(u.uDetail, 2);
         gl.uniform2f(u.uView, view.w, view.h);

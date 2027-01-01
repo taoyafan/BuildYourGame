@@ -80,6 +80,7 @@ var Squish = (function () {
     this.random = seeded(9001);
     for (const s of this.shards) {
       s.hp = layers;
+      s.inner=false;
       s.stress = s.wear = 0;
       s.loose = null;
     }
@@ -125,7 +126,11 @@ var Squish = (function () {
     if(shell){
       for(const s of this.shards)if(s.hp && this.near(s,p)<.26)s.stress=Math.max(s.stress,.27);
     }
+    const r=Math.hypot(p[0],p[1]);
+    // 从轮廓进入的接触保留起始法线；滑到正面也不变成向下的戳压。
+    const side=!this.peel && r>.865 ? [p[0]/r,p[1]/r] : null;
     this.contacts.set(id, {
+      side,px:p[0],py:p[1],
       p: p.slice(), goal: p.slice(), thick,
       f: base, age: 0, snapped: false, sunk: false, travel: 0, released: false,
       sinkAt: thick ? .355 : shell ? SNAP_AT : .018
@@ -149,6 +154,7 @@ var Squish = (function () {
 
   Sim.prototype.open = function (s) {
     if (!s.hp || s.loose) return;
+    s.inner=this.layers===2 && s.hp===1;
     s.hp = 0;
     s.stress = 1;
     this.anyCracked = true;
@@ -178,6 +184,7 @@ var Squish = (function () {
     for (let k = 0; k < count; k++) {
       const c = this.crumbs[this.nextCrumb++ % CRUMBS];
       const r = this.random;
+      c.inner=!!s.inner;
       c.life = 3.4 + r() * 1.6;
       c.size = scale*(0.016 + 0.034 * Math.pow(r(), 2)) / (1 + (s.wear || 0) * 0.4);
       const out = [s.n0[0] + (r() - 0.5) * 1.2, s.n0[1] + (r() - 0.2) * 1.2, s.n0[2] * 0.8 + 0.3];
@@ -216,11 +223,12 @@ var Squish = (function () {
     this.contacts.clear();
   };
   Sim.prototype.spillLoose = function (s) {
-    this.spill({ n0: s.n0, c: s.c, loose: { pos: s.loose.pos } }, 1, 2.2);
+    this.spill({ n0: s.n0, c: s.c, inner:s.inner, loose: { pos: s.loose.pos } }, 1, 2.2);
   };
 
   Sim.prototype.place = function (s) {
     if (s.loose) return s.loose.pos.slice();
+    if(this.clay?.shaped)return this.clay.place(s.c);
     const d = this.sample(this.net, s.c[0], s.c[1]);
     return [s.c[0],s.c[1],s.c[2]-d];
   };
@@ -290,6 +298,7 @@ var Squish = (function () {
       c.age += h;
       const k = 1 - Math.exp(-h / 0.022);
       const mx = (c.goal[0] - c.p[0]) * k, my = (c.goal[1] - c.p[1]) * k, mz = (c.goal[2] - c.p[2]) * k;
+      c.still=Math.hypot(mx,my)<.002 ? (c.still||0)+h : 0;
       c.p[0] += mx; c.p[1] += my; c.p[2] += mz;
       // 裂纹先沿受压点显现，抬手早于突破时只留下细纹。
       if (c.age < c.sinkAt) {
@@ -310,39 +319,32 @@ var Squish = (function () {
       }
       if(c.age<c.sinkAt)continue;
       if (!c.sunk) { this.fracture(c.p);c.sunk = true; c.first = true; }
-      if(this.peel){
-        const radius=Math.min(.34,.08+1.8*(c.age-c.sinkAt));
-        for(const piece of this.shards){
-          if(!piece.hp || this.near(piece,c.p)>=radius*(.88+.3*piece.key))continue;
-          if(piece.hp>1){
-            piece.hp=1;
-            piece.stress=1;
-            piece.peelAt=this.time+.12;
-            this.fresh++;
-          }else if(!(piece.peelAt>this.time))this.open(piece);
-        }
-        this.hear(c.first?1:.72);
-        c.first=false;
-        continue;
+      // 两款共用破壳半径、双层冷却和碎裂计数，区别只在碎片去向。
+      const radius=Math.min(.34,.08+1.8*(c.age-c.sinkAt));
+      for(const piece of this.shards){
+        if(!piece.hp || this.near(piece,c.p)>=radius*(.88+.3*piece.key))continue;
+        if(piece.hp>1){
+          piece.hp=1;
+          piece.stress=1;
+          piece.peelAt=this.time+.12;
+          this.fresh++;
+        }else if(!(piece.peelAt>this.time))this.open(piece);
       }
-      c.f=clamp(this.sample(this.net,c.p[0],c.p[1])/Math.max(.36,c.p[2]),0,1);
-      c.travel+=Math.hypot(mx,my,mz);
-      if(c.first||c.travel>.064){
-        if(!c.first && this.time-(c.lastVein||0)>.14){
-          this.fracture(c.p);c.lastVein=this.time;
-        }
-        for(const piece of this.shards){
-          if(piece.loose||this.near(piece,c.p)>.30*(.88+.27*piece.key))continue;
-          if(piece.hp>1){piece.hp=1;piece.stress=.35;this.fresh++;}
-          else if(piece.hp)this.open(piece);
-          else if(piece.wear<5 && this.random()<.38){
-            piece.wear++;
-            if(piece.wear===3)this.spill(piece,1,.35);
+      this.hear(c.first?1:.72);
+      if(!this.peel){
+        c.f=clamp(this.sample(this.net,c.p[0],c.p[1])/Math.max(.36,c.p[2]),0,1);
+        c.travel+=Math.hypot(mx,my,mz);
+        if(c.travel>.11){
+          if(this.time-(c.lastVein||0)>.14){
+            this.fracture(c.p);c.lastVein=this.time;
           }
+          for(const piece of this.shards){
+            if(piece.loose||piece.hp||piece.wear>=5||this.near(piece,c.p)>.29)continue;
+            if(this.random()<.45 && ++piece.wear===3)this.spill(piece,1,.35);
+          }
+          c.travel=0;
         }
-        c.travel=0;
       }
-      this.hear(c.first?1:.68);
       c.first=false;
     }
     if(!this.peel){
@@ -388,7 +390,7 @@ var Squish = (function () {
         st.set(s.loose.quat, row + o);
       }
       st[o + 3] = s.loose ? 2 : s.hp ? 0 : 1;
-      st.set([s.loose ? clamp(s.loose.life * 1.3, 0, 0.57) : 1, s.stress, Math.min(1, s.wear / 5), this.layers===2 && s.hp===1 ? -1 : s.key], row * 2 + o);
+      st.set([s.loose ? clamp(s.loose.life * 1.3, 0, 0.57) : 1, s.stress, Math.min(1, s.wear / 5), s.inner || (this.layers===2 && s.hp===1) ? -1 : s.key], row * 2 + o);
       st.set(s.c, row * 3 + o);
     }
     for (let i = 0; i < CRUMBS; i++) {
@@ -397,7 +399,7 @@ var Squish = (function () {
       fall(c, dt, -0.985);
       st.set([c.pos[0], c.pos[1], c.pos[2], 2], o);
       st.set(c.quat, row + o);
-      st.set([c.size * clamp(c.life * 2.5, 0, 1), 0, 0, 0], row * 2 + o);
+      st.set([c.size * clamp(c.life * 2.5, 0, 1), 0, 0, c.inner ? -1 : 0], row * 2 + o);
       st.set([0, 0, 0, 0], row * 3 + o);
     }
 

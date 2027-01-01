@@ -28,4 +28,4 @@ Tall portrait 9:16 background art ONLY for premium playful tropical dessert game
 
 ## 软芯压实音效
 
-[src/art/foam.mulaw](../src/art/foam.mulaw) 取自 TylerAM 的 [Crinkling styrofoam; close](https://freesound.org/people/TylerAM/sounds/389657/)（CC0）。近距离压碎泡沫杯的录音经过滤波、瞬态切片、淡入淡出与对数压缩，供实时捏压和视频音轨共用。
+[软芯采样](../src/art/knead.mulaw) 采用 Valerie-Vivegnis 的 [Bouncing putty](https://freesound.org/people/Valerie-Vivegnis/sounds/759538/) 和 Radio-Brain 的 [Squishing Sound](https://freesound.org/people/Radio-Brain/sounds/403915/)（均为 CC0）。分别取自胶泥和披萨面团的揉捏实录，经过滤波、瞬态切片、淡入淡出与对数压缩，供实时捏压和视频音轨共用。

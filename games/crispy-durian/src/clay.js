@@ -1,4 +1,4 @@
-// 软糯款：准静态 XPBD。每个节点有三维位置，盘底固定。以强阻尼代替自由振动，
+// 软糯款：准静态 XPBD。每个节点有三维位置，底层通过摩擦抵抗侧推。以强阻尼代替自由振动，
 // 每个接触步后更新塑性自然长度。高度纹理只用于把外表面的位移传给 WebGL。
 var Clay = (function(){
   const N=23, plane=N*N, layers=5, top=plane*(layers-1), count=plane*layers;
@@ -44,6 +44,14 @@ var Clay = (function(){
     this.x0=x.slice();this.y0=y.slice();this.z0=z.slice();
     this.volumes=new Float32Array(cells.length/4);
     this.travelLimit=.24;
+    this.volumeMap=new Float32Array(count*4);
+    this.surfaceNodes=[];
+    for(let i=0;i<count;i++){
+      const r2=sq(x[i])+sq(y[i]);
+      if(r2<=1.03&&(i>=top||r2>.78))this.surfaceNodes.push(i);
+    }
+    this.bins=new Int32Array(32*32*32);
+    this.links=new Int32Array(count);
     this.work=0;
     this.lastSound=-1;
   }
@@ -97,31 +105,102 @@ var Clay = (function(){
         x[d]+=dx*f*wd;y[d]+=dy*f*wd;z[d]+=dz*f*wd;
       }
     }
+    if(this.shaped)this.separateFolds();
     for(let i=plane;i<count;i++){
       const t=Math.floor(i/plane)/4;
-      x[i]=limit(x[i],this.x0[i]-this.travelLimit*t,this.x0[i]+this.travelLimit*t);
-      y[i]=limit(y[i],this.y0[i]-this.travelLimit*t,this.y0[i]+this.travelLimit*t);
+      const span=this.shaped ? .24+.53*t:this.travelLimit*t;
+      x[i]=limit(x[i],this.x0[i]-span,this.x0[i]+span);
+      y[i]=limit(y[i],this.y0[i]-span,this.y0[i]+span);
       // 限制拖动造成的表皮交叉，局部仍能横向挤紧成褶。
       for(let offset=1;offset<=N;offset+=N-1){
         if(offset===1 ? i%N===0 : i%plane<N)continue;
         const j=i-offset,axis=offset===1?x:y;
         const gap=axis[i]-axis[j];
+        // 已翻起、上下分离的两片表皮允许在屏幕上重叠。
+        if(this.shaped&&i>=top&&Math.abs(z[i]-z[j])>.065)continue;
         if(gap<.024){
           const correct=(.024-gap)*.5;
           axis[i]+=correct;
           axis[j]-=correct;
         }
       }
-      z[i]=limit(z[i],z[i-plane]+.36*(this.z0[i]-this.z0[i-plane]),this.z0[i]+.33*t);
+      z[i]=limit(z[i],z[i-plane]+.36*(this.z0[i]-this.z0[i-plane]),this.z0[i]+(this.shaped ? .64 : .33)*t);
+    }
+  };
+
+  // 仅处理表层非邻接质点的自碰撞。空间桶避免整张网格两两比较。
+  Clay.prototype.separateFolds=function(){
+    const {x,y,z,x0,y0,z0,bins,links}=this;
+    bins.fill(-1);
+    for(const i of this.surfaceNodes){
+      const cell=16+Math.floor(7*x[i])+32*(16+Math.floor(7*y[i]))+1024*(16+Math.floor(7*z[i]));
+      for(let dz=-1024;dz<=1024;dz+=1024)for(let dy=-32;dy<=32;dy+=32)for(let dx=-1;dx<=1;dx++){
+        for(let j=bins[cell+dz+dy+dx];j>=0;j=links[j]){
+          const u=x[i]-x[j],v=y[i]-y[j],w=z[i]-z[j],d=u*u+v*v+w*w;
+          if(d>=.009||sq(x0[i]-x0[j])+sq(y0[i]-y0[j])+sq(z0[i]-z0[j])<.05)continue;
+          const k=.43*(.095/Math.sqrt(d+1e-8)-1);
+          if(i>=plane){x[i]+=k*u;y[i]+=k*v;z[i]+=k*w;}
+          if(j>=plane){x[j]-=k*u;y[j]-=k*v;z[j]-=k*w;}
+        }
+      }
+      links[i]=bins[cell];bins[cell]=i;
+    }
+  };
+
+  // 指腹从轮廓外推进，接触面贯穿厚度。底层滑动受阻，表皮随指腹卷起。
+  Clay.prototype.pushSide=function(c,mx,my){
+    const [nx,ny]=c.side,[px,py]=c.p;
+    const inward=Math.min(.095,-mx*nx-my*ny);
+    if(inward<=0)return;
+    const tangent=limit(my*nx-mx*ny,-.06,.06);
+    const {x,y,z,x0,y0}=this;
+    for(let i=0;i<count;i++){
+      const u=x[i]-px,v=y[i]-py,along=-(u*nx+v*ny),across=v*nx-u*ny;
+      if(along<-.55||along>.95||Math.abs(across)>.84)continue;
+      const facing=limit(1-Math.max(0,along)/.95,0,1);
+      const contact=facing*sq(1-sq(across/.84));
+      const layer=Math.floor(i/plane)*.25;
+      const grip=contact*(.32+.68*Math.sqrt(layer));
+      const shift=grip*inward,slide=grip*(tangent*.62+across*inward*.63);
+      x[i]-=nx*shift+ny*slide;
+      y[i]+=nx*slide-ny*shift;
+      if(i<plane){
+        x[i]=limit(x[i],x0[i]-.23,x0[i]+.23);
+        y[i]=limit(y[i],y0[i]-.23,y0[i]+.23);
+      }else{
+        const lift=limit((x0[i]*nx+y0[i]*ny-.28)*1.8,0,1);
+        z[i]+=shift*layer*(.19+.82*lift);
+      }
+      this.work+=shift*.18;
+    }
+  };
+
+  // 交叠的两处正面压力向内部扩散，压实的材料向接触边缘让位。
+  Clay.prototype.flatten=function(c,hold){
+    const {x,y,z,z0}=this;
+    for(let i=top;i<count;i++){
+      const u=x[i]-c.p[0],v=y[i]-c.p[1],r2=u*u+v*v;
+      if(r2>.81)continue;
+      const h=z0[i],force=.0048*hold*sq(1-r2/.81)*limit(z[i]/h,0,1);
+      for(let j=i;j>=plane;j-=plane){
+        const f=force*Math.floor(j/plane)*.25;
+        z[j]-=f;
+        x[j]+=u*f*1.55;y[j]+=v*f*1.55;
+      }
+      this.work+=force*.3;
     }
   };
 
   Clay.prototype.step=function(sim){
     const {x,y,z,z0}=this;
-    let active=0;
-    for(const c of sim.contacts.values())if(c.sunk&&!c.released)active++;
+    let active=0,edges=0;
+    for(const c of sim.contacts.values())if(c.sunk&&!c.released){
+      active++;
+      if(c.side)edges++;
+    }
     if(!active)return;
-    const gripping=active>1;
+    const gripping=active>1||edges>0;
+    if(gripping)this.shaped=true;
     if(gripping){
       this.travelLimit=.42;
       this.captureVolumes();
@@ -132,8 +211,13 @@ var Clay = (function(){
       const [px,py]=c.p;
       const mx=px-(c.px??px),my=py-(c.py??py),travel=Math.hypot(mx,my);
       c.px=px;c.py=py;
+      if(c.side){
+        this.pushSide(c,mx,my);
+        continue;
+      }
       // 压力取决于当前位置的停留。拖动只传递摩擦与前方堆料，不复制旧坑深度。
       const hold=1/(1+sq(travel/.015));
+      if(active-edges>1)this.flatten(c,hold);
       const push=Math.min(1,.055/(travel+1e-6));
       const radius=.225+.02*hold;
       let work=0;
@@ -190,6 +274,12 @@ var Clay = (function(){
   // 在材料原始坐标中插值同一片表皮，裂纹、蜡片和软芯共用位移。
   Clay.prototype.surface=function(sim){
     const {x,y,z,x0,y0,z0}=this;
+    // WebGL 按原始空间坐标在五个材料层之间插值，侧壁与背面有独立位移。
+    for(let i=0;i<count;i++){
+      this.volumeMap[4*i]=x[i]-x0[i];
+      this.volumeMap[4*i+1]=y[i]-y0[i];
+      this.volumeMap[4*i+2]=z[i]-z0[i];
+    }
     for(let j=0;j<GRID;j++)for(let i=0;i<GRID;i++){
       const u=((i+.5)/GRID*2-1)*SPAN/spacing+11,v=((j+.5)/GRID*2-1)*SPAN/spacing+11;
       if(u<0||v<0||u>=N-1||v>=N-1)continue;
@@ -204,5 +294,15 @@ var Clay = (function(){
       sim.field[4*p+2]=dx;sim.field[4*p+3]=dy;
     }
   };
+  Clay.prototype.place=function(p){
+    const r=Math.hypot(...p)||1;
+    const i=limit(Math.round(11+p[0]/r/spacing),0,N-1);
+    const j=limit(Math.round(11+p[1]/r/spacing),0,N-1);
+    const k=limit(Math.round((p[2]/r/this.z0[top+j*N+i]+.8)/.45),0,4);
+    const a=k*plane+j*N+i;
+    return [p[0]+this.x[a]-this.x0[a],p[1]+this.y[a]-this.y0[a],p[2]+this.z[a]-this.z0[a]];
+  };
+  Clay.width=N;
+  Clay.height=N*layers;
   return Clay;
 })();

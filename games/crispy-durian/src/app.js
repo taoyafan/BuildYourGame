@@ -512,7 +512,7 @@
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
       guide.textContent=st.outcome.peel?
         (phase==='crack'?'按住等它裂开，再慢慢揉':'往中间揉，把果肉挤出来'):
-        (phase==='crack'?'按下去，换个地方继续捏':'继续按，双指挤得更快');
+        (phase==='crack'?'按下去，换个地方继续捏':'往中间揉，把果肉挤出来');
       if (revealed) {
         const out = st.outcome;
         const fresh=wallet.sold!==out.serial;
@@ -556,9 +556,7 @@
         const total = lots.reduce((sum,p) => sum+p.value,0);
         subtitle.textContent = lot.name + ' ' + lot.grams + 'g · 共 ' + total + ' 币';
       }
-      guide.textContent=st.outcome.peel?
-        (st.waitRelease?'两指张开再捏，或松手再按':pct>=38?'往中间推，或换个位置捏':'向内揉挤 · 双指也能捏'):
-        '继续按，双指挤得更快';
+      guide.textContent=st.waitRelease?'两指张开再捏，或松手再按':pct>=38?'往中间推，或换个位置捏':'向内揉挤 · 双指也能捏';
     }
   }
 

@@ -174,32 +174,32 @@ function createSound(offline) {
     grains=[];
     lastPress=-1;
   }
-  // 近录泡沫碎响，每片 160 ms。对数压缩的单声道采样在首次触发时解码。
-  let foam,clayAt=-1,lastClip=-1;
+  // 揉捏胶泥和面团的实录，每片 200 ms。对数压缩的单声道采样在首次触发时解码。
+  let knead,clayAt=-1,lastClip=-1;
   function playClay(force){
     const c=ensureContext();
     if(!c)return;
     const now=clock(c),p=Math.min(1,Math.max(.18,force));
-    if(now-clayAt<.155-.044*p)return;
-    if(!foam){
-      const bytes=atob('FOAM_BANK');
+    if(now-clayAt<.205-.065*p)return;
+    if(!knead){
+      const bytes=atob('KNEAD_BANK');
       const table=Float32Array.from({length:256},(_,i)=>
         Math.sign(i-128)*(256**(Math.abs(i-128)/127)-1)/255);
-      foam=c.createBuffer(1,bytes.length,24000);
-      const data=foam.getChannelData(0);
+      knead=c.createBuffer(1,bytes.length,24000);
+      const data=knead.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=table[bytes.charCodeAt(i)];
     }
-    const count=foam.length/3840;
+    const count=knead.length/4800;
     const clip=(lastClip+1+Math.floor(Math.random()*(count-1)))%count;
     const src=c.createBufferSource(),env=c.createGain();
-    src.buffer=foam;
-    src.playbackRate.value=.74+.17*p+Math.random()*.12;
+    src.buffer=knead;
+    src.playbackRate.value= .9+.13*p+Math.random()*.11;
     env.gain.value=.29+.56*p;
     src.connect(env);env.connect(output(c));
-    src.start(now,clip*.16,.16);
+    src.start(now,clip*.2,.2);
     if(!offline){
       grains=grains.filter(g=>g.end>now);
-      grains.push({gain:env.gain,end:now+.23});
+      grains.push({gain:env.gain,end:now+.28});
       if(now-clayAt>.28)haptic(8);
     }
     lastClip=clip;
