@@ -24,7 +24,19 @@ var DurianEngine = (function () {
   const nightItems=['月光海螺','星愿皇冠','水晶蝴蝶','极光宝石','银河行星','星夜独角兽'].map((title,i)=>({
     id:'night'+i,egg:'night'+i,title,night:true,glyph:['🐚','👑','🦋','💎','🪐','🦄'][i],desc:'极光夜市限定'
   }));
-  results.push(...nightItems);
+  const charms=['奶油小布丁','草莓兔兔','星空独角兽','招财金猫','水晶小龙'].map((title,i)=>({
+    id:'charm'+i,egg:'charm'+i,title,exclusive:true,artIndex:i,
+    chance:[15,10,6,3,1][i],unit:[620,840,1280,2200,5200][i],desc:'星愿小榴莲限定'
+  }));
+  results.push(...nightItems,...charms);
+  function drawCharm(first){
+    let roll=random(first?charms.reduce((n,r)=>n+r.chance,0):100);
+    for(const r of charms){
+      if(roll<r.chance)return r;
+      roll-=r.chance;
+    }
+    return null;
+  }
   const random = n => Math.floor(Math.random() * n);
   const clamp = n => Math.max(0, Math.min(1, n));
   const grades = ['普通','稀有','史诗','传说'];
@@ -42,7 +54,7 @@ var DurianEngine = (function () {
       rounds===1 ? .10 : rounds===2 ? .25 : .12;
     const mini=!state.bonus && rounds>0 && Math.random()<rate;
     const n=random(1000)/(lower?1.4:1);
-    const item=mini ? results[2] : state.bonus ? results[7+random(4)] :
+    const item=mini ? results[2] : state.bonus ? (drawCharm(state.first) || results[7+random(4)]) :
       rounds===0 ? results[8+random(2)] : rounds<3 ? results[6+random(4)] :
       n<3 ? results[1] : n<12 ? results[0] : n<34 ? results[3] :
       night && n<82 ? nightItems[random(6)] :
@@ -71,7 +83,7 @@ var DurianEngine = (function () {
     const boost=mult||1;
     out.pricing={factor,boost};
     for(const p of out.lots) {
-      p.unit=out.night ? 520 : out.egg ? oddPrices[out.egg] : units[p.grade];
+      p.unit=out.exclusive ? out.unit : out.night ? 520 : out.egg ? oddPrices[out.egg] : units[p.grade];
       p.raw=p.grams*p.unit/100*factor*boost;
       p.value=Math.round(p.raw);
       if(out.pods===1 && p.grade===0 && out.cost){
@@ -237,13 +249,13 @@ var DurianEngine = (function () {
     if (!saved || saved.phase !== 'revealed' || !saved.outcome || this.hits) return;
     const result = results.find(r => r.id === saved.outcome.id);
     if (!result) return;
-    this.flavor = flavors.concat([berry, aurora, blackgold,honey,mystery,...specials,...gifts,...stars]).find(f => f.id === saved.flavorId) || flavors[0];
+    this.flavor = flavors.concat([berry, aurora, blackgold,honey,mystery,galaxy,...specials,...gifts,...stars]).find(f => f.id === saved.flavorId) || flavors[0];
     this.outcome = Object.assign({ tier: result.egg ? 'egg' : 'regular', serial: saved.outcome.serial }, result);
     this.grips=Array.isArray(saved.grips)?saved.grips:[];
     if (Array.isArray(saved.path)) {
       this.path = saved.path.slice(0, 480).filter(p => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite));
     }
-    Object.assign(this.outcome,{peel:!!saved.outcome.peel,pricing:saved.outcome.pricing,record:saved.outcome.record});
+    Object.assign(this.outcome,{peel:!!saved.outcome.peel,firstCharm:saved.outcome.firstCharm,pricing:saved.outcome.pricing,record:saved.outcome.record});
     this.outcome.market = saved.outcome.market || 0;
     if(!this.outcome.peel && saved.outcome.pierce)this.outcome.pierce=saved.outcome.pierce;
     this.outcome.priceTier=saved.outcome.priceTier;
@@ -848,7 +860,103 @@ var DurianEngine = (function () {
     ctx.fillText(grades[g],0,y*1000);
     ctx.restore();
   }
+  // 套娃专属图案共用透明画布，图鉴、开果和录制使用同一份缓存。
+  const charmArt=new Map();
+  function charmTile(kind){
+    if(charmArt.has(kind))return charmArt.get(kind);
+    const tile=surface(480,480), c=tile.getContext('2d');
+    c.scale(4,4);c.translate(60,60);c.lineJoin='round';c.lineCap='round';
+    const [light,body,edge]=[
+      ['#fffbd8','#ffcc56','#aa481e'],['#fffaf5','#ffb3c4','#bd4165'],
+      ['#fffaff','#beabff','#6438a7'],['#fff7a3','#ffae19','#aa4515'],
+      ['#dcffff','#51dfed','#394ba5']
+    ][kind];
+    function grad(a,b,y=-35,z=38){
+      const g=c.createLinearGradient(0,y,0,z);g.addColorStop(0,a);g.addColorStop(1,b);return g;
+    }
+    function paint(fill,line=edge,w=2){
+      if(fill){c.fillStyle=fill;c.fill();}
+      if(line){c.lineWidth=w;c.strokeStyle=line;c.stroke();}
+    }
+    function oval(x,y,w,h,color,line=null,angle=0){
+      c.beginPath();c.ellipse(x,y,w,h,angle,0,7);paint(color,line);
+    }
+    function path(points,color,line=edge,w=2){
+      c.beginPath();for(const p of points){
+        if(p.length===2)c.lineTo(...p);else c.quadraticCurveTo(...p);
+      }
+      if(color)c.closePath();paint(color,line,w);
+    }
+    function gem(x,y,r){
+      path([[x,y-r],[x+r*.62,y],[x,y+r],[x-r*.62,y]],'#7fedff',edge,1.4);
+      path([[x,y-r+1],[x,y+2],[x-r*.55,y]],'white',null);
+      path([[x,y+2],[x+r*.55,y],[x,y+r-1]],'#557de6',null);
+    }
+    const coat=grad(light,body);
+    if(kind===0){
+      oval(0,37,51,12,'#e8fcff','#987453');
+      oval(0,36,44,7,'#e58224');
+      path([[-32,-20],[-34,-32,0,-32],[34,-32,32,-20],[43,27],[45,40,0,40],[-45,40,-43,27]],coat);
+      path([[-34,-18],[-33,-32,0,-32],[33,-32,34,-18],[37,-4],[29,6,25,-7],[21,-16,9,-10],[-7,-4,-14,-11],[-21,-16,-21,-3],[-27,7,-36,-3]],grad('#ffb336','#ad3316',-32,0));
+      oval(0,-24,30,6,'#ffc054');
+      oval(0,-30,17,7,'#fff9dc');oval(1,-36,12,6,'white');
+      path([[2,-43],[3,-54,16,-56]],null,'#397343',2.6);
+      oval(0,-43,9,9,'#ee3354','#9d2647');oval(-3,-46,3,2,'white');
+    }else{
+      for(const side of [-1,1]){
+        c.save();c.scale(side,1);
+        if(kind===1){
+          oval(21,-29,13,27,coat,edge,.23);
+          oval(21,-29,7,21,'#ff879c',null,.23);
+        }else if(kind===4){
+          path([[30,3],[57,-17],[51,3],[57,9],[39,23]],'#6595ff');
+          path([[14,-17],[30,-54],[33,-34],[45,-38],[28,-11]],grad('#ffe880','#ff9a54',-50,-20));
+          gem(42,-12,11);
+        }else{
+          path([[11,-24],[47,-57,39,0],[22,0]],coat);
+          path([[23,-23],[38,-39,34,-10]],'#ff879e',null);
+        }
+        c.restore();
+      }
+      oval(0,30,30,21,coat,edge);
+      oval(0,6,43,35,coat,edge);
+      oval(0,14,37,23,kind===4?'#cbffff':light);
+      if(kind===1){
+        path([[-14,-24],[-17,-39,0,-34],[19,-39,14,-24],[0,0,-14,-24]],'#ff4162');
+        path([[-15,-39],[-5,-38],[0,-46],[4,-38],[15,-40],[7,-30],[-7,-30]],'#66bf66','#397943',1.5);
+        for(const [x,y] of [[-7,-26],[6,-25],[0,-19]])oval(x,y,1.5,2,'#ffe3a1');
+      }
+      if(kind===2){
+        path([[-10,-19],[0,-56],[10,-19]],grad('#fffdb0','#ffab35',-54,-18));
+        for(let j=0;j<4;j++)oval(23-j*13,-20+j%2*3,12,8,['#70dedf','#b397fa','#ff9ec9','#ffc572'][j],edge,-.55);
+      }
+      if(kind===3){
+        for(const x of [-9,0,9])oval(x,-21,2.5,6,'#d86b1b');
+        oval(0,37,24,14,'#f74435',edge);
+        oval(0,40,13,13,'#ffdf52',edge);star(c,0,40,9);
+      }
+      if(kind===4)gem(0,-19,16);
+      for(const side of [-1,1]){
+        oval(side*26,38,11,9,light,edge);
+        oval(side*27,40,5,3,'#ffacac');
+      }
+    }
+    const y=kind===0?12:7;
+    for(const s of [-1,1]){
+      oval(s*27,y+10,8,4,'#ff9393');
+      oval(s*16,y,6.8,8.4,'#492137');
+      oval(s*16-2,y-3,2.8,2.8,'#fff');
+      oval(s*16+2,y+3,1.4,1.4,'#ffd692');
+    }
+    path([[-6,y+7],[0,y+10,6,y+7],[0,y+24,-6,y+7]],'#fc607a','#5e2633',1.5);
+    star(c,-43,-20,6);star(c,44,21,5);
+    charmArt.set(kind,tile);return tile;
+  }
   function drawSurprise(ctx,outcome){
+    if(outcome.exclusive){
+      ctx.drawImage(charmTile(outcome.artIndex),-.5,-.5,1,1);
+      return;
+    }
     if(outcome.night){
       ctx.scale(.01,.01);ctx.font='72px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
       ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='#91faff';ctx.shadowBlur=16;
@@ -931,7 +1039,7 @@ var DurianEngine = (function () {
         star(ctx, 0.35, -0.3, 0.19);
         star(ctx, -0.28, 0.25, 0.11);
       }
-      if(outcome.egg==='mini' && !outcome.icon){
+      if((outcome.egg==='mini'||outcome.exclusive) && !outcome.icon){
         const pulse=Math.sin(time*4.6);
         ctx.rotate(.07*pulse);
         ctx.shadowColor='#ffd356';
@@ -1215,8 +1323,10 @@ var DurianEngine = (function () {
     return {id:'star'+i,pack:'stars',name,look:{deep:[16,10,62],mid,lite:[250,209+i*4,255],spark:1.3}};
   });
   const mystery={id:'mystery',name:'星愿套娃',layers:2,look:{deep:[32,8,61],mid:[171,45,132],lite:[255,222,95],spark:1}};
-  function bonusFruit(tier){
-    const presetOutcome=rollOutcome(2,6,tier,false,false,{bonus:true});
+  const galaxy={id:'galaxy',name:'星河琉璃脆',layers:2,look:{deep:[37,16,115],mid:[30,192,196],lite:[255,203,244],spark:1.6}};
+  function bonusFruit(tier,first){
+    const presetOutcome=rollOutcome(2,6,tier,false,false,{bonus:true,first});
+    presetOutcome.firstCharm=!!first;
     presetOutcome.market=presetOutcome.priceTier=tier;
     return {cost:0,quality:2,flavor:mystery,presetOutcome};
   }
@@ -1296,5 +1406,5 @@ var DurianEngine = (function () {
     });
     ctx.restore();
   }
-  return { grades, edges, markets, level, art, flavors, gifts, stars, mystery, bonusFruit, specials, oddPrices, Engine, loadArt, profit, payoutTier, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
+  return { grades, edges, markets, level, art, flavors, gifts, stars, mystery, charms, galaxy, bonusFruit, specials, oddPrices, Engine, loadArt, profit, payoutTier, rank, results, thumbnail, honey, berry, aurora, blackgold, offers, flashlight, displayOffer };
 })();

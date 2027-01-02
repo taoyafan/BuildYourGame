@@ -54,7 +54,7 @@
     found = keys.filter(key=>old.includes(key) || key.endsWith(':0') && old.includes(key.split(':')[0]));
   } catch (err) {}
   const E=DurianEngine;
-  const skins=[...E.flavors,...E.specials,...E.gifts,...E.stars,E.mystery,E.berry,E.aurora,E.blackgold,E.honey];
+  const skins=[...E.flavors,...E.specials,...E.gifts,...E.stars,E.mystery,E.galaxy,E.berry,E.aurora,E.blackgold,E.honey];
   const trophies=[
     ['win','第一桶金','首次盈利','100 币',100],
     ['loss','看走眼','首次亏损','手电筒 +2',2],
@@ -100,6 +100,8 @@
     E.thumbnail(c,r,g);
     return c;
   }
+  const charmCount=()=>E.charms.filter(r=>found.includes(r.id)).length;
+  const charmComplete=()=>charmCount()===E.charms.length;
   function finalizeAlbum(out,flavor,fresh){
     const list=byId('discoveries');
     list.replaceChildren();
@@ -127,6 +129,9 @@
         node(b,'span','新 '+entry.label);
         b.dataset.key=entry.key;
         b.onclick=()=>openAlbum(entry.page,entry.key);
+      }
+      if(out.exclusive && additions.some(a=>a.key===out.id) && charmComplete()){
+        showToast('集齐 5 款！星河琉璃脆已加入普通摊位');
       }
       if(out.egg)wallet.odd[out.id]={grams:out.lots[0].grams,value:out.value};
       recordRound(out);
@@ -292,7 +297,9 @@
       node(box,'h3',f.name);
       const seen=wallet.skins.includes(f.id);
       if(f===E.mystery){
-        node(box,'p','套娃限定双层糖衣。发布视频笔记，免费开星愿小榴莲，至少三房，必有一房稀有或以上。');
+        node(box,'p','发布视频笔记，免费开星愿小榴莲。首开必得套娃限定，之后有机会开出限定或三房以上果肉。');
+      }else if(f===E.galaxy){
+        node(box,'p',charmComplete()?'已加入普通摊位上排。':'集齐 5 款套娃限定解锁，已收集 '+charmCount()+' / 5');
       }else if(f.pack==='stars'){
         node(box,'p',wallet.stars?'星空糖衣已加入普通货架。':'首次发布视频笔记，解锁整套星空糖衣。');
       }else if(f.pack && !wallet[f.pack]){
@@ -354,6 +361,22 @@
     function cell(r,g){
       const key=r.pods?r.id+':'+g:r.id,seen=found.includes(key);
       const b=node(entries,'button','','collect '+(seen?'seen':'locked'));
+      if(r.exclusive){
+        b.classList.add('charmCell');
+        if(!seen){
+          if(r===E.charms[E.charms.length-1])b.textContent='?';else renderIcon(b,r,0);
+          b.setAttribute('aria-label','套娃限定，查看获取方式');
+          b.onclick=()=>{
+            const box=byId('itemBody');
+            box.replaceChildren();
+            node(box,'h3','套娃限定');
+            node(box,'p','开出小榴莲后发布视频笔记，就能捏开它。首开必得一款，之后每次有 35% 机会开出限定。');
+            node(box,'p','集齐 5 款，解锁星河琉璃脆。');
+            byId('itemView').hidden=false;
+          };
+          return;
+        }
+      }
       if(r.night){
         b.classList.add('nightCell');
         b.setAttribute('aria-label','极光夜市限定，查看获取方式');
@@ -383,18 +406,21 @@
       for(const r of results.slice(5,11)){
         node(entries,'strong',r.title);grades.forEach((_,g)=>cell(r,g));
       }
-      const hidden=[results[4],...results.slice(0,4),...results.slice(11)];
+      const hidden=[results[4],...results.slice(0,4),...results.filter(r=>r.night)];
       const heading=node(entries,'h4','隐藏款  '+hidden.filter(r=>found.includes(r.id)).length+' / '+hidden.length);
-      node(heading,'button','✦ 极光夜市限定 ↓','nightJump').onclick=()=>entries.lastChild.scrollIntoView({block:'nearest'});
+      node(heading,'button','✦ 极光夜市限定 ↓','nightJump').onclick=()=>entries.querySelector('.nightCell').scrollIntoView({block:'nearest'});
       for(const r of hidden)cell(r);
+      const group=node(entries,'h4','套娃限定  '+charmCount()+' / 5');
+      node(group,'button',charmComplete()?'已解锁星河琉璃脆':'集齐送星河琉璃脆','nightJump').onclick=()=>previewItem(null,null,E.galaxy);
+      for(const r of E.charms)cell(r);
     }else{
       for(const f of skins){
         const seen=wallet.skins.includes(f.id);
         const b=node(entries,'button','','collect '+(seen?'seen':'locked'));
         skinIcon(b,f);node(b,'span',f.name);
-        const gate=f===E.mystery?'mini':f.layers?'vip':f.pack;
+        const gate=f===E.galaxy?'collection':f===E.mystery?'mini':f.layers?'vip':f.pack;
         if(gate){
-          const label=gate==='mini'?'套娃专属':gate==='stars'?(wallet.stars?'星空系列':'发布笔记'):gate==='vip'?(wallet.vip?(f.layers?'夜市限定':'关注礼包'):'关注解锁'):(wallet.social?'互动礼包':'互动解锁');
+          const label=gate==='collection'?(charmComplete()?'已解锁':'集齐套娃'):gate==='mini'?'套娃专属':gate==='stars'?(wallet.stars?'星空系列':'发布笔记'):gate==='vip'?(wallet.vip?(f.layers?'夜市限定':'关注礼包'):'关注解锁'):(wallet.social?'互动礼包':'互动解锁');
           node(b,'small',label,'skinGate');
         }
         mark(b,f.id);b.onclick=()=>previewItem(null,null,f);
@@ -517,6 +543,7 @@
         (phase==='crack'?'按下去，换个地方继续捏':'往中间揉，把果肉挤出来');
       if (revealed) {
         const out = st.outcome;
+        if(out.exclusive)subtitle.textContent=out.firstCharm?'套娃限定 · 首开惊喜':'套娃限定 · 抽中概率 '+out.chance+'%';
         const fresh=wallet.sold!==out.serial;
         if (fresh) {
           wallet.sold = out.serial;
@@ -667,7 +694,12 @@
     if(mini||ready){
       title.replaceChildren();
       for (const letter of (ready?'星愿小榴莲已解锁':'开出星愿小榴莲！')) node(title,'span',letter);
-      subtitle.textContent='至少三房 · 必有一房稀有或以上';
+      subtitle.textContent=charmCount()?'套娃限定 · 已收集 '+charmCount()+' / 5':'首次必得 1 款套娃限定';
+      const row=node(subtitle,'span','','charmPreview');
+      for(const r of E.charms){
+        if(r===E.charms[E.charms.length-1]&&!found.includes(r.id))node(row,'b','?');
+        else renderIcon(row,r,0);
+      }
     }
     for(const button of [byId('btnMovie'),byId('shareReplay')]){
       button.classList.toggle('rewardAction',!!(ready||confirm));
@@ -680,7 +712,7 @@
       const claimed=wallet.stars&&!mini&&!ready;
       if(!confirm&&!ready)skinIcon(button,mini?E.mystery:E.stars[5]);
       node(button,'span',ready?'稍后再开':confirm?'重新发布　↗':mini?
-        (wallet.stars?'套娃限定双层糖衣 · 免费开':'限定双层糖衣 · 首发再领 12 款星空糖衣'):
+        (wallet.stars?'集齐 5 款送星河琉璃脆':'首发再领 12 款星空糖衣'):
         claimed?'12 款星空糖衣已加入货架':'首次发布视频笔记 · 领 12 款星空糖衣');
       button.classList.toggle('secondaryFilm',!!(ready||confirm));
       button.disabled=claimed;
@@ -698,7 +730,7 @@
       track('starsUnlocked');
     }
     if(miniEligible()){
-      wallet.miniReady=E.bonusFruit(engine.outcome.priceTier??level(wallet.peak));
+      wallet.miniReady=E.bonusFruit(engine.outcome.priceTier??level(wallet.peak),charmCount()===0);
       wallet.miniDay=new Date().toDateString();
       wallet.miniClaim=engine.outcome.serial;
       track('miniUnlocked');
@@ -1397,6 +1429,10 @@
       const offers=DurianEngine.offers(!!wallet.vip,m.id,wallet.rounds,wallet.social,level(wallet.peak),nightLeft()>0,prizeState());
       if(wallet.berry && !m.exclusive && Math.random()<.4)offers[Math.floor(Math.random()*3)].flavor=DurianEngine.berry;
       if(wallet.honey && !m.exclusive && Math.random()<.4)offers[Math.floor(Math.random()*3)].flavor=DurianEngine.honey;
+      if(charmComplete()&&!m.exclusive){
+        const slot=offers.slice(0,3).find(o=>o.flavor!==E.berry&&o.flavor!==E.honey);
+        slot.flavor=E.galaxy;
+      }
       baskets.set(m.id,{offers,scanned:false});
     }
     const basket=baskets.get(m.id);

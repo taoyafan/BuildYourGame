@@ -148,6 +148,11 @@ var Publish = (function () {
   }
 
   function pickCopy(status) {
+    const out=status.outcome;
+    if(out.exclusive)return {
+      title:'小榴莲里藏着'+out.title+'！',
+      content:(out.firstCharm?'第一次捏开小榴莲，就遇到了':'抽中概率只有'+out.chance+'%，居然遇到了')+out.title+'！你们开到哪款了？ #脆皮捏捏 #榴莲盲盒'
+    };
     var group = outcomeGroup(status.outcome);
     var pool = noteCopyPools[group] || noteCopyPools.normal;
     return fillCopy(pickOne('note-' + group, pool), status.outcome, status.flavor.name);
