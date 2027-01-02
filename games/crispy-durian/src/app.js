@@ -297,9 +297,9 @@
       node(box,'h3',f.name);
       const seen=wallet.skins.includes(f.id);
       if(f===E.mystery){
-        node(box,'p','发布视频笔记，免费开星愿小榴莲。首开必得套娃限定，之后有机会开出限定或三房以上果肉。');
+        node(box,'p','藏在大榴莲里的小惊喜');
       }else if(f===E.galaxy){
-        node(box,'p',charmComplete()?'已加入普通摊位上排。':'集齐 5 款套娃限定解锁，已收集 '+charmCount()+' / 5');
+        node(box,'p',charmComplete()?'已加入普通摊位上排。':'集齐 5 款套娃限定获得 · 已收集 '+charmCount()+' / 5');
       }else if(f.pack==='stars'){
         node(box,'p',wallet.stars?'星空糖衣已加入普通货架。':'首次发布视频笔记，解锁整套星空糖衣。');
       }else if(f.pack && !wallet[f.pack]){
@@ -370,8 +370,7 @@
             const box=byId('itemBody');
             box.replaceChildren();
             node(box,'h3','套娃限定');
-            node(box,'p','开出小榴莲后发布视频笔记，就能捏开它。首开必得一款，之后每次有 35% 机会开出限定。');
-            node(box,'p','集齐 5 款，解锁星河琉璃脆。');
+            node(box,'p','在星愿小榴莲中获得');
             byId('itemView').hidden=false;
           };
           return;
@@ -545,7 +544,7 @@
       if (revealed) {
         const out = st.outcome;
         title.classList.toggle('limitedTitle',!!out.exclusive);
-        if(out.exclusive)subtitle.textContent=out.firstCharm?'套娃限定 · 首开惊喜':'套娃限定 · 抽中概率 '+out.chance+'%';
+        if(out.exclusive)subtitle.textContent=out.firstCharm?'套娃限定 · 首次发现':'套娃限定 · 抽中概率 '+out.chance+'%';
         const fresh=wallet.sold!==out.serial;
         if (fresh) {
           wallet.sold = out.serial;
@@ -705,11 +704,10 @@
   byId('miniAction').onclick=()=>byId('btnMovie').click();
   function renderMiniStage(ready,confirm){
     const count=charmCount();
-    const promise=!count?'首次开启必得限定':count===5?'全套集齐 · 还能开出高价值限定':
-      count===4?'再集 1 款，解锁星河琉璃脆':'已集 '+count+' / 5 · 有机会开出新限定';
-    byId('miniKicker').textContent=ready?'已解锁':confirm?'发布后回来开捏':'隐藏款出现';
-    byId('miniPromise').textContent=promise;
-    byId('miniAction').textContent=ready?'捏开星愿小榴莲':confirm?'我已发布，开小榴莲':'发布视频笔记解锁';
+    const action=ready||confirm?'开小榴莲':'发布视频笔记，开这颗小榴莲';
+    byId('miniKicker').textContent='里面还有一颗小榴莲！';
+    byId('miniPromise').textContent='已收集 '+count+' / 5';
+    byId('miniAction').textContent=action;
     byId('miniSkip').textContent=ready?'稍后再开':'暂时跳过';
     const lineup=byId('miniLineup');
     lineup.replaceChildren();
@@ -728,7 +726,8 @@
         dot.style.cssText='left:'+(50+Math.cos(angle)*r)+'%;top:'+(50+Math.sin(angle)*r)+'%;animation-delay:-'+(i*.37)+'s;font-size:'+(1+i%4*.52)+'vh';
       }
     }
-    byId('miniReplayInfo').textContent=count?'星愿小榴莲 · 套娃限定 '+count+' / 5':'小榴莲首开必得 1 款限定宝贝';
+    byId('miniReplayInfo').textContent='星愿小榴莲 · 已收集 '+count+' / 5';
+    return action;
   }
   function showFilmReward(){
     const ready=!!wallet.miniReady,mini=miniEligible();
@@ -738,10 +737,10 @@
     byId('miniReplayInfo').hidden=!(mini||ready);
     btnAgain.hidden=!!ready;
     btnAgain.textContent=confirm&&!mini?'暂时跳过':'下一颗 ›';
-    if(mini||ready)renderMiniStage(ready,confirm);
+    const miniAction=mini||ready ? renderMiniStage(ready,confirm) : null;
     for(const button of [byId('btnMovie'),byId('shareReplay')]){
       button.classList.toggle('rewardAction',!!(ready||confirm));
-      button.textContent=ready?'捏开星愿小榴莲':confirm?(mini?'我已发布，开小榴莲':'我已发布，领星空糖衣'):mini?'发布视频笔记，开小榴莲':'发布视频笔记';
+      button.textContent=miniAction || (confirm?'我已发布，领星空糖衣':'发布视频笔记');
     }
     for(const button of document.querySelectorAll('.filmReward')){
       button.replaceChildren();
@@ -751,14 +750,14 @@
         button.disabled=false;
         button.classList.remove('secondaryFilm');
         renderIcon(button,E.results.find(r=>r.egg==='mini'),0);
-        node(button,'span','星愿小榴莲 · 查看限定奖励 ›');
+        node(button,'span','星愿小榴莲 · 查看收藏 ›');
         button.onclick=openMiniStage;
         continue;
       }
       const claimed=wallet.stars&&!mini&&!ready;
       if(!confirm&&!ready)skinIcon(button,mini?E.mystery:E.stars[5]);
       node(button,'span',ready?'稍后再开':confirm?'重新发布　↗':mini?
-        (wallet.stars?'集齐 5 款送星河琉璃脆':'首发再领 12 款星空糖衣'):
+        '套娃限定 · 已收集 '+charmCount()+' / 5':
         claimed?'12 款星空糖衣已加入货架':'首次发布视频笔记 · 领 12 款星空糖衣');
       button.classList.toggle('secondaryFilm',!!(ready||confirm));
       button.disabled=claimed;
@@ -789,7 +788,7 @@
       previewResult();
     }else if(wallet.miniReady){
       playMini();
-      showToast('小榴莲已解锁，按住开捏！');
+      showToast('按住小榴莲开捏！');
     }else{
       showFilmReward();
       showToast('已解锁 12 款星空糖衣');

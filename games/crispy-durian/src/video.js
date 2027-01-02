@@ -110,7 +110,7 @@ var DurianVideo = (function () {
     ctx.font = 'bold 15px sans-serif';
     if(!opened)ctx.fillText(round.flavor.name, 0, 32, 310);
     else if(round.outcome.exclusive){
-      const line=round.outcome.firstCharm?'套娃限定 · 首开惊喜':'套娃限定 · 抽中概率 '+round.outcome.chance+'%';
+      const line=round.outcome.firstCharm?'套娃限定 · 首次发现':'套娃限定 · 抽中概率 '+round.outcome.chance+'%';
       ctx.strokeStyle='#fff5db';ctx.lineWidth=4;ctx.strokeText(line,0,30,310);ctx.fillText(line,0,30,310);
     }
     ctx.restore();
