@@ -827,13 +827,17 @@ void main() {
         gl.uniform4fv(u.uFlesh, sim.flesh);
         const part = (id, kind, m) => { gl.uniform1i(u.uPart, id); gl.uniform1i(u.uKind, kind); issue(m); };
         if (sim.anyCracked) part(0, 1, meshes.core);
-        if (sim.peel && sim.slit > 0.004 && view.pulp) {
-          gl.uniform3fv(u.uDeep, linear(view.pulp.deep));
-          gl.uniform3fv(u.uMid, linear(view.pulp.mid));
-          gl.uniform3fv(u.uLite, linear(view.pulp.lite));
-          gl.uniform3fv(u.uCream, linear(view.pulp.cream));
+        // 果肉弹出后裂缝还在收拢，缝底始终由奶黄软芯遮住。
+        if (sim.peel && sim.slit > 0) {
+          const lining = view.pulp || view.lining;
+          gl.uniform3fv(u.uDeep, linear(lining.deep));
+          gl.uniform3fv(u.uLite, linear(lining.lite));
           part(1, 3, meshes.ball);
-          if (sim.flesh[0] > 0.01) part(2, 2, meshes.ball);
+          if (view.pulp && sim.flesh[0] > 0.01) {
+            gl.uniform3fv(u.uMid, linear(view.pulp.mid));
+            gl.uniform3fv(u.uCream, linear(view.pulp.cream));
+            part(2, 2, meshes.ball);
+          }
         }
       }
       gl.uniform1i(use(programs.shell).uKind, 0);

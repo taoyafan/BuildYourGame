@@ -1277,7 +1277,7 @@ var DurianEngine = (function () {
       drawBody(ctx, sim, {
         w: this.w, h: this.h, x: this.cx, y: this.by - drop * this.radius, r: this.radius,
         scale: Math.min(2, this.dpr) * this.quality, look: this.flavor.look,
-        pulp: next && pulpMaterials[next.grade]
+        lining: pulpMaterials[0], pulp: next && pulpMaterials[next.grade]
       });
     }
     const opening=sim.coreVisible && sim.pierce?drawOpening(ctx,this):null;
