@@ -1,0 +1,20 @@
+{
+  "appName": "摇摇桥",
+  "slogan": "偷偷摇桥，连环扑通",
+  "categories": ["casual_game"],
+  "highConsumption": true,
+  "authorizations": [],
+  "advancedAbilities": [],
+  "dev": {
+    "build": ["node", "build.mjs", "dev"],
+    "dir": "dist/pkg",
+    "files": ["index.html", "game.js"],
+    "checkBuildMode": true
+  },
+  "release": {
+    "build": ["node", "build.mjs", "release"],
+    "dir": "dist/release/pkg",
+    "files": ["index.html", "game.js"],
+    "checkBuildMode": true
+  }
+}
