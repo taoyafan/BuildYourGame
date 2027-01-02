@@ -292,7 +292,7 @@
       node(box,'h3',f.name);
       const seen=wallet.skins.includes(f.id);
       if(f===E.mystery){
-        node(box,'p','开出榴莲套娃后，发布视频笔记就能捏开里面的小榴莲。');
+        node(box,'p','套娃限定双层糖衣。发布视频笔记，免费开星愿小榴莲，至少三房，必有一房稀有或以上。');
       }else if(f.pack==='stars'){
         node(box,'p',wallet.stars?'星空糖衣已加入普通货架。':'首次发布视频笔记，解锁整套星空糖衣。');
       }else if(f.pack && !wallet[f.pack]){
@@ -646,10 +646,10 @@
   });
 
   function prizeState(){
-    return {found:!!wallet.miniFound,used:wallet.miniDay===new Date().toDateString()||!!wallet.miniReady,stars:wallet.stars};
+    return {found:!!wallet.miniFound,reducedRate:wallet.miniDay===new Date().toDateString()||!!wallet.miniReady,stars:wallet.stars};
   }
   function miniEligible(){
-    return engine.outcome.egg==='mini' && !prizeState().used && wallet.miniClaim!==engine.outcome.serial;
+    return engine.outcome.egg==='mini' && !wallet.miniReady && wallet.miniClaim!==engine.outcome.serial;
   }
   function playMini(){
     if(!wallet.miniReady || busyAction)return;
@@ -665,7 +665,9 @@
     btnAgain.hidden=!!ready;
     btnAgain.textContent=mini||confirm?'暂时跳过':'下一颗 ›';
     if(mini||ready){
-      title.textContent=ready?'小榴莲已解锁':'里面还有一颗小榴莲！';
+      title.replaceChildren();
+      for (const letter of (ready?'星愿小榴莲已解锁':'开出星愿小榴莲！')) node(title,'span',letter);
+      subtitle.textContent='至少三房 · 必有一房稀有或以上';
     }
     for(const button of [byId('btnMovie'),byId('shareReplay')]){
       button.classList.toggle('rewardAction',!!(ready||confirm));
@@ -678,7 +680,7 @@
       const claimed=wallet.stars&&!mini&&!ready;
       if(!confirm&&!ready)skinIcon(button,mini?E.mystery:E.stars[5]);
       node(button,'span',ready?'稍后再开':confirm?'重新发布　↗':mini?
-        (wallet.stars?'免费捏开这颗小榴莲':'开小榴莲，首发再领 12 款糖衣'):
+        (wallet.stars?'套娃限定双层糖衣 · 免费开':'限定双层糖衣 · 首发再领 12 款星空糖衣'):
         claimed?'12 款星空糖衣已加入货架':'首次发布视频笔记 · 领 12 款星空糖衣');
       button.classList.toggle('secondaryFilm',!!(ready||confirm));
       button.disabled=claimed;
@@ -886,6 +888,7 @@
   }
   let filmLeft=false;
   function onLeave(){
+    if(engine?.phase==='crack' && engine.sim.peel)release();
     if(!sheet.hidden)closeReplay();
     else stopPreview();
     if(wallet.filmPending)filmLeft=true;

@@ -260,6 +260,22 @@ var Squish = (function () {
     this.refreshState(dt);
   };
 
+  // 同一区域反复受力时，裂纹沿残壳向外扩展，保留原有剥落条件。
+  Sim.prototype.peelRipple = function (touches, progress) {
+    for (const c of touches) {
+      let target=null, best=Infinity;
+      for (const s of this.shards) {
+        if (!s.front || !s.hp) continue;
+        const score=Math.abs(this.near(s,c.p)-(.32+progress*1.12))+s.stress*.4;
+        if(score<best){ best=score; target=s; }
+      }
+      if(target){
+        target.stress=1;
+        this.fracture(target.n0);
+      }
+    }
+  };
+
   // 高度场的第二通道保存裂纹。沿不规则折线逐段推进，细支线只伤壳，不开洞。
   Sim.prototype.fracture = function(p){
     if(!this.shards.some(s=>s.hp && this.near(s,p)<.29))return;

@@ -38,7 +38,7 @@ var DurianEngine = (function () {
   }
   // 在照果前确定结果，首次套娃最迟第五颗出现。
   function rollOutcome(q=0, rounds=0, market=0, night=false, lower=false, state={}) {
-    const rate=state.used ? .014 : state.found===false && rounds>=4 ? 1 :
+    const rate=state.reducedRate ? .014 : state.found===false && rounds>=4 ? 1 :
       rounds===1 ? .10 : rounds===2 ? .25 : .12;
     const mini=!state.bonus && rounds>0 && Math.random()<rate;
     const n=random(1000)/(lower?1.4:1);
@@ -126,6 +126,7 @@ var DurianEngine = (function () {
   const DONE = 0.81;
   // 单点深按也能开壳，扫过表面时两款共用破壳进度。
   const KNEAD_SECONDS=7.8;
+  const PEEL_SECONDS=8;
 
   function surface(w, h) {
     const canvas = document.createElement('canvas');
@@ -184,6 +185,9 @@ var DurianEngine = (function () {
     this.podsOut = [];
     this.waitRelease = false;
     this.openProgress=0;
+    this.peelSince=null;
+    this.nextPeelRipple=.6;
+    this.peelCracked=0;
     this.lastCrackAt=-1;
     this.path = [];
     this.grips=[];this.gripClock=0;this.gripIdle=0;this.lastGrip=0;
@@ -331,6 +335,7 @@ var DurianEngine = (function () {
     if (this.pointers.size === 2) this.beginPinch();
     if(this.waitRelease){this.resumeGrip();return;}
     this.aim(slot);
+    this.trackPeel();
   };
 
   Engine.prototype.resumeGrip = function(){
@@ -392,6 +397,7 @@ var DurianEngine = (function () {
     p.x = x;
     p.y = y;
     this.aim(slot);
+    this.trackPeel();
     if (this.pointers.size > 1) {
       const [a, b] = Array.from(this.pointers.values());
       const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
@@ -413,6 +419,7 @@ var DurianEngine = (function () {
       this.touchUp(slot);
       this.pointers.delete(slot);
     }
+    this.trackPeel();
     if(this.phase==='squeeze')this.captureGrip(true);
     if (this.pointers.size) return;
     if(!this.replay)Sound.stopDough();
@@ -423,6 +430,20 @@ var DurianEngine = (function () {
       this.waitRelease = false;
       this.lastPct = -1;
       this.notify();
+    }
+  };
+
+  // 双指共用接触计时，低帧率下不受物理步长上限影响。
+  Engine.prototype.trackPeel = function () {
+    if (!this.sim.peel || this.replay || this.phase !== 'crack' || this.finale) return;
+    const now = performance.now();
+    if (this.peelSince !== null) this.openProgress += (now-this.peelSince)/(PEEL_SECONDS*1000);
+    this.peelSince = null;
+    for (const p of this.pointers.values()) {
+      if (p.live && Math.hypot(...this.local(p.x,p.y)) <= 1.05) {
+        this.peelSince = now;
+        break;
+      }
     }
   };
 
@@ -537,7 +558,19 @@ var DurianEngine = (function () {
       if(!this.replay && !this.finale){
         const touches=[...sim.contacts.values()].filter(c=>!c.released);
         const broken=sim.fraction()/DONE;
-        if(!sim.peel){
+        if(sim.peel){
+          this.trackPeel();
+          const held=this.openProgress*PEEL_SECONDS;
+          if(sim.cracked!==this.peelCracked){
+            this.peelCracked=sim.cracked;
+            this.nextPeelRipple=held+.6;
+          }
+          if(this.peelSince!==null && held>=this.nextPeelRipple){
+            sim.peelRipple(touches,this.openProgress);
+            this.nextPeelRipple=held+.42;
+          }
+          this.notify();
+        }else{
           // 扫新壳以破壳比例为准。进入旧区域后，从当前进度接着算，避免两条进度互相遮挡。
           if(broken>this.openProgress)this.lastCrackAt=this.time;
           this.openProgress=Math.max(this.openProgress,broken);
