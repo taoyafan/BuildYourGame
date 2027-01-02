@@ -259,7 +259,10 @@ export function startGame({
   // 复活页转到破纪录页时保留同一段录像，共用正在进行的编码。
   const encodedClips = new WeakMap();
   function videoFor(clip) {
-    if (!encodedClips.has(clip)) encodedClips.set(clip, exportHighlight(clip));
+    if (!encodedClips.has(clip)) encodedClips.set(clip, exportHighlight(clip).then(data => {
+      if (!data) encodedClips.delete(clip);
+      return data;
+    }));
     return encodedClips.get(clip);
   }
 
@@ -416,7 +419,7 @@ export function startGame({
 
   function returnHome() {
     if (starting) return;
-    if (state.phase === 'paused') recorder.stop();
+    if (state.phase === 'paused') recorder.discard();
     stopMusic();
     keepScreenOn(false);
     clearFlightInput();

@@ -1,8 +1,8 @@
 // 没有原生 AVC 编码器的 WebView 用 Baseline I_PCM 帧。
-// 以分辨率换取低 CPU 开销，四秒内的数据上限约 8.9 MB。每帧均可独立解码。
-const WIDTH = 180;
-const HEIGHT = 320;
-const STRIDE = 192; // 补齐 16 像素宏块，SPS 指示解码器裁掉右侧 12 像素。
+// 保留最后两秒原始预览分辨率，24 帧 I_PCM 约 8.5 MB。
+export const WIDTH = 360;
+export const HEIGHT = 640;
+const STRIDE = Math.ceil(WIDTH / 16) * 16;
 const BLOCKS = STRIDE * HEIGHT / 256;
 
 function ue(n) {
@@ -18,8 +18,8 @@ function bytes(bits) {
 }
 
 function decoderConfig() {
-  // Baseline level 3.2, frame_num 4 位，POC 类型 2，逐行 4:2:0。
-  const sps = [0x67, 66, 0xc0, 32, ...bytes(
+  // Baseline level 4.2, frame_num 4 位，POC 类型 2，逐行 4:2:0。
+  const sps = [0x67, 66, 0xc0, 42, ...bytes(
     ue(0) + ue(0) + ue(2) + ue(1) + '0' + ue(STRIDE / 16 - 1) + ue(HEIGHT / 16 - 1) +
     '111' + ue(0) + ue((STRIDE - WIDTH) / 2) + ue(0) + ue(0) + '01'
   )];
@@ -79,9 +79,10 @@ export async function encodePortableAvc(clip, createMuxer) {
   const muxer = createMuxer(WIDTH, HEIGHT);
   const meta = { decoderConfig: decoderConfig() };
   const duration = 1e6 / clip.fps;
-  for (let i = 0; i < clip.count; i++) {
+  const first = Math.max(0, clip.count - clip.fps * 2);
+  for (let i = 0; i < clip.count - first; i++) {
     if (clip.cancelled) throw new Error('cancelled');
-    clip.draw(ctx, i);
+    clip.draw(ctx, first + i);
     const pixels = ctx.getImageData(0, 0, WIDTH, HEIGHT).data;
     muxer.addVideoChunkRaw(intraFrame(pixels, i % 2), 'key', Math.round(i * duration),
       Math.round(duration), i === 0 ? meta : undefined);

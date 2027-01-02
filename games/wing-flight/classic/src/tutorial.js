@@ -37,7 +37,7 @@ export function createTutorial({ state, recorder, scene3d, canvasUI, clearFlight
 
   function startLessonDemo(lesson, showRecord) {
     clearFlightInput();
-    const clip = recorder.stop();
+    const clip = showRecord ? recorder.stop() : recorder.discard();
     demoShare.hidden = !showRecord;
     demoShare.onclick = showRecord ? () => {
       if (!lessonDemo) return;
