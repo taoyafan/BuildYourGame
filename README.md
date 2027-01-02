@@ -19,6 +19,7 @@
 | 鱼群来信 | 送审验证 | [深海鱼群手绘](games/tide-ink/README.md) | [素材索引](games/tide-ink/marketing/README.md) |
 | 飞着下班系列 | 传播验证 | [系列入口](games/wing-flight/README.md) | [双手版](games/wing-flight/classic/marketing/README.md) · [单手版](games/wing-flight/lite/marketing/README.md) |
 | 踏云天梯 | 立项开发 | [3D 仙侠攀登](games/cloud-stair/README.md) | [素材索引](games/cloud-stair/marketing/README.md) |
+| 摇摇桥 | 实验验证 | [第一人称摇桥](games/wobble-bridge/README.md) | [素材索引](games/wobble-bridge/marketing/README.md) |
 | 一笔复刻 | 实验验证 | [试玩与构建说明](games/one-stroke/README.md) | [素材索引](games/one-stroke/marketing/README.md) |
 
 ## 存量维护（多端传统游戏）

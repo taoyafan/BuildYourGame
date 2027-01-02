@@ -1,0 +1,15 @@
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { build } from 'esbuild';
+const mode = process.argv[2] ?? 'dev';
+if (!['dev','release'].includes(mode)) throw Error('mode must be dev or release');
+const version=(await readFile('VERSION','utf8')).trim();
+const pkg=JSON.parse(await readFile('package.json','utf8'));
+if(pkg.version!==version)throw Error('VERSION mismatch');
+const dir=resolve(mode==='release'?'dist/release/pkg':'dist/pkg');
+await mkdir(dir,{recursive:true});
+await build({entryPoints:['src/game.js'],bundle:true,minify:true,format:'iife',target:'es2020',outfile:resolve(dir,'game.js')});
+const html=(await readFile('src/index.html','utf8')).replace('__VERSION__',version).replace('__MODE__',mode);
+await writeFile(resolve(dir,'index.html'),html);
+await writeFile(resolve(dir,'mini_tool.json'),JSON.stringify({is_high_consumption_scene:true}));
+console.log('摇摇桥',version,mode,dir);

@@ -1,0 +1,9 @@
+{
+  "name": "wobble-bridge",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "scripts": {"build":"node build.mjs dev", "build:release":"node build.mjs release"},
+  "dependencies":{"three":"0.172.0"},
+  "devDependencies":{"esbuild":"0.28.2"}
+}
