@@ -520,6 +520,7 @@ in vec2 vFine;
 flat in vec4 vLook;
 uniform sampler2D uDetail;
 uniform int uKind;
+uniform vec3 uCream;
 uniform vec3 uDeep;
 uniform vec3 uMid;
 uniform vec3 uLite;
@@ -663,10 +664,14 @@ void main() {
     vec3 deep = vec3(0.60, 0.17, 0.008);
     vec3 mid = vec3(1.0, 0.52, 0.065);
     vec3 lite = vec3(1.0, 0.76, 0.27);
-    if (uKind == 2) { deep = vec3(0.52, 0.17, 0.0); mid = vec3(0.90, 0.42, 0.006); lite = vec3(0.98, 0.64, 0.05); }
+    if (uKind == 2) { deep = uDeep; mid = uMid; lite = uLite; }
     float wrap = clamp((dot(n, KEY) + 0.62) / 1.62, 0.0, 1.0) * mix(0.55, 1.0, lit);
     col = mix(deep, mid, smoothstep(0.0, 0.55, wrap));
     col = mix(col, lite, smoothstep(0.42, 1.0, wrap));
+    if (uKind == 2) {
+      float band = smoothstep(.05,.50,.44*vRest.x-.83*vRest.y);
+      col = mix(col, uCream, .65*band*wrap);
+    }
     col *= uKind == 2 ? 0.55 + 0.42 * wrap : 0.80 + 0.32 * wrap;
     col += mid * pow(1.0 - nv, 2.0) * 0.22;
     vec3 r = reflect(-v, n);
@@ -693,7 +698,7 @@ void main() {
       col *= pow(vec3(hollow), vec3(0.62, 1.0, 1.35));
       if (inside) col = vec3(.69,.46,.205)*(.8+.25*wrap);
     }
-    if (uKind == 3) col = mix(vec3(.73,.43,.13), vec3(1.,.79,.39), wrap * wrap);
+    if (uKind == 3) col = mix(uDeep, uLite, wrap * wrap);
   }
   col += vec3(1.0, 0.86, 0.48) * uGlow * (uKind == 0 ? 0.35 : 1.0);
   outColor = vec4(finish(col), 1.0);
@@ -821,9 +826,15 @@ void main() {
         const u = use(programs.core);
         gl.uniform4fv(u.uFlesh, sim.flesh);
         const part = (id, kind, m) => { gl.uniform1i(u.uPart, id); gl.uniform1i(u.uKind, kind); issue(m); };
-        if (sim.slit > 0.004 && sim.peel) part(1, 3, meshes.ball);
-        if (sim.peel && sim.slit > 0.004 && sim.flesh[0] > 0.01) part(2, 2, meshes.ball);
         if (sim.anyCracked) part(0, 1, meshes.core);
+        if (sim.peel && sim.slit > 0.004 && view.pulp) {
+          gl.uniform3fv(u.uDeep, linear(view.pulp.deep));
+          gl.uniform3fv(u.uMid, linear(view.pulp.mid));
+          gl.uniform3fv(u.uLite, linear(view.pulp.lite));
+          gl.uniform3fv(u.uCream, linear(view.pulp.cream));
+          part(1, 3, meshes.ball);
+          if (sim.flesh[0] > 0.01) part(2, 2, meshes.ball);
+        }
       }
       gl.uniform1i(use(programs.shell).uKind, 0);
       issue(meshes.shell);

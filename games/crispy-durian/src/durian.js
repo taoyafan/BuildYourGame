@@ -829,6 +829,19 @@ var DurianEngine = (function () {
     ctx.restore();
   }
 
+  const pulpColors=[
+    ['#fff1ae','#ffcf50','#f2a428','#ffdf76','#c97212'],
+    ['#f6ffbd','#9df579','#55bd75','#deffae','#55a568'],
+    ['#f2dfff','#b792ff','#8458ee','#e6d4ff','#8651cc'],
+    ['#ffe3ed','#ff82b3','#ee266d','#ffcde7','#d92766']
+  ];
+  // 三维果肉也按落盘贴图的透明度叠色，保留奶黄底色。
+  const pulpAlpha=[0,.72,.72,.78];
+  const pulpMaterials=pulpColors.map((colors,g)=>{
+    const channel=(hex,i)=>parseInt(hex.slice(i,i+2),16);
+    const tint=j=>[1,3,5].map(i=>channel(pulpColors[0][j],i)*(1-pulpAlpha[g])+channel(colors[j],i)*pulpAlpha[g]);
+    return {deep:tint(4),mid:tint(2),lite:tint(1),cream:tint(3)};
+  });
   const skins=[];
   function pulp(ctx,g=0) {
     if(!skins[g]){
@@ -838,11 +851,9 @@ var DurianEngine = (function () {
         // 保留原果肉纤维，用不同果色与星斑区分品质。
         c.globalCompositeOperation='source-atop';
         const tint=c.createLinearGradient(38,0,160,220);
-        const palette=[null,['#f6ffbd','#9df579','#55bd75','#deffae','#55a568'],
-          ['#f2dfff','#b792ff','#8458ee','#e6d4ff','#8651cc'],
-          ['#ffe3ed','#ff82b3','#ee266d','#ffcde7','#d92766']][g];
+        const palette=pulpColors[g];
         palette.forEach((color,j)=>tint.addColorStop(j/4,color));
-        c.globalAlpha=g===3 ? .78 : .72;
+        c.globalAlpha=pulpAlpha[g];
         c.fillStyle=tint;c.fillRect(0,0,256,230);
         c.globalAlpha=1;
         if(g===3){
@@ -1260,10 +1271,13 @@ var DurianEngine = (function () {
       shadow(ctx, this.cx, this.floor - s * 0.012, s * 0.55 * wide * fade, s * 0.105 * fade);
       shadow(ctx, this.cx, this.floor - s * 0.018, s * 0.34 * wide * fade, s * 0.05 * fade);
     }
+    const next=this.phase==='squeeze' && sim.peel && this.squeeze>0
+      ? this.outcome.lots[this.podsOut.length] : null;
     if (this.phase !== 'revealed' || this.opened < 2.35) {
       drawBody(ctx, sim, {
         w: this.w, h: this.h, x: this.cx, y: this.by - drop * this.radius, r: this.radius,
-        scale: Math.min(2, this.dpr) * this.quality, look: this.flavor.look
+        scale: Math.min(2, this.dpr) * this.quality, look: this.flavor.look,
+        pulp: next && pulpMaterials[next.grade]
       });
     }
     const opening=sim.coreVisible && sim.pierce?drawOpening(ctx,this):null;
@@ -1271,10 +1285,9 @@ var DurianEngine = (function () {
       ctx.save();
       ctx.translate(this.cx, this.cy);
       ctx.scale(s,s);
-      const next=this.outcome.lots[this.podsOut.length];
-      if(sim.peel && next && next.grade>=2 && this.squeeze>.4){
+      if(next && next.grade>=2 && this.squeeze>.4){
         const glow=ctx.createRadialGradient(0,0,0,0,0,.26);
-        glow.addColorStop(0,'white');glow.addColorStop(.3,edges[next.grade]);glow.addColorStop(1,'transparent');
+        glow.addColorStop(0,'white');glow.addColorStop(.3,pulpColors[next.grade][2]);glow.addColorStop(1,'transparent');
         ctx.save();ctx.globalAlpha=this.squeeze*.42;ctx.scale(.42,1);ctx.fillStyle=glow;
         ctx.fillRect(-.3,-.3,.6,.6);ctx.restore();
       }
