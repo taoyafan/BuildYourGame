@@ -161,7 +161,7 @@ var DurianEngine = (function () {
     ctx.restore();
   }
 
-  function Engine(canvas, onChange, replay) {
+  function Engine(canvas, onChange, replay, initialOffer) {
     this.replay = replay;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
@@ -171,7 +171,7 @@ var DurianEngine = (function () {
     this.pointers = new Map();
     this.time = 0;
     this.resize();
-    this.reset();
+    this.reset(initialOffer);
   }
 
   Engine.prototype.resize = function () {

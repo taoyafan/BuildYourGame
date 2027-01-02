@@ -133,12 +133,12 @@ var DurianVideo = (function () {
   }
 
   // 只保留最高分的实际回放帧。特殊果优先抓取对应房即将挤出的时刻。
-  function makeRenderer(round, best) {
+  function makeRenderer(round, pick) {
     const out=round.outcome;
     const rare=out.egg?0:out.lots.findIndex(l=>l.grade===3);
     let bestScore=-1;
     function remember(ctx){
-      if(!best || scene.phase==='revealed' || !tip || alpha<.42)return;
+      if(!pick || !tip || alpha<.6)return;
       let score;
       if(scene.phase==='crack'){
         const ratio=scene.sim.fraction();
@@ -151,6 +151,8 @@ var DurianVideo = (function () {
       }
       if(score<bestScore+.025)return;
       bestScore=score;
+      const best=pick.frame;
+      pick.pose={tip,thumb,size:scene.size,cx:scene.cx,cy:scene.by};
       if(best.width!==ctx.canvas.width || best.height!==ctx.canvas.height){
         best.width=ctx.canvas.width;best.height=ctx.canvas.height;
       }
@@ -183,6 +185,7 @@ var DurianVideo = (function () {
       live.sort((a,b)=>b.x-a.x);
       if(live.length) [tip,thumb]=live;
       alpha=Math.max(0,Math.min(1,alpha+(live.length?9:-6)*dt));
+      if(pick)remember(ctx);
       if(tip) ReplayHand(ctx,scene.size,tip,thumb,alpha);
     }
     return (ctx, fraction) => {
@@ -227,9 +230,70 @@ var DurianVideo = (function () {
         const press = Math.max(0, 1 - Math.abs(t - pokeAt) / 0.14);
         ReplayHand(ctx,scene.size,{x:scene.cx+it.x*scene.size,y:scene.cy+it.y*scene.size,press},null,env);
       }
-      remember(ctx);
       drawText(ctx, round, t);
     };
+  }
+
+  // 在封面单独合成金光，指尖最后绘制，避免高光冲淡手和美甲。
+  function coverLight(c,x,y){
+    c.save();
+    c.translate(x,y);
+    c.globalCompositeOperation='screen';
+    const glow=c.createRadialGradient(0,0,0,0,0,78);
+    glow.addColorStop(0,'#fffde9');glow.addColorStop(.17,'#ffca45ed');
+    glow.addColorStop(.53,'#ff950654');glow.addColorStop(1,'#ff950600');
+    c.fillStyle=glow;c.fillRect(-78,-78,156,156);
+    for(let i=0;i<16;i++){
+      c.save();
+      c.rotate(i*2.4+.06*Math.sin(i*7));
+      const len=42+(i*37)%67,w=1+(i*7)%10;
+      const ray=c.createLinearGradient(0,0,0,-len);
+      ray.addColorStop(0,'#fff9deda');ray.addColorStop(.36,'#ffd95370');ray.addColorStop(1,'#ffce4f00');
+      c.fillStyle=ray;c.beginPath();c.moveTo(0,4);c.lineTo(-w,-len);c.lineTo(w,-len);c.fill();
+      c.restore();
+    }
+    for(let i=0;i<32;i++){
+      const a=i*2.4,d=24+i*29%94;
+      c.save();c.translate(d*Math.cos(a),d*Math.sin(a));
+      c.shadowColor='#ffae00';c.shadowBlur=8;c.fillStyle='#fffad2';
+      c.beginPath();
+      if(i%5===0){
+        const r=5+i%6;
+        for(let j=0;j<8;j++){
+          const k=j%2?r*.19:r;
+          c.lineTo(.77*k*Math.cos(j*Math.PI/4),k*Math.sin(j*Math.PI/4));
+        }
+      }else c.arc(0,0,.6+(i%4)*.35,0,Math.PI*2);
+      c.fill();c.restore();
+    }
+    c.restore();
+  }
+
+  function makeCover({frame,pose}){
+    const {tip,thumb,size,cx,cy}=pose;
+    const cover=document.createElement('canvas');
+    cover.width=1080;cover.height=1440;
+    const c=cover.getContext('2d');
+    c.scale(3,3);c.imageSmoothingQuality='high';
+    const scale=Math.min(338/size,Math.max(360/frame.width,480/frame.height)*1.55);
+    const dx=180-cx*scale,dy=265-cy*scale;
+    c.drawImage(frame,dx,dy,frame.width*scale,frame.height*scale);
+    const mx=thumb?(tip.x+thumb.x)/2:tip.x;
+    const my=thumb?(tip.y+thumb.y)/2:tip.y;
+    const x=180+Math.max(-78,Math.min(78,(mx-cx)*scale*.72));
+    const y=265+Math.max(-68,Math.min(65,(my-cy)*scale*.74))-(thumb?7:24);
+    coverLight(c,x,y);
+    c.save();c.translate(dx,dy);c.scale(scale,scale);
+    ReplayHand(c,size,tip,thumb,1);
+    c.restore();
+    c.textAlign='center';c.lineJoin='round';c.lineWidth=7;
+    c.font='900 36px sans-serif';c.strokeStyle='#532509';
+    const title='脆皮捏捏开榴莲';
+    c.strokeText(title,180,102,318);
+    const gold=c.createLinearGradient(0,70,0,103);
+    gold.addColorStop(0,'#fffef1');gold.addColorStop(1,'#ffdb58');
+    c.fillStyle=gold;c.fillText(title,180,102,318);
+    return cover.toDataURL('image/jpeg',.95);
   }
 
   function warm(engine) {
@@ -257,26 +321,14 @@ var DurianVideo = (function () {
     check();
     const encode=performance.now();
     let pack=encode;
-    const best=document.createElement('canvas');
-    best.width=0;
-    const movie=await window.encodeDurianMovie(()=>makeRenderer(prepared.round,best),seconds,pcm,(...args)=>{
+    const pick={frame:document.createElement('canvas')};
+    const movie=await window.encodeDurianMovie(()=>makeRenderer(prepared.round,pick),seconds,pcm,(...args)=>{
       if(args[5]==='封装')pack=performance.now();
       report(...args);
     },check);
     console.info('视频阶段耗时 ms',last===prepared.key?'再次':'首次',
       {准备:mix-t,混音:encode-mix,编码:pack-encode,封装:performance.now()-pack});
-    if(best.width){
-      // 3:4 中央裁切，标题在正方形安全区内重新排版。
-      const cover=document.createElement('canvas');
-      cover.width=best.width;cover.height=best.width*4/3;
-      const c=cover.getContext('2d');
-      c.drawImage(best,0,(best.height-cover.height)/2,best.width,cover.height,0,0,best.width,cover.height);
-      c.scale(best.width/360,best.width/360);
-      c.textAlign='center';c.lineJoin='round';c.lineWidth=7;
-      c.font='900 35px sans-serif';c.strokeStyle='#562c0a';c.fillStyle='#ffef98';
-      c.strokeText('脆皮捏捏开榴莲',180,105,320);c.fillText('脆皮捏捏开榴莲',180,105,320);
-      prepared.cover=cover.toDataURL('image/jpeg',.94);
-    }
+    if(pick.pose)prepared.cover=makeCover(pick);
     last=prepared.key;
     return movie;
   }

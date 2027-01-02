@@ -58,7 +58,7 @@
         <div class="shop-tools">
           <button id="reroll" class="scan-btn">换一批</button><button id="btnScan" class="scan-btn" type="button">🔦 鉴宝手电筒 (1)</button>
         </div>
-        <div id="feel" role="group" aria-label="挑选手感"><button type="button" aria-pressed="true">软糯捏捏</button><button type="button" aria-pressed="false">脆皮剥剥</button></div>
+        <div id="feel" role="group" aria-label="挑选手感"><button type="button" aria-pressed="false">软糯捏捏</button><button type="button" aria-pressed="true">脆皮剥剥</button></div>
         <div id="shelf"></div>
         <p id="clue"></p>
         <button id="buy" class="btn-primary">买入</button>
@@ -67,6 +67,18 @@
       </section>
     </div>
     <canvas id="lens" width="216" height="216" hidden></canvas>
+    <div id="marketIntro" class="modal-mask" hidden>
+      <section id="marketTicket" role="dialog" aria-modal="true" aria-labelledby="marketIntroName">
+        <div class="marketArt">
+          <canvas id="marketPhoto" width="720" height="396"></canvas>
+          <b id="marketBadge"></b>
+          <h2 id="marketIntroName"></h2>
+        </div>
+        <p id="marketIntroPrice"></p>
+        <button id="marketVisit" type="button">去看看 ›</button>
+        <button id="marketLater" type="button">稍后再看</button>
+      </section>
+    </div>
     <div id="atlas" class="modal-mask" hidden>
       <section class="modal-card">
         <div class="modal-head"><b>榴莲采购地图</b><button id="closeAtlas" class="modal-close">×</button></div>

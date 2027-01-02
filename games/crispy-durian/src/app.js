@@ -540,7 +540,7 @@
       }
       subtitle.textContent = revealed ? st.outcome.desc : '开榴莲 · ' + st.flavor.name;
       guide.textContent=st.outcome.peel?
-        (phase==='crack'?'按住等它裂开，再慢慢揉':'往中间揉，把果肉挤出来'):
+        (phase==='crack'?'滑动剥脆皮，再往中间挤':'往中间揉，把果肉挤出来'):
         (phase==='crack'?'按下去，换个地方继续捏':'往中间揉，把果肉挤出来');
       if (revealed) {
         const out = st.outcome;
@@ -1040,6 +1040,13 @@
       if(card?.name)card.name=card.name.replace('上等','稀有').replace('黄金','史诗').replace('钻石','传说');
     }
   } catch (err) {}
+  // 只迁移一次，之后切换手感不随版本号重置。
+  if(!wallet.peelDefaultApplied){
+    wallet.peel=true;
+    if(wallet.pending)wallet.pending.peel=true;
+    wallet.peelDefaultApplied=true;
+    saveWallet();
+  }
   // 预览存档保留原有资产，提供一次新版放大镜体验。
   if (!IS_RELEASE && !wallet.lensTrial) {
     wallet.scans=Math.max(1,wallet.scans);
@@ -1408,7 +1415,53 @@
     showToast('解锁「'+m.name+'」· 下一颗可换地图');
     Sound.playGoldClink();
   }
-  byId('chooseMarket').onclick=()=>{
+  // 本轮新地图合并展示，卡片提示与逐张清红点独立。夜市由礼包页单独介绍。
+  const marketIntro=byId('marketIntro'),marketTicket=byId('marketTicket'),marketButton=byId('chooseMarket');
+  function introduceMarket(){
+    if(!marketIntro.hidden || !giftModal.hidden || !byId('atlas').hidden)return;
+    const fresh=wallet.newMaps.filter(id=>id>(wallet.mapGuideLevel||0) && !markets[id].exclusive);
+    if(!fresh.length)return;
+    const m=markets[Math.max(...fresh)];
+    wallet.mapGuideLevel=m.id;
+    saveWallet();
+    paintMarket(byId('marketPhoto'),m);
+    byId('marketBadge').textContent=fresh.length>1?'新解锁 '+fresh.length+' 张地图':'新地图解锁';
+    byId('marketIntroName').textContent=m.name;
+    byId('marketIntroPrice').textContent=m.variety+'榴莲　'+priceOf(m).toLocaleString()+' 币 / 颗';
+    byId('shop').querySelector('.modal-card').scrollTop=0;
+    marketIntro.hidden=false;
+    Sound.playGoldClink();
+  }
+  async function foldMarket(visit){
+    if(marketIntro.classList.contains('folding'))return;
+    marketIntro.classList.add('folding');
+    const motion=marketTicket.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if(motion){
+      const a=marketTicket.getBoundingClientRect(),b=marketButton.getBoundingClientRect();
+      const x=b.left+b.width/2-a.left-a.width/2,y=b.top+b.height/2-a.top-a.height/2;
+      const flight=marketTicket.animate([
+        {transform:'none'},
+        {transform:'translate('+x*.28+'px,'+y*.55+'px) scale(.75) rotate(-6deg)',offset:.48},
+        {transform:'translate('+x+'px,'+y+'px) scale(.09)',opacity:.45}
+      ],{duration:510,easing:'cubic-bezier(.45,0,.32,1)',fill:'forwards'});
+      await flight.finished.catch(()=>{});
+      flight.cancel();
+    }
+    marketIntro.hidden=true;
+    marketIntro.classList.remove('folding');
+    if(motion){
+      const pulse=marketButton.animate([
+        {transform:'scale(1)'},{transform:'scale(1.16)',background:'#ffe16b',boxShadow:'0 0 15px 4px #ffbf38'},
+        {transform:'scale(1)'}
+      ],{duration:440});
+      if(visit)await pulse.finished.catch(()=>{});
+    }
+    if(visit && !byId('shop').hidden && byId('atlas').hidden)marketButton.click();
+  }
+  byId('marketVisit').onclick=()=>foldMarket(true);
+  byId('marketLater').onclick=()=>foldMarket(false);
+  marketIntro.onclick=e=>{if(e.target===marketIntro)foldMarket(false);};
+  marketButton.onclick=()=>{
     byId('atlas').hidden=false;
     const list=byId('places');
     list.replaceChildren();
@@ -1493,6 +1546,7 @@
     byId('clue').textContent=scannedCurrent?'按住滑动，看上方放大镜':'轻敲听声 · 用手电筒照一照';
     refreshScanButton();
     renderShelfItems();
+    introduceMarket();
   }
   function backToFruit(){
     if(engine.phase!=='revealed')return;
@@ -1613,7 +1667,7 @@
   let bootStage='素材';
   DurianEngine.loadArt().then(() => {
     bootStage='果身';
-    engine = new DurianEngine.Engine(canvas, updateUI);
+    engine = new DurianEngine.Engine(canvas, updateUI, null, {peel:wallet.peel});
     bootStage='图鉴';
     refreshAlbumUI();
     byId('book').hidden = byId('awards').hidden = false;
