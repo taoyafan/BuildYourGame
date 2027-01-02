@@ -221,6 +221,7 @@ var Squish = (function () {
 
   Sim.prototype.crackAll = function () {
     for (const s of this.shards) this.open(s);
+    if(this.peel && this.fresh)this.onCrack(this.fresh,1);
     this.fresh = 0;
     this.cracked = this.frontCount;
   };
@@ -261,19 +262,17 @@ var Squish = (function () {
   };
 
   // 同一区域反复受力时，裂纹沿残壳向外扩展，保留原有剥落条件。
-  Sim.prototype.peelRipple = function (touches, progress) {
-    for (const c of touches) {
-      let target=null, best=Infinity;
-      for (const s of this.shards) {
-        if (!s.front || !s.hp) continue;
-        const score=Math.abs(this.near(s,c.p)-(.32+progress*1.12))+s.stress*.4;
-        if(score<best){ best=score; target=s; }
-      }
-      if(target){
-        target.stress=1;
-        this.fracture(target.n0);
-      }
+  Sim.prototype.peelRipple = function (hit, progress) {
+    let target=null, best=Infinity;
+    for (const s of this.shards) {
+      if (!s.front || !s.hp || s.stress>=.9) continue;
+      const score=Math.abs(this.near(s,hit)-(.32+progress*1.12))+s.stress*.4;
+      if(score<best){ best=score; target=s; }
     }
+    if(!target)return false;
+    target.stress=.9;
+    this.fracture(target.n0);
+    return true;
   };
 
   // 高度场的第二通道保存裂纹。沿不规则折线逐段推进，细支线只伤壳，不开洞。
@@ -386,6 +385,8 @@ var Squish = (function () {
         this.clayDirty=true;
       }
     }
+    // 抬手后也补发被碎裂声合并间隔推迟的最后一批。
+    if(this.peel && this.fresh)this.hear(.72);
     // 各房挤出后保留体积损失，裂口随下一房重新张开。
     const ease = 1 - Math.exp(-h / 0.07);
     this.squash += Math.max(0, this.squashGoal - this.squash) * ease;

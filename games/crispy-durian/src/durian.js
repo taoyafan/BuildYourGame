@@ -198,6 +198,7 @@ var DurianEngine = (function () {
     this.waitRelease = false;
     this.openProgress=0;
     this.peelSince=null;
+    this.peelFinish=null;
     this.nextPeelRipple=.6;
     this.peelCracked=0;
     this.lastCrackAt=-1;
@@ -269,7 +270,7 @@ var DurianEngine = (function () {
   };
   Engine.prototype.notify = function () {
     if(this.phase==='revealed' && this.opened<.48)return;
-    const pct = this.phase === 'crack' ? Math.min(100, Math.round(100 * Math.max(this.sim.fraction()/DONE,this.openProgress))) :
+    const pct = this.phase === 'crack' ? Math.min(100, (this.sim.peel ? Math.floor : Math.round)(100 * Math.max(this.sim.fraction()/DONE,this.openProgress))) :
       this.phase === 'squeeze' ? Math.floor(100 * this.squeeze) : 100;
     if (this.lastPct === pct && this.lastPhase === this.phase) return;
     this.lastPct = pct;
@@ -293,6 +294,7 @@ var DurianEngine = (function () {
   Engine.prototype.touchDown = function (slot, p) {
     this.record(0, slot, p[0], p[1]);
     this.sim.press(slot, p);
+    this.peelGesture(slot,p);
     this.idle = 0;
   };
   Engine.prototype.touchMove = function (slot, p) {
@@ -301,6 +303,7 @@ var DurianEngine = (function () {
     if (Math.hypot(c.goal[0] - p[0], c.goal[1] - p[1]) < 0.035) return;
     this.record(1, slot, p[0], p[1]);
     this.sim.move(slot, p);
+    this.peelGesture(slot,p);
   };
   Engine.prototype.touchUp = function (slot) {
     if (!this.sim.contacts.has(slot)) return;
@@ -445,11 +448,30 @@ var DurianEngine = (function () {
     }
   };
 
+  // 仅在重新按下或明显滑动时传递外圈裂纹。静止和触屏微抖不带走残壳。
+  Engine.prototype.peelGesture = function (slot, hit) {
+    if (!this.sim.peel || this.replay || this.phase !== 'crack' || this.finale) return;
+    const finger=this.pointers.get(slot);
+    if (!finger || Math.hypot(...this.local(finger.x,finger.y))>1.05) return;
+    if (finger.peelAnchor && Math.hypot(finger.x-finger.peelAnchor.x,finger.y-finger.peelAnchor.y)<this.radius*.075) return;
+    finger.peelAnchor={x:finger.x,y:finger.y};
+    this.trackPeel();
+    if(this.openProgress>=1){
+      this.peelFinish=hit.slice();
+      return;
+    }
+    const held=this.openProgress*PEEL_SECONDS;
+    if(held>=this.nextPeelRipple){
+      if(this.sim.peelRipple(hit,this.openProgress))this.onCrack(1,.34);
+      this.nextPeelRipple=held+.42;
+    }
+  };
+
   // 双指共用接触计时，低帧率下不受物理步长上限影响。
   Engine.prototype.trackPeel = function () {
     if (!this.sim.peel || this.replay || this.phase !== 'crack' || this.finale) return;
     const now = performance.now();
-    if (this.peelSince !== null) this.openProgress += (now-this.peelSince)/(PEEL_SECONDS*1000);
+    if (this.peelSince !== null) this.openProgress = Math.min(1,this.openProgress+(now-this.peelSince)/(PEEL_SECONDS*1000));
     this.peelSince = null;
     for (const p of this.pointers.values()) {
       if (p.live && Math.hypot(...this.local(p.x,p.y)) <= 1.05) {
@@ -577,10 +599,6 @@ var DurianEngine = (function () {
             this.peelCracked=sim.cracked;
             this.nextPeelRipple=held+.6;
           }
-          if(this.peelSince!==null && held>=this.nextPeelRipple){
-            sim.peelRipple(touches,this.openProgress);
-            this.nextPeelRipple=held+.42;
-          }
           this.notify();
         }else{
           // 扫新壳以破壳比例为准。进入旧区域后，从当前进度接着算，避免两条进度互相遮挡。
@@ -590,8 +608,8 @@ var DurianEngine = (function () {
           sim.knead=0;
           this.notify();
         }
-        if(broken>=1 || this.openProgress>=1){
-          const p=touches[0]?.p.slice() || [0,0,1];
+        if(broken>=1 || (sim.peel ? this.peelFinish : this.openProgress>=1)){
+          const p=this.peelFinish || touches[0]?.p.slice() || [0,0,1];
           this.finale={p,t:0,next:0};
           if(!sim.peel){
             // 外沿夹压时出口靠近受力区内侧，避免果肉浮到轮廓外。

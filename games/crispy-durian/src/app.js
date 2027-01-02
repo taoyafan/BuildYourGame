@@ -575,7 +575,9 @@
       }
     }
     byId('meterFill').style.transform = 'scaleX(' + (st.waitRelease ? 1 : pct/100) + ')';
-    guide.hidden = phase === 'crack' && pct > 0;
+    const peelReady=phase==='crack' && st.outcome.peel && pct===100 && !engine.finale;
+    guide.hidden = phase === 'crack' && pct > 0 && !peelReady;
+    if(peelReady)guide.textContent='轻轻一划就开壳';
     if (phase === 'squeeze') {
       const lots = st.outcome.lots.slice(0,st.count);
       if (lots.length) {
