@@ -1028,6 +1028,38 @@ var DurianEngine = (function () {
     ctx.restore();
     return [px,py];
   }
+  // 限定的环绕特效使用开奖时钟，成片和游戏共用同一段演出。
+  function charmHalo(ctx,dragon,t){
+    ctx.save();
+    const k=clamp(t/.85),r=.38+.21*k;
+    ctx.globalAlpha=.9*k;
+    const halo=ctx.createRadialGradient(0,0,.18,0,0,.71);
+    halo.addColorStop(0,dragon?'#e3ffff':'#fff6b3');
+    halo.addColorStop(.62,dragon?'#64ecffd0':'#ffc930da');
+    halo.addColorStop(1,dragon?'#a955ff00':'#ff642400');
+    ctx.fillStyle=halo;ctx.fillRect(-.71,-.71,1.42,1.42);
+    if(dragon){
+      ctx.rotate(t*.36);
+      for(let n=0;n<12;n++){
+        ctx.rotate(Math.PI/6);
+        ctx.fillStyle=n%2?'#dafffe99':'#b9a3ffab';
+        ctx.beginPath();ctx.moveTo(-.065,.23);ctx.lineTo(0,.61+.09*Math.sin(t*4+n));
+        ctx.lineTo(.065,.23);ctx.fill();
+      }
+    }
+    for(let j=0;j<9;j++){
+      const a=t*.88+j*Math.PI*2/9;
+      ctx.save();ctx.translate(r*Math.cos(a),r*.88*Math.sin(a));
+      if(dragon)star(ctx,0,0,.05+.03*Math.cos(j+t*6));
+      else{
+        ctx.rotate(.25*Math.sin(a));ctx.scale(.25+.75*Math.abs(Math.cos(j+t*3)),1);
+        ctx.beginPath();ctx.arc(0,0,.056,0,Math.PI*2);ctx.fillStyle='#ffb321';ctx.fill();
+        ctx.lineWidth=.009;ctx.strokeStyle='#fff699';ctx.stroke();star(ctx,0,0,.037);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   function drawReward(ctx, outcome, items, t, time, tray) {
     const opening = clamp(t / 0.27);
     const pop = 1 + Math.sin(Math.PI * opening) * 0.13;
@@ -1057,10 +1089,16 @@ var DurianEngine = (function () {
         star(ctx, 0.35, -0.3, 0.19);
         star(ctx, -0.28, 0.25, 0.11);
       }
+      if(!outcome.icon && outcome.exclusive && outcome.artIndex>=3){
+        const dragon=outcome.artIndex===4;
+        ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+        charmHalo(ctx,dragon,t);
+        if(dragon)ctx.rotate(-.32*Math.exp(-t*3)*Math.sin(t*8));
+      }
       if((outcome.egg==='mini'||outcome.exclusive) && !outcome.icon){
         const pulse=Math.sin(time*4.6);
         ctx.rotate(.07*pulse);
-        ctx.shadowColor='#ffd356';
+        ctx.shadowColor=outcome.egg==='charm4'?'#75faff':'#ffd356';
         ctx.shadowBlur=19+7*pulse;
         star(ctx,.36,-.32,.11+.04*pulse);
         star(ctx,-.39,.18,.08-.03*pulse);

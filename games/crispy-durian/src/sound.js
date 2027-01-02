@@ -341,6 +341,8 @@ function createSound(offline) {
     }
     if(outcome.egg==='mini'){
       playSquishPop(1.22);
+      spawnNoiseSnap(c,now+.23,.12,5200,1.6,.09,2800);
+      spawnTone(c,now+.43,.48,1570,1660,'sine',.11);
       spawnTone(c,now+.10,.25,790,820,'sine',.21);
       spawnTone(c,now+.19,.34,1210,1250,'sine',.16);
       return;

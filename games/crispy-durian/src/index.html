@@ -124,9 +124,24 @@
       </div>
     </section>
 
+    <section id="miniStage" role="dialog" aria-modal="true" aria-labelledby="miniTitle" hidden>
+      <button id="miniClose" aria-label="关闭，返回结算">×</button>
+      <div id="miniKicker"></div>
+      <h2 id="miniTitle">星愿小榴莲</h2>
+      <div id="miniHero" aria-hidden="true"><div class="miniRays"></div><div id="miniStars"></div><canvas width="512" height="512"></canvas></div>
+      <div class="miniDeck">
+        <h3>内藏 5 款限定宝贝</h3>
+        <div id="miniLineup"></div>
+        <div id="miniPromise"></div>
+      </div>
+      <button id="miniAction"></button>
+      <button id="miniSkip">暂时跳过</button>
+    </section>
+
     <div id="replaySheet" class="modal-mask" hidden>
       <div><canvas id="fullReplay" width="720" height="1280"></canvas>
         <button id="dismissReplay" aria-label="关闭回放">×</button>
+        <div id="miniReplayInfo" hidden></div>
         <button id="shareReplay" class="btn-primary post">发布视频笔记</button>
         <button class="filmReward" hidden></button>
       </div>

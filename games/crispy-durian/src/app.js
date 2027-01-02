@@ -526,6 +526,7 @@
   function updateUI(st, pct) {
     if (phase !== st.phase) {
       phase = st.phase;
+      if(phase!=='revealed')closeMiniStage();
       const revealed = phase === 'revealed';
       playPanel.hidden = revealed;
       resultPanel.hidden = !revealed;
@@ -543,6 +544,7 @@
         (phase==='crack'?'按下去，换个地方继续捏':'往中间揉，把果肉挤出来');
       if (revealed) {
         const out = st.outcome;
+        title.classList.toggle('limitedTitle',!!out.exclusive);
         if(out.exclusive)subtitle.textContent=out.firstCharm?'套娃限定 · 首开惊喜':'套娃限定 · 抽中概率 '+out.chance+'%';
         const fresh=wallet.sold!==out.serial;
         if (fresh) {
@@ -568,6 +570,7 @@
         btnAgain.textContent = '下一颗 ›';
         btnAgain.disabled = false;
         showFilmReward();
+        if(miniEligible()||wallet.miniReady)openMiniStage();
 
         if (fresh && out.full) showToast('每一房都是传说！');
         previewResult();
@@ -687,30 +690,71 @@
     delete wallet.miniReady;
     startFruit(fruit);
   }
+  const miniStage=byId('miniStage'),highlight=byId('highlight');
+  function closeMiniStage(){
+    if(miniStage.hidden)return;
+    miniStage.hidden=true;
+    resultPanel.prepend(highlight);
+  }
+  function openMiniStage(){
+    if(!miniEligible()&&!wallet.miniReady)return;
+    miniStage.hidden=false;
+    miniStage.appendChild(highlight);
+  }
+  byId('miniClose').onclick=byId('miniSkip').onclick=closeMiniStage;
+  byId('miniAction').onclick=()=>byId('btnMovie').click();
+  function renderMiniStage(ready,confirm){
+    const count=charmCount();
+    const promise=!count?'首次开启必得限定':count===5?'全套集齐 · 还能开出高价值限定':
+      count===4?'再集 1 款，解锁星河琉璃脆':'已集 '+count+' / 5 · 有机会开出新限定';
+    byId('miniKicker').textContent=ready?'已解锁':confirm?'发布后回来开捏':'隐藏款出现';
+    byId('miniPromise').textContent=promise;
+    byId('miniAction').textContent=ready?'捏开星愿小榴莲':confirm?'我已发布，开小榴莲':'发布视频笔记解锁';
+    byId('miniSkip').textContent=ready?'稍后再开':'暂时跳过';
+    const lineup=byId('miniLineup');
+    lineup.replaceChildren();
+    E.charms.forEach((r,i)=>{
+      const seen=found.includes(r.id),secret=!seen&&i===E.charms.length-1;
+      const tile=node(lineup,'div','',secret?'secret':seen?'owned':'');
+      tile.style.animationDelay=(.16+i*.075)+'s';
+      renderIcon(tile,r,0);
+      node(tile,'span',secret?'隐藏款':r.title);
+    });
+    const stars=byId('miniStars');
+    if(!stars.childElementCount){
+      E.thumbnail(byId('miniHero').querySelector('canvas'),E.results.find(r=>r.egg==='mini'));
+      for(let i=0;i<22;i++){
+        const dot=node(stars,'i','✦'),angle=i*2.4,r=43+i%5*4;
+        dot.style.cssText='left:'+(50+Math.cos(angle)*r)+'%;top:'+(50+Math.sin(angle)*r)+'%;animation-delay:-'+(i*.37)+'s;font-size:'+(1+i%4*.52)+'vh';
+      }
+    }
+    byId('miniReplayInfo').textContent=count?'星愿小榴莲 · 套娃限定 '+count+' / 5':'小榴莲首开必得 1 款限定宝贝';
+  }
   function showFilmReward(){
     const ready=!!wallet.miniReady,mini=miniEligible();
     const confirm=wallet.filmPending===engine.outcome.serial && (mini||!wallet.stars);
     resultPanel.classList.toggle('miniPrize',mini||ready);
+    sheet.classList.toggle('miniReplay',mini||ready);
+    byId('miniReplayInfo').hidden=!(mini||ready);
     btnAgain.hidden=!!ready;
-    btnAgain.textContent=mini||confirm?'暂时跳过':'下一颗 ›';
-    if(mini||ready){
-      title.replaceChildren();
-      for (const letter of (ready?'星愿小榴莲已解锁':'开出星愿小榴莲！')) node(title,'span',letter);
-      subtitle.textContent=charmCount()?'套娃限定 · 已收集 '+charmCount()+' / 5':'首次必得 1 款套娃限定';
-      const row=node(subtitle,'span','','charmPreview');
-      for(const r of E.charms){
-        if(r===E.charms[E.charms.length-1]&&!found.includes(r.id))node(row,'b','?');
-        else renderIcon(row,r,0);
-      }
-    }
+    btnAgain.textContent=confirm&&!mini?'暂时跳过':'下一颗 ›';
+    if(mini||ready)renderMiniStage(ready,confirm);
     for(const button of [byId('btnMovie'),byId('shareReplay')]){
       button.classList.toggle('rewardAction',!!(ready||confirm));
-      button.textContent=ready?'捏开这颗小榴莲':confirm?(mini?'我已发布，开小榴莲':'我已发布，领星空糖衣'):mini?'发布视频笔记，开这颗小榴莲':'发布视频笔记';
+      button.textContent=ready?'捏开星愿小榴莲':confirm?(mini?'我已发布，开小榴莲':'我已发布，领星空糖衣'):mini?'发布视频笔记，开小榴莲':'发布视频笔记';
     }
     for(const button of document.querySelectorAll('.filmReward')){
       button.replaceChildren();
       button.hidden=!!wallet.stars&&!mini&&!ready&&wallet.starClaim!==engine.outcome.serial;
       if(button.hidden)continue;
+      if((mini||ready)&&resultPanel.contains(button)){
+        button.disabled=false;
+        button.classList.remove('secondaryFilm');
+        renderIcon(button,E.results.find(r=>r.egg==='mini'),0);
+        node(button,'span','星愿小榴莲 · 查看限定奖励 ›');
+        button.onclick=openMiniStage;
+        continue;
+      }
       const claimed=wallet.stars&&!mini&&!ready;
       if(!confirm&&!ready)skinIcon(button,mini?E.mystery:E.stars[5]);
       node(button,'span',ready?'稍后再开':confirm?'重新发布　↗':mini?
@@ -720,11 +764,11 @@
       button.disabled=claimed;
       button.onclick=()=>{
         if(!sheet.hidden)closeReplay();
-        if(ready)openShop();else makeMovie();
+        if(ready)openMiniStage();else makeMovie();
       };
     }
   }
-  function grantFilmReward(){
+  function grantFilmReward(waitForTap=false){
     delete wallet.filmPending;
     if(!wallet.stars){
       wallet.stars=true;
@@ -739,7 +783,11 @@
     }
     saveWallet();
     Sound.playGoldClink();
-    if(wallet.miniReady){
+    if(wallet.miniReady&&waitForTap){
+      showFilmReward();
+      openMiniStage();
+      previewResult();
+    }else if(wallet.miniReady){
       playMini();
       showToast('小榴莲已解锁，按住开捏！');
     }else{
@@ -751,10 +799,11 @@
     if(engine.phase!=='revealed'||wallet.filmPending!==engine.outcome.serial)return;
     if(busyAction && !movieModal.hidden)closeMovie();
     if(wallet.stars&&miniEligible()){
-      grantFilmReward();
+      grantFilmReward(true);
       return;
     }
     showFilmReward();
+    if(miniEligible())openMiniStage();
     previewResult();
   }
   byId('miniOpen').onclick=playMini;
@@ -807,7 +856,7 @@
             }
           });
           track('videoPageOpened');
-          // 有些容器只回传打开编辑器成功，套娃自动续开等待真正的返回事件。
+          // 部分容器只回传打开编辑器成功，等待真正的返回事件再处理奖励。
         } catch (err) {
           if(engine.outcome.serial!==serial)return;
           delete wallet.filmPending;saveWallet();
@@ -1192,6 +1241,7 @@
   });
 
   function startFruit(offer) {
+    closeMiniStage();
     discardMovie();
     stopPreview();
     delete wallet.filmPending;
